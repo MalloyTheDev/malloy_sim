@@ -137,7 +137,12 @@ Since M20 the module also owns `RigidBody3D` and `Rigid3DWorld`: rotation in thr
 
 ## `malloy_springs`
 
-Responsible for `Spring`, `SpringNetwork`, `SpringBody2D`, the pure `accumulate_spring_forces` kernel, and `SpringWorld`, which composes that kernel with the minimal translational integration needed to make the domain runnable, including a per-spring timestep stability check in `validate()`. Since M31 it also has the 3D siblings `SpringBody3D` and `SpringWorld3D` (and a `Vec3` overload of the kernel); `Spring` and `SpringNetwork` are dimension-agnostic (ids and scalars) and are shared unchanged, since the dimension is not a domain (ADR 0009).
+Responsible for `Spring`, `SpringNetwork`, `SpringBody2D`, the pure
+`accumulate_spring_forces` kernel and `SpringWorld`, which integrates the
+resulting forces. The 3D siblings `SpringBody3D` and `SpringWorld3D` use the
+`Vec3` overload of the kernel. Both worlds share the scalar topology and a
+private network timestep check covering stiffness and axial damping (#89,
+[numeric conventions](04_NUMERIC_AND_PHYSICS_CONVENTIONS.md#spring-network-timesteps)).
 
 Not responsible for rigid-body attachment points or torque, collision, gravity (a milestone candidate, [#78](https://github.com/MalloyTheDev/malloy_sim/issues/78)), or a generic engine-wide force-provider API. `accumulate_spring_forces` neither integrates nor mutates a body, so a later force producer can reuse the pipeline (ADR 0008).
 

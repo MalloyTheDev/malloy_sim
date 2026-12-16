@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include <malloy/math/vec2.hpp>
@@ -80,33 +81,24 @@ public:
     SpringWorld(sim_core::SimulationSettings simulation_settings,
                 SpringNetwork network, std::vector<SpringBody2D> bodies);
 
-    // Ok, or InvalidSettings (dt, or a timestep past a spring's stability
-    // limit) / InvalidState (a body, a spring whose endpoints are invalid or
-    // out of range, or a separation too large to square).
+    SpringWorld(const SpringWorld&) = default;
+    SpringWorld& operator=(const SpringWorld& other);
+    // A moved-from world has invalid settings until reassigned.
+    SpringWorld(SpringWorld&& other) noexcept;
+    SpringWorld& operator=(SpringWorld&& other) noexcept;
+
+    // InvalidSettings for invalid dt or failure of the conservative network
+    // stability screen. InvalidState for an invalid body or spring, an
+    // unrepresentable reduced mass, or a separation too large to square.
     //
-    // The last two are easy to violate and impossible to notice otherwise.
+    // The screen bounds the largest eigenvalue of the mass-normalized
+    // h^2*K + 2*h*C matrix and requires the bound to be strictly below 4.
+    // This certifies the velocity-first step for constant positive
+    // semidefinite stiffness and damping, including pure dampers (docs/04).
     //
-    // A spring whose endpoints are more than about 1.34e154 apart has a
-    // separation whose SQUARE overflows, and the force kernel cannot tell that
-    // from coincident endpoints: it skips the spring, which then silently
-    // stops existing while the bodies coast apart forever and every step still
-    // reports Ok.
-    //
-    // Symplectic Euler on a spring pair diverges past a bounded timestep,
-    // geometrically, and until the separation reaches the range above nothing
-    // reports that either. The bound is
-    // dt < 2 (sqrt(gamma^2 + omega^2) - gamma) / omega^2 with omega^2 = k/mu
-    // and gamma = c/(2 mu), reducing to dt < 2/omega when undamped. It is
-    // evaluated as the same quantity rationalised,
-    // dt < 2 / (gamma + hypot(gamma, omega)), which also covers a PURE DAMPER
-    // (k == 0, c > 0), whose limit is dt < 1/gamma = 2 mu / c, and has no
-    // cancellation for a tiny stiffness and no overflow for a huge damping
-    // (issue #43). Only a spring with neither stiffness nor damping is exempt.
-    //
-    // The stability check is per spring, which is NECESSARY but not sufficient
-    // for a network: a spring that is unstable alone is unstable in company,
-    // but a network of individually safe springs can still be too stiff as a
-    // whole.
+    // The screen uses the world's independent body storage and immutable
+    // masses, settings and network. Validation still checks live positions
+    // and velocities, including each squared spring separation.
     sim_core::StepStatus validate() const;
 
     // Advance by exactly one fixed step, in this fixed order:
@@ -148,12 +140,16 @@ public:
     }
 
 private:
+    void swap(SpringWorld& other) noexcept;
+
     sim_core::SimulationSettings simulation_settings_;
     SpringNetwork network_;
     std::vector<SpringBody2D> bodies_;
     std::vector<math::Vec2> forces_;
     std::vector<SpringBody2D> previous_;
     std::optional<time::FixedStep> step_;
+    std::pair<sim_core::StepStatus, std::optional<SpringId>> stability_{
+        sim_core::StepStatus::InvalidSettings, std::nullopt};
 };
 
 // --- Whole-system diagnostics ---

@@ -7,6 +7,7 @@
 
 #include <malloy/math/math.hpp>
 #include <malloy/sim_core/sim_core.hpp>
+#include <malloy/springs/detail/spring_stability.hpp>
 
 namespace malloy::springs
 {
@@ -108,112 +109,53 @@ SpringWorld::SpringWorld(sim_core::SimulationSettings simulation_settings,
                          SpringNetwork network, std::vector<SpringBody2D> bodies)
     : simulation_settings_{simulation_settings},
       network_{std::move(network)},
-      bodies_{std::move(bodies)},
+      // Copy the input storage so a retained pointer cannot change a cached mass.
+      bodies_{bodies},
       forces_(bodies_.size()),
-      step_{time::FixedStep::create(simulation_settings.dt)}
+      step_{time::FixedStep::create(simulation_settings.dt)},
+      stability_{detail::check_stability(simulation_settings_, network_, bodies_)}
 {
+}
+
+SpringWorld& SpringWorld::operator=(const SpringWorld& other)
+{
+    if (this != &other)
+    {
+        // Copy before changing this world so allocation failure cannot leave
+        // a cached stability result paired with different settings or inputs.
+        SpringWorld copy(other);
+        swap(copy);
+    }
+    return *this;
+}
+
+SpringWorld::SpringWorld(SpringWorld&& other) noexcept
+{
+    swap(other);
+}
+
+SpringWorld& SpringWorld::operator=(SpringWorld&& other) noexcept
+{
+    SpringWorld moved(std::move(other));
+    swap(moved);
+    return *this;
+}
+
+void SpringWorld::swap(SpringWorld& other) noexcept
+{
+    using std::swap;
+    swap(simulation_settings_, other.simulation_settings_);
+    swap(network_, other.network_);
+    swap(bodies_, other.bodies_);
+    swap(forces_, other.forces_);
+    swap(previous_, other.previous_);
+    swap(step_, other.step_);
+    swap(stability_, other.stability_);
 }
 
 sim_core::StepStatus SpringWorld::validate() const
 {
-    if (!simulation_settings_.is_valid()) // dt > 0, finite
-    {
-        return sim_core::StepStatus::InvalidSettings;
-    }
-    for (const SpringBody2D& body : bodies_)
-    {
-        if (!body.is_valid())
-        {
-            return sim_core::StepStatus::InvalidState;
-        }
-    }
-    // A spring pointing at a body that does not exist is a broken world, not
-    // something to silently skip at every step.
-    if (!network_.is_valid_for(bodies_.size()))
-    {
-        return sim_core::StepStatus::InvalidState;
-    }
-
-    const math::Real dt = simulation_settings_.dt;
-    for (const Spring& spring : network_.springs())
-    {
-        const SpringBody2D& a = bodies_[spring.a];
-        const SpringBody2D& b = bodies_[spring.b];
-
-        // (1) The separation must be squarable.
-        //
-        // The force kernel computes dot(delta, delta), which overflows to
-        // infinity once the separation passes sqrt(DBL_MAX), about 1.34e154,
-        // even though every position is still perfectly finite. The kernel's
-        // guard then treats that exactly like coincident endpoints and skips
-        // the spring, so the spring silently ceases to exist and the bodies
-        // coast apart forever with every step still reporting Ok.
-        //
-        // Reported here instead. This is checked every step rather than only at
-        // load, because a separation that starts representable can grow into
-        // this range during a run, which is precisely what a diverging network
-        // does.
-        const math::Vec2 delta = b.position - a.position;
-        if (!math::is_finite(math::dot(delta, delta)))
-        {
-            return sim_core::StepStatus::InvalidState;
-        }
-
-        // (2) The timestep must be inside this spring's stability limit.
-        //
-        // Symplectic Euler on a spring pair is stable only for a bounded
-        // timestep, and past that bound the amplitude grows geometrically every
-        // step. Nothing recovers from it, and until the separation overflows
-        // (see above) nothing reports it either.
-        //
-        // With reduced mass mu, omega^2 = k/mu and gamma = c/(2 mu), the bound
-        // is dt < 2 (sqrt(gamma^2 + omega^2) - gamma) / omega^2, which reduces
-        // to the familiar dt < 2/omega when the damping is zero. It is
-        // evaluated rationalised, as the same quantity
-        //
-        //     dt < 2 / (gamma + hypot(gamma, omega)),
-        //
-        // for three reasons (issue #43). It holds for a PURE DAMPER (k = 0,
-        // c > 0), where it gives dt < 1/gamma: semi-implicit Euler multiplies
-        // a damper's axial relative velocity by (1 - 2 gamma dt) every step,
-        // which grows past that. It has no cancellation, which made
-        // sqrt(gamma^2 + omega^2) - gamma round to zero for a tiny stiffness
-        // and refused a stable world. And hypot does not overflow where
-        // gamma^2 would for a huge damping, which made the limit +inf and let
-        // a hopeless timestep through to fail the first step as InvalidState.
-        //
-        // Only a spring with neither stiffness nor damping has no limit: it
-        // exerts no force at all.
-        //
-        // This is a NECESSARY condition, not a sufficient one. A network's
-        // stiffness matrix is a sum of positive-semidefinite per-spring terms,
-        // so its largest eigenvalue is at least that of any single spring, and
-        // a spring that is unstable alone is unstable in company. The converse
-        // does not hold: a network of individually safe springs can still be
-        // too stiff as a whole.
-        // As 1 / (1/ma + 1/mb): the product ma * mb overflowed for masses
-        // near 1e160 and underflowed near 1e-170, so valid bodies were
-        // reported invalid (issue #36). The reciprocals stay in range.
-        const math::Real reduced =
-            math::Real{1} / (math::Real{1} / a.mass + math::Real{1} / b.mass);
-        if (!(reduced > math::Real{0}) || !math::is_finite(reduced))
-        {
-            return sim_core::StepStatus::InvalidState;
-        }
-        if (spring.stiffness > math::Real{0} || spring.damping > math::Real{0})
-        {
-            const math::Real omega_squared = spring.stiffness / reduced;
-            const math::Real gamma = spring.damping / (math::Real{2} * reduced);
-            const math::Real limit =
-                math::Real{2} / (gamma + std::hypot(gamma, std::sqrt(omega_squared)));
-            if (!(dt < limit))
-            {
-                return sim_core::StepStatus::InvalidSettings;
-            }
-        }
-    }
-
-    return sim_core::StepStatus::Ok;
+    return detail::validate_world(simulation_settings_, network_, bodies_, stability_);
 }
 
 sim_core::StepResult SpringWorld::step()

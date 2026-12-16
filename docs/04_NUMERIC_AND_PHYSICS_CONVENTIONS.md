@@ -132,6 +132,93 @@ What this gives, and its limits:
   cap. A body much heavier than the one under it (1e4 times) still sinks,
   slowly and without gaining energy.
 
+## Spring network timesteps
+
+Both spring worlds check the complete network before taking a fixed step
+(#89). An isolated spring can be safe while a light endpoint shared by two
+springs oscillates too fast for the chosen step. With masses (100, 0.01, 100)
+on a line joined by two undamped unit springs at rest, the largest squared
+angular frequency along the line is 200.01. Each pair alone gives 100.01.
+At `dt = 0.17` each pair passes but the collective mode grows exponentially.
+The worlds return `InvalidSettings` before changing the state. Choose a
+smaller fixed timestep and check convergence for the observable of interest.
+
+For step h, give each edge e between bodies i and j weight
+`w_e = h² k_e + 2 h c_e`. Stiffness k has units mass/time² and axial damping
+c has units mass/time, so w has mass units. Both scores are dimensionless.
+
+```text
+A = max_i sum over incident e of w_e (1/m_i + 1/m_j)
+B = max_i sum over incident e of 2 w_e / m_i
+accept the timestep only if min(A, B) < 4
+```
+
+Include parallel and coincident edges. A coincident edge can activate later.
+Empty sums and empty maxima are zero. Take both maxima over the entire
+network before taking their minimum. Choosing the smaller estimate at each
+body can underestimate the highest frequency. A single active edge recovers
+the pair criterion, including the pure damper limit `h < 2 mu / c` for
+reduced mass mu. Equality is refused. An undamped critical mode can grow
+linearly with alternating sign.
+
+### Why damping enters the bound
+
+Consider a fixed linearization about a stationary equilibrium with positive
+edge lengths. Let q be displacement, v velocity, M the positive diagonal mass
+matrix and K and C the symmetric stiffness and damping matrices. Assume both
+K and C are positive semidefinite. The kick uses the old axial velocity. The
+drift uses the new velocity v'. In exact arithmetic define
+
+```text
+M (v' - v) = -h (K q + C v)       q' = q + h v'
+s = (v' + v) / 2                  R = M - h C / 2
+G = R - h² K / 4
+2 E = v^T R v + q^T K (q - h v)
+    = v^T G v + (q - h v/2)^T K (q - h v/2)
+```
+
+Since `q' - h v' = q`, the displacement term in the first form changes by
+`2 h s^T K q`. The velocity term changes by `2 s^T R (v' - v)`. Substitution
+of `R (v' - v) = -h (K q + C s)` gives `E' - E = -h s^T C s <= 0`.
+Thus positive definite G bounds velocities and displacements in directions
+with positive stiffness, even if K and C have different modes. Free
+translations can drift. The physical energy shown in a report can oscillate.
+
+For axial unit vector n, the elastic tangent has eigenvalue k along n and
+`k (1 - rest_length / length)` across it. The damper acts only along n.
+For any vector y of body displacements, the quadratic form of `h² K + 2 h C`
+is therefore at most the sum of `w_e |y_i - y_j|²`. Bound each squared
+difference by weighted Cauchy-Schwarz or by the elementary two-term bound
+
+```text
+|y_i - y_j|² <= (1/m_i + 1/m_j) (m_i |y_i|² + m_j |y_j|²)
+|y_i - y_j|² <= 2 (|y_i|² + |y_j|²)
+```
+
+Summing gives A and B times `y^T M y` as separate upper bounds. Either
+score below four makes G positive definite. The test can reject a stable
+network. It gives no accuracy guarantee and cannot rule out buckling,
+changing geometry or the position derivative of damping at a moving state.
+Compressed springs can have negative transverse stiffness. Coincidence
+has no defined axis and the force kernel skips that edge.
+
+### Arithmetic and ownership
+
+Construction checks the topology and caches the decision in O(bodies +
+springs) time with two temporary sums per body. Body storage is copied so
+an alias into a moved input vector cannot change a mass behind the cache.
+Validation still checks current body state and separations on every step.
+An unrepresentable reduced mass still yields `InvalidState`.
+
+Each endpoint contribution is evaluated with separate binary exponents for
+the positive products and division. This avoids forming an overflowing
+`k / mu` or an underflowing `h²`. Under binary64 round-to-nearest with
+gradual underflow, rounding each positive operation conservatively upward
+and saturating each bound independently at four prevents downward rounding
+from admitting a critical mode. A timestep just below the mathematical
+cutoff may be refused. This check does not guarantee representable forces
+or accelerations. Integration and accumulation order remain unchanged.
+
 ## Kinetic theory (M38)
 
 A box of colliding particles is read as a gas (`include/malloy/particles/thermo.hpp`).
@@ -316,7 +403,7 @@ non-finite state (issue #50).
 Every world has a `validate()` that returns a `sim_core::StepStatus`: `Ok`,
 `InvalidSettings` (a setting is unusable: `dt <= 0`, a restitution outside
 [0, 1], a negative friction, `G` or softening, a wall temperature that is
-negative or not finite, a timestep past a spring's stability limit) or
+negative or not finite, a timestep outside the spring network bound) or
 `InvalidState` (a body is unusable: a non-positive mass, a position or velocity
 that is not squarable). Each world's header lists exactly what its
 `validate()` checks.

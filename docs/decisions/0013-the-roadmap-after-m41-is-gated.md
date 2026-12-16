@@ -58,7 +58,7 @@ The pressures to resist are the ones the rules already name:
 | Gate | Passes when |
 |---|---|
 | **Publication** | M41 is reviewed; its Linux CI job has run green on a branch and pull request; the owner approves the merge. Manual input and HiDPI checks stay explicitly open until done. **Passed for M41 on 2026-10-12:** CI was green on pull request #87 and again on `main` after the owner merged it (`2910de8`), and the manual input and HiDPI checks were done (`CHANGELOG.md`, [M41], Verified after merge). |
-| **Correctness** | The measured numerical defects are fixed, each as a separately reviewed change with regression tests and updated scientific documentation: the rigid 3D rotation update, the spring network timestep check, #86 (physical inertia), #67 and #63 (checks that cannot detect what they document), and #57 (box and sphere contact point). Fast-pair tunneling gets a scoped decision (a documented envelope, a margin, or continuous detection). |
+| **Correctness** | Each measured defect requires a separately reviewed fix, regression tests and scientific documentation. Implemented items include 3D rotation (#88, PR #91, `dcef752`), spring network validation (#89), template and harness checks (#67 and #63) and the box and sphere contact point (#57). Physical inertia (#86, blocked by #94) remains open. Fast-pair tunneling (#90) still needs a scoped decision between a documented envelope, a margin and continuous detection. |
 | **Library** | #82 meets the acceptance criteria in section 5, including the minimal external consumer test: a separate CMake project that installs the packages, finds them with `find_package`, links only `malloy::nbody`, and reproduces a verified N-body test case directly through the installed public API, without the scenario dispatcher or the repository source tree. |
 
 **After the gates,** work is scheduled by dependency, not in a fixed sequence:
@@ -204,7 +204,7 @@ measurement of an existing domain (the M12 and M38 pattern).
     step;
   - the splitting's energy error staying bounded and second order, and the
     body-frame midpoint moving the world-frame angular momentum.
-- **Unverified proposals:**
+- **Unverified proposals at the time of the M41 measurements:**
   - a stability condition for damped spring networks;
   - the choice of rotation integrator;
   - the tunneling policy;
@@ -291,27 +291,25 @@ scheduler, a coupling runtime or a speculative foundation library (rules 10 to
 
 ## Consequences
 
-**Template numbers will change.** The correctness gate re-derives the late-step
-rotation checks in `intermediate_axis.scn` and `gyroscope.scn` (the latter also
-for #86), and any other template whose numbers move, each with its reason. The
-spring check may refuse new inputs, though no shipped template. Each change is
-recorded in `CHANGELOG.md` with its reason, and terminal and viewer parity are
-re-checked after each.
+**Template checks.** The rotation fix updated the late-step rotation checks.
+Physical inertia (#86) will require revisiting `gyroscope.scn`. The spring
+check can refuse previously accepted inputs. Both shipped spring templates
+retain their numbers. Record each change and its reason in `CHANGELOG.md`
+and recheck terminal and viewer parity.
 
 **#82 starts later** than the audit proposed, and on a stabler API.
 
 **docs/07 carries the gates and the classification** so that a reader sees the
 order without reading the research.
 
-**Open items:**
+**Follow-up to the original measurements**
 
-- **Spring network stability.** The two undamped bounds provide sufficient
-  upper estimates of the local maximum stiffness eigenvalue under the stated
-  assumptions. They do not establish stability against negative-stiffness
-  modes, nonlinear state changes, or arbitrary damping. The damped-network
-  stability condition remains unproved. A timestep gate may use the smaller
-  of the two undamped bounds.
-- **The choice of rotation integrator** is the scope report's. The candidates
-  are splitting (preferred) and Simo and Wong's energy-momentum method.
+- **Spring network stability.** The [combined bound and discrete energy
+  proof](../04_NUMERIC_AND_PHYSICS_CONVENTIONS.md#spring-network-timesteps)
+  cover fixed, symmetric positive semidefinite stiffness and damping (#89).
+  Changing geometry and negative stiffness remain outside that guarantee.
+- **Rotation.** The implemented update splits free rotation about the
+  median principal moment (#88). The measurements above describe the
+  earlier M41 implementation.
 - **The tunneling policy** is the scope report's. If a warning-only envelope
   is chosen, the limitation is stated wherever the domain is documented.

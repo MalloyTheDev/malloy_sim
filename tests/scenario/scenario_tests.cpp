@@ -1555,6 +1555,31 @@ int main()
         MALLOY_CHECK_NEAR(s1.stiffness, 12.0, eps);
     }
 
+    // Issue #89: the file is well formed. Both front ends must build a world
+    // that refuses the collective mode even though each spring alone is safe.
+    {
+        std::istringstream in("type springs\ndt 0.17\nsteps 200\n"
+                              "spring_body 100 -1 0 0 0\n"
+                              "spring_body 0.01 0 0 0.001 0\n"
+                              "spring_body 100 1 0 0 0\n"
+                              "spring 0 1 1 1 0\nspring 1 2 1 1 0\n");
+        const auto r = parse_scenario(in);
+        MALLOY_CHECK_TRUE(r.ok);
+        const auto world = malloy::scenario::make_spring_world(r.scenario);
+        MALLOY_CHECK_TRUE(world.validate() == StepStatus::InvalidSettings);
+    }
+    {
+        std::istringstream in("type springs3d\ndt 0.17\nsteps 200\n"
+                              "spring_body3 100 0 0 -1 0 0 0\n"
+                              "spring_body3 0.01 0 0 0 0 0 0.001\n"
+                              "spring_body3 100 0 0 1 0 0 0\n"
+                              "spring 0 1 1 1 0\nspring 1 2 1 1 0\n");
+        const auto r = parse_scenario(in);
+        MALLOY_CHECK_TRUE(r.ok);
+        const auto world = malloy::scenario::make_spring3d_world(r.scenario);
+        MALLOY_CHECK_TRUE(world.validate() == StepStatus::InvalidSettings);
+    }
+
     // --- Domain isolation holds for the fourth domain. ---
     {
         std::istringstream in("type springs\nbody 1.0 0 0 0 0\n");

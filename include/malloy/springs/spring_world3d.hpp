@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include <malloy/math/vec3.hpp>
@@ -58,14 +59,17 @@ public:
     SpringWorld3D(sim_core::SimulationSettings simulation_settings,
                   SpringNetwork network, std::vector<SpringBody3D> bodies);
 
-    // Ok, or InvalidSettings (dt, or a timestep past a spring's stability
-    // limit) / InvalidState (a body, a spring whose endpoints are invalid or
-    // out of range, or a separation too large to square). Identical in meaning
-    // to the 2D world's, and derived the same way: the per-spring symplectic
-    // stability bound dt < 2 (sqrt(gamma^2 + omega^2) - gamma) / omega^2 with
-    // omega^2 = k/mu and gamma = c/(2 mu), evaluated as
-    // 2 / (gamma + hypot(gamma, omega)) so that it covers a pure damper
-    // (dt < 2 mu / c) without cancellation or overflow (issue #43).
+    SpringWorld3D(const SpringWorld3D&) = default;
+    SpringWorld3D& operator=(const SpringWorld3D& other);
+    // A moved-from world has invalid settings until reassigned.
+    SpringWorld3D(SpringWorld3D&& other) noexcept;
+    SpringWorld3D& operator=(SpringWorld3D&& other) noexcept;
+
+    // InvalidSettings for invalid dt or failure of the conservative network
+    // stability screen. InvalidState for an invalid body or spring, an
+    // unrepresentable reduced mass, or a separation too large to square.
+    // Uses the same frozen stiffness and damping bound and live state checks
+    // as SpringWorld (docs/04).
     sim_core::StepStatus validate() const;
 
     // Advance by exactly one fixed step, in the fixed order the 2D world uses:
@@ -95,12 +99,16 @@ public:
     }
 
 private:
+    void swap(SpringWorld3D& other) noexcept;
+
     sim_core::SimulationSettings simulation_settings_;
     SpringNetwork network_;
     std::vector<SpringBody3D> bodies_;
     std::vector<math::Vec3> forces_;
     std::vector<SpringBody3D> previous_;
     std::optional<time::FixedStep> step_;
+    std::pair<sim_core::StepStatus, std::optional<SpringId>> stability_{
+        sim_core::StepStatus::InvalidSettings, std::nullopt};
 };
 
 // --- Whole-system diagnostics (3D) ---

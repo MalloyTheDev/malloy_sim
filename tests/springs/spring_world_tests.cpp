@@ -7,8 +7,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <iostream>
 #include <limits>
+#include <utility>
 #include <vector>
 
 using malloy::math::Real;
@@ -51,10 +53,376 @@ SpringBody2D body_at(Vec2 position, Vec2 velocity, Real mass)
     b.mass = mass;
     return b;
 }
+
+template <class World>
+int check_stability_refusal(World& world, StepStatus expected)
+{
+    const auto bodies = world.bodies();
+    const auto forces = world.forces();
+    const auto springs = world.network().springs();
+    const auto ticks = world.tick_count();
+    const auto elapsed = world.elapsed_time();
+    for (int attempt = 0; attempt < 2; ++attempt)
+    {
+        MALLOY_CHECK_TRUE(world.validate() == expected);
+        MALLOY_CHECK_TRUE(world.step().status == expected);
+        MALLOY_CHECK_EQ(world.tick_count(), ticks);
+        MALLOY_CHECK_NEAR(world.elapsed_time(), elapsed, 0.0);
+        MALLOY_CHECK_EQ(world.bodies().size(), bodies.size());
+        MALLOY_CHECK_EQ(world.forces().size(), forces.size());
+        MALLOY_CHECK_EQ(world.network().size(), springs.size());
+        for (std::size_t i = 0; i < bodies.size(); ++i)
+        {
+            const auto& actual = world.bodies()[i];
+            MALLOY_CHECK_TRUE(malloy::math::approx_equal(actual.position, bodies[i].position, 0.0));
+            MALLOY_CHECK_TRUE(malloy::math::approx_equal(actual.velocity, bodies[i].velocity, 0.0));
+            MALLOY_CHECK_NEAR(actual.mass, bodies[i].mass, 0.0);
+        }
+        for (std::size_t i = 0; i < forces.size(); ++i)
+        {
+            MALLOY_CHECK_TRUE(malloy::math::approx_equal(world.forces()[i], forces[i], 0.0));
+        }
+        for (std::size_t i = 0; i < springs.size(); ++i)
+        {
+            const Spring& actual = world.network().springs()[i];
+            MALLOY_CHECK_EQ(actual.a, springs[i].a);
+            MALLOY_CHECK_EQ(actual.b, springs[i].b);
+            MALLOY_CHECK_NEAR(actual.rest_length, springs[i].rest_length, 0.0);
+            MALLOY_CHECK_NEAR(actual.stiffness, springs[i].stiffness, 0.0);
+            MALLOY_CHECK_NEAR(actual.damping, springs[i].damping, 0.0);
+        }
+    }
+    return 0;
+}
+
+template <class World, class Body, class Axis>
+int test_network_stability(Axis axis)
+{
+    const auto make_world = [&](Real dt, const SpringNetwork& network,
+                                std::initializer_list<Real> masses) {
+        std::vector<Body> bodies;
+        Real position = 0.0;
+        for (const Real mass : masses)
+        {
+            bodies.push_back(Body{axis(position), {}, mass});
+            position += 1.0;
+        }
+        return World{SimulationSettings{dt}, network, std::move(bodies)};
+    };
+
+    SpringNetwork chain;
+    chain.add(make_spring(0, 1, 1.0, 1.0, 0.0));
+    chain.add(make_spring(1, 2, 1.0, 1.0, 0.0));
+    // #89: lambda_max is 200.01. Only the incident-edge bound certifies h=0.14.
+    World refused{SimulationSettings{0.17}, chain,
+                  {{axis(-1.0), {}, 100.0}, {axis(0.0), axis(0.001), 0.01},
+                   {axis(1.0), {}, 100.0}}};
+    MALLOY_CHECK_EQ(check_stability_refusal(refused, StepStatus::InvalidSettings), 0);
+    MALLOY_CHECK_TRUE(make_world(0.14, chain, {100.0, 0.01, 100.0}).step().ok());
+
+    // The high-mass hub needs the mass-row bound to pass at h=1.
+    SpringNetwork star;
+    std::vector<Body> star_bodies(11);
+    star_bodies.front().mass = 1e6;
+    for (std::size_t leaf = 1; leaf < star_bodies.size(); ++leaf)
+    {
+        star.add(make_spring(0, leaf, 1.0, 1.0, 0.0));
+        star_bodies[leaf].position = axis(static_cast<Real>(leaf));
+    }
+    World heavy_hub{SimulationSettings{1.0}, star, std::move(star_bodies)};
+    MALLOY_CHECK_TRUE(heavy_hub.validate() == StepStatus::Ok);
+
+    // A per-row minimum would score (4/3)*h^2 and incorrectly pass.
+    // The exact eigenvalue is 5/3 and the smaller global bound is 2.
+    World light_hub = make_world(13.0 / 8.0, chain, {1.0, 3.0, 1.0});
+    MALLOY_CHECK_EQ(check_stability_refusal(light_hub, StepStatus::InvalidSettings), 0);
+
+    SpringNetwork damped_chain;
+    damped_chain.add(make_spring(0, 1, 1.0, 0.0, 1.0));
+    damped_chain.add(make_spring(1, 2, 1.0, 0.0, 1.0));
+    MALLOY_CHECK_TRUE(make_world(0.45, damped_chain, {1.0, 1.0, 1.0}).step().ok());
+    World damped_refused = make_world(0.75, damped_chain, {1.0, 1.0, 1.0});
+    MALLOY_CHECK_EQ(check_stability_refusal(damped_refused, StepStatus::InvalidSettings), 0);
+
+    // Noncommuting springs and dampers. Their separate maxima at h=1 are
+    // each 3. The combined operator has a mode at 4.5.
+    SpringNetwork mixed;
+    mixed.add(make_spring(0, 1, 1.0, 1.5, 0.0));
+    mixed.add(make_spring(1, 2, 1.0, 0.0, 0.75));
+    World mixed_refused = make_world(1.0, mixed, {1.0, 1.0, 1.0});
+    MALLOY_CHECK_EQ(check_stability_refusal(mixed_refused, StepStatus::InvalidSettings), 0);
+
+    // The first two velocity-first steps have binary-exact forces and states.
+    World trajectory{SimulationSettings{0.5}, mixed,
+                     {{axis(0.0), {}, 1.0}, {axis(1.0), axis(1.0), 1.0},
+                      {axis(2.0), {}, 1.0}}};
+    const Real forces[2][3] = {{0.0, -3.0 / 4.0, 3.0 / 4.0},
+                               {15.0 / 32.0, -21.0 / 32.0, 6.0 / 32.0}};
+    const Real positions[2][3] = {{0.0, 1.0 + 5.0 / 16.0, 2.0 + 3.0 / 16.0},
+                                  {15.0 / 128.0, 1.0 + 59.0 / 128.0, 2.0 + 54.0 / 128.0}};
+    const Real velocities[2][3] = {{0.0, 5.0 / 8.0, 3.0 / 8.0},
+                                   {15.0 / 64.0, 19.0 / 64.0, 30.0 / 64.0}};
+    const auto modified_energy = [&] {
+        const auto& bodies = trajectory.bodies();
+        const auto direction = axis(1.0);
+        const Real extension = malloy::math::dot(bodies[1].position - bodies[0].position,
+                                                 direction) - 1.0;
+        const Real spring_speed = malloy::math::dot(bodies[1].velocity - bodies[0].velocity,
+                                                    direction);
+        const Real damper_speed = malloy::math::dot(bodies[2].velocity - bodies[1].velocity,
+                                                    direction);
+        Real kinetic = 0.0;
+        for (const Body& body : bodies)
+        {
+            kinetic += 0.5 * malloy::math::dot(body.velocity, body.velocity);
+        }
+        return kinetic + 0.75 * extension * extension - 0.375 * extension * spring_speed -
+               (3.0 / 32.0) * damper_speed * damper_speed;
+    };
+    const Real initial_energy = modified_energy();
+    for (std::size_t tick = 0; tick < 2; ++tick)
+    {
+        MALLOY_CHECK_TRUE(trajectory.step().ok());
+        auto momentum = axis(0.0);
+        for (std::size_t i = 0; i < 3; ++i)
+        {
+            const Body& body = trajectory.bodies()[i];
+            MALLOY_CHECK_TRUE(malloy::math::approx_equal(body.position, axis(positions[tick][i]), 0.0));
+            MALLOY_CHECK_TRUE(malloy::math::approx_equal(body.velocity, axis(velocities[tick][i]), 0.0));
+            MALLOY_CHECK_TRUE(malloy::math::approx_equal(trajectory.forces()[i], axis(forces[tick][i]), 0.0));
+            momentum += body.mass * body.velocity;
+        }
+        MALLOY_CHECK_TRUE(malloy::math::approx_equal(momentum, axis(1.0), 0.0));
+        if (tick == 0)
+        {
+            MALLOY_CHECK_NEAR(modified_energy() - initial_energy, -75.0 / 512.0, 0.0);
+        }
+    }
+
+    SpringNetwork disconnected;
+    disconnected.add(make_spring(0, 1, 1.0, 1.5, 0.0));
+    disconnected.add(make_spring(2, 3, 1.0, 0.0, 0.75));
+    disconnected.add(make_spring(1, 4, 0.0, 0.0, 0.0));
+    MALLOY_CHECK_TRUE(make_world(1.0, disconnected, {1.0, 1.0, 1.0, 1.0, 1.0, 1.0}).step().ok());
+    MALLOY_CHECK_TRUE(make_world(1.0, SpringNetwork{}, {}).step().ok());
+
+    SpringNetwork triangle = chain;
+    triangle.add(make_spring(0, 2, 2.0, 1.0, 0.0));
+    // The screen has bound 4, while the exact collinear triangle has 3.
+    MALLOY_CHECK_TRUE(make_world(1.0, triangle, {1.0, 1.0, 1.0}).validate() ==
+                      StepStatus::InvalidSettings);
+
+    SpringNetwork tetrahedron;
+    for (std::size_t a = 0; a < 4; ++a)
+    {
+        for (std::size_t b = a + 1; b < 4; ++b)
+        {
+            tetrahedron.add(make_spring(a, b, 1.0, 1.0, 0.0));
+        }
+    }
+    MALLOY_CHECK_TRUE(make_world(0.81, tetrahedron, {1.0, 1.0, 1.0, 1.0}).validate() ==
+                      StepStatus::Ok);
+    MALLOY_CHECK_TRUE(make_world(0.82, tetrahedron, {1.0, 1.0, 1.0, 1.0}).validate() ==
+                      StepStatus::InvalidSettings);
+
+    const Real nearby = std::ldexp(1.0, -30);
+    for (const Spring spring : {make_spring(0, 1, 1.0, 1.0, 0.0),
+                                make_spring(0, 1, 1.0, 0.0, 0.5)})
+    {
+        SpringNetwork parallel;
+        parallel.add(spring);
+        parallel.add(spring);
+        MALLOY_CHECK_TRUE(make_world(1.0 - nearby, parallel, {1.0, 1.0}).validate() ==
+                          StepStatus::Ok);
+        for (const Real dt : {1.0, std::nextafter(1.0, 2.0), 1.0 + nearby})
+        {
+            World limit = make_world(dt, parallel, {1.0, 1.0});
+            MALLOY_CHECK_EQ(check_stability_refusal(limit, StepStatus::InvalidSettings), 0);
+        }
+    }
+
+    // Ordinary summation drops every small edge when the large one comes first.
+    const Real tiny = std::ldexp(1.0, -53);
+    const Spring large = make_spring(0, 1, 1.0, 2.0 - 4.0 * tiny, 0.0);
+    for (const bool large_first : {false, true})
+    {
+        SpringNetwork rounding;
+        if (large_first)
+        {
+            rounding.add(large);
+        }
+        for (int i = 0; i < 4; ++i)
+        {
+            rounding.add(make_spring(0, 1, 1.0, tiny, 0.0));
+        }
+        if (!large_first)
+        {
+            rounding.add(large);
+        }
+        MALLOY_CHECK_TRUE(make_world(1.0, rounding, {1.0, 1.0}).validate() ==
+                          StepStatus::InvalidSettings);
+    }
+
+    // Exercise a conservatively rounded row near the parser's entity limit.
+    constexpr int edge_count = 99998;
+    SpringNetwork wide_row;
+    for (int i = 0; i < edge_count; ++i)
+    {
+        wide_row.add(make_spring(0, 1, 1.0, (2.0 - nearby) / edge_count, 0.0));
+    }
+    MALLOY_CHECK_TRUE(make_world(1.0, wide_row, {1.0, 1.0}).validate() == StepStatus::Ok);
+
+    const auto check_extreme = [&](Real dt, Real mass, Real stiffness, Real damping) {
+        SpringNetwork edge;
+        edge.add(make_spring(0, 1, 1.0, stiffness, damping));
+        MALLOY_CHECK_TRUE(make_world(dt, edge, {mass, mass}).validate() == StepStatus::Ok);
+        MALLOY_CHECK_TRUE(make_world(2.0 * dt, edge, {mass, mass}).validate() ==
+                          StepStatus::InvalidSettings);
+        return 0;
+    };
+    const Real small_step = std::ldexp(1.0, -600);
+    const Real large_step = std::ldexp(1.0, 600);
+    MALLOY_CHECK_EQ(check_extreme(small_step, small_step, large_step, 0.0), 0);
+    MALLOY_CHECK_EQ(check_extreme(large_step, std::ldexp(1.0, 300), std::ldexp(1.0, -900), 0.0), 0);
+    const Real largest = std::numeric_limits<Real>::max();
+    MALLOY_CHECK_EQ(check_extreme(0.5, largest, 0.0, largest), 0);
+
+    // Coincident positive-coefficient edges are screened but have no axis.
+    World coincident{SimulationSettings{0.5}, mixed, std::vector<Body>(3)};
+    MALLOY_CHECK_TRUE(coincident.step().ok());
+    for (const auto& force : coincident.forces())
+    {
+        MALLOY_CHECK_TRUE(malloy::math::approx_equal(force, axis(0.0), 0.0));
+    }
+    World coincident_refused{SimulationSettings{1.0}, mixed, std::vector<Body>(3)};
+    MALLOY_CHECK_EQ(check_stability_refusal(coincident_refused, StepStatus::InvalidSettings), 0);
+    return 0;
+}
+
+template <class World, class Body, class Axis>
+int test_stability_validation(Axis axis)
+{
+    const Real nan = std::numeric_limits<Real>::quiet_NaN();
+    const Real inf = std::numeric_limits<Real>::infinity();
+    const std::vector<Body> close = {{axis(0.0), {}, 1.0},
+                                     {axis(1.0), {}, 1.0},
+                                     {axis(2.0), {}, 1.0}};
+    const std::vector<Body> distant = {{axis(0.0), {}, 1.0},
+                                       {axis(1e154), {}, 1.0},
+                                       {axis(-1e154), {}, 1.0}};
+    const Spring unstable = make_spring(0, 1, 1.0, 3.0, 0.0);
+    const Spring far = make_spring(1, 2, 1.0, 0.0, 0.0);
+    SpringNetwork both;
+    both.add(unstable);
+    both.add(far);
+    World unstable_first{SimulationSettings{1.0}, both, distant};
+    MALLOY_CHECK_EQ(check_stability_refusal(unstable_first, StepStatus::InvalidSettings), 0);
+
+    SpringNetwork far_first;
+    far_first.add(far);
+    far_first.add(unstable);
+    World far_world{SimulationSettings{1.0}, far_first, distant};
+    MALLOY_CHECK_EQ(check_stability_refusal(far_world, StepStatus::InvalidState), 0);
+
+    SpringNetwork same_edge;
+    same_edge.add(make_spring(1, 2, 1.0, 3.0, 0.0));
+    World same_edge_world{SimulationSettings{1.0}, same_edge, distant};
+    MALLOY_CHECK_EQ(check_stability_refusal(same_edge_world, StepStatus::InvalidState), 0);
+
+    for (const Spring malformed : {
+             make_spring(0, 0, 1.0, 1.0, 0.0),
+             make_spring(1, std::numeric_limits<std::size_t>::max(), 1.0, 1.0, 0.0),
+             make_spring(1, 2, 1.0, -1.0, 0.0),
+             make_spring(1, 2, 1.0, 1.0, nan)})
+    {
+        SpringNetwork bad_topology = both;
+        bad_topology.add(malformed);
+        World bad_world{SimulationSettings{1.0}, bad_topology, distant};
+        MALLOY_CHECK_TRUE(bad_world.validate() == StepStatus::InvalidState);
+        MALLOY_CHECK_TRUE(bad_world.step().status == StepStatus::InvalidState);
+        for (const Real dt : {0.0, -1.0, inf, nan})
+        {
+            World bad_dt{SimulationSettings{dt}, bad_topology, distant};
+            MALLOY_CHECK_TRUE(bad_dt.validate() == StepStatus::InvalidSettings);
+        }
+    }
+
+    auto bad_mass = close;
+    bad_mass.back().mass = 0.0;
+    const World invalid_mass{SimulationSettings{1.0}, both, bad_mass};
+    MALLOY_CHECK_TRUE(invalid_mass.validate() == StepStatus::InvalidState);
+    auto bad_velocity = close;
+    bad_velocity.back().velocity = axis(nan);
+    const World invalid_velocity{SimulationSettings{1.0}, both, bad_velocity};
+    MALLOY_CHECK_TRUE(invalid_velocity.validate() == StepStatus::InvalidState);
+
+    SpringNetwork inert;
+    inert.add(make_spring(0, 1, 0.0, 0.0, 0.0));
+    const Real denorm = std::numeric_limits<Real>::denorm_min();
+    World invalid_reduced{SimulationSettings{1.0}, inert,
+                          {{axis(0.0), {}, denorm}, {axis(1.0), {}, 1.0}}};
+    MALLOY_CHECK_EQ(check_stability_refusal(invalid_reduced, StepStatus::InvalidState), 0);
+
+    // After one successful step both bodies are valid, but the edge length
+    // can no longer be squared. A cached verdict must not hide the failure.
+    World growing{SimulationSettings{1.0}, inert,
+                  {{axis(-5e153), axis(-2e153), 1.0},
+                   {axis(5e153), axis(2e153), 1.0}}};
+    MALLOY_CHECK_TRUE(growing.step().ok());
+    MALLOY_CHECK_EQ(growing.tick_count(), std::uint64_t{1});
+    MALLOY_CHECK_EQ(check_stability_refusal(growing, StepStatus::InvalidState), 0);
+
+    auto input = close;
+    const World lvalue{SimulationSettings{0.5}, both, input};
+    const auto input_address = reinterpret_cast<std::uintptr_t>(input.data());
+    World rvalue{SimulationSettings{0.5}, both, std::move(input)};
+    // Compare the saved address as an integer without touching expired storage.
+    MALLOY_CHECK_TRUE(reinterpret_cast<std::uintptr_t>(rvalue.bodies().data()) != input_address);
+    auto other_input = close;
+    const World independent{SimulationSettings{0.5}, both, other_input};
+    other_input.front().mass = 0.001;
+    MALLOY_CHECK_NEAR(independent.bodies().front().mass, 1.0, 0.0);
+    MALLOY_CHECK_TRUE(independent.validate() == StepStatus::Ok);
+
+    World assigned{SimulationSettings{1.0}, inert,
+                   {{axis(0.0), axis(0.25), 1.0}, {axis(1.0), {}, 1.0}}};
+    MALLOY_CHECK_TRUE(assigned.step().ok());
+    World copied{assigned};
+    MALLOY_CHECK_EQ(copied.tick_count(), std::uint64_t{1});
+    assigned = unstable_first;
+    MALLOY_CHECK_EQ(assigned.bodies().size(), distant.size());
+    MALLOY_CHECK_EQ(check_stability_refusal(assigned, StepStatus::InvalidSettings), 0);
+    assigned = copied;
+    MALLOY_CHECK_EQ(assigned.bodies().size(), std::size_t{2});
+    MALLOY_CHECK_EQ(assigned.tick_count(), std::uint64_t{1});
+    MALLOY_CHECK_TRUE(malloy::math::approx_equal(assigned.bodies()[0].position, axis(0.25), 0.0));
+
+    World moved{std::move(assigned)};
+    MALLOY_CHECK_EQ(check_stability_refusal(assigned, StepStatus::InvalidSettings), 0);
+    MALLOY_CHECK_TRUE(moved.step().ok());
+    assigned = std::move(moved);
+    MALLOY_CHECK_EQ(assigned.tick_count(), std::uint64_t{2});
+    MALLOY_CHECK_EQ(check_stability_refusal(moved, StepStatus::InvalidSettings), 0);
+    World& same_world = assigned;
+    assigned = same_world;
+    assigned = std::move(same_world);
+    MALLOY_CHECK_EQ(assigned.tick_count(), std::uint64_t{2});
+    MALLOY_CHECK_TRUE(assigned.step().ok());
+    MALLOY_CHECK_TRUE(lvalue.validate() == StepStatus::Ok);
+    MALLOY_CHECK_TRUE(rvalue.validate() == StepStatus::Ok);
+    return 0;
+}
 } // namespace
 
 int main()
 {
+    const auto along_x = [](Real value) { return Vec2{value, 0.0}; };
+    const auto along_z = [](Real value) { return Vec3{0.0, 0.0, value}; };
+    MALLOY_CHECK_EQ((test_network_stability<SpringWorld, SpringBody2D>(along_x)), 0);
+    MALLOY_CHECK_EQ((test_network_stability<SpringWorld3D, SpringBody3D>(along_z)), 0);
+    MALLOY_CHECK_EQ((test_stability_validation<SpringWorld, SpringBody2D>(along_x)), 0);
+    MALLOY_CHECK_EQ((test_stability_validation<SpringWorld3D, SpringBody3D>(along_z)), 0);
+
     const Real eps = 1e-12;
     const Real inf = std::numeric_limits<Real>::infinity();
     const Real nan = std::numeric_limits<Real>::quiet_NaN();

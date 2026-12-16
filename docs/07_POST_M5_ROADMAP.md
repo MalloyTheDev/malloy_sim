@@ -99,18 +99,18 @@ Three gates, in order:
    2026-10-12:** CI was green on pull request #87, the owner merged it
    (`2910de8`), CI was green again on `main`, and the manual input and HiDPI
    checks were done (`CHANGELOG.md`, [M41], Verified after merge).
-2. **Correctness.** The measured numerical defects are fixed, each as its own
-   reviewed change with regression tests:
-   - the 3D rigid rotation update (forward Euler lets free rotation gain
-     energy without bound);
-   - the spring network timestep check (the per-spring check accepts networks
-     that diverge silently);
-   - [#86](https://github.com/MalloyTheDev/malloy_sim/issues/86),
-     [#67](https://github.com/MalloyTheDev/malloy_sim/issues/67),
-     [#63](https://github.com/MalloyTheDev/malloy_sim/issues/63) and
-     [#57](https://github.com/MalloyTheDev/malloy_sim/issues/57);
-   - a scoped decision on fast pairs passing through each other between
-     steps.
+2. **Correctness remains open.** Each numerical fix requires separate
+   review, regression tests and scientific documentation.
+   - The 3D rotation fix (#88, PR #91, `dcef752`) replaced forward Euler
+     with symmetric splitting. The contact geometry (#57, PR #102),
+     check harness (#63, PR #103) and template checks (#67, PR #104)
+     have also landed.
+   - Both spring worlds now enforce the [network timestep
+     bounds](04_NUMERIC_AND_PHYSICS_CONVENTIONS.md#spring-network-timesteps)
+     for stiffness and axial damping (#89).
+   - Physical inertia [#86](https://github.com/MalloyTheDev/malloy_sim/issues/86)
+     still needs the precession fixture corrected (#94). Fast pairs passing
+     through each other between steps still need a scoped decision (#90).
 3. **Library.** [#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)
    meets the acceptance criteria in ADR 0013, including a minimal external
    consumer: a separate project that installs the packages, links only
@@ -253,10 +253,9 @@ compared against a real run, documentation counts derived from the code, the
 layering test, resource caps on the scenario file, escaped error messages, and
 two fuzz targets (`docs/05`, `docs/06`). The open hardening work is tracked as
 issues, among them one shared `# check` evaluator so a user's own scenario
-checks can run ([#64](https://github.com/MalloyTheDev/malloy_sim/issues/64)),
-checks that cannot detect the behaviour they document
-([#67](https://github.com/MalloyTheDev/malloy_sim/issues/67)), and template
-coverage gaps ([#70](https://github.com/MalloyTheDev/malloy_sim/issues/70)). Continuous
+checks can run ([#64](https://github.com/MalloyTheDev/malloy_sim/issues/64))
+and template coverage gaps
+([#70](https://github.com/MalloyTheDev/malloy_sim/issues/70)). Continuous
 integration has run the builds, every test and a short fuzz run on every push
 since issue #66.
 

@@ -221,6 +221,23 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Fixed
 
+- Issue #89. Both spring worlds now refuse a fixed timestep that fails
+  the combined stiffness and damping bound for the network. The light
+  center of a three-body chain could previously send energy from 5e-9
+  to 1.72e198 in 200 successful steps. At dt 0.17 validation now returns
+  `InvalidSettings` before any step. At 0.14 the same chain passes.
+  - The conservative bound can refuse stable networks and values just
+    below the cutoff. Scaled arithmetic also handles extreme exponents
+    where the old pair calculation overflowed. See the proof and limits
+    in [docs/04](docs/04_NUMERIC_AND_PHYSICS_CONVENTIONS.md#spring-network-timesteps).
+  - Construction copies the bodies to protect the cached result from
+    aliases into an input vector. Rebuild callers for the changed class
+    layout. A moved-from world reports `InvalidSettings` until reassigned.
+    The force pass, integration order and shipped timesteps are unchanged.
+
+- Issue #98. The roadmap and proposed ADR 0013 now distinguish completed
+  correctness checks, including 3D rotation (#88), from remaining work.
+
 - Issue #67: four templates documented a result in prose that no `# check` line
   could detect, so each would still have passed with its headline behaviour
   broken. Twelve check lines were added, and every figure is measured rather

@@ -327,6 +327,13 @@ in `include/malloy/scenario/scenario.hpp`. A file that does not parse, defines
 nothing to simulate, or fails validation is refused with a message on stderr and
 exit code 1. With no argument, the terminal app runs the built-in scenarios shown above.
 
+Spring scenarios must use a fixed timestep small enough for the combined
+stiffness and damping of the entire network. If a previously accepted
+network now reports `invalid configuration`, check the
+[network timestep bounds](docs/04_NUMERIC_AND_PHYSICS_CONVENTIONS.md#spring-network-timesteps)
+and try a smaller `dt`. Compare results at the same simulated time when
+checking accuracy.
+
 ## Known limitations
 
 Open defects that a run of the shipped binary can hit. Each is tracked on
