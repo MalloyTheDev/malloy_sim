@@ -221,6 +221,14 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Fixed
 
+- Issue #94. The free-precession regression now uses a physical symmetric
+  top with principal moments (2, 2, 3). At axial spin 2 the transverse
+  spin turns 3 radians in the body frame over 3 time units. The test
+  measures that turn and checks world angular momentum. The tumbling and
+  overflow tests also use realizable moments so they can still exercise
+  their original checks when inertia validation is tightened (#86).
+  This changes no simulation or template.
+
 - Issue #89. Both spring worlds now refuse a fixed timestep that fails
   the combined stiffness and damping bound for the network. The light
   center of a three-body chain could previously send energy from 5e-9

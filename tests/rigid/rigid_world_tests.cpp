@@ -3215,59 +3215,68 @@ int main()
         //     neither axis of it, so it is a case the principal-axis statement
         //     does not cover and the eigenspace one does. ---
         {
+            const Real dt = 0.001;
+            const int steps = 3000;
+            const Real roundoff =
+                (64.0 * steps + 16.0) * std::numeric_limits<Real>::epsilon();
             RigidBody3D top;
-            top.inertia = Vec3{1.5, 1.5, 4.0}; // axisymmetric about z
+            top.inertia = Vec3{2.0, 2.0, 3.0}; // axisymmetric about z, with 3 < 2 + 2
             top.angular_velocity = Vec3{0.6, -0.8, 0.0};
 
             // In the eigenspace: I omega is a multiple of omega, so u is zero.
             const Vec3& w0 = top.angular_velocity;
             const Vec3 iw{top.inertia.x * w0.x, top.inertia.y * w0.y,
                           top.inertia.z * w0.z};
-            // Zero to rounding: the eigenspace relation is exact, but the
-            // hand-chosen components are not bit-exact in binary.
+            // Doubling either transverse component is exact, so the two
+            // products in the cross product have identical magnitudes.
             MALLOY_CHECK_TRUE(malloy::math::approx_equal(
-                malloy::math::cross(iw, w0), Vec3{}, 1e-15));
+                malloy::math::cross(iw, w0), Vec3{}, 0.0));
 
             // And along no principal axis: both in-plane components are
             // nonzero, which is what makes this a different case.
             MALLOY_CHECK_TRUE(std::abs(w0.x) > 0.1);
             MALLOY_CHECK_TRUE(std::abs(w0.y) > 0.1);
 
-            Rigid3DWorld world{SimulationSettings{0.001}, {top}};
+            Rigid3DWorld world{SimulationSettings{dt}, {top}};
             const Real energy_start = rotational_energy(world.bodies()[0]);
-            for (int i = 0; i < 3000; ++i)
+            MALLOY_CHECK_NEAR(energy_start, 1.0, roundoff);
+            for (int i = 0; i < steps; ++i)
             {
                 MALLOY_CHECK_TRUE(world.step().ok());
             }
             MALLOY_CHECK_TRUE(malloy::math::approx_equal(
-                world.bodies()[0].angular_velocity, Vec3(0.6, -0.8, 0.0), 0.0));
+                world.bodies()[0].angular_velocity, w0, 0.0));
             MALLOY_CHECK_NEAR(rotational_energy(world.bodies()[0]), energy_start, 0.0);
 
-            // Tilt the same body out of that plane and it precesses, so the
-            // exactness above is the eigenspace and not the inertia. The flow
-            // is exact for an axisymmetric body: wz is kept bit for bit, and
-            // (wx, wy) turn about z by Omega t, Omega = (Iz - Ix) / Ix wz, here
-            // 2.5 rad in 3 s (forward Euler grew the energy instead). The
-            // energy is kept to rounding, (64 N + 16) eps of itself.
+            // With wz = 2, the exact axisymmetric flow keeps wz and turns
+            // (wx, wy) in the body frame at Omega = (Iz - Ix) / Ix * wz.
+            // This gives one radian per unit time and a three-radian turn.
             RigidBody3D tilted = top;
-            tilted.angular_velocity = Vec3{0.6, -0.8, 0.5};
-            Rigid3DWorld drifting{SimulationSettings{0.001}, {tilted}};
-            const Real tilted_start = rotational_energy(drifting.bodies()[0]);
-            for (int i = 0; i < 3000; ++i)
+            tilted.angular_velocity.z = 2.0;
+            Rigid3DWorld drifting{SimulationSettings{dt}, {tilted}};
+            const Real tilted_start = rotational_energy(tilted);
+            const Vec3 momentum_start = spin_angular_momentum(tilted);
+            MALLOY_CHECK_NEAR(tilted_start, 7.0, roundoff * 7.0);
+            for (int i = 0; i < steps; ++i)
             {
                 MALLOY_CHECK_TRUE(drifting.step().ok());
             }
-            const Real machine_eps = std::numeric_limits<Real>::epsilon();
-            const Vec3& w = drifting.bodies()[0].angular_velocity;
-            const Real omega = (4.0 - 1.5) / 1.5 * 0.5;
-            const Real turned = omega * 3.0;
-            const Vec3 exact{0.6 * std::cos(turned) + 0.8 * std::sin(turned),
-                             0.6 * std::sin(turned) - 0.8 * std::cos(turned), 0.5};
-            MALLOY_CHECK_TRUE(malloy::math::approx_equal(w, exact, (64.0 * 3000 + 16.0) * machine_eps));
-            MALLOY_CHECK_NEAR(w.z, 0.5, 0.0);
-            MALLOY_CHECK_NEAR(rotational_energy(drifting.bodies()[0]), tilted_start,
-                              (64.0 * 3000 + 16.0) * machine_eps * tilted_start);
-            MALLOY_CHECK_TRUE(turned > 2.0); // it really went round
+            const RigidBody3D& out = drifting.bodies()[0];
+            const Vec3& w = out.angular_velocity;
+            const Real omega = (tilted.inertia.z - tilted.inertia.x) / tilted.inertia.x *
+                               tilted.angular_velocity.z;
+            const Real phase = omega * (steps * dt);
+            const Vec3 exact{w0.x * std::cos(phase) - w0.y * std::sin(phase),
+                             w0.x * std::sin(phase) + w0.y * std::cos(phase),
+                             tilted.angular_velocity.z};
+            MALLOY_CHECK_TRUE(malloy::math::approx_equal(w, exact, roundoff));
+            MALLOY_CHECK_NEAR(w.z, tilted.angular_velocity.z, 0.0);
+            MALLOY_CHECK_NEAR(rotational_energy(out), tilted_start, roundoff * tilted_start);
+            MALLOY_CHECK_TRUE(malloy::math::length(spin_angular_momentum(out) - momentum_start) <=
+                              roundoff * malloy::math::length(momentum_start));
+            const Real observed_turn = std::atan2(malloy::math::cross(w0, w).z,
+                                                  malloy::math::dot(w0, w));
+            MALLOY_CHECK_TRUE(observed_turn > 2.0);
         }
 
         // --- The world frame is not the body frame, and that is the whole
@@ -3354,7 +3363,7 @@ int main()
 
             RigidBody3D second;
             second.mass = 2.5;
-            second.inertia = Vec3{2.0, 0.5, 4.0};
+            second.inertia = Vec3{2.0, 2.5, 4.0};
             second.position = Vec3{1.0, 2.0, -1.0};
             second.velocity = Vec3{-0.1, 0.4, 0.6};
             second.angular_velocity = Vec3{-1.2, 0.3, 0.8};
@@ -3390,12 +3399,13 @@ int main()
 
             // Both bodies really are tumbling, so the run above is not a pair of
             // trivially exact principal-axis spins in disguise.
-            for (const RigidBody3D& body : world.bodies())
+            for (std::size_t i = 0; i < start.size(); ++i)
             {
+                const RigidBody3D& body = world.bodies()[i];
                 MALLOY_CHECK_TRUE(rotational_energy(body) > 0.0);
+                MALLOY_CHECK_FALSE(malloy::math::approx_equal(
+                    body.angular_velocity, start[i].angular_velocity, 1e-6));
             }
-            MALLOY_CHECK_FALSE(malloy::math::approx_equal(
-                world.bodies()[0].angular_velocity, first.angular_velocity, 1e-6));
 
             // The energy is the translational part plus the rotational part, to
             // rounding, and the translational part alone is exactly conserved.
@@ -3668,9 +3678,8 @@ int main()
             MALLOY_CHECK_TRUE(deviation[0] <= allowed[0]);
             MALLOY_CHECK_TRUE(deviation[1] <= allowed[1]);
 
-            // The angular momentum really did tilt into x, by more than a
-            // radian's worth, so the law is being tracked over real motion and
-            // not a body sitting still.
+            // The transverse angular momentum gained 1.2 over four time
+            // units, so the straight-line law is tested over a measurable change.
             MALLOY_CHECK_TRUE(tilt[0] > 1.0);
         }
 
@@ -3688,29 +3697,31 @@ int main()
             const Real dt = 0.001;
             const int steps = 3000;
 
-            const auto transverse_swing = [&](const Vec3& torque) {
+            const auto transverse_swing = [&](const Vec3& torque, Real& worst) {
                 RigidBody3D top;
                 top.inertia = Vec3{1.0, 1.0, 2.0};
                 top.angular_velocity = Vec3{0.0, 0.0, spin};
                 Rigid3DWorld world{SimulationSettings{dt}, {top},
                                    Rigid3DSettings{torque}};
-                Real worst = 0.0;
+                worst = 0.0;
                 for (int i = 0; i < steps; ++i)
                 {
-                    world.step();
+                    MALLOY_CHECK_TRUE(world.step().ok());
                     const Vec3 lw = spin_angular_momentum(world.bodies()[0]);
                     worst = std::fmax(worst, std::sqrt(lw.x * lw.x + lw.y * lw.y));
                 }
-                return worst;
+                return 0;
             };
 
             // Along z, the spin axis: the momentum stays along z, so the
             // transverse part barely moves.
-            const Real along = transverse_swing(Vec3{0.0, 0.0, magnitude});
+            Real along{};
+            MALLOY_CHECK_EQ(transverse_swing(Vec3(0.0, 0.0, magnitude), along), 0);
             // Across the spin, along x: the axis swings over.
-            const Real across = transverse_swing(Vec3{magnitude, 0.0, 0.0});
+            Real across{};
+            MALLOY_CHECK_EQ(transverse_swing(Vec3(magnitude, 0.0, 0.0), across), 0);
 
-            MALLOY_CHECK_TRUE(across > 1.0);        // a full radian of momentum
+            MALLOY_CHECK_TRUE(across > 1.0);        // transverse angular momentum reaches 1.5
             MALLOY_CHECK_TRUE(along < 0.05);        // essentially unmoved
             MALLOY_CHECK_TRUE(across > 50.0 * along); // and the two are not close
         }
@@ -7084,16 +7095,16 @@ int main()
             heavy.velocity = Vec3{0.0, 1e5, 0.0};
             MALLOY_CHECK_FALSE(heavy.is_valid());
 
-            // Each axis pairs with its OWN moment: a huge moment about an axis
-            // the body does not spin about is harmless, spinning about it is
-            // not.
+            // Two large, equal moments keep the triple physical. A spin on
+            // either large axis overflows the momentum norm, while the same
+            // spin on the small axis is valid.
             for (int axis = 0; axis < 3; ++axis)
             {
                 RigidBody3D stiff;
-                Vec3 inertia{1.0, 1.0, 1.0};
+                Vec3 inertia{1e300, 1e300, 1e300};
                 Vec3 spin{};
                 Vec3 other_spin{};
-                (axis == 0 ? inertia.x : axis == 1 ? inertia.y : inertia.z) = 1e300;
+                (axis == 0 ? inertia.y : axis == 1 ? inertia.z : inertia.x) = 1.0;
                 (axis == 0 ? spin.x : axis == 1 ? spin.y : spin.z) = 1e5;
                 (axis == 0 ? other_spin.y : axis == 1 ? other_spin.z : other_spin.x) = 1e5;
                 stiff.inertia = inertia;
@@ -7112,9 +7123,15 @@ int main()
             MALLOY_CHECK_TRUE(std::isfinite(0.5 * drifting.mass * 1e-140 * 1e-140));
             MALLOY_CHECK_FALSE(drifting.is_valid());
             RigidBody3D turning;
-            turning.inertia = Vec3{1.0, 1e300, 1.0};
+            turning.inertia = Vec3{1.0, 1e300, 1e300};
             turning.angular_velocity = Vec3{0.0, 1e-140, 0.0};
+            MALLOY_CHECK_TRUE(std::isfinite(rotational_energy(turning)));
+            const Vec3 turning_momentum = spin_angular_momentum(turning);
+            MALLOY_CHECK_TRUE(malloy::math::is_finite(turning_momentum));
+            MALLOY_CHECK_FALSE(malloy::math::is_squarable(turning_momentum));
             MALLOY_CHECK_FALSE(turning.is_valid());
+            turning.angular_velocity.y = 1e-160;
+            MALLOY_CHECK_TRUE(turning.is_valid());
 
             // At rest, or slow enough, a huge mass is a good body.
             RigidBody3D resting = huge;
