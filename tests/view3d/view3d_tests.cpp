@@ -260,8 +260,13 @@ int test_inertia_box()
     const Vec3 inertia{m / 3 * (h.y * h.y + h.z * h.z), m / 3 * (h.x * h.x + h.z * h.z),
                        m / 3 * (h.x * h.x + h.y * h.y)};
     MALLOY_CHECK_TRUE(math::approx_equal(inertia_box(inertia, m), h, 1e-12));
-    // gyroscope.scn: I_z = 2.5 > I_x + I_y = 2, which no solid has; clamped to
-    // a plate a twentieth as thick as it is wide.
+    // The gyroscope now has a positive thickness above the display floor.
+    const Vec3 top = inertia_box(Vec3{1.5, 1.5, 2.5}, 1.0);
+    MALLOY_CHECK_NEAR(top.x, std::sqrt(3.75), 1e-12);
+    MALLOY_CHECK_NEAR(top.y, std::sqrt(3.75), 1e-12);
+    MALLOY_CHECK_NEAR(top.z, std::sqrt(0.75), 1e-12);
+    // Direct calls can still supply impossible moments. Keep the defensive
+    // display floor even though world validation rejects this triple.
     const Vec3 g = inertia_box(Vec3{1.0, 1.0, 2.5}, 1.0);
     MALLOY_CHECK_TRUE(math::is_finite(g) && g.x > 0 && g.y > 0 && g.z > 0);
     MALLOY_CHECK_NEAR(g.x, std::sqrt(3.75), 1e-12);

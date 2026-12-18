@@ -80,7 +80,11 @@ struct RigidBody3D
     math::Vec3 half_extents{};
 
     // Valid when mass and all three principal moments are strictly positive and
-    // finite, the orientation is a unit quaternion, the radius is non-negative
+    // finite, and the principal moments satisfy the inertia triangle
+    // inequalities. Equality is allowed for planar distributions. For copies
+    // ordered a <= b <= c, a positive excess ((c - b) - a) divided by c may
+    // be at most 16 machine epsilons (docs/04). The component order is kept.
+    // The orientation is a unit quaternion, the radius is non-negative
     // and finite, the box half-extents are non-negative and finite, and
     // position, velocity and angular velocity are SQUARABLE rather than merely
     // finite (docs/04). And the body's own terms must not overflow (issue #51):

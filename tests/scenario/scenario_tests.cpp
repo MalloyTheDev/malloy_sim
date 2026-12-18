@@ -2202,13 +2202,27 @@ int main()
         // parser checks syntax only, and is then refused by the domain. Each
         // rule lives in exactly one place.
         std::istringstream in("type rigid3d\n"
-                              "rigid_body3d 1  1 0 3  0.5  0 0 0  0 0 1 0  0 0 0  1 0 0\n");
+                              "rigid_body3d 1  1 0 1  0.5  0 0 0  0 0 1 0  0 0 0  1 0 0\n");
         const ScenarioParseResult r = parse_scenario(in);
         MALLOY_CHECK_TRUE(r.ok);
         MALLOY_CHECK_FALSE(r.scenario.rigid_bodies3d[0].is_valid());
         malloy::rigid::Rigid3DWorld world{r.scenario.simulation,
                                           r.scenario.rigid_bodies3d};
         MALLOY_CHECK_TRUE(world.validate() == StepStatus::InvalidState);
+    }
+    {
+        // #86: positive finite moments still parse when they cannot describe
+        // a mass distribution. The constructed world rejects the semantics.
+        std::istringstream in("type rigid3d\n"
+                              "dt 0.001\n"
+                              "rigid_body3d 1  1 1 2.5  0  0 0 0  0 0 1 0  0 0 0  0 0 1\n");
+        const ScenarioParseResult r = parse_scenario(in);
+        MALLOY_CHECK_TRUE(r.ok);
+        MALLOY_CHECK_EQ(r.scenario.rigid_bodies3d.size(), std::size_t{1});
+        auto world = malloy::scenario::make_rigid3d_world(r.scenario);
+        MALLOY_CHECK_TRUE(world.validate() == StepStatus::InvalidState);
+        MALLOY_CHECK_TRUE(world.step().status == StepStatus::InvalidState);
+        MALLOY_CHECK_EQ(world.tick_count(), std::uint64_t{0});
     }
     // --- M21: the torque key, a world-frame setting for type rigid3d. ---
     {

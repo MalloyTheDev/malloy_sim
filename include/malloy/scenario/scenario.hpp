@@ -183,7 +183,9 @@ struct ScenarioParseResult
 //     Ix, Iy and Iz are the PRINCIPAL moments of inertia about the centre of
 //     mass, so the body frame is already the one in which the inertia is
 //     diagonal. Three equal moments are a sphere, two a symmetric top, three
-//     distinct ones a body that can tumble.
+//     distinct ones a body that can tumble. The world requires positive,
+//     finite moments. The largest must be at most the sum of the other
+//     two, allowing for rounding (docs/04). Flat plates are valid.
 //
 //     The orientation is given as an axis and an angle in radians rather than
 //     as a quaternion, because a hand-written quaternion is almost never a unit

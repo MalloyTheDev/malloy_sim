@@ -58,7 +58,7 @@ The pressures to resist are the ones the rules already name:
 | Gate | Passes when |
 |---|---|
 | **Publication** | M41 is reviewed; its Linux CI job has run green on a branch and pull request; the owner approves the merge. Manual input and HiDPI checks stay explicitly open until done. **Passed for M41 on 2026-10-12:** CI was green on pull request #87 and again on `main` after the owner merged it (`2910de8`), and the manual input and HiDPI checks were done (`CHANGELOG.md`, [M41], Verified after merge). |
-| **Correctness** | Each measured defect requires a separately reviewed fix, regression tests and scientific documentation. Implemented items include 3D rotation (#88, PR #91, `dcef752`), spring network validation (#89), template and harness checks (#67 and #63) and the box and sphere contact point (#57). The precession fixture is corrected (#94). Physical inertia validation (#86) remains open. Fast-pair tunneling (#90) still needs a scoped decision between a documented envelope, a margin and continuous detection. |
+| **Correctness** | Each measured defect requires a separately reviewed fix, regression tests and scientific documentation. Implemented items include 3D rotation (#88, PR #91, `dcef752`), spring network validation (#89), template and harness checks (#67 and #63) and the box and sphere contact point (#57). The precession fixture is corrected (#94). The mass builders normalize accepted frames (#105) and 3D bodies enforce the principal moment inequalities (#86). Fast-pair tunneling (#90) still needs a scoped decision between a documented envelope, a margin and continuous detection. |
 | **Library** | #82 meets the acceptance criteria in section 5, including the minimal external consumer test: a separate CMake project that installs the packages, finds them with `find_package`, links only `malloy::nbody`, and reproduces a verified N-body test case directly through the installed public API, without the scenario dispatcher or the repository source tree. |
 
 **After the gates,** work is scheduled by dependency, not in a fixed sequence:
@@ -277,9 +277,10 @@ scheduler, a coupling runtime or a speculative foundation library (rules 10 to
 
 - **Foundation libraries first** (the audit's catalog of about ten). It would
   create empty or single-consumer libraries, which rules 10 and 11 forbid.
-- **Packaging (#82) before correctness.** It would publish an API whose
-  validation (#86) and template numbers (the rotation and spring fixes) are
-  about to change.
+- **Packaging (#82) before correctness.** The rotation and inertia fixes
+  changed template results, and the spring and inertia checks changed which
+  inputs are accepted. The fast-pair contract (#90) still needs a decision
+  before publishing a versioned API.
 - **A coupled-domain runtime or engine kernel.** That is rule 12 and ADR 0006.
   Couplers are example applications. Reading each domain's own tallies serves
   diagnostics; conservative coupling would need its own approved exchange
@@ -292,7 +293,7 @@ scheduler, a coupling runtime or a speculative foundation library (rules 10 to
 ## Consequences
 
 **Template checks.** The rotation fix updated the late-step rotation checks.
-Physical inertia (#86) will require revisiting `gyroscope.scn`. The spring
+The inertia fix (#86) updated the gyroscope and its energy checks. The spring
 check can refuse previously accepted inputs. Both shipped spring templates
 retain their numbers. Record each change and its reason in `CHANGELOG.md`
 and recheck terminal and viewer parity.

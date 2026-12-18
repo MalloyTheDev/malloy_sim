@@ -147,6 +147,32 @@ for failure after each calculation. Combining a zero-mass operand with
 another part returns the other part unchanged, so a later merge can
 hide an earlier error.
 
+### Physical principal moments
+
+A 3D rigid body's principal moments about its center of mass must be
+positive and finite. They must also satisfy each triangle inequality
+(#86). For example, `Ix + Iy - Iz = 2 integral z² dm >= 0`. Equality
+is possible for a flat plate. This condition concerns the distribution
+of mass. It does not require a particular collider.
+
+For the check only, order the moments as `a <= b <= c`. The largest is
+the only possible offending moment. Compute `excess = (c - b) - a`.
+If it is positive, reject when `excess / c > 16 epsilon`, where epsilon
+is the distance from 1 to the next larger binary64 number. This avoids
+overflow from adding large moments. The comparison uses the rounded
+operations in that order. Values extremely close to the cutoff can
+fall on either side of the exact real-number comparison.
+
+The allowance accommodates roundoff from forming and diagonalizing
+inertia tensors for thin boxes. It admits very small violations and
+does not bound cancellation in an arbitrary mesh. Accepted moments
+remain unchanged. A violation returns `InvalidState` before stepping.
+
+Passing the check does not guarantee that all intermediate values
+are representable. For example, a resting body with three moments of
+`1e-309` can pass validation and fail its first step when the reciprocal
+overflows ([#106](https://github.com/MalloyTheDev/malloy_sim/issues/106)).
+
 ## Spring network timesteps
 
 Both spring worlds check the complete network before taking a fixed step

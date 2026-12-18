@@ -1397,6 +1397,20 @@ bool RigidBody3D::is_valid() const
         return false;
     }
 
+    // For ordered positive principal moments only c <= a + b needs checking.
+    // Subtraction avoids overflowing the sum, and dividing by c keeps the
+    // roundoff allowance relative even for subnormal moments (docs/04).
+    std::array<math::Real, 3> moments{inertia.x, inertia.y, inertia.z};
+    std::sort(moments.begin(), moments.end());
+    const auto& [a, b, c] = moments;
+    const math::Real excess = (c - b) - a;
+    constexpr math::Real inertia_roundoff =
+        math::Real{16} * std::numeric_limits<math::Real>::epsilon();
+    if (excess > math::Real{0} && excess / c > inertia_roundoff)
+    {
+        return false;
+    }
+
     // The body's own linear momentum m v and spin angular momentum (each moment
     // times its w) must be SQUARABLE too (issue #51). A squarable velocity is
     // not enough once the mass or a moment is huge: mass and moments 1e300 at

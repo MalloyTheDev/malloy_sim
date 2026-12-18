@@ -5,6 +5,8 @@
 #include <malloy/sim_core/sim_core.hpp>
 #include <test_check.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -2304,6 +2306,85 @@ int main()
             MALLOY_CHECK_FALSE(huge_spin.is_valid());
         }
 
+        // --- #86: every positive principal moment is at most the sum of the
+        //     other two, up to a relative allowance for floating-point error.
+        //     A planar distribution sits at equality. ---
+        {
+            const auto accepts = [](const Vec3& moments) {
+                RigidBody3D body;
+                body.inertia = moments;
+                return body.is_valid();
+            };
+            const auto higher = [inf3](Real moment, int count) {
+                for (int i = 0; i < count; ++i)
+                {
+                    moment = std::nextafter(moment, inf3);
+                }
+                return moment;
+            };
+
+            for (const Real largest : {2.5, 3.0, 4.0})
+            {
+                std::array<Real, 3> moments{1.0, 2.0, largest};
+                do
+                {
+                    const Vec3 original{moments[0], moments[1], moments[2]};
+                    RigidBody3D body;
+                    body.inertia = original;
+                    MALLOY_CHECK_TRUE(body.is_valid() == (largest < 4.0));
+                    MALLOY_CHECK_TRUE(malloy::math::approx_equal(body.inertia, original, 0.0));
+                } while (std::next_permutation(moments.begin(), moments.end()));
+            }
+            MALLOY_CHECK_FALSE(accepts(Vec3{1.0, 1.0, 2.5})); // old gyroscope
+            MALLOY_CHECK_TRUE(accepts(Vec3{1.5, 1.5, 2.5}));
+            MALLOY_CHECK_TRUE(accepts(Vec3{0.1, 0.7, 0.8})); // decimal planar moments
+
+            // The same allowance applies to very small and large bodies.
+            // At 2.5, 20 upward steps have a relative excess below 16
+            // epsilons, while 21 exceed it. Counting a fixed number of steps
+            // would disagree.
+            for (const Real scale : {0x1p-900, 1.0, 0x1p900})
+            {
+                MALLOY_CHECK_TRUE(accepts(Vec3{scale, scale, higher(2.0 * scale, 16)}));
+                MALLOY_CHECK_FALSE(accepts(Vec3{scale, scale, higher(2.0 * scale, 17)}));
+                MALLOY_CHECK_TRUE(accepts(Vec3{scale, 1.5 * scale, higher(2.5 * scale, 20)}));
+                MALLOY_CHECK_FALSE(accepts(Vec3{scale, 1.5 * scale, higher(2.5 * scale, 21)}));
+            }
+
+            // Pin the written order of the binary64 operations at the boundary.
+            // The exact ratios are 16 and 16.25 epsilons, respectively.
+            // The computed ratios are 16.25 and 16, reversing these decisions.
+            constexpr Real half_epsilon = 0x1p-53;
+            MALLOY_CHECK_FALSE(accepts(Vec3{1.0 - 61.0 * half_epsilon,
+                                            1.0 - 3.0 * half_epsilon, 2.0}));
+            MALLOY_CHECK_TRUE(accepts(Vec3{1.0 - 64.0 * half_epsilon,
+                                           1.0 - half_epsilon, 2.0}));
+
+            const Real maximum = std::numeric_limits<Real>::max();
+            MALLOY_CHECK_TRUE(accepts(Vec3{maximum, maximum, maximum}));
+            MALLOY_CHECK_FALSE(accepts(Vec3{maximum / 4.0, maximum / 4.0, maximum}));
+            const Real tiny = std::numeric_limits<Real>::denorm_min();
+            MALLOY_CHECK_TRUE(accepts(Vec3{tiny, tiny, 2.0 * tiny}));
+            MALLOY_CHECK_FALSE(accepts(Vec3{tiny, tiny, 3.0 * tiny}));
+
+            // The direct moments and a rotated thin-box reconstruction must
+            // both produce usable bodies. This tilted fixture exercises
+            // roundoff from the rotation matrix and the eigensolve together.
+            const Vec3 half_widths{0.39737784781454244, 1.041676007890119, 0x1p-36};
+            const Quat tilt{0.036307889994967903,
+                            Vec3{0.95736696036207858, 0.27407076872416958,
+                                 0.083758307421594708}};
+            MALLOY_CHECK_TRUE(malloy::math::is_unit(tilt));
+            const auto properties =
+                malloy::rigid::mass_properties_3d(malloy::rigid::SolidBox{
+                    Vec3{}, half_widths, tilt, 1.0});
+            RigidBody3D direct;
+            direct.mass = properties.mass;
+            direct.inertia = malloy::rigid::box_inertia(half_widths, direct.mass);
+            MALLOY_CHECK_TRUE(direct.is_valid());
+            MALLOY_CHECK_TRUE(malloy::rigid::rigid_body_from(properties).is_valid());
+        }
+
         // --- A world with bad settings or a bad body reports it and changes
         //     nothing. ---
         {
@@ -2328,6 +2409,37 @@ int main()
             MALLOY_CHECK_TRUE(bad_body.validate() == StepStatus::InvalidState);
             MALLOY_CHECK_TRUE(bad_body.step().status == StepStatus::InvalidState);
             MALLOY_CHECK_EQ(bad_body.tick_count(), std::uint64_t{0});
+
+            // Put the impossible body second so a partial update of a valid
+            // predecessor would also be visible.
+            RigidBody3D impossible = start;
+            impossible.inertia = Vec3{1.0, 1.0, 2.5};
+            impossible.position = Vec3{1.0, 2.0, 3.0};
+            impossible.orientation =
+                malloy::math::from_axis_angle(Vec3{1.0, 2.0, 0.0}, 0.5);
+            const std::vector<RigidBody3D> initial{start, impossible};
+            Rigid3DWorld bad_inertia{SimulationSettings{0.001}, initial};
+            for (int attempt = 0; attempt < 2; ++attempt)
+            {
+                MALLOY_CHECK_TRUE(bad_inertia.validate() == StepStatus::InvalidState);
+                MALLOY_CHECK_TRUE(bad_inertia.step().status == StepStatus::InvalidState);
+                MALLOY_CHECK_EQ(bad_inertia.tick_count(), std::uint64_t{0});
+                MALLOY_CHECK_NEAR(bad_inertia.elapsed_time(), 0.0, 0.0);
+                MALLOY_CHECK_EQ(bad_inertia.bodies().size(), initial.size());
+                for (std::size_t i = 0; i < initial.size(); ++i)
+                {
+                    const RigidBody3D& actual = bad_inertia.bodies()[i];
+                    const RigidBody3D& expected = initial[i];
+                    using malloy::math::approx_equal;
+                    MALLOY_CHECK_TRUE(approx_equal(actual.inertia, expected.inertia, 0.0));
+                    MALLOY_CHECK_TRUE(approx_equal(actual.position, expected.position, 0.0));
+                    MALLOY_CHECK_TRUE(approx_equal(actual.velocity, expected.velocity, 0.0));
+                    MALLOY_CHECK_TRUE(
+                        approx_equal(actual.orientation, expected.orientation, 0.0));
+                    MALLOY_CHECK_TRUE(
+                        approx_equal(actual.angular_velocity, expected.angular_velocity, 0.0));
+                }
+            }
 
             Rigid3DWorld fine{SimulationSettings{0.001}, {start}};
             MALLOY_CHECK_TRUE(fine.validate() == StepStatus::Ok);

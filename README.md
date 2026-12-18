@@ -334,6 +334,13 @@ network now reports `invalid configuration`, check the
 and try a smaller `dt`. Compare results at the same simulated time when
 checking accuracy.
 
+For a `rigid_body3d` record, supply positive finite principal moments
+about the center of mass. The largest cannot exceed the sum of the
+other two beyond the [rounding allowance](docs/04_NUMERIC_AND_PHYSICS_CONVENTIONS.md#physical-principal-moments).
+Equality is valid for an ideal plate. Older inputs with impossible
+moments now fail validation before stepping. Recalculate the moments
+from the mass distribution if this happens.
+
 ## Known limitations
 
 Open defects that a run of the shipped binary can hit. Each is tracked on

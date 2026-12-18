@@ -174,9 +174,8 @@ std::array<Vec3, 8> box_corners(const Vec3& center, const Quat& orientation,
 // from I_x = m (b^2 + c^2) / 3 and its two siblings, a^2 = 3 (I_y + I_z - I_x)
 // / (2 m). Used to draw a rigid body that has no collider, so its rotation is
 // visible and the drawn shape has its inertia. A moment triple that breaks the
-// triangle inequality (gyroscope.scn: I_z > I_x + I_y) has no such box, and a
-// flat plate has a zero half-width, so every half-width is held to at least
-// `min_fraction` of the largest.
+// triangle inequality has no such box. A flat plate has a zero half-width.
+// For visibility every half-width is at least `min_fraction` of the largest.
 Vec3 inertia_box(const Vec3& inertia, Real mass, Real min_fraction = 0.05);
 
 // Two unit tangents with (u, v, normal) right-handed, for a unit normal, by a

@@ -108,10 +108,11 @@ Three gates, in order:
    - Both spring worlds now enforce the [network timestep
      bounds](04_NUMERIC_AND_PHYSICS_CONVENTIONS.md#spring-network-timesteps)
      for stiffness and axial damping (#89).
-   - The free-precession test now uses physical moments (#94). Enforcing
-     physical inertia [#86](https://github.com/MalloyTheDev/malloy_sim/issues/86)
-     and updating the gyroscope template remain open. Fast pairs passing
-     through each other between steps still need a scoped decision (#90).
+   - The free-precession test now uses physical moments (#94). Mass
+     builders normalize accepted frames (#105). The rigid world checks
+     the principal moments and the gyroscope uses a physical body (#86).
+   - Fast pairs passing through each other between steps still need a
+     scoped decision (#90).
 3. **Library.** [#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)
    meets the acceptance criteria in ADR 0013, including a minimal external
    consumer: a separate project that installs the packages, links only

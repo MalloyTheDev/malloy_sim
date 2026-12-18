@@ -221,6 +221,15 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Fixed
 
+- Issue #86. A 3D rigid body with impossible principal moments now fails
+  validation before a step. The check allows equality for a flat plate
+  and a relative rounding allowance of 16 binary64 epsilons (docs/04).
+  The gyroscope's transverse moments rose from 1 to 1.5 to satisfy the
+  inequalities while keeping its axial moment, initial energy and initial
+  momentum. Its energy at time 12 changes from 49.60813138 to 49.60876613.
+  The template also checks axial spin against a separate rotation of the
+  symmetry axis. The integration method and timestep are unchanged.
+
 - Issue #105. Box and compound mass calculations now normalize accepted
   orientations before rotating inertia tensors. A small error in quaternion
   length could otherwise change the principal moments of a thin box.
