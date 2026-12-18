@@ -132,6 +132,21 @@ What this gives, and its limits:
   cap. A body much heavier than the one under it (1e4 times) still sinks,
   slowly and without gaining energy.
 
+## Principal frames for 3D mass properties
+
+A change of frame rotates the inertia tensor without changing its
+principal moments. For a solid box or a pair of positive-mass parts,
+the builder checks each input orientation with `math::is_unit` and
+normalizes the accepted quaternion before forming `R diag(I) R^T`.
+The unit check allows a squared norm error of 1e-12. Using that input
+directly can stretch the axes enough to give impossible moments for a
+thin plate (#105).
+
+An invalid frame in either calculation gives a zero-mass result. Check
+for failure after each calculation. Combining a zero-mass operand with
+another part returns the other part unchanged, so a later merge can
+hide an earlier error.
+
 ## Spring network timesteps
 
 Both spring worlds check the complete network before taking a fixed step

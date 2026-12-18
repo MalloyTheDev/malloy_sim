@@ -221,6 +221,13 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Fixed
 
+- Issue #105. Box and compound mass calculations now normalize accepted
+  orientations before rotating inertia tensors. A small error in quaternion
+  length could otherwise change the principal moments of a thin box.
+  Combining two positive masses with an invalid frame returns zero mass.
+  Check that result before adding more parts, since a zero-mass operand
+  still returns the other part unchanged.
+
 - Issue #94. The free-precession regression now uses a physical symmetric
   top with principal moments (2, 2, 3). At axial spin 2 the transverse
   spin turns 3 radians in the body frame over 3 time units. The test

@@ -99,6 +99,14 @@ bool mesh_is_valid(const SolidMesh& mesh)
     return true;
 }
 
+math::Mat3 tensor_in_lab_frame(const math::Vec3& moments, const math::Quat& orientation)
+{
+    // Callers have checked is_unit. Its tolerance admits small norm errors,
+    // which would otherwise stretch the axes of the rotation matrix.
+    const math::Mat3 rotation = math::to_mat3(math::normalize(orientation));
+    return rotation * math::diagonal3(moments) * math::transpose(rotation);
+}
+
 // Turn a mass, a centre of mass, and an inertia tensor about that centre into
 // principal moments and a principal frame. The one place the diagonalization
 // happens, shared by every builder.
@@ -177,11 +185,7 @@ MassProperties3D mass_properties_3d(const SolidBox& box)
     const math::Vec3 h = box.half_extents;
     const math::Real mass = box.density * math::Real{8} * h.x * h.y * h.z;
     const math::Vec3 own = box_inertia(h, mass);
-    // Carry the box-frame diagonal into the lab frame: R diag(own) R^T.
-    const math::Mat3 rotation = math::to_mat3(box.orientation);
-    const math::Mat3 tensor =
-        rotation * math::diagonal3(own) * math::transpose(rotation);
-    return finalize(mass, box.center, tensor);
+    return finalize(mass, box.center, tensor_in_lab_frame(own, box.orientation));
 }
 
 math::Vec3 box_inertia(const math::Vec3& half_extents, math::Real mass)
@@ -297,6 +301,10 @@ MassProperties3D combine(const MassProperties3D& a, const MassProperties3D& b)
     {
         return a;
     }
+    if (!math::is_unit(a.orientation) || !math::is_unit(b.orientation))
+    {
+        return MassProperties3D{};
+    }
 
     const math::Real total_mass = a.mass + b.mass;
     const math::Vec3 center_of_mass =
@@ -305,9 +313,7 @@ MassProperties3D combine(const MassProperties3D& a, const MassProperties3D& b)
     // Each part's tensor about ITS OWN centre, reconstructed from its principal
     // moments and frame, then shifted to the shared centre by parallel-axis.
     const auto shifted = [&](const MassProperties3D& part) {
-        const math::Mat3 rotation = math::to_mat3(part.orientation);
-        const math::Mat3 own =
-            rotation * math::diagonal3(part.inertia) * math::transpose(rotation);
+        const math::Mat3 own = tensor_in_lab_frame(part.inertia, part.orientation);
         const math::Vec3 offset = part.center_of_mass - center_of_mass;
         const math::Real distance_squared = math::dot(offset, offset);
         return own + (math::diagonal3(math::Vec3{distance_squared, distance_squared,

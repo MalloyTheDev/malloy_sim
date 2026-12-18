@@ -4914,6 +4914,79 @@ int main()
             MALLOY_CHECK_TRUE(!approx_equal(expected, diagonal3(own), 1e-6));
         }
 
+        // #105: a quaternion admitted by is_unit still needs normalization
+        // before changing frame. A half-turn keeps these diagonal tensors
+        // unchanged. An unnormalized half-turn stretches two of their axes.
+        {
+            constexpr Real thin = 0x1p-36;
+            constexpr Real norm_error = 0x1p-43;
+            const Real relative_budget = 32.0 * std::numeric_limits<Real>::epsilon();
+            const Real mass = 8.0 * thin;
+            const Real across = mass * (1.0 + thin * thin) / 3.0;
+            const Real largest = 2.0 * mass / 3.0;
+            const Real budget = relative_budget * largest;
+            const Vec3 center{2.0, -1.0, 0.5};
+            const Vec3 sorted{across, across, largest};
+            struct ThinBox
+            {
+                Vec3 half;
+                Vec3 lab_moments;
+            };
+            const ThinBox boxes[] = {
+                {{thin, 1.0, 1.0}, {largest, across, across}},
+                {{1.0, thin, 1.0}, {across, largest, across}},
+                {{1.0, 1.0, thin}, {across, across, largest}},
+            };
+            for (const ThinBox& box : boxes)
+            {
+                for (const Real norm : {1.0 - norm_error, 1.0 + norm_error})
+                {
+                    // An undershoot about z on the thin-z box shrinks both
+                    // smaller moments and violates the triangle inequality.
+                    for (const Vec3 axis : {Vec3{1.0, 0.0, 0.0}, Vec3{0.0, 0.0, 1.0}})
+                    {
+                        const Quat frame{0.0, norm * axis};
+                        MALLOY_CHECK_TRUE(malloy::math::is_unit(frame));
+                        const MassProperties3D mp =
+                            mass_properties_3d(SolidBox{center, box.half, frame, 1.0});
+                        MALLOY_CHECK_NEAR(mp.mass, mass, 0.0);
+                        MALLOY_CHECK_TRUE(approx_equal(mp.center_of_mass, center, 0.0));
+                        MALLOY_CHECK_TRUE(approx_equal(mp.inertia, sorted, budget));
+                        MALLOY_CHECK_TRUE(
+                            approx_equal(tensor_of(mp), diagonal3(box.lab_moments), budget));
+                        MALLOY_CHECK_TRUE((mp.inertia.z - mp.inertia.y) - mp.inertia.x <= budget);
+                        MALLOY_CHECK_TRUE(rigid_body_from(mp).is_valid());
+                    }
+                }
+            }
+
+            // A 45-degree turn about z mixes distinct x and y
+            // moments. Its lab tensor has a nonzero xy entry even after the
+            // supplied quaternion is rescaled to a unit frame.
+            const Vec3 half{1.0, 2.0, thin};
+            const Real tilted_mass = 2.0 * mass;
+            const Real ix = tilted_mass * (4.0 + thin * thin) / 3.0;
+            const Real iy = tilted_mass * (1.0 + thin * thin) / 3.0;
+            const Real iz = 5.0 * tilted_mass / 3.0;
+            const Real mid = 0.5 * (ix + iy);
+            const Real off = 0.5 * (ix - iy);
+            const Mat3 expected{{mid, off, 0.0}, {off, mid, 0.0}, {0.0, 0.0, iz}};
+            const Quat tilt = from_axis_angle(Vec3{0.0, 0.0, 1.0}, pi / 4.0);
+            for (const Real norm : {1.0 - norm_error, 1.0 + norm_error})
+            {
+                const Quat frame = norm * tilt;
+                MALLOY_CHECK_TRUE(malloy::math::is_unit(frame));
+                const MassProperties3D mp =
+                    mass_properties_3d(SolidBox{center, half, frame, 1.0});
+                const Real tilted_budget = relative_budget * iz;
+                MALLOY_CHECK_NEAR(mp.mass, tilted_mass, 0.0);
+                MALLOY_CHECK_TRUE(approx_equal(mp.center_of_mass, center, 0.0));
+                MALLOY_CHECK_TRUE(approx_equal(mp.inertia, Vec3{iy, ix, iz}, tilted_budget));
+                MALLOY_CHECK_TRUE(approx_equal(tensor_of(mp), expected, tilted_budget));
+                MALLOY_CHECK_TRUE(rigid_body_from(mp).is_valid());
+            }
+        }
+
         // --- combine against the M25 list path: two spheres combined one at a
         //     time must equal the same two built together in one list. The list
         //     path never calls combine, so this pins combine's tensor
@@ -4972,6 +5045,49 @@ int main()
             MALLOY_CHECK_NEAR(right.mass, a.mass, 0.0);
             MALLOY_CHECK_TRUE(approx_equal(right.center_of_mass, a.center_of_mass, 0.0));
             MALLOY_CHECK_TRUE(approx_equal(right.inertia, a.inertia, 0.0));
+        }
+
+        // #105 also applies to externally supplied compound frames. The
+        // half-turn leaves the part tensor unchanged. The offset of 1/2 from
+        // the common centre adds 1/4 to both transverse moments for each part.
+        {
+            const Quat half_turn{0.0, Vec3{1.0 + 0x1p-43, 0.0, 0.0}};
+            MALLOY_CHECK_TRUE(malloy::math::is_unit(half_turn));
+            const Vec3 moments{1.0, 1.0, 2.0};
+            const MassProperties3D a{1.0, Vec3{-0.5, 0.0, 0.0}, moments, half_turn};
+            const MassProperties3D b{1.0, Vec3{0.5, 0.0, 0.0}, moments, Quat{}};
+            const Vec3 expected{2.0, 2.5, 4.5};
+            const Real budget = 32.0 * std::numeric_limits<Real>::epsilon() * expected.z;
+            for (const MassProperties3D& together : {combine(a, b), combine(b, a)})
+            {
+                MALLOY_CHECK_NEAR(together.mass, 2.0, 0.0);
+                MALLOY_CHECK_TRUE(approx_equal(together.center_of_mass, Vec3{}, 0.0));
+                MALLOY_CHECK_TRUE(approx_equal(together.inertia, expected, budget));
+                MALLOY_CHECK_TRUE(approx_equal(tensor_of(together), diagonal3(expected), budget));
+                MALLOY_CHECK_TRUE(rigid_body_from(together).is_valid());
+            }
+
+            const MassProperties3D empty{};
+            for (const Quat malformed : {Quat{0.0, Vec3{}},
+                                         Quat{nan, Vec3{}},
+                                         Quat{0.0, Vec3{1.0 + 0x1p-38, 0.0, 0.0}}})
+            {
+                MassProperties3D invalid = a;
+                invalid.orientation = malformed;
+                MALLOY_CHECK_NEAR(combine(invalid, b).mass, 0.0, 0.0);
+                MALLOY_CHECK_NEAR(combine(b, invalid).mass, 0.0, 0.0);
+                MALLOY_CHECK_NEAR(combine(invalid, empty).mass, invalid.mass, 0.0);
+                MALLOY_CHECK_NEAR(combine(empty, invalid).mass, invalid.mass, 0.0);
+            }
+
+            // The identity returns the original near-unit frame unchanged.
+            for (const MassProperties3D& part : {combine(a, empty), combine(empty, a)})
+            {
+                MALLOY_CHECK_NEAR(part.mass, a.mass, 0.0);
+                MALLOY_CHECK_TRUE(approx_equal(part.center_of_mass, a.center_of_mass, 0.0));
+                MALLOY_CHECK_TRUE(approx_equal(part.inertia, a.inertia, 0.0));
+                MALLOY_CHECK_TRUE(approx_equal(part.orientation, a.orientation, 0.0));
+            }
         }
 
         // --- combine is associative up to eigenvalue ordering: three parts of

@@ -95,11 +95,11 @@ struct MassProperties3D
 // number. This mirrors the 2D convention.
 MassProperties3D mass_properties_3d(const std::vector<SolidSphere>& parts);
 
-// The mass properties of a single solid box. Three distinct moments,
+// The mass properties of a single solid box. The principal moments are
 // (1/12) m (w_j^2 + w_k^2) about each of its own axes (w the full widths),
-// carried into the lab frame by its orientation. Invalid input yields a
-// zero-mass result. A single sphere goes through the list overload above (a
-// one-element vector); only the box, a distinct type, needs its own.
+// carried into the lab frame by its orientation, normalized after passing
+// math::is_unit. Invalid input yields a zero-mass result. A single sphere
+// goes through the list overload above (a one-element vector).
 MassProperties3D mass_properties_3d(const SolidBox& box);
 
 // The moments of a solid uniform box of `mass` about its OWN axes, in the box's
@@ -146,7 +146,10 @@ MassProperties3D mass_properties_3d(const SolidMesh& mesh);
 // eigenvalue ordering, so the order parts are given in does not matter.
 //
 // A zero-mass operand is the identity: it returns the other unchanged, so a
-// fold over parts can start from an empty body.
+// fold over parts can start from an empty body. For two positive-mass operands,
+// each frame must pass math::is_unit and is then normalized when reconstructing
+// its tensor. A malformed frame yields a zero-mass result. Check that result
+// before folding it into another part, since zero mass is the identity.
 MassProperties3D combine(const MassProperties3D& a, const MassProperties3D& b);
 
 // Build a RigidBody3D at rest (no velocity, no spin) from mass properties: the
