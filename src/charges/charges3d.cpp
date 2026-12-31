@@ -21,7 +21,7 @@ bool ChargedParticle3D::is_valid() const
 
 bool Charge3DSettings::is_valid() const
 {
-    return math::is_finite(k) && math::is_squarable(electric) &&
+    return k >= math::Real{0} && math::is_finite(k) && math::is_squarable(electric) &&
            math::is_squarable(magnetic) && softening >= math::Real{0} &&
            math::is_finite(softening) && math::is_finite(softening * softening);
 }

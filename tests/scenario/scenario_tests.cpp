@@ -2007,6 +2007,46 @@ int main()
         MALLOY_CHECK_FALSE(parse_scenario(in).ok);
     }
 
+    // Issue #108: a negative Coulomb constant is syntactically a number,
+    // but a real-physics world made by the shared run layer refuses it.
+    // Zero still disables pair forces; signed particle charges are legal.
+    for (const char* value : {"-1", "0", "1"})
+    {
+        const std::string setting = std::string("coulomb ") + value + "\n";
+        std::istringstream in2("type charges\n" + setting +
+                               "charge 1 -2 -1 0 0 0\ncharge 1 3 1 0 0 0\n");
+        const ScenarioParseResult r2 = parse_scenario(in2);
+        MALLOY_CHECK_TRUE(r2.ok);
+        auto w2 = malloy::scenario::make_charge_world(r2.scenario);
+        const StepStatus expected = value[0] == '-' ? StepStatus::InvalidSettings : StepStatus::Ok;
+        MALLOY_CHECK_TRUE(w2.validate() == expected);
+        MALLOY_CHECK_TRUE(w2.step().status == expected);
+        MALLOY_CHECK_EQ(w2.tick_count(), std::uint64_t{expected == StepStatus::Ok ? 1U : 0U});
+        MALLOY_CHECK_EQ(w2.particles().front().charge, -2.0);
+        MALLOY_CHECK_EQ(w2.particles().back().charge, 3.0);
+        if (value[0] == '0')
+        {
+            MALLOY_CHECK_EQ(w2.particles().front().position.x, -1.0);
+            MALLOY_CHECK_EQ(w2.particles().back().position.x, 1.0);
+        }
+
+        std::istringstream in3("type charges3d\n" + setting +
+                               "charge3 1 -2 -1 0 0 0 0 0\ncharge3 1 3 1 0 0 0 0 0\n");
+        const ScenarioParseResult r3 = parse_scenario(in3);
+        MALLOY_CHECK_TRUE(r3.ok);
+        auto w3 = malloy::scenario::make_charge3d_world(r3.scenario);
+        MALLOY_CHECK_TRUE(w3.validate() == expected);
+        MALLOY_CHECK_TRUE(w3.step().status == expected);
+        MALLOY_CHECK_EQ(w3.tick_count(), std::uint64_t{expected == StepStatus::Ok ? 1U : 0U});
+        MALLOY_CHECK_EQ(w3.particles().front().charge, -2.0);
+        MALLOY_CHECK_EQ(w3.particles().back().charge, 3.0);
+        if (value[0] == '0')
+        {
+            MALLOY_CHECK_EQ(w3.particles().front().position.x, -1.0);
+            MALLOY_CHECK_EQ(w3.particles().back().position.x, 1.0);
+        }
+    }
+
     // --- M18: type charges parses into the charge fields. Every value is
     //     distinct and the charges differ in SIGN, so a dropped or transposed
     //     field shows. ---

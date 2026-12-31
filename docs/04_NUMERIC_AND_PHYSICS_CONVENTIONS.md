@@ -473,6 +473,14 @@ validation failure, and the scenario parser returns a status rather than
 throwing too. The parser checks only syntax and resource caps; semantic rules
 live in exactly one place, the world's own `validate()`.
 
+For both charge worlds, the real-physics Coulomb constant is finite and
+non-negative (#108), as the N-body gravitational constant is. Zero switches
+off pairwise forces; individual particle charges remain signed. A negative
+constant parses as a decimal number but world validation refuses it as
+`InvalidSettings`. A future custom-universe mode (#107) will need its own
+law-aware validation tier; the current rule concerns the existing
+real-physics worlds only.
+
 ## State accessors
 
 Every world exposes its live state through a const reference to a vector it

@@ -34,7 +34,7 @@ bool ChargedParticle2D::is_valid() const
 
 bool ChargeSettings::is_valid() const
 {
-    return math::is_finite(k) && math::is_finite(electric) &&
+    return k >= math::Real{0} && math::is_finite(k) && math::is_finite(electric) &&
            math::is_finite(magnetic) && softening >= math::Real{0} &&
            math::is_finite(softening) && math::is_finite(softening * softening);
 }
