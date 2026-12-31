@@ -177,9 +177,6 @@ against the newest file in `docs/decisions/`).
 
 Known limits of the harness:
 
-- Several templates' checks would still pass if their headline behaviour broke,
-  for example a box that falls through the floor in `box_drop.scn`
-  ([#67](https://github.com/MalloyTheDev/malloy_sim/issues/67)).
 - The checks run only for files in `scenarios/`, through a copy of the app's
   dispatch in the test; a user's own scenario's checks run nowhere
   ([#64](https://github.com/MalloyTheDev/malloy_sim/issues/64), a milestone

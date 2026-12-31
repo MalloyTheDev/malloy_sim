@@ -478,7 +478,9 @@ live in exactly one place, the world's own `validate()`.
 Every world exposes its live state through a const reference to a vector it
 owns: `bodies()` in the N-body, rigid and spring worlds, `particles()` in the
 particle and charge worlds, and `warm_contacts()` in the two rigid worlds.
-The same contract applies to all twelve worlds, in two and three dimensions.
+The same contract applies to all ten worlds: `NBodyWorld`, `NBody3DWorld`,
+`ParticleWorld`, `ParticleWorld3D`, `RigidWorld`, `Rigid3DWorld`,
+`SpringWorld`, `SpringWorld3D`, `ChargeWorld` and `Charge3DWorld`.
 
 The returned reference stays valid for the world's lifetime. Pointers,
 iterators and `.data()` taken from it do not survive a call to `step()`. A
