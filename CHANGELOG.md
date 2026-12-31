@@ -156,6 +156,10 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Documentation
 
+- docs/08 now states the same units rule as docs/04 and the same plugin,
+  scripting and editor rule as docs/09. The ADR range line stays ADRs
+  0001-0013, which matches the files on disk.
+
 - docs/05 no longer lists #67 as a known limitation. That issue is closed,
   and the templates it named now carry the checks that detect the behaviour
   they document. docs/04 now says there are ten worlds and names them.
