@@ -53,10 +53,27 @@ them changes results and is a deliberate act.
 
 ## Units
 
-Every domain uses normalized units (ADR 0005), and Boltzmann's constant is 1
-(M38). There is no unit system and no SI conversion; do not introduce real
-astronomical or SI magnitudes into a template without a milestone that needs
-them.
+Normalized units are the default, and Boltzmann's constant is 1 (M38).
+ADR 0005 records the normalized values of the first N-body demo only. It is
+not a project-wide units policy.
+
+A template may use SI-like magnitudes once it declares its units. That
+declaration mechanism is planned under
+[#107](https://github.com/MalloyTheDev/malloy_sim/issues/107) and ADR 0016,
+and it is not implemented yet. Until it lands, these eight templates already
+use SI-like gravity and keep their current numbers:
+
+- `bouncing_sphere.scn`
+- `box_stack.scn`
+- `box_stack2d.scn`
+- `dropped_bodies.scn`
+- `flat_ground.scn`
+- `projectile_arc.scn`
+- `rolling_and_slipping.scn`
+- `rolling_sphere.scn`
+
+They will declare units once that mechanism lands. The libraries still have
+no unit system and no SI conversion.
 
 ## Integration and contacts
 

@@ -9,9 +9,9 @@ namespace malloy::charges
 // here: that is generic and lives in sim_core::SimulationSettings.
 struct ChargeSettings
 {
-    // Coulomb constant. Normalized rather than SI, for the reason ADR 0005
-    // gives for the gravitational constant: a demo written in coulombs and
-    // metres spends its whole dynamic range on unit conversion.
+    // Coulomb constant. Normalized rather than SI: a demo written in coulombs
+    // and metres spends its whole dynamic range on unit conversion. ADR 0005
+    // records the first N-body demo's units only.
     math::Real k{1.0};
 
     // Uniform electric field. A charge feels q*E, so it accelerates as

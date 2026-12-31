@@ -10,8 +10,9 @@ namespace malloy::charges
 // sim_core::SimulationSettings.
 struct Charge3DSettings
 {
-    // Coulomb constant, normalized rather than SI (ADR 0005). May be zero,
-    // which switches the pairwise interaction off and leaves only the fields.
+    // Coulomb constant, normalized rather than SI. ADR 0005 records the first
+    // N-body demo's units only. May be zero, which switches the pairwise
+    // interaction off and leaves only the fields.
     math::Real k{1.0};
 
     // Uniform electric field. A charge feels q*E, so it accelerates as
