@@ -156,6 +156,11 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Documentation
 
+- The README known-limitations list now includes open issues #90 and #92.
+  Fast pairs can pass through each other because contacts are sampled at
+  step boundaries, and 3D rigid multi-point impacts can stop at the
+  100-sweep cap. Both remain open.
+
 - Issue #99: every world's `bodies()`, `particles()`, and the rigid
   `warm_contacts()` accessors now state that the returned reference stays
   valid for the world's lifetime, while pointers, iterators and `.data()`
