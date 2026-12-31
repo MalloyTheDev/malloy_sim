@@ -156,6 +156,11 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Documentation
 
+- docs/04 now states the same determinism rule as the README: the same
+  binary, platform, initial state, fixed timestep, update order and seed
+  repeat a run exactly. It had said the result matched within expected
+  tolerance. Cross-platform bitwise determinism is still not claimed.
+
 - The README known-limitations list now includes open issues #90 and #92.
   Fast pairs can pass through each other because contacts are sampled at
   step boundaries, and 3D rigid multi-point impacts can stop at the
