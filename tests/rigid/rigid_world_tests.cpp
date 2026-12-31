@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -40,6 +41,12 @@ using malloy::sim_core::StepStatus;
 
 namespace
 {
+// Bit-exact: -0.0 and 0.0 compare unequal, unlike == or a zero tolerance.
+bool same_real_bits(Real a, Real b)
+{
+    return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
+}
+
 // The deliberately asymmetric body this milestone is tested against, per
 // ADR 0007 and docs/05. Every one of these is true at once:
 //   body origin is NOT the centre of mass
@@ -7188,17 +7195,21 @@ int main()
             MALLOY_CHECK_EQ(w.warm_contacts().size(), warm_before.size());
             for (std::size_t i = 0; i < bodies_before.size(); ++i)
             {
-                MALLOY_CHECK_NEAR(w.bodies()[i].position.x, bodies_before[i].position.x, 0.0);
-                MALLOY_CHECK_NEAR(w.bodies()[i].position.y, bodies_before[i].position.y, 0.0);
-                MALLOY_CHECK_NEAR(w.bodies()[i].velocity.x, bodies_before[i].velocity.x, 0.0);
-                MALLOY_CHECK_NEAR(w.bodies()[i].velocity.y, bodies_before[i].velocity.y, 0.0);
+                MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].position.x,
+                                                bodies_before[i].position.x));
+                MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].position.y,
+                                                bodies_before[i].position.y));
+                MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].velocity.x,
+                                                bodies_before[i].velocity.x));
+                MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].velocity.y,
+                                                bodies_before[i].velocity.y));
             }
             for (std::size_t i = 0; i < warm_before.size(); ++i)
             {
                 MALLOY_CHECK_EQ(w.warm_contacts()[i].a, warm_before[i].a);
                 MALLOY_CHECK_EQ(w.warm_contacts()[i].b, warm_before[i].b);
-                MALLOY_CHECK_EQ(w.warm_contacts()[i].normal_impulse,
-                                warm_before[i].normal_impulse);
+                MALLOY_CHECK_TRUE(same_real_bits(w.warm_contacts()[i].normal_impulse,
+                                                warm_before[i].normal_impulse));
             }
             (void)bodies_cached;
             (void)warm_cached;

@@ -4,6 +4,7 @@
 #include <malloy/sim_core/sim_core.hpp>
 #include <test_check.hpp>
 
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -48,6 +49,12 @@ using malloy::sim_core::StepStatus;
 
 namespace
 {
+// Bit-exact: -0.0 and 0.0 compare unequal, unlike == or a zero tolerance.
+bool same_real_bits(Real a, Real b)
+{
+    return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
+}
+
 // A roomy box, so tests that care about pair collisions are not perturbed by
 // the walls.
 Aabb big_box()
@@ -1454,9 +1461,9 @@ int main()
             const Particle2D* cached = live.data();
             MALLOY_CHECK_TRUE(cached == w.particles().data());
             MALLOY_CHECK_TRUE(w.step().status == StepStatus::InvalidState);
-            MALLOY_CHECK_EQ(w.wall_impulse().max_x, 0.0);
+            MALLOY_CHECK_TRUE(same_real_bits(w.wall_impulse().max_x, 0.0));
             MALLOY_CHECK_TRUE(&w.particles() == &live);
-            MALLOY_CHECK_EQ(w.particles()[0].position.x, 0.5);
+            MALLOY_CHECK_TRUE(same_real_bits(w.particles()[0].position.x, 0.5));
             (void)cached;
 
             ParticleSettings3D settings3;
@@ -1469,9 +1476,9 @@ int main()
             const Particle3D* cached3 = live3.data();
             MALLOY_CHECK_TRUE(cached3 == w3.particles().data());
             MALLOY_CHECK_TRUE(w3.step().status == StepStatus::InvalidState);
-            MALLOY_CHECK_EQ(w3.wall_impulse().max_z, 0.0);
+            MALLOY_CHECK_TRUE(same_real_bits(w3.wall_impulse().max_z, 0.0));
             MALLOY_CHECK_TRUE(&w3.particles() == &live3);
-            MALLOY_CHECK_EQ(w3.particles()[0].position.z, 0.5);
+            MALLOY_CHECK_TRUE(same_real_bits(w3.particles()[0].position.z, 0.5));
             (void)cached3;
         }
 

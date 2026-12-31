@@ -4,6 +4,7 @@
 #include <malloy/sim_core/sim_core.hpp>
 #include <test_check.hpp>
 
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -47,6 +48,12 @@ std::vector<Body2D> two_unit_bodies()
 {
     return {Body2D{Vec2{0.0, 0.0}, Vec2{}, 1.0},
             Body2D{Vec2{1.0, 0.0}, Vec2{}, 1.0}};
+}
+
+// Bit-exact: -0.0 and 0.0 compare unequal, unlike == or a zero tolerance.
+bool same_real_bits(Real a, Real b)
+{
+    return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
 }
 } // namespace
 
@@ -485,9 +492,11 @@ int main()
         MALLOY_CHECK_EQ(w.bodies().size(), before.size());
         for (std::size_t i = 0; i < before.size(); ++i)
         {
-            MALLOY_CHECK_VEC2_NEAR(w.bodies()[i].position, before[i].position, 0.0);
-            MALLOY_CHECK_VEC2_NEAR(w.bodies()[i].velocity, before[i].velocity, 0.0);
-            MALLOY_CHECK_NEAR(w.bodies()[i].mass, before[i].mass, 0.0);
+            MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].position.x, before[i].position.x));
+            MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].position.y, before[i].position.y));
+            MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].velocity.x, before[i].velocity.x));
+            MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].velocity.y, before[i].velocity.y));
+            MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].mass, before[i].mass));
         }
         (void)cached;
     }
@@ -793,11 +802,19 @@ int main()
             MALLOY_CHECK_EQ(w.bodies().size(), before.size());
             for (std::size_t i = 0; i < before.size(); ++i)
             {
-                MALLOY_CHECK_TRUE(malloy::math::approx_equal(
-                    w.bodies()[i].position, before[i].position, 0.0));
-                MALLOY_CHECK_TRUE(malloy::math::approx_equal(
-                    w.bodies()[i].velocity, before[i].velocity, 0.0));
-                MALLOY_CHECK_NEAR(w.bodies()[i].mass, before[i].mass, 0.0);
+                MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].position.x,
+                                                before[i].position.x));
+                MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].position.y,
+                                                before[i].position.y));
+                MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].position.z,
+                                                before[i].position.z));
+                MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].velocity.x,
+                                                before[i].velocity.x));
+                MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].velocity.y,
+                                                before[i].velocity.y));
+                MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].velocity.z,
+                                                before[i].velocity.z));
+                MALLOY_CHECK_TRUE(same_real_bits(w.bodies()[i].mass, before[i].mass));
             }
             (void)cached;
         }
