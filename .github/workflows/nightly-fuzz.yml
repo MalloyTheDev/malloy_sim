@@ -1,0 +1,80 @@
+# Longer fuzzing runs once a night or on manual request (issue #100).
+# Each target runs in its own job, seeded from the shipped scenario templates.
+name: Nightly fuzz
+
+on:
+  schedule:
+    # 06:17 UTC every day.
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-fuzz
+  cancel-in-progress: false
+
+jobs:
+  fuzz:
+    name: Nightly fuzz (${{ matrix.target }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: parser
+            binary: malloy_parse_scenario_fuzzer
+            input_timeout: 1200
+          - target: app
+            binary: malloy_app_fuzzer
+            input_timeout: 10
+    env:
+      FUZZ_SECONDS: 1800
+      ASAN_OPTIONS: halt_on_error=1:abort_on_error=1:detect_leaks=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the libFuzzer and sanitizer runtimes
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libclang-rt-21-dev
+
+      - name: Configure
+        run: >-
+          cmake -S . -B out/fuzz -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_CXX_COMPILER=clang++-21 -DMALLOY_BUILD_FUZZERS=ON
+          -DMALLOY_BUILD_TESTS=OFF -DMALLOY_BUILD_APPS=OFF
+          -DMALLOY_BUILD_VIEWER=OFF
+
+      - name: Build
+        run: cmake --build out/fuzz
+
+      - name: Fuzz
+        env:
+          FUZZ_BINARY: ${{ matrix.binary }}
+          INPUT_TIMEOUT: ${{ matrix.input_timeout }}
+        run: |
+          mkdir -p out/fuzz/corpus
+          out/fuzz/"$FUZZ_BINARY" out/fuzz/corpus scenarios \
+            -max_total_time="$FUZZ_SECONDS" -timeout="$INPUT_TIMEOUT" \
+            -artifact_prefix=out/fuzz/
+
+      - name: Keep any reproducer
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: nightly-fuzz-reproducers-${{ matrix.target }}
+          path: |
+            out/fuzz/crash-*
+            out/fuzz/leak-*
+            out/fuzz/oom-*
+            out/fuzz/timeout-*
+            out/fuzz/slow-unit-*
+          if-no-files-found: ignore
+          retention-days: 14

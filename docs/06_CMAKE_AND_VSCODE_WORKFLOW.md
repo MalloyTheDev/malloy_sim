@@ -220,7 +220,9 @@ out/fuzz/malloy_app_fuzzer out/fuzz/app_corpus scenarios -max_total_time=60 -tim
   set to see where undefined behaviour happened.
 
 CI runs the parser fuzzer for 60 seconds and the app fuzzer for 180 seconds on
-every push and pull request to `main`. A fuzzer binary left in
+every push and pull request to `main`. `.github/workflows/nightly-fuzz.yml`
+runs each fuzzer for 30 minutes once a night at 06:17 UTC, and can also be
+started manually. A fuzzer binary left in
 `out/fuzz` from an earlier build does not cover parsing added since, so rebuild
 from the current tree before a local run. The parser fuzzer asserts every
 documented resource cap on a successful parse (issue #66), computing the work
