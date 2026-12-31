@@ -812,9 +812,9 @@ int main()
                 abs_y += std::abs(mass * acc[k].y);
             }
             const Real n = static_cast<Real>(bodies.size());
-            const Real eps = std::numeric_limits<Real>::epsilon();
-            MALLOY_CHECK_TRUE(std::abs(sum_x) <= Real{4} * n * eps * abs_x);
-            MALLOY_CHECK_TRUE(std::abs(sum_y) <= Real{4} * n * eps * abs_y);
+            const Real momentum_eps = std::numeric_limits<Real>::epsilon();
+            MALLOY_CHECK_TRUE(std::abs(sum_x) <= Real{4} * n * momentum_eps * abs_x);
+            MALLOY_CHECK_TRUE(std::abs(sum_y) <= Real{4} * n * momentum_eps * abs_y);
 
             MALLOY_CHECK_TRUE(a.step().ok());
             MALLOY_CHECK_TRUE(b.step().ok());
