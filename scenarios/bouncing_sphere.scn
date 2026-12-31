@@ -30,11 +30,11 @@ output_every 500
 #              <axisx> <axisy> <axisz> <angle> <vx> <vy> <vz> <wx> <wy> <wz>
 #
 # A unit sphere of radius 0.5, its bottom starting 2.0 above the floor (centre
-# at 2.5). Isotropic inertia 0.4 = (2/5) m R^2 for a solid sphere of mass 1,
+# at 2.5). Isotropic inertia 0.1 = (2/5) m R^2 for a solid sphere of mass 1,
 # radius 0.5, which is the physically right value though a normal contact never
 # reads it. It drifts in +x at 1.0 and spins about x at 3.0, both of which the
 # bounce leaves alone.
-rigid_body3d 1.0   0.4 0.4 0.4   0.5   0.0 0.0 2.5   0.0 0.0 0.0 0.0   1.0 0.0 0.0   3.0 0.0 0.0
+rigid_body3d 1.0   0.1 0.1 0.1   0.5   0.0 0.0 2.5   0.0 0.0 0.0 0.0   1.0 0.0 0.0   3.0 0.0 0.0
 
 # gravity3 <gx> <gy> <gz>, an acceleration, straight down.
 gravity3 0.0 0.0 -9.81
@@ -48,15 +48,15 @@ plane3 0.0 0.0 1.0 0.0
 
 # Expected, from a real run of the shipped binary:
 #
-#   step      0   E   2.68250000e+01   |L|   2.77308492e+00   |p|   1.00000000e+00
-#   step    500   E   2.68009410e+01   |L|   3.91237368e+00   |p|   5.00589902e+00
-#   step   1000   E   1.68007015e+01   |L|   1.33542074e+00   |p|   1.31564622e+00
-#   step   1500   E   1.67766425e+01   |L|   6.82114080e+00   |p|   4.17168717e+00
-#   step   2000   E   1.18819814e+01   |L|   4.03469016e+00   |p|   1.79828718e+00
-#   step   2500   E   9.48368637e+00   |L|   3.81025496e+00   |p|   1.54835623e+00
-#   step   3000   E   7.74811432e+00   |L|   1.22271828e+00   |p|   1.00567905e+00
-#   step   3500   E   7.21992939e+00   |L|   1.20800637e+00   |p|   1.00533821e+00
-#   step   4000   E   7.20500000e+00   |L|   1.30000000e+00   |p|   1.00000000e+00
+#   step      0   E   2.54750000e+01   |L|   2.51793566e+00   |p|   1.00000000e+00
+#   step    500   E   2.54509410e+01   |L|   3.73586239e+00   |p|   5.00589902e+00
+#   step   1000   E   1.54507015e+01   |L|   6.58292153e-01   |p|   1.31564622e+00
+#   step   1500   E   1.54266425e+01   |L|   6.72145534e+00   |p|   4.17168717e+00
+#   step   2000   E   1.05319814e+01   |L|   3.86377079e+00   |p|   1.79828718e+00
+#   step   2500   E   8.13368637e+00   |L|   3.62877981e+00   |p|   1.54835623e+00
+#   step   3000   E   6.39811432e+00   |L|   3.80841153e-01   |p|   1.00567905e+00
+#   step   3500   E   5.86992939e+00   |L|   3.30574337e-01   |p|   1.00533821e+00
+#   step   4000   E   5.85500000e+00   |L|   5.83095189e-01   |p|   1.00000000e+00
 #
 # 1. E is kinetic plus gravitational potential, and it steps DOWN. Each drop is
 #    a bounce: the ball converts potential to kinetic on the way down, keeps e^2
@@ -64,16 +64,17 @@ plane3 0.0 0.0 1.0 0.0
 #    little under half), and climbs back to a lower height. Since M40 the bounce
 #    reverses the velocity at the MIDDLE of its step's gravity, so measured
 #    there it leaves at exactly e times the speed it struck with, and the
-#    bounces land a little differently from the solver before M40 (E was
-#    16.8149584 at step 1000 then, 16.8007015 now). Between bounces E is
+#    bounces land a little differently from the solver before M40 (with the
+#    inertia of 0.4 this template used before issue #93, E at step 1000 was
+#    16.8149584 then and 16.8007015 with M40). Between bounces E is
 #    nearly flat, sagging only by the free-flight shed (1/2)(sum m)|g|^2 dt^2 per
-#    step. It starts at 26.825, exactly m g (h0 + R) + the kinetic energy the
+#    step. It starts at 25.475, exactly m g (h0 + R) + the kinetic energy the
 #    ball already has, and settles toward the resting potential as the bounces
 #    die away.
 #
-#    The initial 26.825 is a hand sum: potential -m (g . r) = 1 * 9.81 * 2.5 =
+#    The initial 25.475 is a hand sum: potential -m (g . r) = 1 * 9.81 * 2.5 =
 #    24.525, translational (1/2) m vx^2 = 0.5, rotational (1/2) Ix wx^2 =
-#    0.5 * 0.4 * 9 = 1.8, total 26.825.
+#    0.5 * 0.1 * 9 = 0.45, total 25.475.
 #
 # 2. |p| = m |v| moves, but only because vz does. The HORIZONTAL momentum is
 #    dead constant: there is no friction and no horizontal force, so the bounce,
@@ -94,15 +95,15 @@ plane3 0.0 0.0 1.0 0.0
 # still spinning at wx = 3, with the vertical motion gone. A bounce slower than
 # the restitution threshold, 4 g dt, is resolved as resting, so the last tiny
 # bounces stop rather than repeating every step (the solver before M40 kept a
-# micro-bounce of e g dt / (1 + e), 8.2e-6 J here). So the last line is exact:
-# E = 0.5 + 1.8 + m g R = 7.205, |p| = m vx = 1, and |L| = |(Ix wx, m R vx, 0)|
-# = |(1.2, 0.5, 0)| = 1.3.
+# micro-bounce of e g dt / (1 + e), 8.2e-6 J here). The last line's values are:
+# E = 0.5 + 0.45 + m g R = 5.855, |p| = m vx = 1, and |L| = |(Ix wx, m R vx, 0)|
+# = |(0.3, 0.5, 0)| = sqrt(0.34), about 0.58309519.
 
 # Machine-checkable assertions, evaluated against a real run by the scenario
 # tests. The exact ones (tol 1e-15) are the milestone's core claims: the bounce
 # is a purely vertical impulse, so the horizontal velocity, the horizontal
 # momentum and the spin are all untouched by it, at the start and 4000 steps
-# later alike. total_energy at step 4000 is the resting value 7.205 derived
+# later alike. total_energy at step 4000 is the resting value 5.855 derived
 # above; its tolerance is how far a resting sphere may sit into the floor, the
 # projection's slop of 1e-6 x the radius, worth m g 5e-7 = 4.9e-6 (its resting
 # vertical speed, within 1e-8 v_scale, adds 3e-16 J), written as 5e-6. The
@@ -111,9 +112,11 @@ plane3 0.0 0.0 1.0 0.0
 # check step 0    velocity_x    1.00000000e+00   tol 1e-15
 # check step 0    spin_x        3.00000000e+00   tol 1e-15
 # check step 0    momentum_x    1.00000000e+00   tol 1e-15
-# check step 0    total_energy  2.68250000e+01   tol 1e-13
+# check step 0    total_energy  2.54750000e+01   tol 1e-13
 # check step 4000 velocity_x    1.00000000e+00   tol 1e-15
 # check step 4000 momentum_x    1.00000000e+00   tol 1e-15
+# The corrected template, run to step 4000, still has spin_x = 3: friction is
+# the default 0, so the ground contact never couples the spin to translation.
 # check step 4000 spin_x        3.00000000e+00   tol 1e-15
 # check step 4000 position_z    5.00000000e-01   tol 1e-6
-# check step 4000 total_energy  7.20500000e+00   tol 5e-6
+# check step 4000 total_energy  5.85500000e+00   tol 5e-6

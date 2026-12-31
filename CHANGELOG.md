@@ -270,6 +270,12 @@ All notable changes to MalloySim are recorded here. The format follows
   before converting it, with an error that gives the line and the token.
   Decimal numbers and decimal exponents are unchanged.
 
+- Issue #93. bouncing_sphere.scn gave its solid sphere of mass 1 and radius
+  0.5 principal moments of 0.4, four times (2/5) m R^2. The moments are now
+  0.1 each, and its documented energy and angular momentum are updated from a
+  run, since the sphere starts with an initial spin. Its radius and linear
+  momentum are unchanged.
+
 - Issue #86. A 3D rigid body with impossible principal moments now fails
   validation before a step. The check allows equality for a flat plate
   and a relative rounding allowance of 16 binary64 epsilons (docs/04).

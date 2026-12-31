@@ -345,6 +345,39 @@ int main()
                         "(hexadecimal notation is not allowed)"));
     }
 
+#ifdef MALLOY_SCENARIO_DIR
+    // --- Issue #93: the bouncing sphere's inertia is that of a solid sphere of
+    //     its own mass and radius, (2/5) m R^2, on every principal axis. ---
+    {
+        const std::string path =
+            std::string(MALLOY_SCENARIO_DIR) + "/bouncing_sphere.scn";
+        const ScenarioParseResult r = malloy::scenario::parse_scenario_file(path);
+        MALLOY_CHECK_TRUE(r.ok);
+        MALLOY_CHECK_TRUE(r.scenario.type == malloy::scenario::ScenarioType::Rigid3D);
+        MALLOY_CHECK_EQ(r.scenario.rigid_bodies3d.size(), std::size_t{1});
+        const auto& body = r.scenario.rigid_bodies3d[0];
+        MALLOY_CHECK_TRUE(body.radius > 0.0);
+        const Real expected = (2.0 / 5.0) * body.mass * body.radius * body.radius;
+        MALLOY_CHECK_NEAR(body.inertia.x, expected, 1e-15);
+        MALLOY_CHECK_NEAR(body.inertia.y, expected, 1e-15);
+        MALLOY_CHECK_NEAR(body.inertia.z, expected, 1e-15);
+        // No mass distribution inside the collision sphere can have a larger
+        // trace than 2 m R^2.
+        const Real trace = body.inertia.x + body.inertia.y + body.inertia.z;
+        MALLOY_CHECK_TRUE(trace <= 2.0 * body.mass * body.radius * body.radius + 1e-15);
+
+        // Friction is 0, so the spin about x stays constant to the last step.
+        MALLOY_CHECK_EQ(r.scenario.rigid3d_settings.friction, 0.0);
+        auto world = malloy::scenario::make_rigid3d_world(r.scenario);
+        for (int i = 0; i < r.scenario.steps; ++i)
+        {
+            MALLOY_CHECK_TRUE(world.step().ok());
+        }
+        MALLOY_CHECK_EQ(world.bodies().size(), std::size_t{1});
+        MALLOY_CHECK_EQ(world.bodies().front().angular_velocity.x, 3.0);
+    }
+#endif
+
     // A well-formed scenario parses into the expected settings and bodies.
     {
         std::istringstream input(
