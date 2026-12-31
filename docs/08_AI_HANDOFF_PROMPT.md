@@ -74,8 +74,15 @@ malloy_sim_core unchanged (ADR 0006); malloy_layering_tests enforces the module
 graph.
 
 Do not add further rendering or viewer features, a GUI, library packaging,
-ECS, quantum, package managers, Catch2, plugins, scripting, or editor systems
-unless the milestone I asked for explicitly requires it. Rendering landed in
+ECS, quantum, package managers, or Catch2
+unless the milestone I asked for explicitly requires it. Plugins and
+scripting are permanently rejected. A general-purpose game or level editor is
+rejected. A data-driven custom-universe builder, with user-defined constants
+and laws that still run as a deterministic simulation, is planned as a future
+milestone candidate (#107). It is not shipped. Normalized units are the
+default. A template may use SI-like magnitudes once it declares its units.
+That declaration is planned under #107 and ADR 0016 and is not implemented
+yet. Rendering landed in
 M41 (ADR 0012): raylib, the window and the input live only in malloy_viewer,
 and the pure render model and camera calculations in malloy_view3d, which has
 no graphics dependency. The GUI (#81) and packaging
