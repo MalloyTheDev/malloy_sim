@@ -42,7 +42,7 @@ vector in three, so a template would need specializing exactly where it matters
 
 Do not claim cross-platform bitwise determinism.
 
-V1 determinism means same binary, same platform, same initial state, same fixed timestep, same update order, same seed (M39, ADR 0010), and same result within expected tolerance.
+V1 determinism means same binary, same platform, same initial state, same fixed timestep, same update order, same seed (M39, ADR 0010), and the same result exactly.
 
 Update order is part of each world's documented step contract, because
 floating-point addition is not associative: particle and body pairs in
