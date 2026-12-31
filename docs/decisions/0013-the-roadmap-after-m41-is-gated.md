@@ -81,7 +81,7 @@ This ADR records priority and classification, not approval. Every milestone,
 fix or extraction still needs:
 
 - its own scope report (section 4);
-- the owner's explicit go before it starts;
+- planning by the project lead, without per-milestone owner approval;
 - its own acceptance after it is done.
 
 | Capability | Roadmap status |

@@ -167,10 +167,16 @@ follows M41 is PROPOSED, not accepted, in
 correctness and library gates, in that order, and a classification of every
 capability (foundation, scientific domain, application) before it is scheduled.
 A proposed order is not authorization: each milestone or numerical fix still
-needs its own scope report and the owner's explicit go.
+needs its own scope report. Milestones are planned by the project lead without
+per-milestone owner approval. These still escalate to the owner, unchanged:
+spending or paid compute, licensing, public releases and tags, force-push or
+history rewrites, disabling security controls, branch-protection changes, and
+hard-to-reverse decisions about public APIs, file formats or architecture.
+Proposed ADRs still need the owner's decision before they are accepted.
 
-Do not start any further milestone (M42 or later) unless explicitly asked, and
-then work only on that one milestone at a time. The all-in-one goal does not
+Do not start any further milestone (M42 or later) unless the project lead has
+planned it, and then work only on that one milestone at a time. The all-in-one
+goal does not
 license building ahead: it is reached one finished domain at a time.
 
 ## M1-M5 order (all complete)

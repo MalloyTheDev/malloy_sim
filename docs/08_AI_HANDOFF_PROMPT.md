@@ -62,7 +62,13 @@ order after M41 is in docs/decisions/0013-the-roadmap-after-m41-is-gated.md; it
 is proposed, not accepted, and its order is not authorization. Known open
 defects are issues too; read the relevant ones before claiming a behaviour.
 
-Do not start any further milestone unless I explicitly ask, and then work only
+Milestones are planned by the project lead without per-milestone owner
+approval. These still escalate to the owner, unchanged: spending or paid
+compute, licensing, public releases and tags, force-push or history rewrites,
+disabling security controls, branch-protection changes, and hard-to-reverse
+decisions about public APIs, file formats or architecture. Proposed ADRs still
+need the owner's decision before they are accepted. Do not start any further
+milestone unless the project lead has planned it, and then work only
 on that one milestone, one at a time. The all-in-one goal is not a license to
 build ahead: breadth is earned by finishing domains, not by scaffolding for
 them.

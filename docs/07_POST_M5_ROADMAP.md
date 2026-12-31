@@ -2,7 +2,7 @@
 
 M1-M41 are complete, so this is the live roadmap for what comes next.
 
-Treat each entry as its own milestone: start it only when explicitly asked, and
+Treat each entry as its own milestone: start it when the project lead has planned it, and
 build one milestone at a time. The all-in-one goal (`CLAUDE.md`,
 `docs/decisions/0006-multi-domain-dispatch.md`) does not license building ahead.
 Breadth is earned by finishing domains, not by scaffolding for them.
@@ -12,8 +12,13 @@ A proposed roadmap, `docs/decisions/0013-the-roadmap-after-m41-is-gated.md`
 (publication, correctness, library) and classify every candidate as a
 foundation, a scientific domain, or an application before it is scheduled.
 Nothing is scheduled by it: the order records priority, not authorization, and
-every item still needs its own scope report and the owner's explicit go before
-it starts.
+every item still needs its own scope report. Milestones are planned by the
+project lead without per-milestone owner approval. These still escalate to the
+owner, unchanged: spending or paid compute, licensing, public releases and
+tags, force-push or history rewrites, disabling security controls,
+branch-protection changes, and hard-to-reverse decisions about public APIs,
+file formats or architecture. Proposed ADRs still need the owner's decision
+before they are accepted.
 
 ## The bar for "done"
 
@@ -70,7 +75,7 @@ M41 - real-time 3D rendering                [done]
 
 Nothing is scheduled. The candidates for the next milestones are open GitHub
 issues labelled `milestone candidate`, each with a scope sketch; none is
-started until it is explicitly asked for, and it gets a number only then.
+started until the project lead plans it, and it gets a number only then.
 
 | Issue | Candidate | Track |
 |---|---|---|
