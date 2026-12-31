@@ -156,6 +156,13 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Documentation
 
+- Issue #96. docs/04 now says normalized units are the default, and that a
+  template may use SI-like magnitudes once it declares its units. That
+  declaration is planned under #107 and ADR 0016 and is not implemented
+  yet. The eight SI-gravity templates are named and left unchanged. ADR
+  0005's dated note records that it covers the first N-body demo only and
+  that the decision is unchanged.
+
 - ADR 0001's rationale now calls MalloySim a simulator rather than a
   "simulation/engine". A dated note records that the wording was corrected
   on 2026-12-30 and that the decision is unchanged.
