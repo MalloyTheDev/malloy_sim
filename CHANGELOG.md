@@ -156,6 +156,10 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Documentation
 
+- docs/05 no longer lists #67 as a known limitation. That issue is closed,
+  and the templates it named now carry the checks that detect the behaviour
+  they document. docs/04 now says there are ten worlds and names them.
+
 - Issue #97. Plugins and scripting stay permanently rejected, and docs/09 no
   longer lists them as waiting for a milestone. A general-purpose game or
   level editor is rejected. A data-driven custom-universe builder is planned
