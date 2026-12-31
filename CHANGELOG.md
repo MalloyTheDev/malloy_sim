@@ -156,6 +156,15 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Documentation
 
+- Milestones are planned by the project lead without per-milestone owner
+  approval. CLAUDE.md, docs/07, docs/08 and ADR 0013 no longer require the
+  owner's explicit go before a milestone starts. The owner still decides
+  spending or paid compute, licensing, public releases and tags, force-push
+  or history rewrites, disabling security controls, branch-protection
+  changes, and hard-to-reverse decisions about public APIs, file formats or
+  architecture. Proposed ADRs still need the owner's decision before they
+  are accepted. ADR 0013 stays Proposed.
+
 - docs/08 now states the same units rule as docs/04 and the same plugin,
   scripting and editor rule as docs/09. The ADR range line stays ADRs
   0001-0013, which matches the files on disk.
