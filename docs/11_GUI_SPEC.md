@@ -5,7 +5,7 @@
 Draft design for issue #81, based on main at `c3e5f10`. This document does not
 authorize the start of the milestone. The GUI runs alongside the "Correctness
 gate" milestone but is not part of it. The choice of GUI toolkit is an open
-architecture decision for Brendan (section 12). The unit convention is also
+architecture decision for Brendan (section 13). The unit convention is also
 open (issue #96, section 6.1).
 
 Everything described as current exists in the viewer or the libraries. A
@@ -806,7 +806,147 @@ expected to be noticeable. Cancellation during parsing is not available.
 If `Frame::dropped` is greater than zero, show a warning that some objects
 could not be drawn because their values were not finite.
 
-## 12. GUI toolkit options (open architecture decision)
+## 12. Universe builder (planned, pending ADR 0016)
+
+This section describes a later addition for custom-universe mode (#107). #107
+lists showing the active constants in the viewer and GUI as a later step, after
+the constants and scenario format work. This does not authorize that work.
+ADR 0016, which #107 reserves for where constants live, is not yet in
+`docs/decisions/`. The scenario format change goes to Brendan before it lands.
+Behavior below that #107 does not specify is a proposed GUI design; decisions
+that #107 leaves open are listed at the end of this section.
+
+### 12.1 Choosing constants and laws
+
+- Real-physics mode is the default, and its validation is unchanged (#107).
+  The picker and the **Scenario** tab would offer **Universe**, a form that
+  starts from the loaded scenario's values.
+- Show only the constants that apply to the scenario's domain. #107 gives G,
+  c, the Coulomb constant and dimensionless ratios as examples; it does not
+  give the full list. The proposal in #107 is a per-world constants set,
+  populated from a scenario constants block, with real-physics defaults. Show
+  each constant beside its default value and mark values that differ.
+- Phase 1 is constants only. In phase 2, laws are chosen from a closed,
+  built-in set of parameterized forms. #107 gives a force exponent other than
+  2 and a dissipative rule as examples. Present the laws as a dropdown and
+  show numeric fields only for the parameters of the selected law.
+- There is no field for expressions, formulas, scripts or uploaded code.
+  Plugins and scripting are permanently rejected, and a general-purpose game
+  or level editor is out of scope (#107, #97). The form changes only the
+  constants and built-in laws; it does not add, move or delete bodies.
+- Proposed actions: **Apply and restart**, **Revert to loaded values**, and
+  **Use real-physics defaults**. Applying builds and validates a new world and
+  starts it paused at tick 0, after the same confirmation as loading another
+  scenario. Edits before applying change only a pending copy. Reset rebuilds
+  the run with the constants and laws that were applied. The source file is
+  not overwritten.
+- Current scenarios already set some constants with keys such as `g` and
+  `coulomb`, both defaulting to 1.0. How these keys relate to the proposed
+  constants block is not specified in #107.
+
+### 12.2 Invariants
+
+Show an invariant table for the pending configuration before applying it, and
+with the active constants during the run. #107 derives the checked invariants
+from the properties of the laws:
+
+| Invariant | Shown as holding when | Otherwise |
+|---|---|---|
+| Linear momentum conservation | Pair forces are equal and opposite | **Does not apply**, with the law property that is missing |
+| Angular momentum conservation | Forces are central | **Does not apply**, with the law property that is missing |
+| Energy conservation | Forces are derived from a potential | **Does not apply**, with the law property that is missing |
+| Energy balance | The law is dissipative | Shown only for dissipative laws |
+
+Use the words **Holds**, **Does not apply** and **Energy balance check**, not
+color alone. An invariant that does not apply is not shown as a failed check.
+Determinism and the guardrails apply to every universe; say so under the
+table. Also show any timestep or overflow stability limits that the library
+recomputes from the active constants (#107). **Gap:** there is no library API
+yet that lists invariants or recomputed limits for a custom universe. The GUI
+must read these results from the library rather than derive physics itself.
+
+### 12.3 Marking real-physics and custom runs
+
+- Keep a text label visible whenever a run is loaded: **Real physics** or
+  **Custom universe**. Put it in the top bar, which remains when side panels
+  are hidden or the window is small. Do not rely on color alone. Add the same
+  label to each picker entry.
+- Add the label to the readout panel, the inspector and plot titles, and to
+  **Copy values**.
+- Add the label and the active constants to the run header in both the
+  terminal app and the viewer, from one shared function in the run layer.
+  Keep the existing report lines unchanged so the terminal and viewer parity
+  checks still apply.
+- **Gap:** the current viewer has no user-facing screenshot or export feature.
+  Any screenshot, plot or data export added later must carry the label. Draw
+  it into the image itself, and include it with the active constants, units,
+  fixed timestep and seed in a data export's header. The label cannot be
+  turned off for an export.
+
+### 12.4 Form validation and errors
+
+- Constant and law-parameter fields keep the user's text while editing.
+  Parse that text as `double` in the classic "C" locale, accepting plain
+  decimal and scientific notation, and refuse empty text, trailing characters,
+  NaN and infinity. Do not silently clamp or replace an invalid value.
+- Check the pending configuration with the same library validation used for a
+  scenario file, including the stability limits recomputed from the active
+  constants. The GUI does not define its own physical ranges.
+- Show each error as text directly under the field it concerns, and repeat
+  all errors in a summary above **Apply and restart**. Move focus to the first
+  invalid field if the user tries to apply. Keep the entered values so the
+  user can correct them.
+- Disable **Apply and restart** while the pending configuration is invalid.
+  If applying fails, keep the current run unchanged.
+- For a scenario file opened with an invalid constants block or law, show the
+  file name, line and reason as in section 11. Refuse an unknown law by name;
+  never fall back silently to another law.
+- Valid ranges for each constant and law parameter are not given in #107.
+
+### 12.5 Determinism
+
+A custom universe is still a deterministic simulation (#107). Show the active
+constants and laws together with the fixed timestep and seed in the
+**Scenario** tab and in **Copy run details**, using full-precision values when
+copying. The same initial state, fixed timestep, update order, seed, constants
+and laws must repeat the same run. With default constants, #107 requires
+results bit-identical to the current code. A paused or reset custom run
+follows section 5. Changing a constant never alters a run in progress; it
+starts a new run.
+
+### 12.6 Units
+
+#107 asks for a constants block plus a units declaration, consistent with
+templates declaring their units. It describes that as a #96 decision, but #96
+is still open. Derive the form's unit labels with the same function as
+section 6.1, from the universe's L, M, T and Q. For example, G has dimension
+L^3 / (M T^2) (SI example: m^3 / (kg s^2)), c has dimension L / T (SI example:
+m/s), and the Coulomb constant has dimension M L^3 / (Q^2 T^2) (SI example:
+N m^2 / C^2). Dimensionless ratios are labeled **dimensionless**. The GUI does
+not convert values if the units declaration changes, unless a later decision
+defines conversion.
+
+### 12.7 Open questions
+
+1. Where do constants live, and what is the syntax of the constants block and
+   units declaration? ADR 0016 is to decide this, and the format change goes
+   to Brendan.
+2. What is the complete list of constants, which domains use each one, and
+   what are their real-physics defaults and valid ranges?
+3. How do a constants block and the existing `g` and `coulomb` keys interact?
+4. Which laws and parameters are in the built-in set, and what does the
+   energy-balance check for dissipative laws measure?
+5. What marks a run as custom: the presence of a constants block, any value
+   that differs from the default, or a custom law? What is a run whose custom
+   values are all equal to the defaults?
+6. May the GUI edit constants and laws, or only display the active constants?
+   #107 mentions showing them in the viewer and GUI.
+7. Can the user save a custom universe to a scenario file? The project
+   currently has no scenario serializer.
+8. What declares the units, especially if #96 does not require templates to
+   declare them?
+
+## 13. GUI toolkit options (open architecture decision)
 
 This is an open architecture decision for Brendan. This document does not
 choose or recommend a toolkit. The decision should be recorded as an ADR,
@@ -842,12 +982,31 @@ Further trade-offs:
   viewer, whose loop and window belong to raylib, and ADR 0012 rejected
   libraries that own the main loop for rendering.
 
+### Universe builder requirements
+
+The planned universe builder (section 12) needs labeled forms for constants,
+selection of built-in laws, inline validation errors, tables of constants and
+invariants, and lossless entry of `double` values. With every toolkit, the
+entered text would still go through the same library validation; toolkit
+input filters do not replace it.
+
+| Option | Forms and layout | Text input and validation | Tables | Accessibility |
+|---|---|---|---|---|
+| raygui | No automatic layout. The project would position every label, field, unit and error, including lines added by errors or by changing a law. | Text boxes, dropdowns and combo boxes. `GuiValueBox` edits integers; `GuiValueBoxFloat` and `GuiSlider` use `float`, so constants should be entered as text and parsed by the project. No multiple-line word-wrapped text box. | No table control. Constants and invariants would be drawn as rows of labels or shown in a list view. | The project would build keyboard focus order and connect error messages to fields, and would need to provide any screen reader support. |
+| Dear ImGui via rlImGui | Window-based layout and tables handle rows of fields well. Reflowing a form between narrow and wide layouts needs custom code. | `InputDouble`, `InputScalar` and `InputText`, with character filters such as `ImGuiInputTextFlags_CharsScientific` and custom filter callbacks. Inline errors and disabling Apply are written by the project. | Built-in tables with headers, scrolling and clipping suit the constants and invariant lists. | Keyboard navigation is available. Its documentation states that accessibility features are not supported. |
+| RmlUi | Markup and CSS-like styles lay out forms and can show or hide law parameters and errors through data binding. The markup files and the raylib bridge must be maintained. | Input, select and textarea elements connect to C++ through data binding. The project would parse the text and pass it to library validation. | Tables can be composed from markup; a dedicated data-grid control is not a core feature. | Keyboard and text input must be forwarded from raylib to RmlUi. Screen reader support would need verification for this integration. |
+| Qt 6 (Widgets) | `QFormLayout` and other layouts arrange labels, fields and errors and resize with the window. | `QLineEdit` with `QDoubleValidator`, and combo boxes for laws. The validator locale must be set consistently with the C locale, and library checks are still needed for stability limits. | `QTableView` and `QTableWidget` provide headers, selection and keyboard navigation. | Native keyboard navigation, labels associated with fields, and Windows UI Automation support. |
+| wxWidgets | Sizers such as `wxFlexGridSizer` arrange labeled fields and adapt to resizing. Adding error lines requires recalculating the layout. | `wxTextCtrl`, `wxChoice` and `wxComboBox`; `wxFloatingPointValidator` checks numeric input. Locale behavior needs checking, and library validation is still required. | `wxListCtrl` and `wxGrid` provide tables. `wxListCtrl` suits the read-only invariant list. | Native keyboard navigation and support for Windows accessibility interfaces. |
+
+Including these requirements does not change the decision: this document
+makes no recommendation, and Brendan chooses the toolkit.
+
 Whichever toolkit is chosen, confine it to `malloy_viewer`, fetch it as a
 pinned dependency only when `MALLOY_BUILD_VIEWER` is on, and add its headers to
 the graphics-header check in `malloy_layering_tests`. Review license notices
 before distributing a binary, as noted for raylib in M41.
 
-## 13. Summary of gaps
+## 14. Summary of gaps
 
 | Gap | Needed for | Related |
 |---|---|---|
@@ -863,8 +1022,9 @@ before distributing a binary, as noted for raylib in M41.
 | Reliable spring force values | Per-node spring force, deferred | #52 |
 | 3D template with a thermal wall | Demonstrating seed and wall heat | #70 |
 | Long Windows paths | Opening files | #62 |
+| Custom-universe constants, laws, invariants and mode marking | Universe builder | #107, ADR 0016 |
 
-## 14. Verification
+## 15. Verification
 
 - Keep the existing headless parity checks: the viewer's report lines equal
   the terminal app's at 20, 60 and 144 frames per second.
