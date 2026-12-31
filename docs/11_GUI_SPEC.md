@@ -604,70 +604,143 @@ and after applying or resetting. These are all read from the parsed scenario.
 
 ## 8. Contacts and solver statistics (depends on #101)
 
-**Proposed, pending #101.** This API has not landed and needs Brendan's
-sign-off. #101 itself describes the missing data without specifying an API or
-units. The shape below is the proposed one. It covers **Rigid3DWorld only**.
-Show this section only for rigid3d.
+**Proposed, pending ADR 0014 and Brendan's sign-off (#101).** This API does not
+exist in the current code. This section follows the proposed ADR 0014. It
+covers **Rigid3DWorld only**. Show this section only for rigid3d.
 
-Proposed access: `set_step_reporting(bool)` turns reporting on, and
-`last_step_report()` returns a const reference valid until the next `step()`.
-Copy any values the GUI keeps beyond the current step. Turn reporting on only
-while the Contacts tab or the contact overlay is open. What happens to this
-setting on Reset, and what the report contains after a failed step, is not yet
-specified; until then, clear the displayed report on Reset and after a failed
-step, and restore the user's reporting choice on the rebuilt world.
+Proposed access: reporting is off by default. `set_step_reporting(bool)`
+switches it on or off, clears the stored report, and takes effect from the next
+step. `last_step_report()` returns a const reference. The reference itself
+lives as long as the world, but the report and any pointers, iterators or
+data pointers into its vectors are invalidated by the next `step()` (including
+a failed one), by `set_step_reporting()`, and by assignment. Re-read through
+the accessor after each step, and copy the report to keep it. The solver never
+reads the report, and recording it changes no computed result.
 
-`Rigid3DWorld::StepReport` contains an optional tick, contacts in detection
-order, and impact and rest phase reports. Keep contacts in detection order.
-Draw at most the visible rows of the table.
+Use one **Record contacts** control for both the Contacts tab and the contact
+overlay, off by default. Switching between panels must not switch reporting,
+because doing so would discard the report. When reporting has just been
+enabled and no step has run since, show **No contact report yet. The next step
+will record one.** Reset and loading build a new world, which has reporting
+off and no report; reapply the user's reporting choice to the new world.
+
+`Rigid3DWorld::StepReport` contains an optional `tick`, a `contacts` vector
+in detection order, and a `phases` vector of `PhaseRecord` in run order. The
+tick is the tick count after the reported step. The contacts include every
+detected point, speculative ones included. Draw at most the visible rows of
+the table.
+
+### Contact readouts
 
 | Quantity label | Proposed field | Dimension | SI example | Update rate |
 |---|---|---|---|---|
-| Contact report tick | `StepReport` optional tick | count | count | Live |
-| Bodies | `ContactReport::a`, `b`, `ground` | indices | indices | Live |
+| Contact report tick | `StepReport::tick` (optional) | count | count | Live |
+| Bodies | `ContactReport::a`, `b` | indices | indices | Live |
+| Second participant kind | `b_kind`: `BodyKind::body` or `BodyKind::plane` | none | none | Live |
 | Contact point (world, start of step) | `point` | L | m | Live |
-| Contact normal (world, start of step) | `normal`, unit vector from a toward b | dimensionless | dimensionless | Live |
+| Contact normal (world, start of step) | `normal` | dimensionless | dimensionless | Live |
 | Penetration (signed) | `penetration` | L | m | Live |
-| Impact normal impulse | impact normal scalar | M L / T | N s | Live |
-| Impact tangent impulse | impact tangent vector | M L / T | N s | Live |
-| Rest normal impulse | rest normal scalar | M L / T | N s | Live |
-| Rest tangent impulse | rest tangent vector | M L / T | N s | Live |
-| Impact phase ran, Rest phase ran | `PhaseReport::ran` | yes or no | yes or no | Live |
-| Sweeps used (per phase) | `sweeps` | count | count | Live |
-| Final residual (per phase) | `residual` | not documented | not documented | Live |
-| Tolerance (per phase) | `tolerance` | not documented | not documented | Live |
-| Converged (per phase) | `converged` | yes or no | yes or no | Live |
-| Reached sweep limit (per phase) | `reached_sweep_limit` | yes or no | yes or no | Live |
+| Impact normal impulse | `impact.normal` | M L / T | N s | Live |
+| Impact tangent impulse (world) | `impact.tangent` | M L / T | N s | Live |
+| Rest normal impulse | `rest.normal` | M L / T | N s | Live |
+| Rest tangent impulse (world) | `rest.tangent` | M L / T | N s | Live |
 
-The dimensions of the impulse fields are derived from the meaning of impulse;
-#101 does not document them. The frame of the tangent impulse vectors is also
-not yet documented, so do not add a frame to their labels until it is. ADR 0011
-describes stopping tolerances relative to a velocity scale, but that does not
-establish whether `residual` and `tolerance` are absolute or scaled. Show
-those two values with the text **unit not documented** until #101 defines
-their units.
+`a` indexes `bodies()`. `b` indexes `bodies()` when `b_kind` is
+`BodyKind::body`, labeled **Body N**, and indexes `settings().ground` when
+`b_kind` is `BodyKind::plane`, labeled **Plane N**. Any other kind, should the
+enum gain kinds later (for example for the static shapes of #74), shows
+**Unknown participant** with its index and is not linked to a body or plane.
 
-When `b` refers to a ground plane (`ground` is true), label it **Plane N**;
-otherwise label it **Body N**. If a phase did not run, show **Not run** for that
-phase and do not present its residual as a measured value. If there is no
-report, show **No contact report for this tick**, not an empty contact list,
-which would mean that a reported step had no contacts.
+The impulses are those each phase accumulated at the point. The normal impulse
+acts along the normal and is never negative; the tangent impulse is in the
+world frame, in the contact plane. An impulse is zero when its phase did not
+run, and the impact impulse is also zero for a point that the impact phase did
+not treat as an impact.
 
-- **Penetration sign:** show the sign explicitly for positive values. Place
-  this explanation under the table and in the column tooltip: "Positive:
-  overlap. Negative: speculative gap between bodies that the solver kept as a
-  possible contact. Zero: touching." Optionally add the words "overlap" or
-  "gap" beside the value.
+- **Point:** the contact point is in world coordinates at the start-of-step
+  pose, midway between the two surfaces along the normal, as in
+  `collide::Contact3`.
+- **Normal:** a unit vector in world coordinates pointing from `a` toward
+  `b`, as in `collide::Contact3`. For a ground plane it is the negative of
+  the plane's normal.
+- **Penetration sign:** as in `collide::Contact3`, positive means overlap,
+  zero means touching, and negative means a speculative contact between bodies
+  still apart; the negative of the value is then the gap. Show the sign
+  explicitly for positive values. Place this explanation under the table and
+  in the column tooltip: "Positive: overlap. Negative: speculative gap; the
+  size of the value is the distance between the bodies. Zero: touching."
+  Optionally add the words "overlap" or "gap" beside the value.
 - **Overlay:** an optional **Show contacts (start of step)** toggle draws a
   marker at each contact point and an arrow along each normal. The overlay
-  carries the visible label **Contacts: start of step**.
+  carries the visible label **Contacts: start of step, tick N**, where N is
+  the report's tick.
 - **Visual offset:** contact points are recorded at the start-of-step pose,
   while the viewer draws bodies at the end-of-step pose. During fast impacts
-  the markers can appear separated from the drawn bodies. Add this sentence
-  to the Contacts tab. Do not move the markers to hide the offset.
-- If a phase reaches the sweep limit, show **Sweep limit reached** in text.
-  ADR 0011 sets that limit at 100 sweeps per phase. Do not infer convergence
-  from a successful `step()`.
+  the markers can appear separated from the drawn bodies, by about the
+  distance the bodies moved in that step. Add this sentence to the Contacts
+  tab. Do not move the markers to hide the offset.
+
+### Solver statistics
+
+Show one row per entry in `phases`, in run order. In the proposed solver these
+are the impact phase followed by the rest phase, but the GUI iterates over the
+vector and does not assume exactly two entries or a fixed order, because #90
+may run a phase more than once in a step. If a kind occurs more than once,
+number its occurrences, for example **Impact 1**, **Impact 2**.
+
+| Quantity label | Proposed `PhaseRecord` field | Dimension | SI example | Update rate |
+|---|---|---|---|---|
+| Phase | `kind`: `PhaseKind::impact` or `PhaseKind::rest` | none | none | Live |
+| Ran | `ran` | yes or no | yes or no | Live |
+| Sweeps used | `sweeps` (0 to 100) | count | count | Live |
+| Final residual (velocity error) | `residual` | L / T | m/s | Live |
+| Tolerance (velocity error) | `tolerance` | L / T | m/s | Live |
+| Converged | `converged` | yes or no | yes or no | Live |
+| Reached sweep limit | `reached_sweep_limit` | yes or no | yes or no | Live |
+| Fallback ran (#92) | `fallback_ran` | yes or no | yes or no | Live |
+| Fallback accepted (#92) | `fallback_accepted` | yes or no | yes or no | Live |
+| Residual before fallback (velocity error, #92) | `residual_before_fallback` | L / T | m/s | Live |
+
+The residual is the largest constraint violation the solver measures, an
+absolute velocity error. The tolerance is the absolute bound it is compared
+with: 1e-12 for the impact phase or 1e-8 for the rest phase, multiplied by the
+velocity scale of the phase. Show both as values with the derived velocity
+unit; do not rescale them in the GUI. Because these values can be very small,
+use the formatting rules of section 6.5.
+
+- **Skipped phase:** `ran` is false when there were no contacts, or for the
+  impact phase when restitution is 0 or no point was approaching fast enough.
+  A skipped phase has zero sweeps and residual, and `converged` is false.
+  Show **Not run**, and do not show its zeros as measured values or as a
+  failure to converge.
+- **Convergence:** `converged` is true when the phase ran and its final
+  residual is within its tolerance. Show **Converged** or **Not converged**
+  from this field. Do not infer convergence from a successful `step()`.
+- **Sweep limit:** if `reached_sweep_limit` is true, show **Sweep limit
+  reached** in text. This means all 100 sweeps ran; the phase may still have
+  converged on its last sweep, so show its convergence field as well.
+- **Fallback (#92):** the planned direct fallback runs only after the impact
+  phase reaches the sweep cap, for manifolds of at most 4 points. Before #92
+  lands, both fallback flags are false and `residual_before_fallback` equals
+  `residual`. If `fallback_ran` is false, show **Fallback: not run** and hide
+  the before-fallback residual or show **Not available**. If it is true, show
+  **Fallback accepted** or **Fallback not accepted** and both residuals.
+  `residual` and `converged` always describe the final result.
+
+### Missing, empty and retained reports
+
+- If `tick` is absent, there is no report: show **No contact report yet**,
+  not an empty contact list.
+- If a report exists and its contact list is empty, show **No contacts at
+  tick N**.
+- The report is published only after a successful step. A failed step keeps
+  the previous report, which matches the rolled-back world. Do not clear the
+  displayed report or overlay after a failed step. Always show **Contact
+  report for tick N** at the top of the Contacts tab, and after a failed step
+  add: **Step N+1 failed. Showing the previous report, for tick N.** If no
+  previous report exists, show **No contact report yet** with the step error.
+- If the report's tick differs from the world's current tick, show both ticks
+  and the text **This report is not for the current tick.**
 
 The existing `warm_contacts()` is not a substitute: it stores warm-start data
 for the next step, with the point in body a's frame and without normals,
@@ -1017,7 +1090,7 @@ before distributing a binary, as noted for raylib in M41.
 | Unit convention and a unit setting | Unit labels | #96 |
 | Picking and selection highlight in the render model | Inspector | #81 |
 | Plot history | Plots | #81 |
-| Contact geometry and solver statistics | Contacts tab | #101 |
+| Contact geometry and solver statistics | Contacts tab | #101, proposed ADR 0014 |
 | Validation of edited parameters against parser limits | Pre-run settings, if included | #81 |
 | Reliable spring force values | Per-node spring force, deferred | #52 |
 | 3D template with a thermal wall | Demonstrating seed and wall heat | #70 |
