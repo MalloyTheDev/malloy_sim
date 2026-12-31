@@ -361,6 +361,18 @@ GitHub, and this list shrinks as they close.
   characters (MAX_PATH) cannot be opened, even with long paths enabled in
   Windows
   ([#62](https://github.com/MalloyTheDev/malloy_sim/issues/62)).
+- **Fast pairs can pass through each other.** Contacts are detected from
+  positions at step boundaries. A pair on a collision course whose relative
+  displacement in one step is larger than its overlap window can change sides
+  without ever overlapping at a sampled instant, and the step still reports
+  Ok. This is open
+  ([#90](https://github.com/MalloyTheDev/malloy_sim/issues/90)).
+- **3D rigid multi-point impacts can stop at the sweep cap.** The per-point
+  solver stops after 100 sweeps even if the residual is still above tolerance.
+  In the measured 3D drops that happened often for frictional multi-point
+  impacts; the leftover residuals were small, and no capped impact raised the
+  kinetic energy. The 2D cap rate is not measured. This is open
+  ([#92](https://github.com/MalloyTheDev/malloy_sim/issues/92)).
 
 Lower-severity defects, including some malformed inputs that load instead of
 being refused, are on the
