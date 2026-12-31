@@ -156,6 +156,11 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Documentation
 
+- Issue #97. Plugins and scripting stay permanently rejected, and docs/09 no
+  longer lists them as waiting for a milestone. A general-purpose game or
+  level editor is rejected. A data-driven custom-universe builder is planned
+  under #107 and is not shipped. CLAUDE.md, docs/09 and the README now agree.
+
 - Issue #96. docs/04 now says normalized units are the default, and that a
   template may use SI-like magnitudes once it declares its units. That
   declaration is planned under #107 and ADR 0016 and is not implemented
