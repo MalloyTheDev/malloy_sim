@@ -1,0 +1,23 @@
+nbody2d,x0=0,v=1,displacement=1.0000000000000007,unchanged=0,proposed_guard=pass,diagnostics=conserved
+nbody3d,x0=0,v=1,displacement=1.0000000000000007,unchanged=0,proposed_guard=pass,diagnostics=conserved
+particles2d,x0=0,v=1,displacement=1.0000000000000007,unchanged=0,proposed_guard=pass,diagnostics=conserved
+particles3d,x0=0,v=1,displacement=1.0000000000000007,unchanged=0,proposed_guard=pass,diagnostics=conserved
+nbody2d,x0=1e+17,v=1,displacement=0,unchanged=1000,proposed_guard=trip,diagnostics=conserved
+nbody3d,x0=1e+17,v=1,displacement=0,unchanged=1000,proposed_guard=trip,diagnostics=conserved
+particles2d,x0=1e+17,v=1,displacement=0,unchanged=1000,proposed_guard=trip,diagnostics=conserved
+particles3d,x0=1e+17,v=1,displacement=0,unchanged=1000,proposed_guard=trip,diagnostics=conserved
+nbody2d,x0=-0,v=-1,displacement=-1.0000000000000007,unchanged=0,proposed_guard=pass,diagnostics=conserved
+nbody3d,x0=-0,v=-1,displacement=-1.0000000000000007,unchanged=0,proposed_guard=pass,diagnostics=conserved
+particles2d,x0=-0,v=-1,displacement=-1.0000000000000007,unchanged=0,proposed_guard=pass,diagnostics=conserved
+particles3d,x0=-0,v=-1,displacement=-1.0000000000000007,unchanged=0,proposed_guard=pass,diagnostics=conserved
+nbody2d,x0=-1e+17,v=-1,displacement=0,unchanged=1000,proposed_guard=trip,diagnostics=conserved
+nbody3d,x0=-1e+17,v=-1,displacement=0,unchanged=1000,proposed_guard=trip,diagnostics=conserved
+particles2d,x0=-1e+17,v=-1,displacement=0,unchanged=1000,proposed_guard=trip,diagnostics=conserved
+particles3d,x0=-1e+17,v=-1,displacement=0,unchanged=1000,proposed_guard=trip,diagnostics=conserved
+boundary_crossing,initial=8589934591.999999,candidate=8589934592.0009995,baseline_tick=1,expected_patched_tick=0,proposed_guard=trip
+boundary_crossing,initial=-8589934591.999999,candidate=-8589934592.0009995,baseline_tick=1,expected_patched_tick=0,proposed_guard=trip
+global_scale_limit,slow_start=1000000,slow_end=1000000,expected_displacement=1e-9,guard_passes=true
+at_rest_fallback,V=1,scenario_guard=trip,direct_world_guard=off
+thermal_rollback2d,baseline_tick=1,random_before=123,random_after=15755400384260043962,impulse=2.1788884627438705,heat=0.21403438733922142,expected_patched_state=pre_step_bits
+thermal_rollback3d,baseline_tick=1,random_before=123,random_after=15755400384260043962,impulse=2.1788884627438705,heat=0.24225212248300398,expected_patched_state=pre_step_bits
+PASS: 16 free-motion controls/reproductions, symmetric runtime boundary crossings, strict-equality boundary, global-scale limitation, acceleration fallback, and thermal RNG/tally rollback witnesses.
