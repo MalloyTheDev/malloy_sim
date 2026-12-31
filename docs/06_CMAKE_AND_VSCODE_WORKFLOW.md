@@ -74,8 +74,11 @@ CI (`.github/workflows/ci.yml`, issue #66) runs these commands on every push
 and pull request to `main`: the Debug and Release presets with every CTest test
 on the `windows-2025-vs2026` runner; a Linux clang 21 build of everything,
 the viewer included, with every CTest test and the viewer's pixel self-test
-under Xvfb and Mesa on `ubuntu-26.04`; and a 30-second libFuzzer run of each
-fuzz target under ASan and UBSan on `ubuntu-26.04`. It has read-only permissions,
+under Xvfb and Mesa on `ubuntu-26.04`; a Linux clang 21 build with
+`MALLOY_ENABLE_SANITIZERS=ON`, the tests and the terminal app on and the viewer
+off, running every CTest test of that build under ASan (with leak detection) and
+UBSan on `ubuntu-26.04` (issue #100); and a libFuzzer run on `ubuntu-26.04` of
+60 seconds for the parser and 180 seconds for the app, under ASan and UBSan. It has read-only permissions,
 needs no secrets, and pins every action to a commit SHA. Branch protection on
 `main` is not set.
 
@@ -145,6 +148,21 @@ output code page is not 65001 shows non-ASCII characters there garbled; the
 run itself is unaffected. The `malloy_app_opens_unicode_path` test runs the app
 on such a path.
 
+## Sanitizers
+
+Issue #100. `MALLOY_ENABLE_SANITIZERS` (off by default) builds every target with
+AddressSanitizer and UndefinedBehaviorSanitizer, without the fuzzers:
+
+```text
+cmake -S . -B out/sanitizers -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ -DMALLOY_ENABLE_SANITIZERS=ON -DMALLOY_BUILD_VIEWER=OFF
+cmake --build out/sanitizers
+ASAN_OPTIONS=halt_on_error=1:abort_on_error=1:detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 ctest --test-dir out/sanitizers --output-on-failure --no-tests=error
+```
+
+It needs GCC or the GNU-style clang++ driver; MSVC and clang-cl stop at
+configure time. CI runs it with the viewer off. The fuzz build uses the same
+sanitizer flags and adds coverage instrumentation.
+
 ## Fuzzing
 
 The scenario file is the one untrusted input, so two libFuzzer targets in
@@ -169,7 +187,7 @@ How they are built (`CMakeLists.txt`, the `MALLOY_BUILD_FUZZERS` block):
 - It instruments EVERY target, not only the two harnesses, because libFuzzer
   steers by coverage counters compiled into the code and the sanitizers see
   only code built with them: `-g -O1 -fno-omit-frame-pointer
-  -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=undefined`
+  -fsanitize=address,undefined -fsanitize=fuzzer-no-link -fno-sanitize-recover=undefined`
   on `malloy_project_options`. Only the two fuzzers link libFuzzer itself
   (`-fsanitize=fuzzer`). UBSan does not recover, so undefined behaviour stops
   the run with a reproducer.
@@ -201,7 +219,8 @@ out/fuzz/malloy_app_fuzzer out/fuzz/app_corpus scenarios -max_total_time=60 -tim
   path instead of the corpus directories, with `UBSAN_OPTIONS=print_stacktrace=1`
   set to see where undefined behaviour happened.
 
-CI runs both fuzzers briefly on every push. A fuzzer binary left in
+CI runs the parser fuzzer for 60 seconds and the app fuzzer for 180 seconds on
+every push and pull request to `main`. A fuzzer binary left in
 `out/fuzz` from an earlier build does not cover parsing added since, so rebuild
 from the current tree before a local run. The parser fuzzer asserts every
 documented resource cap on a successful parse (issue #66), computing the work

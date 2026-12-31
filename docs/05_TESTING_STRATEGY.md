@@ -230,8 +230,11 @@ in `malloy_scenario_tests` (control bytes, non-finite and overflowing numbers,
 enormous tokens and lines, the resource caps at their boundaries, all 256 byte
 values through every place a token is echoed), two libFuzzer targets run the
 parser and the whole app under ASan and UBSan. They are built only with clang;
-CI runs each for 30 seconds on every push and pull request, and `docs/06` has
-the recipe for longer runs.
+CI runs the parser fuzzer for 60 seconds and the app fuzzer for 180 seconds on
+every push and pull request, and `docs/06` has the recipe for longer runs. A
+separate CI job builds with `MALLOY_ENABLE_SANITIZERS=ON` and runs every CTest
+test of the build without the viewer under ASan (with leak detection) and UBSan
+(issue #100).
 
 ## When to migrate to Catch2
 

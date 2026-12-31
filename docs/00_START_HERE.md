@@ -76,8 +76,9 @@ All 15 test executables should pass, and
 completion. CTest runs 46 tests in all: the executables, sixteen checks that
 run the terminal app and fifteen that run the viewer. CI runs the Debug and
 Release builds with every test, a Linux clang build with every test and the
-viewer's pixel self-test, and a short fuzz run, on every push and pull request
-to `main` (`.github/workflows/ci.yml`).
+viewer's pixel self-test, every test except the viewer's under ASan and UBSan,
+and a short fuzz run, on every push and pull request to `main`
+(`.github/workflows/ci.yml`).
 
 To run one template:
 

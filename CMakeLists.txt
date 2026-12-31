@@ -17,6 +17,9 @@ option(MALLOY_BUILD_TESTS "Build MalloySim tests" ON)
 # Off by default: the fuzzers need a fuzzer/sanitizer-capable toolchain (clang),
 # not the default MSVC presets. See fuzz/parse_scenario_fuzzer.cpp.
 option(MALLOY_BUILD_FUZZERS "Build MalloySim fuzz targets (requires clang)" OFF)
+# Issue #100: ASan and UBSan for the tests and applications, independent of the
+# fuzzers. GCC and the GNU-style clang driver only.
+option(MALLOY_ENABLE_SANITIZERS "Build with AddressSanitizer and UndefinedBehaviorSanitizer (GCC or clang)" OFF)
 
 add_library(malloy_project_options INTERFACE)
 add_library(malloy::project_options ALIAS malloy_project_options)
@@ -863,6 +866,41 @@ endif()
 # other the whole app behind it (issue #30). They need clang++, and the default
 # MSVC presets never build them. The recipe is in fuzz/parse_scenario_fuzzer.cpp.
 # ----------------------------------------------------------------------------
+# ----------------------------------------------------------------------------
+# Sanitizers (issue #100). The fuzz build uses the same sanitizer flags and adds
+# coverage instrumentation below.
+# ----------------------------------------------------------------------------
+if(MALLOY_ENABLE_SANITIZERS)
+    if(MSVC)
+        message(FATAL_ERROR
+            "MALLOY_ENABLE_SANITIZERS does not support MSVC or clang-cl yet. "
+            "Use GCC or the GNU-style clang++ driver.")
+    endif()
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$" OR
+       CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+        message(FATAL_ERROR
+            "MALLOY_ENABLE_SANITIZERS needs GCC or the GNU-style clang++ driver.")
+    endif()
+endif()
+
+if(MALLOY_ENABLE_SANITIZERS OR MALLOY_BUILD_FUZZERS)
+    # Issue #27: instrument EVERY target, not only the fuzzers' entry points.
+    # libFuzzer steers by the coverage counters compiled into the code, and
+    # the sanitizers see only code compiled with them, so the libraries need
+    # the flags as much as the harnesses do. Every target links
+    # malloy_project_options, and an INTERFACE target's usage requirements are
+    # read when the build is generated, so adding them here, after the targets
+    # are defined, still reaches all of them. -fno-sanitize-recover: by default
+    # UBSan prints a report and carries on, so libFuzzer would never see it.
+    set(malloy_sanitizer_flags
+        -fsanitize=address,undefined
+        -fno-sanitize-recover=undefined
+        -fno-omit-frame-pointer
+        -g)
+    target_compile_options(malloy_project_options INTERFACE ${malloy_sanitizer_flags})
+    target_link_options(malloy_project_options INTERFACE ${malloy_sanitizer_flags})
+endif()
+
 if(MALLOY_BUILD_FUZZERS)
     # The GNU-style driver, not clang-cl: CMake links through clang++, which is
     # what makes -fsanitize=fuzzer below pull in libFuzzer and its main().
@@ -874,20 +912,10 @@ if(MALLOY_BUILD_FUZZERS)
             "recipe.")
     endif()
 
-    # Issue #27: instrument EVERY target, not only the fuzzers' entry points.
-    # libFuzzer steers by the coverage counters compiled into the code, and
-    # the sanitizers see only code compiled with them, so the libraries need
-    # the flags as much as the harnesses do. Every target links
-    # malloy_project_options, and an INTERFACE target's usage requirements are
-    # read when the build is generated, so adding them here, after the targets
-    # are defined, still reaches all of them. -fno-sanitize-recover: by default
-    # UBSan prints a report and carries on, so libFuzzer would never see it.
+    # Coverage instrumentation for libFuzzer; the sanitizers themselves are
+    # applied above, shared with MALLOY_ENABLE_SANITIZERS.
     target_compile_options(malloy_project_options INTERFACE
-        -g -O1 -fno-omit-frame-pointer
-        -fsanitize=fuzzer-no-link,address,undefined
-        -fno-sanitize-recover=undefined)
-    target_link_options(malloy_project_options INTERFACE
-        -fsanitize=address,undefined)
+        -O1 -fsanitize=fuzzer-no-link)
 
     add_executable(malloy_parse_scenario_fuzzer fuzz/parse_scenario_fuzzer.cpp)
     target_link_libraries(malloy_parse_scenario_fuzzer

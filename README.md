@@ -89,7 +89,7 @@ Guard and CET shadow-stack compatibility on every target), and all
 terminal app and fifteen that run the viewer, each requiring both an exit code
 and its output (46 CTest tests in all). CI runs the Debug and Release builds
 with every test, a Linux clang build with every test and the viewer's pixel
-self-test, and a short fuzz run, on every push and pull request to `main`. The terminal app runs any of the ten scenario
+self-test, every test except the viewer's under ASan and UBSan, and a short fuzz run, on every push and pull request to `main`. The terminal app runs any of the ten scenario
 types from a text file, or two built-in N-body scenarios when given no argument,
 and reports each domain's diagnostics alongside an ASCII view of the bodies.
 

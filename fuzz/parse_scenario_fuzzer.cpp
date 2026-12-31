@@ -20,8 +20,9 @@
 // the shipped templates. A reproducer for anything found is written as
 // out/fuzz/crash-<hash> (without -artifact_prefix, into the current directory).
 //
-// CI runs this recipe on Linux on every push and pull request to main, for 30 s
-// per target (.github/workflows/ci.yml). On Ubuntu, libFuzzer and the sanitizer
+// CI runs this recipe on Linux on every push and pull request to main, for 60 s
+// on the parser and 180 s on the app (.github/workflows/ci.yml).
+// On Ubuntu, libFuzzer and the sanitizer
 // runtimes come in a package of their own, libclang-rt-<version>-dev.
 //
 // On Windows, configure and build from a shell with the LLVM bin folder and
