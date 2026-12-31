@@ -5,8 +5,8 @@
 Draft design for issue #81, based on main at `c3e5f10`. This document does not
 authorize the start of the milestone. The GUI runs alongside the "Correctness
 gate" milestone but is not part of it. The choice of GUI toolkit is an open
-architecture decision for Brendan (section 13). The unit convention is also
-open (issue #96, section 6.1).
+architecture decision for Brendan (section 13).
+Declaring units in a scenario is planned under #107 and ADR 0016 (section 6.1).
 
 Everything described as current exists in the viewer or the libraries. A
 **gap** is something the current code does not expose or do. Values for layout,
@@ -340,32 +340,36 @@ than requested** for as long as the current viewer holds its behind indicator
 
 ## 6. Live readouts
 
-### 6.1 Units (open dependency: #96)
+### 6.1 Units (dependency: #107 and ADR 0016)
 
-Issue #96 is undecided. `docs/04_NUMERIC_AND_PHYSICS_CONVENTIONS.md` says every
-domain uses normalized units, ADR 0005 covers only the first N-body demo, and
-some templates use gravitational accelerations such as -9.81. Values are plain
-`double` numbers. Neither `Scenario` nor any world records a unit system.
+Normalized units are the current default
+(`docs/04_NUMERIC_AND_PHYSICS_CONVENTIONS.md`; #96 is closed). A template may
+use SI-like magnitudes once it declares its units. That declaration is planned
+under #107 and ADR 0016. Until it lands, eight existing templates use SI-like
+gravity and keep their current numbers; they will declare units once the
+mechanism lands (`docs/04`). Values are plain `double` numbers. Neither
+`Scenario` nor any world records a unit system, and there is no SI conversion.
 
 In every table below:
 
 - **L**, **M** and **T** are the world's base units of length, mass and time.
   **Q** is the world's base unit of electric charge, used only for charges3d.
 - **Dimension** is the quantity expressed in those base units.
-- **SI example** shows only what the label would read if #96 chose SI. It is
-  not the current label. In the SI example column, the magnetic field unit is
+- **SI example** shows only what the label would read for a scenario that
+  declares SI units, once the unit declaration planned under #107 and
+  ADR 0016 exists. It is not the current label. In the SI example column, the magnetic field unit is
   written as "T (tesla)" to distinguish it from the time unit T.
 - The GUI derives every displayed unit label through one presentation
-  function from the quantity's dimension and a unit setting for the loaded
-  world. No panel writes a unit symbol of its own.
-- **Gap:** that unit setting does not exist. Until #96 is decided and a
-  setting is available, the status bar reads **Units: not specified**, and
-  labels show the dimensional symbols (for example `L/T`), with a tooltip
-  explaining L, M, T and Q. If #96 keeps normalized units, the same symbols
-  can remain and the status bar reads **Units: normalized**.
+  function from the quantity's dimension and the unit declaration of the
+  loaded scenario. No panel writes a unit symbol of its own.
+- **Gap:** no unit setting or unit declaration exists yet, in either the
+  scenario format or the libraries. Until the declaration planned under #107
+  and ADR 0016 lands, the status bar reads **Units: normalized (default)**,
+  and labels show the dimensional symbols (for example `L/T`), with a tooltip
+  explaining L, M, T and Q.
 - The GUI never infers units from the values in a file, such as a gravity of
-  -9.81, and never converts values. If a decision adds a unit key to scenario
-  files, that is a separate file-format decision.
+  -9.81, and never converts values. The syntax of the unit declaration is a
+  separate file-format decision under #107 and ADR 0016.
 
 Boltzmann's constant is 1 in the particle domain. Its temperature is the mean
 kinetic energy per degree of freedom, so it has the dimension of energy.
@@ -989,9 +993,10 @@ starts a new run.
 
 ### 12.6 Units
 
-#107 asks for a constants block plus a units declaration, consistent with
-templates declaring their units. It describes that as a #96 decision, but #96
-is still open. Derive the form's unit labels with the same function as
+#107 and ADR 0016 plan a constants block plus a units declaration. Per
+`docs/04`, normalized units are the default, and a template may use SI-like
+magnitudes once it declares its units. No unit declaration exists yet.
+Derive the form's unit labels with the same function as
 section 6.1, from the universe's L, M, T and Q. For example, G has dimension
 L^3 / (M T^2) (SI example: m^3 / (kg s^2)), c has dimension L / T (SI example:
 m/s), and the Coulomb constant has dimension M L^3 / (Q^2 T^2) (SI example:
@@ -1016,8 +1021,9 @@ defines conversion.
    #107 mentions showing them in the viewer and GUI.
 7. Can the user save a custom universe to a scenario file? The project
    currently has no scenario serializer.
-8. What declares the units, especially if #96 does not require templates to
-   declare them?
+8. Which unit systems can a scenario declare under #107 and ADR 0016, and what
+   happens to a custom universe that omits the declaration? The current
+   default is normalized units per `docs/04`.
 
 ## 13. GUI toolkit options (open architecture decision)
 
@@ -1087,7 +1093,7 @@ before distributing a binary, as noted for raylib in M41.
 | Template discovery, descriptions and shipping templates with the viewer | Picker | #81 |
 | Shared `# check` evaluator | Checks tab | #64 |
 | Detailed validation and step errors | Error messages | #71 |
-| Unit convention and a unit setting | Unit labels | #96 |
+| No unit setting or unit declaration exists yet | Unit labels | #107, ADR 0016 |
 | Picking and selection highlight in the render model | Inspector | #81 |
 | Plot history | Plots | #81 |
 | Contact geometry and solver statistics | Contacts tab | #101, proposed ADR 0014 |
