@@ -613,7 +613,7 @@ switches it on or off, clears the stored report, and takes effect from the next
 step. `last_step_report()` returns a const reference. The reference itself
 lives as long as the world, but the report and any pointers, iterators or
 data pointers into its vectors are invalidated by the next `step()` (including
-a failed one), by `set_step_reporting()`, and by assignment. Re-read through
+a failed one), by `set_step_reporting()`, by assignment, or by moving or destroying the world. Re-read through
 the accessor after each step, and copy the report to keep it. The solver never
 reads the report, and recording it changes no computed result.
 
