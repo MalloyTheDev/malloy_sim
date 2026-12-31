@@ -156,6 +156,10 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Documentation
 
+- ADR 0001's rationale now calls MalloySim a simulator rather than a
+  "simulation/engine". A dated note records that the wording was corrected
+  on 2026-12-30 and that the decision is unchanged.
+
 - docs/04 now states the same determinism rule as the README: the same
   binary, platform, initial state, fixed timestep, update order and seed
   repeat a run exactly. It had said the result matched within expected
