@@ -57,7 +57,8 @@ alternative to them. See
 10. `docs/08_AI_HANDOFF_PROMPT.md`
 11. `docs/09_MISTAKES_TO_AVOID.md`
 12. `docs/10_CHANGELOG_TEMPLATE.md`
-13. `docs/decisions/` (ADRs 0001-0013; 0013 is proposed, not accepted)
+13. `docs/11_GUI_SPEC.md`
+14. `docs/decisions/` (ADRs 0001-0013; 0013 is proposed, not accepted)
 
 `CHANGELOG.md` is the record of what each milestone actually shipped, and the
 open GitHub issues are the record of known defects and milestone candidates.
