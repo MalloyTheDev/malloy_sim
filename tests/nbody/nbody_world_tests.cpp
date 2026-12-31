@@ -33,6 +33,7 @@ namespace
 {
 // A valid two-body baseline: a normalized "sun" and a light "planet" placed on
 // a near-circular orbit (v = sqrt(G*M/r) = 1 at r = 1). Matches the M5 demo.
+
 NBodyWorld make_orbit_world()
 {
     const SimulationSettings sim{0.001};
@@ -55,6 +56,69 @@ bool same_real_bits(Real a, Real b)
 {
     return std::bit_cast<std::uint64_t>(a) == std::bit_cast<std::uint64_t>(b);
 }
+
+// The 2D acceleration loop as it was before issue #72: every ordered pair
+// (i, j), i != j, summed for body i in ascending j. Kept here, in the test
+// only, as the reference the unique-pair loop must reproduce bit for bit.
+std::vector<Vec2> ordered_pair_accelerations(const std::vector<Body2D>& bodies,
+                                             const NBodySettings& settings)
+{
+    const std::size_t count = bodies.size();
+    std::vector<Vec2> accelerations(count);
+    const Real g = settings.g;
+    const Real softening_squared = settings.softening * settings.softening;
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        for (std::size_t j = 0; j < count; ++j)
+        {
+            if (i == j)
+            {
+                continue;
+            }
+            const Real coupling = g * bodies[j].mass;
+            if (coupling == Real{0})
+            {
+                continue;
+            }
+            const Vec2 delta = bodies[j].position - bodies[i].position;
+            const Real r2 = malloy::math::dot(delta, delta) + softening_squared;
+            if (!(r2 > Real{0}))
+            {
+                continue;
+            }
+            const Real inv_r = Real{1} / std::sqrt(r2);
+            const Real inv_r3 = inv_r * inv_r * inv_r;
+            accelerations[i] += coupling * delta * inv_r3;
+        }
+    }
+    return accelerations;
+}
+
+bool same_bits(const Vec2& a, const Vec2& b)
+{
+    return same_real_bits(a.x, b.x) && same_real_bits(a.y, b.y);
+}
+
+// A small deterministic generator (splitmix64), so the configurations below
+// are the same on every platform and in every run.
+struct SplitMix64
+{
+    std::uint64_t state;
+    std::uint64_t next()
+    {
+        state += 0x9E3779B97F4A7C15ULL;
+        std::uint64_t z = state;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+        return z ^ (z >> 31);
+    }
+    // Uniform in [-1, 1), from the top 53 bits.
+    Real unit()
+    {
+        return static_cast<Real>(next() >> 11) * 0x1.0p-52 - Real{1};
+    }
+};
+
 } // namespace
 
 int main()
@@ -604,6 +668,162 @@ int main()
         MALLOY_CHECK_TRUE((Body2D{Vec2{1.0, 2.0}, Vec2{}, 1.0}.is_valid()));
         MALLOY_CHECK_FALSE((Body2D{Vec2{too_big, 0.0}, Vec2{}, 1.0}.is_valid()));
         MALLOY_CHECK_FALSE((Body2D{Vec2{}, Vec2{0.0, too_big}, 1.0}.is_valid()));
+    }
+
+    // --- Issue #72: the 2D world visits each unordered pair once, and gives
+    //     bit-identical results to the former loop over ordered pairs. Each
+    //     body still sums its partners in ascending index, and each side uses
+    //     the same expression, so positions, velocities and accelerations must
+    //     agree in every bit after hundreds of steps. ---
+    {
+        const auto compare_with_ordered_pairs = [](const std::vector<Body2D>& start,
+                                                   const NBodySettings& settings,
+                                                   int steps) -> bool {
+            const Real dt = 0.001;
+            NBodyWorld world{SimulationSettings{dt}, settings, start};
+            std::vector<Body2D> reference = start;
+            for (int step = 0; step < steps; ++step)
+            {
+                const std::vector<Vec2> from_world = world.compute_accelerations();
+                const std::vector<Vec2> from_reference =
+                    ordered_pair_accelerations(world.bodies(), settings);
+                if (from_world.size() != from_reference.size())
+                {
+                    return false;
+                }
+                for (std::size_t k = 0; k < from_world.size(); ++k)
+                {
+                    if (!same_bits(from_world[k], from_reference[k]))
+                    {
+                        return false;
+                    }
+                }
+                if (!world.step().ok())
+                {
+                    return false;
+                }
+                // The reference takes the same semi-implicit Euler step, with
+                // the accelerations of the ordered-pair loop.
+                const std::vector<Vec2> a = ordered_pair_accelerations(reference, settings);
+                for (std::size_t k = 0; k < reference.size(); ++k)
+                {
+                    reference[k].velocity += a[k] * dt;
+                }
+                for (std::size_t k = 0; k < reference.size(); ++k)
+                {
+                    reference[k].position += reference[k].velocity * dt;
+                }
+                for (std::size_t k = 0; k < reference.size(); ++k)
+                {
+                    const Body2D& w = world.bodies()[k];
+                    if (!same_bits(w.position, reference[k].position) ||
+                        !same_bits(w.velocity, reference[k].velocity))
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        };
+
+        SplitMix64 rng{0x72};
+        for (int config = 0; config < 24; ++config)
+        {
+            const std::size_t count = 5 + static_cast<std::size_t>(rng.next() % 28);
+            std::vector<Body2D> bodies;
+            for (std::size_t k = 0; k < count; ++k)
+            {
+                // Irregular masses over six orders of magnitude, and positions
+                // spread over several scales.
+                const Real mass = std::pow(Real{10}, Real{3} * rng.unit()) *
+                                  (Real{1} + std::abs(rng.unit()));
+                const Real scale = std::pow(Real{10}, Real{2} * rng.unit());
+                Vec2 position{rng.unit() * scale, rng.unit() * scale};
+                // Every fifth configuration shares coordinates or whole
+                // positions between neighbours, where a sign of zero differs
+                // between pos_i - pos_j and -(pos_j - pos_i).
+                if (config % 5 == 4 && k > 0)
+                {
+                    position.x = bodies[k - 1].position.x;
+                    if (k % 2 == 0)
+                    {
+                        position.y = bodies[k - 1].position.y;
+                    }
+                }
+                bodies.push_back(Body2D{position, Vec2{rng.unit(), rng.unit()}, mass});
+            }
+            Real g = 1.0;
+            Real softening = 0.0;
+            if (config % 3 == 1)
+            {
+                softening = 0.05;
+            }
+            if (config % 8 == 7)
+            {
+                g = 1e-300; // couplings that underflow to zero for light bodies
+            }
+            if (config % 12 == 11)
+            {
+                g = 0.0;
+            }
+            MALLOY_CHECK_TRUE(compare_with_ordered_pairs(bodies, NBodySettings{g, softening}, 400));
+        }
+
+        // Coincident bodies with no softening, which contribute nothing.
+        {
+            std::vector<Body2D> bodies = {Body2D{Vec2{0.3, -0.2}, Vec2{}, 1.0},
+                                          Body2D{Vec2{0.3, -0.2}, Vec2{0.1, 0.0}, 2.0},
+                                          Body2D{Vec2{-1.0, 0.5}, Vec2{}, 0.5},
+                                          Body2D{Vec2{0.3, -0.2}, Vec2{}, 3.0},
+                                          Body2D{Vec2{2.0, 2.0}, Vec2{-0.3, 0.2}, 1.5}};
+            MALLOY_CHECK_TRUE(compare_with_ordered_pairs(bodies, NBodySettings{1.0, 0.0}, 200));
+        }
+    }
+
+    // --- Issue #72: the same binary repeats a 2D run bit for bit, and the
+    //     total momentum the accelerations would change is zero up to
+    //     rounding. The per-body sums are rounded, so the total is bounded by
+    //     a small multiple of n * eps * sum |m_i a_i| rather than required to
+    //     be exactly zero. ---
+    {
+        SplitMix64 rng{0x7200};
+        std::vector<Body2D> bodies;
+        for (int k = 0; k < 17; ++k)
+        {
+            const Real mass = Real{0.01} + Real{5} * std::abs(rng.unit());
+            bodies.push_back(Body2D{Vec2{rng.unit(), rng.unit()}, Vec2{rng.unit(), rng.unit()}, mass});
+        }
+        const NBodySettings settings{1.0, 0.01};
+        NBodyWorld a{SimulationSettings{0.001}, settings, bodies};
+        NBodyWorld b{SimulationSettings{0.001}, settings, bodies};
+        for (int step = 0; step < 500; ++step)
+        {
+            const std::vector<Vec2> acc = a.compute_accelerations();
+            Real sum_x = 0.0;
+            Real sum_y = 0.0;
+            Real abs_x = 0.0;
+            Real abs_y = 0.0;
+            for (std::size_t k = 0; k < bodies.size(); ++k)
+            {
+                const Real mass = a.bodies()[k].mass;
+                sum_x += mass * acc[k].x;
+                sum_y += mass * acc[k].y;
+                abs_x += std::abs(mass * acc[k].x);
+                abs_y += std::abs(mass * acc[k].y);
+            }
+            const Real n = static_cast<Real>(bodies.size());
+            const Real eps = std::numeric_limits<Real>::epsilon();
+            MALLOY_CHECK_TRUE(std::abs(sum_x) <= Real{4} * n * eps * abs_x);
+            MALLOY_CHECK_TRUE(std::abs(sum_y) <= Real{4} * n * eps * abs_y);
+
+            MALLOY_CHECK_TRUE(a.step().ok());
+            MALLOY_CHECK_TRUE(b.step().ok());
+        }
+        for (std::size_t k = 0; k < bodies.size(); ++k)
+        {
+            MALLOY_CHECK_TRUE(same_bits(a.bodies()[k].position, b.bodies()[k].position));
+            MALLOY_CHECK_TRUE(same_bits(a.bodies()[k].velocity, b.bodies()[k].velocity));
+        }
     }
 
     // --- M19: three dimensions. Every configuration below is deliberately NOT

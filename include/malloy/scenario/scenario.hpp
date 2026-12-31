@@ -438,9 +438,9 @@ struct ScenarioParseResult
 //                        units of about 10 ns of Release time (under 20 minutes
 //                        there; up to about three hours in Debug). A step
 //                        is N units for its N bodies, N + springs for springs,
-//                        plus its pair tests: N(N-1) for nbody, which evaluates
-//                        every ordered pair, and N(N-1)/2 for the other
-//                        pairwise domains. The rigid domains charge a body 15
+//                        plus its pair tests: N(N-1)/2 for the pairwise
+//                        domains, nbody included, which visits each unordered
+//                        pair once (issue #72). The rigid domains charge a body 15
 //                        (rigid3d) or 10 (rigid), and each pair and each
 //                        body-plane test its worst case under the M40 contact
 //                        solver (issue #46, re-measured for M40): detection,

@@ -2867,7 +2867,8 @@ int main()
         // Issue #25: the WORK budget, steps plus reports, times the work a step
         // does, at most 1e11 units (a report's diagnostics cost about a step).
         // Issue #46 weighted it: a step costs a unit per body plus its tests,
-        // and nbody counts every ORDERED pair, as its world evaluates them. The
+        // and every pairwise domain counts each pair once, as its world
+        // evaluates it (2D nbody since issue #72). The
         // rigid domains charge a body 15 (3D) or 10 (2D), and each pair and
         // plane test its worst case under the M40 solver: detection, plus the
         // most points the contact reports, each at its fixed cost and 100
@@ -2944,12 +2945,11 @@ int main()
                              : "rigid_body 1 0.125 0 0 0 " + std::to_string(2 * i) + " 9 0 0 0 0\n";
             };
 
-            // nbody: 1000 bodies, 1000 x 999 ordered pairs + 1000 = 1e6 per
-            // step, so 99999 steps (1e5 x 1e6 = 1e11) are inside and 100000
-            // over. Counted as unordered pairs, as before issue #46, it ran
-            // twice what it was charged.
+            // nbody: 1000 bodies, 499500 unordered pairs + 1000 = 500500 per
+            // step, as nbody3d, since issue #72 made it visit each pair once.
+            // While it evaluated every ordered pair it was counted as 1e6.
             const std::string bodies = repeat(1000, nbody_line);
-            MALLOY_CHECK_TRUE(at_budget_edge("type nbody\n", bodies, 1000000));
+            MALLOY_CHECK_TRUE(at_budget_edge("type nbody\n", bodies, 500500));
             // nbody3d tests each pair once: 499500 + 1000 = 500500.
             MALLOY_CHECK_TRUE(at_budget_edge("type nbody3d\n", repeat(1000, body3_line), 500500));
 
@@ -3042,11 +3042,12 @@ int main()
                 MALLOY_CHECK_TRUE(r.error.find("work budget") != std::string::npos);
             }
 
-            // The reports count: 60000 steps alone are 6e10, inside, but a
-            // report every step adds 60001 reports, and their diagnostics bring
-            // the work to 1.2e11, over. Counted by steps alone, this used to
-            // pass.
-            std::istringstream reporting("type nbody\noutput_every 1\nsteps 60000\n" + bodies);
+            // The reports count: 120000 steps alone, plus the one report, are
+            // about 6.0e10, inside, but a report every step adds 120001
+            // reports, and their diagnostics bring the work to about 1.2e11,
+            // over. Counted by steps alone, this used to pass. (Before issue
+            // #72, when 2D nbody was charged 1e6 a step, 60000 steps did it.)
+            std::istringstream reporting("type nbody\noutput_every 1\nsteps 120000\n" + bodies);
             const ScenarioParseResult rr = parse_scenario(reporting);
             MALLOY_CHECK_FALSE(rr.ok);
             MALLOY_CHECK_TRUE(rr.error.find("work budget") != std::string::npos);

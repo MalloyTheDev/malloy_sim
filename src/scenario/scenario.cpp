@@ -1715,11 +1715,13 @@ std::size_t entity_count(const Scenario& scenario)
 }
 
 // The work one step does, in work units (see max_work): a unit per body, plus
-// its tests. Springs is linear, a body and a spring at a time. The 2D nbody
-// world evaluates every ORDERED pair, N(N-1) force terms (src/nbody/nbody.cpp),
-// and was counted as N(N-1)/2, half its cost (issue #46); every other pairwise
-// domain tests each pair once. The rigid domains weight each pair, and each
-// body's test against each ground plane, by its kind. Public since issue #84,
+// its tests. Springs is linear, a body and a spring at a time. Every pairwise
+// domain tests each pair once. The 2D nbody world evaluated every ORDERED pair,
+// N(N-1) force terms, and was counted that way after issue #46 found that
+// N(N-1)/2 was half its cost; since issue #72 it visits each unordered pair
+// once, as 3D nbody does, so it is counted as N(N-1)/2 again. The rigid domains
+// weight each pair, and each body's test against each ground plane, by its
+// kind. Public since issue #84,
 // so the fuzzers bound a run with this formula and not with a copy of it.
 double step_work(const Scenario& scenario)
 {
@@ -1729,10 +1731,6 @@ double step_work(const Scenario& scenario)
     if (scenario.type == ScenarioType::Springs || scenario.type == ScenarioType::Springs3D)
     {
         return n + static_cast<double>(springs);
-    }
-    if (scenario.type == ScenarioType::NBody)
-    {
-        return n * (n - 1.0) + n;
     }
     if (scenario.type == ScenarioType::Rigid3D || scenario.type == ScenarioType::Rigid)
     {

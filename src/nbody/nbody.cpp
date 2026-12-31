@@ -63,23 +63,33 @@ std::vector<math::Vec2> NBodyWorld::compute_accelerations() const
         nbody_settings_.softening * nbody_settings_.softening;
 
     // (2) accumulate softened pairwise gravity (docs/04 formula).
+    //
+    // Each unordered pair is visited once, in ascending (i, j) order, and both
+    // bodies are updated in that visit. Body k therefore receives its partners
+    // below k during the earlier outer iterations, in ascending order, and its
+    // partners above k during its own outer iteration, again ascending. That is
+    // the order the former loop over ordered pairs summed them in, and each
+    // side computes its term with the same expression and the same delta
+    // direction as that loop did, so every acceleration is bit-identical to it
+    // while half as many pairs are visited (issue #72).
     for (std::size_t i = 0; i < count; ++i)
     {
-        for (std::size_t j = 0; j < count; ++j)
+        for (std::size_t j = i + 1; j < count; ++j)
         {
-            if (i == j)
-            {
-                continue;
-            }
             // A switched-off coupling (g == 0) contributes nothing at ANY
             // separation, so it is skipped before 1/r^3 is formed. Below about
             // 1.8e-103 apart, 1/r^3 overflows to +inf, and zero times inf is
             // NaN, which failed the step for two bodies that do not interact
             // at all (issue #49). Skipping a pair whose coupling is zero is
             // otherwise exact: its contribution would have been a zero, and
-            // adding a zero changes nothing.
-            const math::Real coupling = g * bodies_[j].mass;
-            if (coupling == math::Real{0})
+            // adding a zero changes nothing. Each side is checked on its own,
+            // as the ordered loop checked it, because a tiny g can underflow
+            // g * m for one mass and not the other.
+            const math::Real coupling_i = g * bodies_[j].mass;
+            const math::Real coupling_j = g * bodies_[i].mass;
+            const bool pulls_i = coupling_i != math::Real{0};
+            const bool pulls_j = coupling_j != math::Real{0};
+            if (!pulls_i && !pulls_j)
             {
                 continue;
             }
@@ -96,7 +106,18 @@ std::vector<math::Vec2> NBodyWorld::compute_accelerations() const
             }
             const math::Real inv_r = math::Real{1} / std::sqrt(r2);
             const math::Real inv_r3 = inv_r * inv_r * inv_r;
-            accelerations[i] += coupling * delta * inv_r3;
+            if (pulls_i)
+            {
+                accelerations[i] += coupling_i * delta * inv_r3;
+            }
+            if (pulls_j)
+            {
+                // The separation as body j sees it, computed as i - j rather
+                // than as -delta: when the two share a coordinate the
+                // subtraction gives +0 and the negation would give -0.
+                const math::Vec2 delta_j = bodies_[i].position - bodies_[j].position;
+                accelerations[j] += coupling_j * delta_j * inv_r3;
+            }
         }
     }
     return accelerations;
