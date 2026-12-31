@@ -281,6 +281,15 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Fixed
 
+- Issue #106. A free 3D rigid body at rest skips the rotational flow.
+  Uniformly tiny principal moments use a temporary common power-of-two
+  scaling for free rotation, so reciprocal overflow or the underflowed
+  physical momentum cannot freeze an otherwise representable turn.
+  Non-finite free turns fail before quaternion normalization can turn
+  them into an identity, and rollback restores the state. Contact
+  inverse inertias are unchanged; this is not a general numerical-range
+  extension.
+
 - Issue #95. On some standard libraries, real scenario fields silently
   accepted hexadecimal floating-point values such as `dt 0x10`, which other
   libraries refused. The parser now refuses a real field containing `x` or `X`
