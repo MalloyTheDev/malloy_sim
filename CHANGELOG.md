@@ -102,6 +102,14 @@ All notable changes to MalloySim are recorded here. The format follows
   the shipped scenarios, reported no crash, out-of-bounds access, or undefined
   behaviour.
 
+### Changed
+
+- Commit 9522e23. Issue #72: 2D N-body now evaluates each pair once, with
+  results bit-identical to before. Issue #46: the 2D N-body work budget now
+  charges N(N-1)/2 pairs like 3D, so the over-budget limits for 2D N-body
+  runs move. Some 2D N-body scenes that used to fail the work limit at load
+  will now run, and this change is intended.
+
 ### Added
 
 - Issue #47: M28's constant applied force could not be set from a scenario.
