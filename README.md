@@ -16,10 +16,11 @@ rather than as one generic engine
 (`docs/decisions/0006-multi-domain-dispatch.md`), and its domain libraries are
 meant to be reused as the foundation of other science projects.
 
-It is not a game engine, a Unity, Godot or Unreal replacement, an editor, or a
-plugin or scripting framework, and it is not trying to become one. Nor is it
-render-first: it will be rendered, but over a finished simulation, never the
-other way round.
+It is not a game engine, a Unity, Godot or Unreal replacement, a
+general-purpose game or level editor, or a plugin or scripting framework, and
+it is not trying to become one. Nor is it render-first: it will be rendered,
+but over a finished simulation, never the other way round. A data-driven
+custom-universe builder is planned, not shipped.
 
 **It is intended to become a 3D simulator, and it has started.** M19 added
 `Vec3` and gravity in three dimensions; M20 added quaternions and torque-free
@@ -437,6 +438,10 @@ Intended, not yet built, and never added speculatively
 
 - **a GUI, UI and UX** over the M41 viewer and its shared layers
   ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81))
+- **a data-driven custom-universe builder**, with user-defined constants and
+  laws that still run as a deterministic simulation
+  ([#107](https://github.com/MalloyTheDev/malloy_sim/issues/107)); planned,
+  not shipped
 - **quantum**, further out still, and meant to start as a separate repository
   or an isolated prototype
 - box against disc in 2D, immovable 3D bodies, and a broadphase with a
@@ -471,7 +476,7 @@ project is:
 - a render-first project: MalloySim is meant to be rendered, but over a
   finished simulation, so each rendering milestone comes after the physics it
   shows
-- an editor
+- a general-purpose game or level editor
 - a plugin framework or a scripting framework
 - a simulation base class, engine kernel, scheduler, event bus or service
   locator (rule 12: all-in-one is reached with concrete worlds and a dispatch

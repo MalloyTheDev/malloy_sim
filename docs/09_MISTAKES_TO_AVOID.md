@@ -26,10 +26,17 @@ calls for it:
 
 a graphics library (Raylib, SDL, GLFW, SFML) or window, input or drawing code
 anywhere but `malloy_viewer`, quantum, ECS, serialization, CLI parser, logging
-framework, plugins, scripting, editor, asset manager, threading, package
-manager, or install/export rules. (The pure render model and camera
-mathematics in `malloy_view3d` belong there: it has no graphics dependency,
-ADR 0012.)
+framework, asset manager, threading, package manager, or install/export rules.
+(The pure render model and camera mathematics in `malloy_view3d` belong there:
+it has no graphics dependency, ADR 0012.)
+
+Plugins and scripting are permanently rejected, as is a general-purpose game
+or level editor. Those are not on the list above, because that list means
+"not before its milestone". A data-driven custom-universe builder, with
+user-defined constants and laws that still run as a deterministic simulation,
+is planned as a future milestone candidate
+([#107](https://github.com/MalloyTheDev/malloy_sim/issues/107)). It is not
+shipped.
 
 Being on this list means "not before its milestone", not "unwanted". Rendering
 in 3D, with the windowing, input and camera that come with it, had its

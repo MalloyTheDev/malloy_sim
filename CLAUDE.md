@@ -37,12 +37,16 @@ should, holds determinism, and ships tested templates.
 - a Unity/Godot/Unreal replacement
 - a render-first project (it WILL be rendered, but the rendering is built over
   a finished simulation, never the other way round)
-- an editor project
+- a general-purpose game or level editor
 - a plugin framework
 - a scripting framework
 
-Those are rejected on purpose, not deferred. ECS is a separate case: not
-rejected, but not adopted until real access-pattern pressure exists (rule 3).
+Those are rejected on purpose, not deferred. A data-driven custom-universe
+builder, with user-defined constants and laws that still run as a
+deterministic simulation, is planned as a future milestone candidate
+([#107](https://github.com/MalloyTheDev/malloy_sim/issues/107)). It is not
+shipped. ECS is a separate case: not rejected, but not adopted until real
+access-pattern pressure exists (rule 3).
 
 ### Where it is going
 
