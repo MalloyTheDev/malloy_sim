@@ -156,6 +156,14 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Documentation
 
+- Issue #99: every world's `bodies()`, `particles()`, and the rigid
+  `warm_contacts()` accessors now state that the returned reference stays
+  valid for the world's lifetime, while pointers, iterators and `.data()`
+  taken from it do not survive `step()`. A failed step swaps the live
+  buffer with the snapshot, so callers re-read through the accessor. The
+  spring worlds use the same swap and are covered too. Tests pin that the
+  accessor still reports the rolled-back pre-step state.
+
 - `README.md` brought up to M39. Its status section, module table and milestone
   table had stopped at M32. It now:
   - says the app runs all ten scenario types;
