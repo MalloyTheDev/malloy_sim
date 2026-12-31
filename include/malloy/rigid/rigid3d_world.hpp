@@ -260,6 +260,10 @@ public:
     // this never throws.
     sim_core::StepResult step();
 
+    // Reference valid for the world's lifetime. Pointers, iterators and
+    // data() taken from it are invalidated by any call to step(); a failed
+    // step swaps buffers. Re-read through this accessor after each step
+    // (docs/04).
     const std::vector<RigidBody3D>& bodies() const { return bodies_; }
     const Rigid3DSettings& settings() const { return settings_; }
     std::uint64_t tick_count() const { return step_ ? step_->tick_count() : 0; }
@@ -289,6 +293,11 @@ public:
 
     // Read-only, so the whole state can be compared (a failed step restores
     // it with the bodies); there is no way to set it.
+    //
+    // Reference valid for the world's lifetime. Pointers, iterators and
+    // data() taken from it are invalidated by any call to step(); a failed
+    // step swaps buffers. Re-read through this accessor after each step
+    // (docs/04).
     const std::vector<WarmContact>& warm_contacts() const { return warm_; }
 
 private:

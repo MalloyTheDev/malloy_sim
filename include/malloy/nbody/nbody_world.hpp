@@ -51,6 +51,10 @@ public:
     // successful step therefore always leaves every body finite.
     sim_core::StepResult step();
 
+    // Reference valid for the world's lifetime. Pointers, iterators and
+    // data() taken from it are invalidated by any call to step(); a failed
+    // step swaps buffers. Re-read through this accessor after each step
+    // (docs/04).
     const std::vector<Body2D>& bodies() const { return bodies_; }
     std::uint64_t tick_count() const { return step_ ? step_->tick_count() : 0; }
 

@@ -7139,6 +7139,71 @@ int main()
             }
         }
 
+        // --- Issue #99: after a failed step the accessors still report the
+        //     rolled-back bodies and warm-start contacts. Pointers taken
+        //     before the step are not reused. ---
+        {
+            const auto make = [] {
+                const Real tilt = 0.1;
+                RigidBody2D box;
+                box.half_extents = Vec2{0.5, 0.25};
+                box.inertia = (0.25 + 0.0625) / 3.0;
+                box.angle = tilt;
+                box.position = Vec2{0.0, 0.5 * std::sin(tilt) + 0.25 * std::cos(tilt)};
+                RigidBody2D far;
+                far.inertia = 1.0;
+                far.position = Vec2{1.34e154, 0.0};
+                RigidSettings settings;
+                settings.gravity = Vec2{0.0, -9.8};
+                settings.restitution = 0.0;
+                settings.friction = 0.5;
+                settings.ground.push_back(Halfplane{Vec2{0.0, 1.0}, 0.0});
+                return RigidWorld{SimulationSettings{0.002}, {box, far}, settings};
+            };
+            RigidWorld w = make();
+            for (int i = 0; i < 20; ++i)
+            {
+                MALLOY_CHECK_TRUE(w.step().ok());
+            }
+            MALLOY_CHECK_FALSE(w.warm_contacts().empty());
+
+            const Vec2 far_centre = w.bodies()[1].position;
+            MALLOY_CHECK_TRUE(w.apply_impulse_at(1, Vec2{1e154, 0.0}, far_centre));
+
+            const std::vector<RigidBody2D> bodies_before = w.bodies();
+            const std::vector<RigidWorld::WarmContact> warm_before = w.warm_contacts();
+            const std::vector<RigidBody2D>& bodies_live = w.bodies();
+            const std::vector<RigidWorld::WarmContact>& warm_live = w.warm_contacts();
+            const RigidBody2D* bodies_cached = bodies_live.data();
+            const RigidWorld::WarmContact* warm_cached = warm_live.data();
+            MALLOY_CHECK_TRUE(bodies_cached == w.bodies().data());
+            MALLOY_CHECK_TRUE(warm_cached == w.warm_contacts().data());
+
+            MALLOY_CHECK_TRUE(w.step().status == StepStatus::InvalidState);
+            MALLOY_CHECK_EQ(w.tick_count(), std::uint64_t{20});
+
+            MALLOY_CHECK_TRUE(&w.bodies() == &bodies_live);
+            MALLOY_CHECK_TRUE(&w.warm_contacts() == &warm_live);
+            MALLOY_CHECK_EQ(w.bodies().size(), bodies_before.size());
+            MALLOY_CHECK_EQ(w.warm_contacts().size(), warm_before.size());
+            for (std::size_t i = 0; i < bodies_before.size(); ++i)
+            {
+                MALLOY_CHECK_NEAR(w.bodies()[i].position.x, bodies_before[i].position.x, 0.0);
+                MALLOY_CHECK_NEAR(w.bodies()[i].position.y, bodies_before[i].position.y, 0.0);
+                MALLOY_CHECK_NEAR(w.bodies()[i].velocity.x, bodies_before[i].velocity.x, 0.0);
+                MALLOY_CHECK_NEAR(w.bodies()[i].velocity.y, bodies_before[i].velocity.y, 0.0);
+            }
+            for (std::size_t i = 0; i < warm_before.size(); ++i)
+            {
+                MALLOY_CHECK_EQ(w.warm_contacts()[i].a, warm_before[i].a);
+                MALLOY_CHECK_EQ(w.warm_contacts()[i].b, warm_before[i].b);
+                MALLOY_CHECK_EQ(w.warm_contacts()[i].normal_impulse,
+                                warm_before[i].normal_impulse);
+            }
+            (void)bodies_cached;
+            (void)warm_cached;
+        }
+
         // A stack of three equal boxes resting on the floor stays at rest.
         // At rest the velocity scale is one step of gravity, g dt, so every
         // loaded point ends within r = 1e-8 g dt of 0. A box on face

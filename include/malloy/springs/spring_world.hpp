@@ -121,6 +121,10 @@ public:
     // unchanged and the failing status is returned. Never throws.
     sim_core::StepResult step();
 
+    // Reference valid for the world's lifetime. Pointers, iterators and
+    // data() taken from it are invalidated by any call to step(); a failed
+    // step swaps buffers. Re-read through this accessor after each step
+    // (docs/04).
     const std::vector<SpringBody2D>& bodies() const { return bodies_; }
     const SpringNetwork& network() const { return network_; }
 

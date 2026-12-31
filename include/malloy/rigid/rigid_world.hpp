@@ -128,6 +128,10 @@ public:
     bool apply_impulse_at(std::size_t index, const math::Vec2& impulse,
                           const math::Vec2& world_point);
 
+    // Reference valid for the world's lifetime. Pointers, iterators and
+    // data() taken from it are invalidated by any call to step(); a failed
+    // step swaps buffers. Re-read through this accessor after each step
+    // (docs/04).
     const std::vector<RigidBody2D>& bodies() const { return bodies_; }
     std::uint64_t tick_count() const { return step_ ? step_->tick_count() : 0; }
     math::Real elapsed_time() const
@@ -155,6 +159,11 @@ public:
 
     // Read-only, so the whole state can be compared (a failed step restores
     // it with the bodies); there is no way to set it.
+    //
+    // Reference valid for the world's lifetime. Pointers, iterators and
+    // data() taken from it are invalidated by any call to step(); a failed
+    // step swaps buffers. Re-read through this accessor after each step
+    // (docs/04).
     const std::vector<WarmContact>& warm_contacts() const { return warm_; }
 
 private:

@@ -1450,9 +1450,14 @@ int main()
             ParticleWorld w{SimulationSettings{1.0}, settings,
                             {Particle2D{Vec2{0.5, 0.0}, Vec2{1.0, 0.0}, 1.0, 0.1}}};
             MALLOY_CHECK_TRUE(w.validate() == StepStatus::Ok);
+            const std::vector<Particle2D>& live = w.particles();
+            const Particle2D* cached = live.data();
+            MALLOY_CHECK_TRUE(cached == w.particles().data());
             MALLOY_CHECK_TRUE(w.step().status == StepStatus::InvalidState);
             MALLOY_CHECK_EQ(w.wall_impulse().max_x, 0.0);
+            MALLOY_CHECK_TRUE(&w.particles() == &live);
             MALLOY_CHECK_EQ(w.particles()[0].position.x, 0.5);
+            (void)cached;
 
             ParticleSettings3D settings3;
             settings3.bounds = Aabb3{Vec3{-1.0, -1.0, -1.0}, Vec3{1.0, 1.0, 1.0}};
@@ -1460,9 +1465,14 @@ int main()
             ParticleWorld3D w3{SimulationSettings{1.0}, settings3,
                                {Particle3D{Vec3{0.0, 0.0, 0.5}, Vec3{0.0, 0.0, 1.0}, 1.0, 0.1}}};
             MALLOY_CHECK_TRUE(w3.validate() == StepStatus::Ok);
+            const std::vector<Particle3D>& live3 = w3.particles();
+            const Particle3D* cached3 = live3.data();
+            MALLOY_CHECK_TRUE(cached3 == w3.particles().data());
             MALLOY_CHECK_TRUE(w3.step().status == StepStatus::InvalidState);
             MALLOY_CHECK_EQ(w3.wall_impulse().max_z, 0.0);
+            MALLOY_CHECK_TRUE(&w3.particles() == &live3);
             MALLOY_CHECK_EQ(w3.particles()[0].position.z, 0.5);
+            (void)cached3;
         }
 
         // --- An empty world: steps fine, delivers no impulse, and after time

@@ -456,6 +456,24 @@ validation failure, and the scenario parser returns a status rather than
 throwing too. The parser checks only syntax and resource caps; semantic rules
 live in exactly one place, the world's own `validate()`.
 
+## State accessors
+
+Every world exposes its live state through a const reference to a vector it
+owns: `bodies()` in the N-body, rigid and spring worlds, `particles()` in the
+particle and charge worlds, and `warm_contacts()` in the two rigid worlds.
+The same contract applies to all twelve worlds, in two and three dimensions.
+
+The returned reference stays valid for the world's lifetime. Pointers,
+iterators and `.data()` taken from it do not survive a call to `step()`. A
+successful step writes the new state into that vector. A step that fails
+after the update rolls back by swapping the live vector with the world's
+snapshot, so a pointer, iterator or `.data()` obtained before the step then
+names the discarded buffer, which typically holds the invalid values the
+step just rejected. The accessor itself still reports the rolled-back
+pre-step state. Call the accessor again after each `step()`, and do not
+keep a pointer, iterator or span into the vector across a step. The rigid
+worlds swap the warm-start contacts with the bodies (ADR 0011).
+
 Infinite mass and inertia are allowed in one place: a 2D rigid body, where
 they mean immovable, per quantity (`docs/03`, `malloy_rigid`). The 3D rigid
 domain has no

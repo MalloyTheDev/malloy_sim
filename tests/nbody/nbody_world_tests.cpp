@@ -463,6 +463,35 @@ int main()
         }
     }
 
+    // --- Issue #99: a failed step swaps the live body buffer with the
+    //     snapshot. The accessor still reports the rolled-back pre-step
+    //     state. Pointers taken from bodies() before the step are not
+    //     reused; the test re-reads through the accessor. ---
+    {
+        const std::vector<Body2D> before = {Body2D{Vec2{0.0, 0.0}, Vec2{}, 1e300},
+                                            Body2D{Vec2{1.0, 0.0}, Vec2{}, 1e300}};
+        NBodyWorld w{SimulationSettings{1e10}, NBodySettings{1e10, 1.0}, before};
+        MALLOY_CHECK_TRUE(w.validate() == StepStatus::Ok);
+
+        const std::vector<Body2D>& live = w.bodies();
+        const Body2D* cached = live.data();
+        MALLOY_CHECK_TRUE(cached == w.bodies().data());
+        MALLOY_CHECK_EQ(live.size(), before.size());
+
+        MALLOY_CHECK_TRUE(w.step().status == StepStatus::InvalidState);
+        MALLOY_CHECK_EQ(w.tick_count(), std::uint64_t{0});
+
+        MALLOY_CHECK_TRUE(&w.bodies() == &live);
+        MALLOY_CHECK_EQ(w.bodies().size(), before.size());
+        for (std::size_t i = 0; i < before.size(); ++i)
+        {
+            MALLOY_CHECK_VEC2_NEAR(w.bodies()[i].position, before[i].position, 0.0);
+            MALLOY_CHECK_VEC2_NEAR(w.bodies()[i].velocity, before[i].velocity, 0.0);
+            MALLOY_CHECK_NEAR(w.bodies()[i].mass, before[i].mass, 0.0);
+        }
+        (void)cached;
+    }
+
     // --- Issue #3: a normal step is unaffected by the post-check. ---
     {
         NBodyWorld w{SimulationSettings{0.5}, NBodySettings{1.0, 0.0}, two_unit_bodies()};
@@ -743,6 +772,34 @@ int main()
             MALLOY_CHECK_TRUE(malloy::math::approx_equal(on.bodies()[1].position,
                                                         Vec3{gap, gap, gap}, 0.0));
             MALLOY_CHECK_EQ(on.tick_count(), std::uint64_t{0});
+        }
+
+        // --- Issue #99 in 3D: the accessor reports the rolled-back pre-step
+        //     bodies after a failed step that swapped buffers. ---
+        {
+            const std::vector<Body3D> before = {
+                Body3D{Vec3{0.0, 0.0, 0.0}, Vec3{}, 1e300},
+                Body3D{Vec3{1.0, 0.0, 0.0}, Vec3{}, 1e300}};
+            NBody3DWorld w{SimulationSettings{1e10}, NBodySettings{1e10, 1.0}, before};
+            MALLOY_CHECK_TRUE(w.validate() == StepStatus::Ok);
+
+            const std::vector<Body3D>& live = w.bodies();
+            const Body3D* cached = live.data();
+            MALLOY_CHECK_TRUE(cached == w.bodies().data());
+
+            MALLOY_CHECK_TRUE(w.step().status == StepStatus::InvalidState);
+            MALLOY_CHECK_EQ(w.tick_count(), std::uint64_t{0});
+            MALLOY_CHECK_TRUE(&w.bodies() == &live);
+            MALLOY_CHECK_EQ(w.bodies().size(), before.size());
+            for (std::size_t i = 0; i < before.size(); ++i)
+            {
+                MALLOY_CHECK_TRUE(malloy::math::approx_equal(
+                    w.bodies()[i].position, before[i].position, 0.0));
+                MALLOY_CHECK_TRUE(malloy::math::approx_equal(
+                    w.bodies()[i].velocity, before[i].velocity, 0.0));
+                MALLOY_CHECK_NEAR(w.bodies()[i].mass, before[i].mass, 0.0);
+            }
+            (void)cached;
         }
 
         // --- Determinism, and a failing step leaving the state untouched. ---
