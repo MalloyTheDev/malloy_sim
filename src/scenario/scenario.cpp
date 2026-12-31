@@ -7,11 +7,14 @@
 #include <fstream>
 #include <limits>
 #include <istream>
+#include <locale>
 #include <iterator>
 #include <optional>
 #include <sstream>
+#include <streambuf>
 #include <string>
 #include <system_error>
+#include <type_traits>
 #include <utility>
 
 #include <malloy/collide/shapes.hpp>
@@ -382,9 +385,83 @@ struct LatticeRequest
     math::Real speed{};
     std::size_t line{0};
 };
+
+// Issue #95: some standard libraries read a real field such as 0x1p3 as a
+// hexadecimal floating-point number, while others stop at the x. Every real
+// extraction goes through this reader, which examines the raw token text and
+// refuses any token containing x or X before any numeric conversion. Decimal values, including those written with e or E
+// exponents, contain neither letter. Integers and words keep their own rules.
+class DirectiveStream : public std::istringstream
+{
+public:
+    DirectiveStream(const std::string& source, const std::string& key,
+                    std::size_t line_number, std::string& hex_error)
+        : std::istringstream(source),
+          source_(source),
+          key_(key),
+          line_number_(line_number),
+          hex_error_(hex_error)
+    {
+    }
+
+    template <typename T>
+    DirectiveStream& operator>>(T& target)
+    {
+        std::istream& input = *this;
+        if constexpr (std::is_same_v<T, double>)
+        {
+            if (!input.fail() && !input.eof())
+            {
+                const std::streamoff position =
+                    rdbuf()->pubseekoff(0, std::ios_base::cur, std::ios_base::in);
+                if (position >= 0 && static_cast<std::size_t>(position) < source_.size())
+                {
+                    const auto& ctype = std::use_facet<std::ctype<char>>(getloc());
+                    std::size_t first = static_cast<std::size_t>(position);
+                    while (first < source_.size() &&
+                           ctype.is(std::ctype_base::space, source_[first]))
+                    {
+                        ++first;
+                    }
+                    std::size_t last = first;
+                    bool hexadecimal = false;
+                    while (last < source_.size() &&
+                           !ctype.is(std::ctype_base::space, source_[last]))
+                    {
+                        hexadecimal = hexadecimal || source_[last] == 'x' ||
+                                      source_[last] == 'X';
+                        ++last;
+                    }
+                    if (hexadecimal)
+                    {
+                        if (hex_error_.empty())
+                        {
+                            hex_error_ = "line " + std::to_string(line_number_) + ": " +
+                                         key_ + " requires a decimal number, not " +
+                                         quoted(source_.substr(first, last - first)) +
+                                         " (hexadecimal notation is not allowed)";
+                        }
+                        setstate(std::ios_base::failbit);
+                        return *this;
+                    }
+                }
+            }
+        }
+        input >> target;
+        return *this;
+    }
+
+private:
+    const std::string& source_;
+    const std::string& key_;
+    std::size_t line_number_;
+    std::string& hex_error_;
+};
+
 } // namespace
 
-ScenarioParseResult parse_scenario(std::istream& input)
+static ScenarioParseResult parse_scenario_lines(std::istream& input,
+                                                std::string& hex_error)
 {
     Scenario scenario;
     std::string line;
@@ -451,8 +528,8 @@ ScenarioParseResult parse_scenario(std::istream& input)
             line.erase(comment);
         }
 
-        std::istringstream tokens(line);
         std::string key;
+        DirectiveStream tokens(line, key, line_number, hex_error);
         if (!(tokens >> key))
         {
             continue; // blank or comment-only line
@@ -1611,6 +1688,17 @@ ScenarioParseResult parse_scenario(std::istream& input)
     }
 
     return ScenarioParseResult{true, "", std::move(scenario)};
+}
+
+ScenarioParseResult parse_scenario(std::istream& input)
+{
+    std::string hex_error;
+    ScenarioParseResult result = parse_scenario_lines(input, hex_error);
+    if (!hex_error.empty())
+    {
+        return ScenarioParseResult{false, std::move(hex_error), {}};
+    }
+    return result;
 }
 
 std::size_t entity_count(const Scenario& scenario)

@@ -232,6 +232,119 @@ int main()
 {
     const double eps = 1e-12;
 
+    // --- Issue #95: real fields refuse hexadecimal floating-point literals on
+    //     every standard library, with a line-numbered error naming the token.
+    //     Decimal and decimal-exponent forms are still read. ---
+    {
+        const auto parse = [](const std::string& text) {
+            std::istringstream in(text);
+            return parse_scenario(in);
+        };
+        const char* const hex_values[] = {
+            "0x10", "0X10", "-0x1", "+0x1", "-0x1p3", "+0x1p3",
+            "0x1.8p1", "0x", "0x1p3", "0X1P3", "-0x1.8p-1",
+            "+0X.8P1", "0x1p9999", "1.0x2",
+        };
+        struct Case
+        {
+            const char* key;
+            const char* before;
+            const char* after;
+        };
+        const Case cases[] = {
+            {"dt", "type nbody\ndt ", "\nbody 1 0 0 0 0\n"},
+            {"g", "type nbody\ng ", "\nbody 1 0 0 0 0\n"},
+            {"body", "type nbody\nbody 1 ", " 0 0 0\n"},
+            {"body", "type nbody\nbody 1 0 0 0 ", "\n"},
+            {"body3", "type nbody3d\nbody3 1 0 0 ", " 0 0 0\n"},
+            {"wall_temperature", "type particles\nwall_temperature max_x ", "\n"},
+            {"lattice", "type particles\nlattice 2 2 1 0.1 ",
+             "\nbounds -2 -2 2 2\n"},
+            {"rigid_body3d", "type rigid3d\nrigid_body3d 1 0.1 0.1 0.1 0.5 0 0 ",
+             " 0 0 0 0 0 0 0 0 0 0\n"},
+            {"spring", "type springs\nspring 0 1 ", " 1 0\n"},
+        };
+        for (const char* hex : hex_values)
+        {
+            const std::string value(hex);
+            for (const Case& c : cases)
+            {
+                const std::string text = std::string(c.before) + value + c.after;
+                const ScenarioParseResult r = parse(text);
+                // Require rejection itself, whatever the standard library's
+                // numeric conversion would have done with this token.
+                if (r.ok)
+                {
+                    std::cerr << "hex literal was accepted:\n" << text;
+                    return 1;
+                }
+                const std::string expected =
+                    std::string("line 2: ") + c.key + " requires a decimal number, not '" +
+                    value + "' (hexadecimal notation is not allowed)";
+                if (r.ok || r.error != expected)
+                {
+                    std::cerr << "hex literal input:\n" << text
+                              << "expected error: " << expected << '\n'
+                              << "actual: " << (r.ok ? std::string("accepted") : r.error)
+                              << '\n';
+                    return 1;
+                }
+            }
+        }
+
+        struct Decimal
+        {
+            const char* text;
+            Real value;
+        };
+        const Decimal decimals[] = {
+            {"0", 0.0},       {"16", 16.0},        {"-16", -16.0},
+            {"+16", 16.0},    {"1.5", 1.5},        {".5", 0.5},
+            {"5.", 5.0},      {"00.25", 0.25},     {"1e-3", 0.001},
+            {"1E+3", 1000.0}, {"-2.5e-2", -0.025}, {"+3.5E2", 350.0},
+        };
+        for (const Decimal& d : decimals)
+        {
+            const std::string value(d.text);
+            const ScenarioParseResult r =
+                parse("type nbody\ng " + value + "\nbody 1 " + value +
+                      " 0 0 0   # 0x1p3 in a comment is ignored\n");
+            MALLOY_CHECK_TRUE(r.ok);
+            MALLOY_CHECK_EQ(r.scenario.nbody_settings.g, d.value);
+            MALLOY_CHECK_EQ(r.scenario.bodies.size(), std::size_t{1});
+            MALLOY_CHECK_EQ(r.scenario.bodies[0].position.x, d.value);
+        }
+        const ScenarioParseResult dt =
+            parse("type nbody\r\ndt +1.25E-3\r\nbody .5 5. -0.25 2e1 -3E-1\r\n");
+        MALLOY_CHECK_TRUE(dt.ok);
+        MALLOY_CHECK_EQ(dt.scenario.simulation.dt, 0.00125);
+
+        const ScenarioParseResult exponent =
+            parse("type nbody\ndt 1e-3\nbody 1 0 0 0 0\n");
+        MALLOY_CHECK_TRUE(exponent.ok);
+        MALLOY_CHECK_EQ(exponent.scenario.simulation.dt, 0.001);
+
+        const ScenarioParseResult spring =
+            parse("type springs\nspring 0 1 2.0 1e1 0.5\n");
+        MALLOY_CHECK_TRUE(spring.ok);
+
+        // Existing refusals keep their diagnostics.
+        for (const char* value : {"nan", "inf", "-inf", "1e999"})
+        {
+            const ScenarioParseResult r = parse(std::string("dt ") + value + "\n");
+            MALLOY_CHECK_FALSE(r.ok);
+            MALLOY_CHECK_EQ(r.error, std::string("line 1: dt requires a number"));
+        }
+        MALLOY_CHECK_EQ(parse("steps 0x20\n").error,
+                        std::string("line 1: unexpected extra token 'x20'"));
+        MALLOY_CHECK_EQ(parse("dt 1,5\n").error,
+                        std::string("line 1: unexpected extra token ',5'"));
+        MALLOY_CHECK_EQ(
+            parse("dt 0x1\x1b\n").error,
+            std::string("line 1: dt requires a decimal number, not '0x1\\x1b' "
+                        "(hexadecimal notation is not allowed)"));
+    }
+
     // A well-formed scenario parses into the expected settings and bodies.
     {
         std::istringstream input(

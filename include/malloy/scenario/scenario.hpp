@@ -133,6 +133,10 @@ struct ScenarioParseResult
 // mark, or one at the start of a later line, is an error that shows its bytes
 // (issue #32).
 //
+// Real fields are decimal numbers, with an optional sign, and may use a
+// decimal exponent (1e-3, 2.5E+2). Hexadecimal values such as 0x10 or
+// 0x1p3 are refused with a line-numbered error (issue #95).
+//
 // Common to every domain:
 //
 //   type <nbody|particles|rigid|springs|charges|nbody3d|rigid3d|charges3d|

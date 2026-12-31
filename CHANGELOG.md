@@ -264,6 +264,12 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Fixed
 
+- Issue #95. On some standard libraries, real scenario fields silently
+  accepted hexadecimal floating-point values such as `dt 0x10`, which other
+  libraries refused. The parser now refuses a real field containing `x` or `X`
+  before converting it, with an error that gives the line and the token.
+  Decimal numbers and decimal exponents are unchanged.
+
 - Issue #86. A 3D rigid body with impossible principal moments now fails
   validation before a step. The check allows equality for a flat plate
   and a relative rounding allowance of 16 binary64 epsilons (docs/04).
