@@ -24,9 +24,10 @@
 Do not add any of the following until a dedicated post-M5 milestone explicitly
 calls for it:
 
-a graphics library (Raylib, SDL, GLFW, SFML) or window, input or drawing code
-anywhere but `malloy_viewer`, quantum, ECS, serialization, CLI parser, logging
-framework, asset manager, threading, package manager, or install/export rules.
+a graphics library (Raylib, SDL, GLFW, SFML), a GUI toolkit (Dear ImGui) or
+window, input or drawing code anywhere but `malloy_viewer`, quantum, ECS,
+serialization, CLI parser, logging framework, asset manager, threading, package
+manager, or install/export rules.
 (The pure render model and camera mathematics in `malloy_view3d` belong there:
 it has no graphics dependency, ADR 0012.)
 
@@ -40,8 +41,9 @@ shipped.
 
 Being on this list means "not before its milestone", not "unwanted". Rendering
 in 3D, with the windowing, input and camera that come with it, had its
-milestone in M41 (raylib, the viewer only, ADR 0012). A GUI over the viewer is
-authorized and under way, within its scope report
+milestone in M41 (raylib, the viewer only, ADR 0012). The GUI over the viewer
+was authorized and is in, within its scope report; its checks on a Windows
+display are still to do
 ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)); install and
 export rules would arrive if and when packaging the libraries for other projects
 is started ([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)). The

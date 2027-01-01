@@ -112,9 +112,76 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
-- Issue #81, part one of the GUI: everything that needs no toolkit. This is not
-  a GUI yet. No toolkit code is added, and the viewer's window has no new
-  panel or control.
+- Issue #81, part two of the GUI: the toolkit and the window. The viewer now has
+  a graphical interface. The milestone is not complete: its checks on a Windows
+  display are still to do (Still to check, below).
+  - **The window.** A scenario picker; a run bar with play, pause, step, reset
+    and speed; a list of the objects, filtered by index; an inspector; the
+    scenario's description and parameters, read-only; live readouts; a plot of
+    any readout; a status bar with tick, time, timestep, seed and units; and a
+    help dialog with the keys. A click in the 3D view selects an object, which
+    gets an outline and its name.
+  - **Opening files.** The picker, the Windows open dialog (a path field on
+    Linux), or a file dropped on the window. A file is loaded before the current
+    run is touched, and a run that is under way is discarded only after a
+    question, which pauses it.
+  - **Keyboard, size and contrast.** Every control works from the keyboard,
+    with a visible focus mark. The interface follows the display's scale, with
+    its own setting from 100 to 200 per cent. Text contrast is at least 4.5 to 1,
+    computed by a test.
+  - **What behaves differently from before:**
+    - With no argument the viewer opens on the picker. It was a usage error, and
+      still is with `--headless` or `--self-test`.
+    - A file that fails to load opens the picker with the reason. It ends the
+      program only with `--headless` or `--self-test`.
+    - Esc closes a dialog or clears the selection, and no longer quits. Ctrl+Q
+      or the close button quits.
+    - R leaves the run paused at tick 0, and keeps the camera and the selection.
+      It used to play on and to restore the default view.
+    - The window opens at the display's scale and inside its usable area, where
+      it used to open at 1280 x 720 real pixels.
+    - The one-line text over the scene is gone; the panels replace it.
+    - A file on the command line still plays at once, unless `--paused` is given.
+      Headless output is unchanged.
+  - **Dependencies.** Dear ImGui 1.92.7 (MIT) and rlImGui (zlib) at commit
+    `3bc5731c4216bb8caa67fbea24aa85ce80d57ccb`, fetched only with
+    `MALLOY_BUILD_VIEWER` and checked against a SHA-256 (ADR 0017). Both compile
+    unchanged with GCC 13 and clang 18 on Linux.
+  - **Templates beside the program.** Every build copies `scenarios/` to a
+    `scenarios` folder beside the viewer, which the picker lists.
+  - **Run layer.** `summary()` in `inspect.hpp`: the few words beside an object's
+    name in a list, such as its collision shape.
+  - **Limits.** The built-in font has Latin letters only, so other characters in
+    a file name show as a replacement mark; the file still opens. Screen readers
+    are not supported. Contacts (#101), check results (#64) and editing
+    parameters are not in it.
+  - **Tests.** CTest runs 49 tests.
+    - `malloy_viewer_tests` now also covers the layout at about 2,000
+      combinations of window size and scale, contrast, plot arithmetic, the
+      picker, the camera and how often values are read.
+    - `malloy_viewer_gui_tests` is new, the 17th executable, built only with the
+      viewer. It runs the whole program but its window with a scripted keyboard
+      and mouse, without raylib, a display or OpenGL. One script presses 120
+      random things during a run, whose report lines stay those of an untouched
+      one.
+    - `malloy_viewer_ships_templates` is new: the templates beside the viewer are
+      the repository's, byte for byte.
+    - The pixel self-test also draws the interface and checks the panels and the
+      selection outline.
+    - `malloy_layering_tests` refuses the toolkit's headers in every library.
+  - **Mutation checks.** 134 deliberate defects went into the new sources, 25 in
+    the panels and the program around them and 109 in the layout, plots, picker,
+    camera and refresh rule. 127 fail a test. The other seven change nothing
+    that can be seen (a tie, or a value the callers never pass).
+  - **Checked by hand** on Linux only, on a virtual display with software
+    OpenGL. For Windows the viewer was cross-compiled and linked with MinGW-w64
+    GCC 13, and never run.
+  - **Still to check,** on a Windows display: scaling at 100, 150 and 200 per
+    cent, moving between displays, the open dialog, keyboard-only use, the
+    clipboard, and contrast on a real screen.
+
+- Issue #81, part one of the GUI: everything that needs no toolkit. This part
+  adds no toolkit code, and gives the viewer's window no new panel or control.
   - **Loading** (`malloy/scenario/load.hpp`). `load_scenario_file()` parses a
     file, refuses an empty one, and builds and validates the world it declares,
     so a front end can keep its current run until the new one is known to
@@ -131,10 +198,10 @@ All notable changes to MalloySim are recorded here. The format follows
   - **Inspector values** (`inspect.hpp`). The rows of one body, particle,
     charge, node, spring or ground plane, named by kind and index.
   - **Plot history** (`history.hpp`). Every readout from tick 0, at most 4096
-    samples. The viewer does not record it yet, since nothing draws a plot.
+    samples. The viewer records it since part two.
   - **Picking** (`malloy/view3d/pick.hpp`). Which object is under the pointer,
     the outline that marks a selected one, and the directions for an axis
-    marker. Not connected to the window yet.
+    marker. The window uses them since part two.
   - **Run controls** (`apps/viewer/run.hpp`). Play, pause, step, reset and
     speed moved out of the viewer's `main.cpp` into a class with no window.
   - **What changes on screen.** The viewer's text line shows time in the new
@@ -227,6 +294,12 @@ All notable changes to MalloySim are recorded here. The format follows
   eye is not picked, and switching scenarios is described. CLAUDE.md, the
   README and docs/00, 03, 05, 07, 08 and 09 say the GUI is under way and not
   finished.
+- Issue #81, part two. docs/11 now describes the GUI as it is built, with what is
+  not built marked as such, and SCOPE.md lists where it departs from the first
+  design. ADR 0017 has the toolkit's exact commits, and the right name of
+  rlImGui's branch, `RL60ImGui19207`; it had said `Raylib_6_0`. The README says
+  how to start the GUI and lists the third-party software in the viewer. docs/03,
+  05 and 06 cover the viewer's parts, its tests and its three downloads.
 
 - Milestones are planned by the project lead without per-milestone owner
   approval. CLAUDE.md, docs/07, docs/08 and ADR 0013 no longer require the

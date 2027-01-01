@@ -21,6 +21,11 @@
 #     terminal's report lines, every one of them, the last tick's included, byte
 #     for byte. That is "the physics is untouched by the viewer" and "the frame
 #     rate changes nothing", both at tolerance zero.
+#
+#   cmake -DMODE=templates -DVIEWER=<exe> -DTEMPLATES=<folder> -P viewer_check.cmake
+#
+#     Requires the scenarios folder beside the viewer, which its picker lists, to
+#     hold exactly the files of TEMPLATES, byte for byte.
 cmake_minimum_required(VERSION 3.21)
 
 function(viewer_check_fail output problem)
@@ -119,6 +124,26 @@ elseif(MODE STREQUAL "same")
     endforeach()
     message("viewer_check: ${count} report lines identical to the terminal app's at "
             "--frame-time ${FRAME_TIMES}; the last: ${last}")
+elseif(MODE STREQUAL "templates")
+    if(NOT DEFINED TEMPLATES)
+        message(FATAL_ERROR "viewer_check: TEMPLATES is not set")
+    endif()
+    cmake_path(GET VIEWER PARENT_PATH folder)
+    file(GLOB expected RELATIVE "${TEMPLATES}" "${TEMPLATES}/*")
+    file(GLOB actual RELATIVE "${folder}/scenarios" "${folder}/scenarios/*")
+    list(LENGTH expected count)
+    if(count EQUAL 0 OR NOT actual STREQUAL expected)
+        viewer_check_fail("expected: ${expected}\nactual: ${actual}"
+            "the templates beside the viewer are not the repository's")
+    endif()
+    foreach(file IN LISTS expected)
+        file(SHA256 "${TEMPLATES}/${file}" original)
+        file(SHA256 "${folder}/scenarios/${file}" copy)
+        if(NOT copy STREQUAL original)
+            viewer_check_fail("${file}" "this template's copy beside the viewer differs")
+        endif()
+    endforeach()
+    message("viewer_check: ${count} templates beside the viewer")
 else()
     message(FATAL_ERROR "viewer_check: unknown MODE '${MODE}'")
 endif()

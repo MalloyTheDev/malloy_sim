@@ -8,8 +8,8 @@ immediately. It is meant to be seen: the destination is a simulator rendered
 in 3D, with a GUI, UI and UX on top. It is built simulation-first, because the
 system has to exist and be proven correct before an interface is built over
 it. Since M41 a real-time 3D viewer draws the 3D scenario types; the terminal
-app remains the base the physics is built and verified on. A GUI over the viewer
-is under way (#81); its window is not built yet.
+app remains the base the physics is built and verified on. The viewer has a GUI
+(#81); its checks on a Windows display are still to do.
 
 It is built as many concrete domain simulations behind a thin shared shell
 rather than as one generic engine
@@ -42,7 +42,7 @@ separating-axis test; and M34 collides a box with a sphere, the last movable
 pair. All five domains now run in space as well as the plane, and any two 3D
 primitives collide, and since M41 a real-time viewer draws them (ADR 0012). 3D
 is the destination rather than a possibility left open, and each remaining piece
-(immovable 3D bodies, #74, and the GUI, #81) is its own milestone: see `docs/decisions/0009-three-dimensions-are-the-destination.md`.
+(immovable 3D bodies, #74, and the last checks of the GUI, #81) is its own milestone: see `docs/decisions/0009-three-dimensions-are-the-destination.md`.
 
 Five physics domains are complete and shipping, each in two dimensions and in
 three: gravity (N-body), colliding particles, rigid bodies, spring networks, and
@@ -66,7 +66,8 @@ rest and short stacks stand; and real-time 3D rendering (milestones M1-M41).
 - Compiler first: MSVC on Windows
 - Tests: CTest + tiny custom check macros
 - Package manager: none until a milestone needs one
-- Graphics: raylib 6.0, fetched pinned by SHA-256, used only by the viewer (M41)
+- Graphics: raylib 6.0, and for the GUI Dear ImGui 1.92.7 through rlImGui, each
+  fetched pinned by SHA-256 and used only by the viewer (M41, #81)
 - Simulation timestep: fixed timestep only
 - Numeric type: `double`, and no fast-math
 - Determinism: the same binary, platform, initial state, fixed timestep, update
@@ -85,11 +86,13 @@ thermodynamics (M38-M39); and the per-point contact solver for rigid bodies
 
 The project builds clean under MSVC (`/W4 /WX /permissive-`, with Control Flow
 Guard and CET shadow-stack compatibility on every target), and all
-16 test executables pass via CTest, along with sixteen checks that run the
-terminal app and fifteen that run the viewer, each requiring both an exit code
-and its output (47 CTest tests in all). CI runs the Debug and Release builds
-with every test, a Linux clang build with every test and the viewer's pixel
-self-test, every test except the fifteen that run the viewer under ASan and UBSan, and a short fuzz run, on every push and pull request to `main`. The terminal app runs any of the ten scenario
+16 test executables pass via CTest, and a 17th, the GUI's, that is built only
+with the viewer. Sixteen more checks run the terminal app, each requiring both an
+exit code and its output, and sixteen are the viewer's (49 CTest tests in all).
+CI runs the Debug and Release builds with every test, a Linux clang build with
+every test and the viewer's pixel self-test, every test of the build without the
+viewer under ASan and UBSan, and a short fuzz run, on every push and pull
+request to `main`. The terminal app runs any of the ten scenario
 types from a text file, or two built-in N-body scenarios when given no argument,
 and reports each domain's diagnostics alongside an ASCII view of the bodies.
 
@@ -99,7 +102,7 @@ and reports each domain's diagnostics alongside an ASCII view of the bodies.
 | `malloy_time` | INTERFACE | `FixedStep` (fixed timestep, tick count, elapsed time) |
 | `malloy_sim_core` | STATIC | `SimulationSettings`, `StepStatus`, `StepResult` |
 | `malloy_nbody` | STATIC | `Body2D`, `NBodySettings`, `NBodyWorld`, softened gravity, diagnostics; `Body3D` and `NBody3DWorld` |
-| `malloy_scenario` | STATIC | parse a scenario text file of any of the ten `type`s into settings and initial state, within caps on steps, entities, ground planes, total work and reports; the run layer (`run.hpp`) builds each world, reads it back and formats the report line for both front ends; since part one of #81, also validated loading, template descriptions, quantities with units, one object's values and plot history |
+| `malloy_scenario` | STATIC | parse a scenario text file of any of the ten `type`s into settings and initial state, within caps on steps, entities, ground planes, total work and reports; the run layer (`run.hpp`) builds each world, reads it back and formats the report line for both front ends; since #81, also validated loading, template descriptions, quantities with units, one object's values and plot history |
 | `malloy_ascii` | STATIC | fit a viewport to 2D points, render them as a framed character grid |
 | `malloy_collide` | STATIC | 2D `Circle`, `Aabb`, `Obb2`, `Halfplane`; 3D `Sphere`, `Plane3`, `Aabb3`, `Box3`; overlap tests and contacts (normal, depth, point), separating-axis tests for box pairs, and clipped contact manifolds for a box on a plane or on another box |
 | `malloy_particles` | STATIC | `Particle2D`/`ParticleWorld` and `Particle3D`/`ParticleWorld3D`: contacts with restitution and Coulomb friction, box walls, gravity, per-wall impulse and heat tallies, thermal walls drawing from a seeded `SplitMix64`; gas statistics (`temperature`, `pressure`, `speed_ratio`, `slow_fraction`) and the `lattice_gas` start in `thermo.hpp` |
@@ -107,7 +110,7 @@ and reports each domain's diagnostics alongside an ASCII view of the bodies.
 | `malloy_springs` | STATIC | `Spring`, `SpringNetwork`, deterministic force accumulation, `SpringWorld` and `SpringWorld3D` |
 | `malloy_charges` | STATIC | `ChargedParticle2D`/`ChargeWorld` and `ChargedParticle3D`/`Charge3DWorld`: signed Coulomb pairs, uniform E and B fields (B a scalar out of the plane in 2D, a vector in 3D) |
 | `malloy_view3d` | STATIC | the 3D render model: a world's state as final world-space primitives and triangle meshes, camera fitting, frame pacing, and picking and outlining an object; no graphics library |
-| `malloy_viewer` | EXECUTABLE | the real-time 3D viewer (M41): draws the five 3D types with raylib; `--headless` prints the terminal's report lines |
+| `malloy_viewer` | EXECUTABLE | the real-time 3D viewer (M41) and its GUI (#81): picks, runs, draws and inspects the five 3D types, with raylib and Dear ImGui; `--headless` prints the terminal's report lines |
 | `malloy_nbody_terminal` | EXECUTABLE | the terminal app, the development base (not the final product): runs any scenario file, or the built-in N-body demo |
 
 Post-M5 work is intentionally gated -- see `docs/07_POST_M5_ROADMAP.md`.
@@ -286,19 +289,42 @@ draws the same run in 3D.
 
 ### See it in 3D
 
-The presets also build the viewer (the configure step downloads raylib 6.0
-once per build directory and checks its SHA-256). It draws the five 3D types:
+The presets also build the viewer. The configure step downloads raylib 6.0, Dear
+ImGui and rlImGui once per build directory and checks the SHA-256 of each. The
+viewer draws the five 3D types. Started without a file, it opens on a list of the
+templates, which the build copies beside it:
 
 ```powershell
+.\out\build\windows-msvc-release\Release\malloy_viewer.exe
 .\out\build\windows-msvc-release\Release\malloy_viewer.exe scenarios\box_stack.scn
 ```
 
-Space pauses, N or the Right arrow steps once, R restarts, `]` and `[` change
-the speed, the mouse orbits (left drag), pans (right drag, or Shift and left
-drag) and zooms (wheel), F refits the view, A toggles auto-fit and T toggles
-trails. A run stops at
-the scenario's `steps` and holds its last frame. 2D scenarios are refused with
-a pointer to the terminal app.
+A file given on the command line plays at once, unless `--paused` is given; one
+chosen in the window waits for Play. Around the 3D view are the run controls, the
+list of objects, an inspector for the selected one, the scenario's parameters
+(read-only), and live readouts and plots, all with units.
+
+- **Run:** Space plays and pauses, N steps once, R resets to tick 0 and stays
+  paused, `]` and `[` change the speed.
+- **Look:** left drag orbits, right drag (or Shift and left drag) pans, the wheel
+  zooms, a click selects an object. F refits the view, A toggles auto-fit and T
+  toggles trails.
+- **Window:** Ctrl+O opens a file, Ctrl+T the list of templates, F1 the help with
+  every key. Esc closes a dialog or clears the selection, and Ctrl+Q quits.
+
+A run stops at the scenario's `steps` and holds its last frame. 2D scenarios are
+refused with a pointer to the terminal app. The GUI has been tried by hand on
+Linux only so far, with software OpenGL; display scaling and the open dialog have
+not been checked on Windows.
+
+The viewer contains code by others, fetched by the configure step and not kept
+in this repository. The notices are in the archives; ship them with any binary.
+
+| Software | Version | License |
+|---|---|---|
+| [raylib](https://github.com/raysan5/raylib), with GLFW inside it | 6.0 | zlib |
+| [Dear ImGui](https://github.com/ocornut/imgui), with its built-in font | 1.92.7 | MIT |
+| [rlImGui](https://github.com/raylib-extras/rlImGui) | commit `3bc5731c` | zlib |
 
 ### Load a scenario from a file
 
@@ -436,10 +462,9 @@ waits for a need, and the third is a set of decisions.
 Intended, not yet built, and never added speculatively
 (`docs/07_POST_M5_ROADMAP.md`):
 
-- **a GUI** over the M41 viewer and its shared layers
-  ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)). This one is
-  under way: the parts that need no toolkit are in, and the toolkit (Dear ImGui,
-  ADR 0017) and the window are not
+- **the rest of the GUI milestone**
+  ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)): its checks on a
+  Windows display. Editing run parameters in the GUI is not decided
 - **a data-driven custom-universe builder**, with user-defined constants and
   laws that still run as a deterministic simulation
   ([#107](https://github.com/MalloyTheDev/malloy_sim/issues/107)); planned,

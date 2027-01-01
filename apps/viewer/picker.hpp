@@ -1,0 +1,92 @@
+#pragma once
+
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <malloy/scenario/load.hpp>
+#include <malloy/scenario/scenario.hpp>
+#include <malloy/scenario/templates.hpp>
+
+// Choosing a scenario (docs/11, section 4), without a window: what the list
+// holds, which entry is chosen, and the steps between "load this file" and a
+// scenario that may replace the current run. The current run is never touched
+// from here; take() hands over a scenario that has already loaded.
+namespace viewer
+{
+// A file that loaded and is ready to run.
+struct Loaded
+{
+    std::string path;
+    malloy::scenario::Scenario scenario;
+};
+
+// Why a file was not loaded, in words for the person.
+struct Problem
+{
+    std::string path;
+    std::string title;   // "box.scn could not be loaded"
+    std::string message; // the parser's own message, or the reason for a refusal
+};
+
+class Picker
+{
+public:
+    // The folder the templates are in. Nothing is read until refresh().
+    explicit Picker(std::string directory) : directory_{std::move(directory)} {}
+
+    const std::string& directory() const { return directory_; }
+    void refresh(); // reads the folder again and keeps the choice if it is still there
+    bool found_any() const { return !templates_.empty(); }
+
+    // What is listed. Changing either one drops a choice it no longer shows.
+    const std::string& search() const { return search_; }
+    void set_search(std::string search);
+    bool show_2d() const { return show_2d_; }
+    void set_show_2d(bool show);
+
+    // The rows of the list, in order: a heading above each group of entries.
+    struct Row
+    {
+        std::string text;
+        std::optional<std::size_t> entry; // into templates(); none for a heading
+    };
+    const std::vector<Row>& rows() const { return rows_; }
+    const std::vector<malloy::scenario::TemplateInfo>& templates() const { return templates_; }
+
+    std::optional<std::size_t> chosen_row() const;
+    void choose_row(std::size_t row); // ignored for a heading
+    const malloy::scenario::TemplateInfo* chosen() const;
+    // Why the chosen entry cannot be loaded, or "nothing is chosen"; empty when
+    // it can.
+    std::string refusal() const;
+
+    // Loads a file. What follows is one of: problem() says why it failed;
+    // waiting() asks before the current run is discarded; or take() has it.
+    // `discards_progress` says that the current run has gone past tick 0 and
+    // could still go on.
+    void request(const std::string& path, bool discards_progress);
+    const std::optional<Problem>& problem() const { return problem_; }
+    void dismiss_problem() { problem_.reset(); }
+    void refuse(Problem problem) { problem_ = std::move(problem); } // a path never tried
+    const Loaded* waiting() const { return waiting_ ? &*waiting_ : nullptr; }
+    void confirm();
+    void decline() { waiting_.reset(); }
+    std::optional<Loaded> take();
+
+private:
+    void build_rows();
+
+    std::string directory_;
+    std::vector<malloy::scenario::TemplateInfo> templates_;
+    std::string search_;
+    bool show_2d_{false};
+    std::vector<Row> rows_;
+    std::string chosen_; // the path, so a refresh keeps the choice
+    std::optional<Problem> problem_;
+    std::optional<Loaded> waiting_;
+    std::optional<Loaded> ready_;
+};
+} // namespace viewer

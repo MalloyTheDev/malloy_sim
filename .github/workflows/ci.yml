@@ -6,10 +6,10 @@
 #
 # Third-party actions are pinned to a full commit SHA, the release named in the
 # comment beside it. The workflow reads the repository and nothing else, and
-# needs no secrets. The viewer's build fetches raylib 6.0 from its release
-# archive at configure time, checked against a pinned SHA-256
-# (CMakeLists.txt), and the Linux job installs its packages from the Ubuntu
-# archive.
+# needs no secrets. The viewer's build fetches raylib 6.0, Dear ImGui 1.92.7 and
+# rlImGui (issue #81, ADR 0017) from GitHub at configure time, each checked
+# against a pinned SHA-256 (CMakeLists.txt), and the Linux job installs its
+# packages from the Ubuntu archive.
 name: CI
 
 on:
@@ -48,8 +48,9 @@ jobs:
       - name: Show the toolchain
         run: cmake --version
 
-      # The presets build the 3D viewer, so configuring fetches raylib and
-      # CTest runs the viewer's headless checks with the rest. A hosted Windows
+      # The presets build the 3D viewer, so configuring fetches raylib, Dear
+      # ImGui and rlImGui, and CTest runs the viewer's headless checks and its
+      # interface's tests, which need no window, with the rest. A hosted Windows
       # runner has no OpenGL 3.3 driver, so the pixel self-test runs on Linux.
       - name: Configure
         run: cmake --preset windows-msvc-${{ matrix.config }}
@@ -64,8 +65,9 @@ jobs:
     name: Linux clang 21 (viewer pixel self-test)
     # Everything, the viewer and the tests included, built by clang 21 with the
     # project's -Werror, then every CTest test. Then the viewer's pixel
-    # self-test for one template of each 3D type, on a virtual X display with
-    # Mesa's software rasterizer (llvmpipe), so no GPU is needed. Each self-test
+    # self-test, which draws the scene and then the interface around it, for one
+    # template of each 3D type, on a virtual X display with Mesa's software
+    # rasterizer (llvmpipe), so no GPU is needed. Each self-test
     # is a plain command in a bash step, so ANY nonzero exit fails the job,
     # 77 (no OpenGL context) included: here a missing context is a failure, not
     # a skip.
@@ -119,7 +121,8 @@ jobs:
   sanitizers:
     name: Sanitizers (Linux clang 21, ASan, UBSan)
     # Issue #100: every CTest test, the terminal app's checks included, under
-    # ASan with leak detection and under UBSan. No fuzzers and no viewer here.
+    # ASan with leak detection and under UBSan. No fuzzers and no viewer here,
+    # so malloy_viewer_gui_tests is not among them; malloy_viewer_tests is.
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:

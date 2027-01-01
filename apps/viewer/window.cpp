@@ -1,14 +1,23 @@
 #include "window.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
 
-// The one file in the repository that includes a graphics header. raylib's
-// include directory is a SYSTEM one (CMakeLists.txt), so its headers are
+// The one file in the repository that includes raylib, rlgl, GLFW and rlImGui
+// (the gui*.cpp files include Dear ImGui, which draws nothing by itself). Their
+// include directories are SYSTEM ones (CMakeLists.txt), so their headers are
 // compiled under /external:W0 and -isystem and the project's own warnings,
 // errors included, stay on for this file.
 #include <raylib.h>
 #include <rlgl.h>
+
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
+
+#include <imgui.h>
+#include <rlImGui.h>
 
 namespace viewer
 {
@@ -17,6 +26,48 @@ namespace
 Color color_of(const Rgb& c)
 {
     return Color{c.r, c.g, c.b, 255};
+}
+
+// raylib 6.0 tells the display's scale only to a window it scales itself, which
+// this one does not ask for: the interface does its own scaling, and the scene
+// is drawn in real pixels. GLFW, which raylib is built on, knows it.
+GLFWwindow* glfw_window()
+{
+    return glfwGetCurrentContext();
+}
+
+// Gives the window its size in the display's own pixels, in the middle of the
+// space the taskbar leaves.
+void fit_to_display(const WindowOptions& options)
+{
+    GLFWwindow* window = glfw_window();
+    GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+    if (window == nullptr || monitor == nullptr)
+    {
+        return;
+    }
+    const float scale = display_scale();
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+    glfwGetMonitorWorkarea(monitor, &x, &y, &width, &height);
+    int left = 0;
+    int top = 0;
+    int right = 0;
+    int bottom = 0;
+    glfwGetWindowFrameSize(window, &left, &top, &right, &bottom);
+    if (width <= 0 || height <= 0)
+    {
+        return;
+    }
+    const int w = std::clamp(static_cast<int>(std::lround(static_cast<float>(options.width) * scale)), 1,
+                             std::max(width - left - right, 1));
+    const int h = std::clamp(static_cast<int>(std::lround(static_cast<float>(options.height) * scale)), 1,
+                             std::max(height - top - bottom, 1));
+    SetWindowSize(w, h);
+    SetWindowPosition(x + left + (width - left - right - w) / 2,
+                      y + top + (height - top - bottom - h) / 2);
 }
 } // namespace
 
@@ -46,7 +97,11 @@ bool open_window(const std::string& title, const WindowOptions& options)
     {
         return false;
     }
-    SetExitKey(KEY_ESCAPE);
+    SetExitKey(KEY_NULL); // Esc belongs to the interface (docs/11, section 9)
+    if (options.fit_display)
+    {
+        fit_to_display(options);
+    }
     return true;
 }
 
@@ -55,39 +110,19 @@ void close_window()
     CloseWindow();
 }
 
+void set_window_title(const std::string& title)
+{
+    SetWindowTitle(title.c_str());
+}
+
+bool close_requested()
+{
+    return WindowShouldClose();
+}
+
 double wall_seconds()
 {
     return GetTime();
-}
-
-Input poll_input()
-{
-    Input in;
-    in.quit = WindowShouldClose(); // Esc or the window's close button
-    in.toggle_pause = IsKeyPressed(KEY_SPACE);
-    in.single_step = IsKeyPressed(KEY_N) || IsKeyPressedRepeat(KEY_N) ||
-                     IsKeyPressed(KEY_RIGHT) || IsKeyPressedRepeat(KEY_RIGHT);
-    in.reset = IsKeyPressed(KEY_R);
-    in.faster = IsKeyPressed(KEY_RIGHT_BRACKET);
-    in.slower = IsKeyPressed(KEY_LEFT_BRACKET);
-    in.refit = IsKeyPressed(KEY_F);
-    in.toggle_auto_fit = IsKeyPressed(KEY_A);
-    in.toggle_trails = IsKeyPressed(KEY_T);
-
-    const bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
-    const Vector2 delta = GetMouseDelta();
-    if (IsMouseButtonDown(MOUSE_BUTTON_RIGHT) || (shift && IsMouseButtonDown(MOUSE_BUTTON_LEFT)))
-    {
-        in.pan_dx = delta.x;
-        in.pan_dy = delta.y;
-    }
-    else if (IsMouseButtonDown(MOUSE_BUTTON_LEFT))
-    {
-        in.orbit_dx = delta.x;
-        in.orbit_dy = delta.y;
-    }
-    in.wheel = GetMouseWheelMove();
-    return in;
 }
 
 int render_width()
@@ -100,13 +135,84 @@ int render_height()
     return GetRenderHeight();
 }
 
-int screen_height()
+float display_scale()
 {
-    return GetScreenHeight();
+    float x = 1.0F;
+    float y = 1.0F;
+    if (GLFWwindow* window = glfw_window())
+    {
+        glfwGetWindowContentScale(window, &x, &y);
+    }
+    return std::isfinite(x) && x > 0.0F ? x : 1.0F;
 }
 
-void present(const CameraSetup& setup, const DrawList& list, const std::string& hud,
-             Rgb background, std::vector<std::uint8_t>* pixels)
+void* window_handle()
+{
+    return GetWindowHandle();
+}
+
+std::string program_directory()
+{
+    return GetApplicationDirectory();
+}
+
+std::vector<std::string> take_dropped_files()
+{
+    std::vector<std::string> paths;
+    if (IsFileDropped())
+    {
+        const FilePathList files = LoadDroppedFiles();
+        for (unsigned int i = 0; i < files.count; ++i)
+        {
+            paths.emplace_back(files.paths[i]);
+        }
+        UnloadDroppedFiles(files);
+    }
+    return paths;
+}
+
+void start_interface()
+{
+    // rlImGuiSetup() would add a font made for 13 pixels; the built-in vector
+    // font is drawn sharp at every size instead.
+    rlImGuiBeginInitImGui();
+    ImGui::GetIO().Fonts->Clear();
+    ImGui::GetIO().Fonts->AddFontDefaultVector();
+    rlImGuiEndInitImGui();
+}
+
+void stop_interface()
+{
+    rlImGuiShutdown();
+}
+
+void begin_interface()
+{
+    // The smallest window follows the scale of the display it is moved to.
+    static float limited_at = 0.0F;
+    const float scale = display_scale();
+    if (scale != limited_at)
+    {
+        limited_at = scale;
+        SetWindowMinSize(static_cast<int>(480.0F * scale), static_cast<int>(360.0F * scale));
+    }
+
+    // While the window is in the background rlImGui reports the pointer at its
+    // top left corner, where it would light up whatever is there.
+    ImGuiIO& io = ImGui::GetIO();
+    if (IsWindowFocused())
+    {
+        io.ConfigFlags &= ~ImGuiConfigFlags_NoMouse;
+    }
+    else
+    {
+        io.ConfigFlags |= ImGuiConfigFlags_NoMouse;
+    }
+    rlImGuiBegin();
+}
+
+void present(const CameraSetup& setup, const DrawList& list, const Viewport& viewport,
+             Rgb background, bool interface_too, std::vector<std::uint8_t>* pixels)
 {
     BeginDrawing();
     ClearBackground(color_of(background));
@@ -122,6 +228,18 @@ void present(const CameraSetup& setup, const DrawList& list, const std::string& 
     camera.fovy = static_cast<float>(setup.fovy_degrees);
     camera.projection = CAMERA_PERSPECTIVE;
     BeginMode3D(camera);
+
+    // BeginMode3D takes the shape of the picture from the whole window. The
+    // scene has only its viewport, whose rows OpenGL counts from the bottom.
+    const int width = std::max(viewport.width, 1);
+    const int height = std::max(viewport.height, 1);
+    rlViewport(viewport.x, GetRenderHeight() - viewport.y - height, width, height);
+    const double top = setup.near_plane * std::tan(setup.fovy_degrees * 0.5 * DEG2RAD);
+    const double right = top * width / height;
+    rlMatrixMode(RL_PROJECTION);
+    rlLoadIdentity();
+    rlFrustum(-right, right, -top, top, setup.near_plane, setup.far_plane);
+    rlMatrixMode(RL_MODELVIEW);
 
     // One batch per primitive kind: rlVertex3f flushes the batch itself when
     // it fills, at a whole triangle or line.
@@ -154,11 +272,12 @@ void present(const CameraSetup& setup, const DrawList& list, const std::string& 
         }
         rlEnd();
     }
-    EndMode3D();
+    EndMode3D(); // draws the batch, so the viewport can go back
+    rlViewport(0, 0, GetRenderWidth(), GetRenderHeight());
 
-    if (!hud.empty())
+    if (interface_too)
     {
-        DrawText(hud.c_str(), 10, 10, 20, Color{230, 232, 238, 255});
+        rlImGuiEnd();
     }
 
     if (pixels != nullptr)

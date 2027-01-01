@@ -7,6 +7,9 @@
 
 #include <malloy/view3d/view3d.hpp>
 
+#include <malloy/view3d/pick.hpp>
+
+#include "layout.hpp"
 #include "picture.hpp"
 #include "window.hpp"
 
@@ -34,4 +37,19 @@ struct PixelReport
 // 3 px + 0.1 of its radius is exactly the background.
 PixelReport check_pixels(const std::vector<std::uint8_t>& rgba, int width, int height,
                          Rgb background, const malloy::view3d::Frame& frame, const Look& look);
+
+// The interface's pictures, whose text and controls no model predicts. Both
+// return what is wrong, or nothing.
+
+// Every panel the layout has shows its own background along its edge, and has
+// something drawn in it, and the scene shows through where the view is.
+std::string check_panels(const std::vector<std::uint8_t>& rgba, int width, int height,
+                         const Layout& layout);
+
+// The selection outline: along most of it there is a light line with a dark
+// edge beside it in `marked`, where `plain`, the same picture with nothing
+// selected, has none.
+std::string check_outline(const std::vector<std::uint8_t>& plain,
+                          const std::vector<std::uint8_t>& marked, int width, int height,
+                          const Rect& view, const malloy::view3d::Outline& outline);
 } // namespace viewer

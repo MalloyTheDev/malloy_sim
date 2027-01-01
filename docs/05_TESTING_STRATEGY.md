@@ -36,11 +36,12 @@ executables themselves.
 
 ## Test executable layout
 
-All sixteen exist and pass (one per module, the render model's
+All seventeen exist and pass (one per module, the render model's
 `malloy_view3d_tests` among them, plus `malloy_quat_tests` for the quaternion
-half of `malloy_math`, `malloy_viewer_tests` for the viewer's own logic, and
-`malloy_layering_tests`, which checks the build graph against the module
-boundaries):
+half of `malloy_math`, `malloy_viewer_tests` and `malloy_viewer_gui_tests` for
+the viewer's own code, and `malloy_layering_tests`, which checks the build graph
+against the module boundaries). Sixteen are in every build;
+`malloy_viewer_gui_tests` is built only with the viewer:
 
 ```text
 malloy_view3d_tests
@@ -59,6 +60,7 @@ malloy_springs_tests
 malloy_charges_tests
 malloy_viewer_tests
 malloy_layering_tests
+malloy_viewer_gui_tests
 ```
 
 Each domain's one executable covers both of its dimensions: the 3D worlds live
@@ -66,9 +68,15 @@ in their domain's library (ADR 0009), so their tests do too.
 
 Each test executable should return 0 on success, return nonzero on failure, print useful failure messages, and link only the module it tests.
 
-`malloy_viewer_tests` is the one that tests part of an app. It builds the
-viewer's run controls (`apps/viewer/run.hpp`) without raylib, so it runs in
-every build, with the viewer or without it.
+Two of them test part of an app. `malloy_viewer_tests` builds the viewer's run
+controls, layout, picker, camera and plot arithmetic without raylib and without
+the GUI's toolkit, so it runs in every build, with the viewer or without it.
+`malloy_viewer_gui_tests` builds the whole viewer but its window. It needs Dear
+ImGui, which is fetched only for the viewer, but no raylib, display or OpenGL.
+
+`CMakeLists.txt` counts the executables before it reaches the viewer, so the
+count that `malloy_scenario_tests` holds the README and docs/00 to is sixteen,
+with or without the viewer.
 
 CTest also runs sixteen app checks, registered after the executables are
 counted (`CMakeLists.txt`). Each goes through `cmake/run_app_check.cmake`,
@@ -84,24 +92,33 @@ terminal app is run:
 - on `applied_force.scn`, whose final energy pins the app's own `rigid3d` E
   column.
 
-Since M41 CTest also runs fifteen viewer checks (registered only when the
-viewer is built). They need no window: refusals (no argument, an empty file, a
-2D type, a parse error, an invalid configuration, an unknown option), a path
-outside the ANSI code page, `--stop-at`, `--paused`, pacing by a synthetic
-clock, and for one template of each 3D type the viewer's `--headless` report
-lines, which must equal the terminal app's byte for byte at 1/20, 1/60 and
-1/144 s frames (the viewer never changes the physics). The pixel self-test
-(`--self-test`: not blank, every subject drawn where the render model projects
-it, clear pixels background, the restart picture identical) needs OpenGL, so it
-runs on the Linux CI job under Xvfb and Mesa; the render model itself is unit
-tested in `malloy_view3d_tests` without any graphics library. Input, window
-resizing and display scaling are checked by hand, not by CTest; the M41 record
-of those checks is in `CHANGELOG.md` ([M41], Verified after merge).
+Since M41 CTest also runs viewer checks, sixteen of them since #81 (registered
+only when the viewer is built). They need no window: refusals with `--headless`
+(no argument, an empty file, a 2D type, a parse error, an invalid
+configuration), an unknown option, a path outside the ANSI code page,
+`--stop-at`, `--paused`, pacing by a synthetic clock, the templates beside the
+program, which must be the repository's byte for byte, and for one template of
+each 3D type the viewer's `--headless` report lines, which must equal the
+terminal app's byte for byte at 1/20, 1/60 and 1/144 s frames (the viewer never
+changes the physics).
 
-That makes 47 CTest tests with the viewer built: 16 executables, sixteen app
-checks and fifteen viewer checks.
+The pixel self-test (`--self-test`) needs OpenGL, so it runs on the Linux CI job
+under Xvfb and Mesa. It checks that:
 
-## What part one of the GUI (#81) is tested against
+- the picture is not blank, every subject is drawn where the render model
+  projects it, clear pixels are background, and the picture after a restart is
+  the first one again;
+- with the interface around the scene, every panel is drawn where the layout
+  puts it, and the scene shows where the 3D view is;
+- the selected object has its outline, which is not there with nothing selected.
+
+The render model itself is unit tested in `malloy_view3d_tests` without any
+graphics library.
+
+That makes 49 CTest tests with the viewer built: 17 executables, sixteen app
+checks and sixteen viewer checks.
+
+## What the GUI (#81) is tested against
 
 Nothing here needs a window, and each expected answer comes from something
 other than the code under test:
@@ -120,6 +137,35 @@ other than the code under test:
   on both sides of each boundary and after rounding onto it, units against the
   tables in `docs/11`, and every shipped template must load and have a
   description.
+- **The interface's own arithmetic** (`malloy_viewer_tests`,
+  `interface_tests.cpp`).
+  - Layout: the sizes in `docs/11` worked out by hand, and then about 2,000
+    combinations of window size and scale, each with several panel sizes and
+    with panels hidden. Nothing may overlap, leave the window or be negative,
+    and the 3D view keeps its least size.
+  - Contrast: the ratios of `docs/11` by the WCAG formula, and text, boundaries
+    and the focus mark on every background they are drawn on.
+  - Plots, the picker, the camera, and when the values shown are read again.
+- **The interface as a whole** (`malloy_viewer_gui_tests`, `gui_tests.cpp`). The
+  program runs over a window made by the test. A script presses keys and moves
+  the mouse, one thing a frame, and reads the text that was drawn; Dear ImGui's
+  test hooks tell it where each control is. It covers:
+  - the picker, the run bar, selection, both dialogs for a file, the help, the
+    question before a run is discarded, and a failed step;
+  - files dropped while a dialog is open or the run plays, the camera with the
+    mouse, and reading a plot;
+  - the keyboard alone: every control is reached with Tab, and panels with F6;
+  - small windows, and scaling with the scale the display reports;
+  - a run during which 120 random things are pressed, whose report lines must be
+    those of an untouched run;
+  - that no `imgui.ini` or `imgui_log.txt` is written.
+
+Not covered by any test, and checked by hand: how it looks and behaves on a real
+display. That has been done on Linux with software OpenGL only. The list for
+Windows (scaling, moving between displays, the open dialog, keyboard-only use,
+the clipboard, contrast) is in `docs/research/issue-81/SCOPE.md`, section 9, and
+is still to be done. The M41 record of such checks is in `CHANGELOG.md` ([M41],
+Verified after merge).
 
 ## Test helpers
 

@@ -5,10 +5,11 @@
 #include <vector>
 
 // The window: the only part of the viewer that talks to raylib (window.cpp is
-// the one file that includes raylib.h and rlgl.h). Everything here is plain
+// the one file that includes raylib.h, rlgl.h and glfw3.h). Everything here is plain
 // data, so the rest of the viewer, and the render model behind it, never sees a
 // graphics type. Geometry arrives already final, in float, relative to the
-// camera target; this layer draws it and reads the input, and computes nothing.
+// camera target; this layer draws it and computes nothing. The keyboard and the
+// mouse go to the interface (gui.hpp), which says what they mean.
 namespace viewer
 {
 struct Rgb
@@ -49,54 +50,69 @@ struct CameraSetup
     double far_plane{100.0};
 };
 
-// What the user did since the last frame. Mouse motion is in screen pixels,
-// with y growing downward, as the render model's pan expects.
-struct Input
-{
-    bool quit{false};
-    bool toggle_pause{false};
-    bool single_step{false};
-    bool reset{false};
-    bool faster{false};
-    bool slower{false};
-    bool refit{false};
-    bool toggle_auto_fit{false};
-    bool toggle_trails{false};
-    double orbit_dx{0.0};
-    double orbit_dy{0.0};
-    double pan_dx{0.0};
-    double pan_dy{0.0};
-    double wheel{0.0};
-};
-
 struct WindowOptions
 {
-    int width{1280};
+    int width{1280}; // logical pixels
     int height{720};
     bool msaa{true};
     bool vsync{true};
     bool resizable{true};
+    // Scale the size by the display's own scale and keep it inside the part of
+    // the display that windows may use. Off, the size is exact.
+    bool fit_display{true};
 };
 
 // Opens the window and its OpenGL context. False when no context can be made
 // (no display, or no OpenGL 3.3 driver); nothing else is then valid to call.
 bool open_window(const std::string& title, const WindowOptions& options);
 void close_window();
+void set_window_title(const std::string& title);
+
+// The close button, or the system asking the program to end.
+bool close_requested();
 
 // Seconds since the window opened, from the platform's monotonic clock.
 double wall_seconds();
 
-Input poll_input();
-
-// The framebuffer size (which HiDPI scaling may make larger than the window),
-// and the window height in screen pixels, which mouse motion is measured in.
+// The framebuffer size, which is also the window's size in the pixels the
+// mouse moves in.
 int render_width();
 int render_height();
-int screen_height();
 
-// Draws one frame and presents it. When `pixels` is given, the back buffer is
-// read into it first (RGBA, top row first, render_width x render_height), so
-// what is read is exactly what is about to be shown.
-void present(const CameraSetup& camera, const DrawList& list, const std::string& hud,
-             Rgb background, std::vector<std::uint8_t>* pixels);
+// Window pixels per logical pixel on the display the window is on: 1.5 at 150
+// percent. It changes when the window moves to another display.
+float display_scale();
+
+// The platform's window handle, for a system dialog.
+void* window_handle();
+
+// The folder the program is in, with a separator at the end, whatever the
+// working directory is. UTF-8.
+std::string program_directory();
+
+// Files dropped on the window since the last call, as UTF-8 paths.
+std::vector<std::string> take_dropped_files();
+
+// The interface: start_interface() once after open_window(), then
+// begin_interface() before the interface's own calls in every frame.
+// present() draws what they made.
+void start_interface();
+void stop_interface();
+void begin_interface();
+
+// The part of the window a picture goes in, in window pixels from the top left.
+struct Viewport
+{
+    int x{0};
+    int y{0};
+    int width{0};
+    int height{0};
+};
+
+// Draws one frame and presents it: the scene in `viewport`, and the interface
+// over it when asked. When `pixels` is given, the back buffer is read into it
+// first (RGBA, top row first, render_width x render_height), so what is read is
+// exactly what is about to be shown.
+void present(const CameraSetup& camera, const DrawList& list, const Viewport& viewport,
+             Rgb background, bool interface_too, std::vector<std::uint8_t>* pixels);
 } // namespace viewer

@@ -75,8 +75,9 @@ M41 - real-time 3D rendering                [done]
 
 One milestone is under way: the GUI over the viewer
 ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)), authorized on
-2027-01-01. Its first part, everything that needs no toolkit, is in the
-repository (`CHANGELOG.md`, [Unreleased]); the toolkit and the window are not.
+2027-01-01. The GUI is in the repository (`CHANGELOG.md`, [Unreleased]); its
+checks on a Windows display are still to do, and it has no number until they
+are done.
 
 The candidates for the milestones after it are open GitHub issues labelled
 `milestone candidate`, each with a scope sketch; none is started until the
@@ -349,7 +350,7 @@ box against a sphere                    [done, M34: the box's nearest point to t
 immovable 3D bodies                     [candidate, #74]
 a per-point iterative contact solver    [done, M40: resting boxes and short stacks, ADR 0011]
 rendering in 3D         [done, M41: malloy_viewer over the run layer and malloy_view3d, ADR 0012]
-a GUI, UI and UX        [under way, #81: part one is in; the toolkit (ADR 0017) and the window are not]
+a GUI, UI and UX        [under way, #81: the GUI is in (ADR 0017); its checks on a Windows display are not done]
 ```
 
 M19 took the first step and deliberately took the smallest one. N-body is the
@@ -384,7 +385,7 @@ draws it in 3D.
 M41 provides the existing 3D viewer; further 3D, viewer and GUI capabilities
 remain milestone-gated. Nothing more is added before its own milestone, and
 the 2D types stay supported (`CLAUDE.md` rule 6). M41 chose raylib 6.0 and
-confined it to the viewer (ADR 0012); the GUI (#81) is being built over the
+confined it to the viewer (ADR 0012); the GUI (#81) is built over the
 same run layer and render model, with its toolkit confined to the viewer too
 (ADR 0017). The simulation libraries stay free of any graphics dependency, so
 the rendering consumes them the way another project would.

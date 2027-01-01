@@ -37,18 +37,33 @@ What the build uses, all in force at M41:
   (warnings are errors there too since issue #66);
 - four options: `MALLOY_BUILD_APPS` and `MALLOY_BUILD_TESTS` (both ON),
   `MALLOY_BUILD_FUZZERS` (OFF; see Fuzzing below), and `MALLOY_BUILD_VIEWER`
-  (OFF in `CMakeLists.txt`, ON in both presets; M41). The viewer's configure
-  step fetches raylib 6.0 with `FetchContent`, from its release archive and
-  checked against a pinned SHA-256; it is declared SYSTEM and EXCLUDE_FROM_ALL,
-  so its warnings never reach `/W4 /WX`, and built static, without audio and
-  with Control Flow Guard. `FETCHCONTENT_SOURCE_DIR_RAYLIB` pointed at a
-  verified copy builds offline. The viewer and the fuzzers cannot be on in the
-  same build directory.
+  (OFF in `CMakeLists.txt`, ON in both presets; M41). The viewer and the fuzzers
+  cannot be on in the same build directory.
+
+With `MALLOY_BUILD_VIEWER` on, the configure step fetches three archives with
+`FetchContent`, each checked against a pinned SHA-256:
+
+- **raylib 6.0,** from its release archive, declared SYSTEM and
+  EXCLUDE_FROM_ALL, so its warnings never reach `/W4 /WX`, and built static,
+  without audio and with Control Flow Guard;
+- **Dear ImGui 1.92.7 and rlImGui,** at one commit (#81, ADR 0017). Neither has
+  a `CMakeLists.txt`, so this project's own lists their sources in one target,
+  `viewer_toolkit`, with SYSTEM headers, none of the project's warning flags,
+  and Control Flow Guard on MSVC. The two are upgraded together.
+
+To build offline, point `FETCHCONTENT_SOURCE_DIR_RAYLIB`,
+`FETCHCONTENT_SOURCE_DIR_IMGUI` and `FETCHCONTENT_SOURCE_DIR_RLIMGUI` at verified
+copies.
+
+Every build with the viewer also copies `scenarios/` to a `scenarios` folder
+beside `malloy_viewer`, which its picker lists. Edit the templates in the
+repository, never the copies: the next build replaces them.
 
 Avoid package managers, install/export rules, complex CMake functions, source
 globbing, and dependency fetching until a milestone needs them. Rendering
-(M41, ADR 0012) brought the first graphics dependency, raylib 6.0, fetched and
-pinned by SHA-256 for the viewer only. Packaging the libraries for other
+(M41, ADR 0012) brought the first graphics dependency, raylib 6.0, and the GUI
+(#81, ADR 0017) Dear ImGui and rlImGui, all fetched and pinned by SHA-256 for the
+viewer only. Packaging the libraries for other
 projects would bring install and export rules; it is a planned milestone, not
 yet started ([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)).
 
@@ -61,14 +76,16 @@ ctest --preset windows-msvc-debug
 ```
 
 The same three commands with `windows-msvc-release` give the optimized build.
-CTest runs 47 tests: the 16 test executables, fifteen checks that run the
-viewer (refusals, flags, and the headless report lines against the terminal
-app's at three frame rates), plus sixteen checks that run the
+CTest runs 49 tests: the 17 test executables (16 without the viewer), sixteen
+checks of the viewer (refusals, flags, the templates beside it, and the headless
+report lines against the terminal app's at three frame rates), plus sixteen
+checks that run the
 terminal app itself and require both its exit code and its output (four inputs
 it must refuse, one scenario path outside the ANSI code page that it must open,
 one shipped template of every scenario type, and the force template's energy
-column). The app checks are registered after the
-test-executable count is taken, so they do not change it (`docs/05`).
+column). The app checks, and everything that is built only with the viewer, are
+registered after the test-executable count is taken, so they do not change it
+(`docs/05`).
 
 CI (`.github/workflows/ci.yml`, issue #66) runs these commands on every push
 and pull request to `main`: the Debug and Release presets with every CTest test
@@ -145,7 +162,8 @@ manifest because it is listed among the app's sources. It takes effect on
 Windows 10 1903 and later; older systems ignore it and keep the system code
 page. The app prints the path in its run title as UTF-8, so a console whose
 output code page is not 65001 shows non-ASCII characters there garbled; the
-run itself is unaffected. The `malloy_app_opens_unicode_path` test runs the app
+run itself is unaffected. The viewer has the same manifest
+(`apps/viewer/viewer.manifest`). The `malloy_app_opens_unicode_path` test runs the app
 on such a path.
 
 ## Sanitizers

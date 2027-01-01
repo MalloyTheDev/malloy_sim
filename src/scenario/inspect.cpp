@@ -22,6 +22,24 @@ const char* sign_word(math::Real charge)
 {
     return charge > 0 ? "positive" : (charge < 0 ? "negative" : "neutral");
 }
+
+// The collider rule the world and the render model use: a box when all three
+// half-widths are positive, else a sphere when the radius is.
+enum class Shape
+{
+    None,
+    Sphere,
+    Box,
+};
+
+Shape shape_of(const rigid::RigidBody3D& b)
+{
+    if (b.half_extents.x > 0 && b.half_extents.y > 0 && b.half_extents.z > 0)
+    {
+        return Shape::Box;
+    }
+    return b.radius > 0 ? Shape::Sphere : Shape::None;
+}
 } // namespace
 
 std::size_t count(const Scenario& s, EntityKind kind)
@@ -70,12 +88,64 @@ const char* body_noun(ScenarioType type)
     return "Body";
 }
 
+const char* plural(ScenarioType type, EntityKind kind)
+{
+    if (kind != EntityKind::Body)
+    {
+        return kind == EntityKind::Spring ? "Springs" : "Ground planes";
+    }
+    switch (domain_of(type))
+    {
+    case Domain::Gravity:
+    case Domain::Rigid:
+        return "Bodies";
+    case Domain::Particles:
+        return "Particles";
+    case Domain::Springs:
+        return "Nodes";
+    case Domain::Charges:
+        return "Charges";
+    }
+    return "Bodies";
+}
+
 std::string name(ScenarioType type, const Entity& entity)
 {
     const char* noun = entity.kind == EntityKind::Spring  ? "Spring"
                        : entity.kind == EntityKind::Plane ? "Plane"
                                                           : body_noun(type);
     return std::string{noun} + ' ' + std::to_string(entity.index);
+}
+
+std::string summary(const Scenario& s, const Entity& entity)
+{
+    if (entity.index >= count(s, entity.kind))
+    {
+        return {};
+    }
+    const std::size_t i = entity.index;
+    if (entity.kind == EntityKind::Spring)
+    {
+        const springs::Spring& spring = s.spring_network3d.springs()[i];
+        return std::to_string(spring.a) + " to " + std::to_string(spring.b);
+    }
+    if (entity.kind == EntityKind::Body && s.type == ScenarioType::Charges3D)
+    {
+        return sign_word(s.charge_list3d[i].charge);
+    }
+    if (entity.kind == EntityKind::Body && s.type == ScenarioType::Rigid3D)
+    {
+        switch (shape_of(s.rigid_bodies3d[i]))
+        {
+        case Shape::Box:
+            return "Box";
+        case Shape::Sphere:
+            return "Sphere";
+        case Shape::None:
+            return "No collider";
+        }
+    }
+    return {};
 }
 
 std::vector<Quantity> inspect(const nbody::NBody3DWorld& world, const Entity& entity)
@@ -174,23 +244,21 @@ std::vector<Quantity> inspect(const rigid::Rigid3DWorld& world, const Entity& en
                           rigid::spin_angular_momentum(b), "About the center of mass."));
     rows.push_back(
         scalar("Rotational kinetic energy", dimension::energy, rigid::rotational_energy(b)));
-    // The collider rule the world and the render model use: a box when all
-    // three half-widths are positive, else a sphere when the radius is.
-    if (b.half_extents.x > 0 && b.half_extents.y > 0 && b.half_extents.z > 0)
+    switch (shape_of(b))
     {
+    case Shape::Box:
         rows.push_back(text("Collision shape", "Box"));
         rows.push_back(
             vector("Half-extents (body frame)", dimension::length, b.half_extents));
-    }
-    else if (b.radius > 0)
-    {
+        break;
+    case Shape::Sphere:
         rows.push_back(text("Collision shape", "Sphere"));
         rows.push_back(scalar("Radius", dimension::length, b.radius));
-    }
-    else
-    {
+        break;
+    case Shape::None:
         rows.push_back(
             text("Collision shape", "None. Drawn as a box with the same inertia."));
+        break;
     }
     return rows;
 }

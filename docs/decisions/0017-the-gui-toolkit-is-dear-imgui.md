@@ -5,8 +5,8 @@
 Accepted. The owner authorized the GUI milestone (#81) and chose this toolkit
 on 2027-01-01.
 
-The toolkit is not in the build yet. The change that adds it records the exact
-commits and SHA-256 values in `CMakeLists.txt`, as M41 did for raylib.
+The toolkit is in the build since part two of #81. `CMakeLists.txt` has the
+exact archives and their SHA-256 values, as M41 did for raylib.
 
 Numbers 0014 (#101), 0015 (#109) and 0016 (#107) are reserved by open issues
 and have no file in this directory.
@@ -30,18 +30,22 @@ left the choice to the owner.
 
 **The GUI is built with Dear ImGui, drawn through rlImGui.**
 
-**Where it lives.** Both are compiled into one third-party target that only
-`malloy_viewer` links. No library links them or includes their headers. The
-change that adds them also adds `imgui.h`, `imgui_internal.h`, `rlImGui.h` and
-`imgui_impl_raylib.h` to the graphics-header check in `malloy_layering_tests`.
-The run controls (`apps/viewer/run.hpp`) stay free of both, so
-`malloy_viewer_tests` keeps building without them.
+**Where it lives.** Both are compiled into one third-party target,
+`viewer_toolkit`, that only `malloy_viewer` links. No library links them or
+includes their headers: `imgui.h`, `imgui_internal.h`, `rlImGui.h` and
+`imgui_impl_raylib.h` are in the graphics-header check of
+`malloy_layering_tests`. The run controls, the layout, the picker, the plot
+arithmetic and the camera stay free of both, so `malloy_viewer_tests` builds
+without them. `malloy_viewer_gui_tests` links a second build of Dear ImGui
+alone, with its test hooks on and without rlImGui or raylib.
 
 **How it is pinned.**
 
-- Dear ImGui 1.92.7, commit `dac07199cfd761113d966eb8ad739254e10df2fe`.
-- rlImGui's `Raylib_6_0` branch, its version for raylib 6.0 and that Dear ImGui.
-  A branch moves, so it is pinned to one commit and never by its name.
+- Dear ImGui 1.92.7, whose tag is commit
+  `dac07199cfd761113d966eb8ad739254e10df2fe`.
+- rlImGui at commit `3bc5731c4216bb8caa67fbea24aa85ce80d57ccb`, from its
+  `RL60ImGui19207` branch, its version for raylib 6.0 and that Dear ImGui. A
+  branch moves, so it is pinned to one commit and never by its name.
 - Both archives are fetched with `FetchContent` and checked against a SHA-256.
   A changed archive fails the configure step.
 - Both are fetched only when `MALLOY_BUILD_VIEWER` is on. The tests, the
@@ -54,8 +58,9 @@ The run controls (`apps/viewer/run.hpp`) stay free of both, so
 - **No layout file.** The ini and log file names are set to null, so the viewer
   never writes `imgui.ini` or `imgui_log.txt` into the working directory.
 - **One font, built in.** Only the vector font embedded in Dear ImGui is
-  loaded. rlImGui's Font Awesome icons are compiled out. Dear ImGui parses
-  fonts with stb_truetype, which is not written for hostile input, so the
+  loaded. It has Latin letters only, so other characters, such as CJK in a file
+  name, show as a replacement mark. rlImGui's Font Awesome icons are compiled
+  out. Dear ImGui parses fonts with stb_truetype, which is not written for hostile input, so the
   viewer never loads a font from a file, a scenario or the user.
 - **Keyboard navigation on, gamepad off.**
 - **The project's warning flags do not apply to it,** as for raylib: its
@@ -100,16 +105,20 @@ are reviewed before a binary is distributed, as noted for raylib in M41.
     the clipboard (`copy_text()` and `run_details()` in the run layer);
   - the terminal app, which prints its report lines as plain text and runs
     every scenario.
-- **Two more pinned dependencies,** and a larger viewer configure. Configuring
-  without the viewer is unchanged.
+- **Two more pinned dependencies,** and a larger viewer configure: 5.5 MB more
+  to download. Configuring without the viewer is unchanged.
 - **A security fix upstream is an upgrade by hand:** new commits, new hashes
   and a full test run.
 - **The interface redraws every frame.** Its state is plain data in the viewer,
   so nothing in it can hold a pointer into a world across a step.
-- **The look is the toolkit's, not Windows'.** The open dialog is to be the
-  system's own, in a source file that includes no raylib header.
+- **`imgui_internal.h` is used for keyboard focus** (`gui.cpp`,
+  `gui_widgets.cpp`). That header may change in any version, so an upgrade has
+  to check those uses.
+- **The look is the toolkit's, not Windows'.** The open dialog is the system's
+  own on Windows, in `file_dialog.cpp`, which includes no raylib header.
 - **Replacing the toolkit** would touch the viewer's panels and nothing under
   `include/` or `src/`.
-- **CI checks it where it checks the viewer now:** compiled on Windows and
-  Linux, drawn only on Linux. Display scaling, the Windows dialog and keyboard
-  use are checked by hand.
+- **CI checks it where it checks the viewer:** compiled on Windows and Linux,
+  the interface's tests run on both, drawn only on Linux. Display scaling and
+  the Windows dialog are checked by hand, and so is keyboard use on a real
+  display.

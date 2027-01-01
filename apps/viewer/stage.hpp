@@ -1,0 +1,62 @@
+#pragma once
+
+#include <malloy/math/vec2.hpp>
+#include <malloy/view3d/pick.hpp>
+#include <malloy/view3d/view3d.hpp>
+
+#include "picture.hpp"
+
+// How the scene is being looked at: the camera a person moves, the bounds it
+// fits, and auto-fit. No window and no toolkit: it is handed sizes and
+// movements, and hands back a Look.
+namespace viewer
+{
+// The size of the 3D view: in window pixels, which the picture is drawn in, and
+// the number of those to one logical pixel, which a person's aim and the size
+// of a marker are measured in.
+struct ViewSize
+{
+    double width{1280.0};
+    double height{720.0};
+    double scale{1.0};
+
+    double aspect() const { return height > 0.0 ? width / height : 16.0 / 9.0; }
+};
+
+class Stage
+{
+public:
+    // The default view of a run's first frame, which must be built with empty
+    // bounds so the fit is the bodies' own.
+    void start(const malloy::view3d::Frame& first, const ViewSize& size);
+
+    // Before each picture: the bounds grow to hold the frame, and the camera
+    // follows them under auto-fit. Returns how to draw it.
+    Look look_at(const malloy::view3d::Frame& frame, const ViewSize& size);
+
+    // The bounds a frame is built with: they set the size of the ground and of
+    // the field arrows.
+    const malloy::view3d::Bounds& bounds() const { return bounds_; }
+
+    // The camera controls. Movements are in logical pixels, angles in radians.
+    // Panning and zooming take the camera from auto-fit; orbiting does not.
+    void refit(const malloy::view3d::Frame& frame, const ViewSize& size);
+    void toggle_auto_fit() { auto_fit_ = !auto_fit_; }
+    bool auto_fit() const { return auto_fit_; }
+    void orbit(double yaw_pixels, double pitch_pixels);
+    void orbit_by(double yaw, double pitch);
+    void pan(double dx, double dy, const ViewSize& size);
+    void zoom(double steps);
+
+private:
+    malloy::view3d::ViewAngles angles(const ViewSize& size) const;
+
+    malloy::view3d::Bounds bounds_{};
+    malloy::view3d::OrbitView view_{};
+    bool auto_fit_{true};
+};
+
+// What a click is measured against: the same camera and marker size as the
+// picture, in logical pixels.
+malloy::view3d::PickView pick_view(const Look& look, const ViewSize& size);
+} // namespace viewer

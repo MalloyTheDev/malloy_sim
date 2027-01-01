@@ -35,8 +35,8 @@ lands tilted comes to rest and short stacks stand (ADR 0011). M41 added
 real-time 3D rendering: `malloy_viewer` over a shared run layer and a pure render
 model (ADR 0012). What remains of the 3D arc is listed in
 `docs/07_POST_M5_ROADMAP.md`: immovable 3D bodies (#74) and the GUI (#81), each
-its own milestone. The GUI is under way: its first part is in, its window is
-not.
+its own milestone. The GUI is in; its checks on a Windows display are still to
+do.
 
 That destination is why some of the current code looks the way it does: the
 scalar angle and scalar inertia in `RigidBody2D` are 2D specializations of the
@@ -74,19 +74,26 @@ cmake --build --preset windows-msvc-debug
 ctest --preset windows-msvc-debug
 ```
 
-All 16 test executables should pass, and
+All 16 test executables should pass, and the 17th that comes with the viewer
+(`malloy_viewer_gui_tests`), and
 `out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe` should run to
-completion. CTest runs 47 tests in all: the executables, sixteen checks that
-run the terminal app and fifteen that run the viewer. CI runs the Debug and
+completion. CTest runs 49 tests in all: the executables, sixteen checks that
+run the terminal app and sixteen of the viewer. CI runs the Debug and
 Release builds with every test, a Linux clang build with every test and the
-viewer's pixel self-test, every test except the fifteen that run the viewer
-under ASan and UBSan, and a short fuzz run, on every push and pull request to `main`
+viewer's pixel self-test, every test of the build without the viewer under ASan
+and UBSan, and a short fuzz run, on every push and pull request to `main`
 (`.github/workflows/ci.yml`).
 
 To run one template:
 
 ```powershell
 out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe scenarios/heat_conduction.scn
+```
+
+To choose and watch the 3D ones in a window:
+
+```powershell
+out/build/windows-msvc-debug/Debug/malloy_viewer.exe
 ```
 
 ## What's next
@@ -104,11 +111,12 @@ behind multi-domain dispatch, across ten scenario types.
 
 The GUI over the viewer (#81, the destination) is the milestone under way. The
 owner authorized it on 2027-01-01 and chose Dear ImGui through rlImGui (ADR
-0017). Part one is in the repository: everything that needs no toolkit, from
-loading a file safely to picking an object in the view (`CHANGELOG.md`,
-[Unreleased]). The viewer's window is otherwise as it was in M41; the panels are
-part two. The scope report is `docs/research/issue-81/SCOPE.md` and the design
-is `docs/11_GUI_SPEC.md`.
+0017). The GUI is in the repository (`CHANGELOG.md`, [Unreleased]): a scenario
+picker, run controls, an object list, an inspector, readouts and plots around the
+3D view. Its checks on a Windows display are still to do, so the milestone is not
+complete and has no number. The scope report is
+`docs/research/issue-81/SCOPE.md`, with the list of those checks in section 9,
+and the design is `docs/11_GUI_SPEC.md`.
 
 Nothing is scheduled after it. The candidates are open issues labelled
 `milestone candidate`, listed in `docs/07_POST_M5_ROADMAP.md`: packaging the

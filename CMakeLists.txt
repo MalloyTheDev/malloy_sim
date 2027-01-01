@@ -571,11 +571,17 @@ if(MALLOY_BUILD_TESTS)
     add_test(NAME malloy_charges_tests COMMAND malloy_charges_tests)
 
     # The viewer's own logic (issue #81), the part that needs no window: the run
-    # controls. Built without raylib, so it runs in every build, and so a
+    # controls, the layout, choosing a scenario, the camera and the plots. Built
+    # without raylib and the GUI's toolkit, so it runs in every build, and so a
     # graphics header cannot creep into these files.
     add_executable(malloy_viewer_tests
         tests/viewer/run_tests.cpp
+        tests/viewer/interface_tests.cpp
+        apps/viewer/layout.cpp
+        apps/viewer/picker.cpp
         apps/viewer/picture.cpp
+        apps/viewer/plot.cpp
+        apps/viewer/stage.cpp
     )
 
     target_include_directories(malloy_viewer_tests
@@ -796,30 +802,141 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         endif()
     endif()
 
+    # The GUI's toolkit (issue #81, ADR 0017): Dear ImGui 1.92.7, whose tag is
+    # commit dac07199cfd761113d966eb8ad739254e10df2fe, and rlImGui, which draws
+    # it through raylib, at the commit its RL60ImGui19207 branch (raylib 6.0 and
+    # Dear ImGui 1.92.7) had on 2027-01-01. Neither has a CMakeLists.txt, so
+    # MakeAvailable only unpacks them. The two are upgraded together.
+    FetchContent_Declare(imgui
+        URL https://github.com/ocornut/imgui/archive/refs/tags/v1.92.7.tar.gz
+        URL_HASH SHA256=b21b14ce1ef6dd4d85fa54f68f8449a9be94f3b453aba7fe4ea2a9764e43a5ef
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_Declare(rlimgui
+        URL https://github.com/raylib-extras/rlImGui/archive/3bc5731c4216bb8caa67fbea24aa85ce80d57ccb.tar.gz
+        URL_HASH SHA256=2198c4eb4c0a2b8efc2204da046ef014a2c7b736e1483039badee6d19a7ed35a
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_MakeAvailable(imgui rlimgui)
+
+    # One target of other people's code, so none of the project's flags: its
+    # headers are SYSTEM and its objects get Control Flow Guard, as raylib's do.
+    # Every file that includes a toolkit header needs the same definitions.
+    set(malloy_imgui_sources
+        "${imgui_SOURCE_DIR}/imgui.cpp"
+        "${imgui_SOURCE_DIR}/imgui_draw.cpp"
+        "${imgui_SOURCE_DIR}/imgui_tables.cpp"
+        "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
+    )
+    function(malloy_configure_toolkit target)
+        target_include_directories(${target} SYSTEM PUBLIC "${imgui_SOURCE_DIR}")
+        target_compile_definitions(${target} PUBLIC
+            IMGUI_DISABLE_OBSOLETE_FUNCTIONS
+            IMGUI_DISABLE_OBSOLETE_KEYIO
+        )
+        target_compile_features(${target} PUBLIC cxx_std_20)
+        if(MSVC)
+            target_compile_options(${target} PRIVATE /guard:cf)
+        endif()
+    endfunction()
+
+    add_library(viewer_toolkit STATIC EXCLUDE_FROM_ALL
+        ${malloy_imgui_sources}
+        "${rlimgui_SOURCE_DIR}/rlImGui.cpp"
+    )
+    malloy_configure_toolkit(viewer_toolkit)
+    target_include_directories(viewer_toolkit SYSTEM PUBLIC "${rlimgui_SOURCE_DIR}")
+    target_compile_definitions(viewer_toolkit PUBLIC NO_FONT_AWESOME)
+    target_link_libraries(viewer_toolkit PUBLIC raylib)
+
     # A console program, so its report lines and errors reach the terminal it
     # was started from; the manifest is the terminal app's (issue #33).
+    # Everything but main(), the window and the system's dialog is a list of its
+    # own, because the interface's tests build it over a window they script.
+    set(malloy_viewer_interface
+        apps/viewer/gui.cpp
+        apps/viewer/gui_dialogs.cpp
+        apps/viewer/gui_panels.cpp
+        apps/viewer/gui_widgets.cpp
+        apps/viewer/layout.cpp
+        apps/viewer/picker.cpp
+        apps/viewer/picture.cpp
+        apps/viewer/plot.cpp
+        apps/viewer/program.cpp
+        apps/viewer/self_test.cpp
+        apps/viewer/stage.cpp
+    )
     add_executable(malloy_viewer
         apps/viewer/main.cpp
-        apps/viewer/picture.cpp
-        apps/viewer/self_test.cpp
+        apps/viewer/file_dialog.cpp
+        ${malloy_viewer_interface}
         apps/viewer/window.cpp
         apps/viewer/viewer.manifest
+    )
+    # GLFW is inside raylib; its header is used for the display's scale and work
+    # area, which raylib 6.0 reports only to a window that it scales itself.
+    target_include_directories(malloy_viewer SYSTEM PRIVATE
+        "${raylib_SOURCE_DIR}/src/external/glfw/include"
     )
     target_link_libraries(malloy_viewer
         PRIVATE
             malloy::scenario
             malloy::view3d
+            viewer_toolkit
             raylib
             malloy::project_options
             malloy::project_warnings
     )
+    if(WIN32)
+        target_link_libraries(malloy_viewer PRIVATE ole32 shell32)
+    endif()
+
+    # The interface's tests (issue #81): the whole program but its window, with
+    # the keyboard and mouse scripted and the toolkit telling the test where
+    # every control is. That needs the toolkit built with its test hooks on, and
+    # no raylib, display or OpenGL, so it runs wherever the viewer is built.
+    if(MALLOY_BUILD_TESTS)
+        add_library(viewer_toolkit_hooked STATIC EXCLUDE_FROM_ALL ${malloy_imgui_sources})
+        malloy_configure_toolkit(viewer_toolkit_hooked)
+        target_compile_definitions(viewer_toolkit_hooked PUBLIC IMGUI_ENABLE_TEST_ENGINE)
+
+        add_executable(malloy_viewer_gui_tests
+            tests/viewer/gui_tests.cpp
+            ${malloy_viewer_interface}
+        )
+        target_include_directories(malloy_viewer_gui_tests PRIVATE tests apps/viewer)
+        target_link_libraries(malloy_viewer_gui_tests
+            PRIVATE
+                malloy::scenario
+                malloy::view3d
+                viewer_toolkit_hooked
+                malloy::project_options
+                malloy::project_warnings
+        )
+        target_compile_definitions(malloy_viewer_gui_tests
+            PRIVATE
+                MALLOY_SCENARIO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenarios"
+        )
+        add_test(NAME malloy_viewer_gui_tests COMMAND malloy_viewer_gui_tests)
+    endif()
+
+    # The templates the picker lists, beside the program, whatever folder it is
+    # started from. Copied fresh on every build, so one that was renamed or
+    # deleted does not stay behind.
+    add_custom_target(malloy_viewer_templates ALL
+        COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:malloy_viewer>/scenarios"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/scenarios"
+                "$<TARGET_FILE_DIR:malloy_viewer>/scenarios"
+        COMMENT "Copying the scenario templates beside malloy_viewer"
+        VERBATIM
+    )
+    add_dependencies(malloy_viewer malloy_viewer_templates)
 
     # The viewer's app checks, run without a window or OpenGL, so they pass on
     # any runner: the refusals, a path outside the ANSI code page, the flags,
     # and for one template of each 3D type the headless report lines, which
     # must be the terminal app's lines, every one, at three frame rates.
-    # Refusals that need only a scenario path go through run_app_check.cmake;
-    # the rest need flags or the terminal app, which viewer_check.cmake adds.
+    # viewer_check.cmake runs them all.
     if(MALLOY_BUILD_TESTS)
         set(malloy_viewer_inputs "${CMAKE_CURRENT_BINARY_DIR}/viewer_inputs")
         file(WRITE "${malloy_viewer_inputs}/empty.scn" "")
@@ -833,25 +950,6 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
             "type nbody3d\ndt 0.001\nsteps 1000\noutput_every 1\n"
             "body3 1.0 0.0 0.0 0.0 0.0 0.0 0.0\nbody3 0.000001 1.0 0.0 0.0 0.0 1.0 0.0\n")
 
-        function(malloy_add_viewer_refusal name scenario pattern)
-            add_test(NAME ${name}
-                     COMMAND ${CMAKE_COMMAND}
-                         "-DAPP=$<TARGET_FILE:malloy_viewer>"
-                         "-DSCENARIO=${scenario}"
-                         "-DEXPECT_EXIT=1"
-                         "-DEXPECT_OUTPUT=${pattern}"
-                         -P "${PROJECT_SOURCE_DIR}/cmake/run_app_check.cmake")
-        endfunction()
-        malloy_add_viewer_refusal(malloy_viewer_refuses_empty
-            "${malloy_viewer_inputs}/empty.scn" "defines nothing to simulate")
-        malloy_add_viewer_refusal(malloy_viewer_refuses_parse_error
-            "${malloy_viewer_inputs}/parse_error.scn" "scenario error: line 2")
-        malloy_add_viewer_refusal(malloy_viewer_refuses_invalid_configuration
-            "${malloy_viewer_inputs}/invalid.scn" "invalid configuration")
-        malloy_add_viewer_refusal(malloy_viewer_refuses_2d
-            "${PROJECT_SOURCE_DIR}/scenarios/two_body.scn"
-            "is a 2D scenario \\(type nbody\\).*malloy_nbody_terminal")
-
         function(malloy_add_viewer_run name exit_code pattern)
             add_test(NAME ${name}
                      COMMAND ${CMAKE_COMMAND} -DMODE=run
@@ -861,8 +959,20 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
                          "-DEXPECT_OUTPUT=${pattern}"
                          -P "${PROJECT_SOURCE_DIR}/apps/viewer/viewer_check.cmake")
         endfunction()
+        # With --headless, where a file that does not load ends the program. In the
+        # window it opens the picker with the reason, which the GUI tests check.
         malloy_add_viewer_run(malloy_viewer_refuses_no_argument 1
-            "no scenario file given.*usage: malloy_viewer")
+            "no scenario file given.*usage: malloy_viewer" "-DARGS=--headless")
+        malloy_add_viewer_run(malloy_viewer_refuses_empty 1 "defines nothing to simulate"
+            "-DSCENARIO=${malloy_viewer_inputs}/empty.scn" "-DARGS=--headless")
+        malloy_add_viewer_run(malloy_viewer_refuses_parse_error 1 "scenario error: line 2"
+            "-DSCENARIO=${malloy_viewer_inputs}/parse_error.scn" "-DARGS=--headless")
+        malloy_add_viewer_run(malloy_viewer_refuses_invalid_configuration 1
+            "invalid configuration"
+            "-DSCENARIO=${malloy_viewer_inputs}/invalid.scn" "-DARGS=--headless")
+        malloy_add_viewer_run(malloy_viewer_refuses_2d 1
+            "is a 2D scenario \\(type nbody\\).*malloy_nbody_terminal"
+            "-DSCENARIO=${PROJECT_SOURCE_DIR}/scenarios/two_body.scn" "-DARGS=--headless")
         malloy_add_viewer_run(malloy_viewer_refuses_unknown_option 1 "unknown option --fast"
             "-DSCENARIO=${PROJECT_SOURCE_DIR}/scenarios/box_stack.scn" "-DARGS=--fast")
         # Issue #33 for the viewer: only a run that opened the file prints step 10.
@@ -881,6 +991,14 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         malloy_add_viewer_run(malloy_viewer_starts_paused 0 "step +0 +E"
             "-DSCENARIO=${PROJECT_SOURCE_DIR}/scenarios/box_stack.scn"
             "-DARGS=--headless|--paused" "-DEXPECT_LAST_LINE=^step +0 +E ")
+
+        # The picker lists the folder beside the program: every template, as it
+        # is in the repository, and nothing that has been renamed or removed.
+        add_test(NAME malloy_viewer_ships_templates
+                 COMMAND ${CMAKE_COMMAND} -DMODE=templates
+                     "-DVIEWER=$<TARGET_FILE:malloy_viewer>"
+                     "-DTEMPLATES=${PROJECT_SOURCE_DIR}/scenarios"
+                     -P "${PROJECT_SOURCE_DIR}/apps/viewer/viewer_check.cmake")
 
         foreach(template IN ITEMS box_stack hard_sphere_gas inclined_orbits
                                   spring_tetrahedron magnetic_helix)

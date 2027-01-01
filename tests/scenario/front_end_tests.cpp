@@ -655,6 +655,16 @@ int test_inspector()
     MALLOY_CHECK_EQ(count(rigid, EntityKind::Plane), std::size_t{1});
     MALLOY_CHECK_EQ(count(rigid, EntityKind::Spring), std::size_t{0});
     MALLOY_CHECK_EQ(name(rigid.type, second), std::string{"Body 1"});
+    MALLOY_CHECK_EQ(std::string{plural(rigid.type, EntityKind::Body)}, std::string{"Bodies"});
+    MALLOY_CHECK_EQ(std::string{plural(rigid.type, EntityKind::Plane)},
+                    std::string{"Ground planes"});
+    MALLOY_CHECK_EQ(summary(rigid, second), std::string{"Box"});
+    MALLOY_CHECK_EQ(summary(rigid, Entity{EntityKind::Body, 2}), std::string{"No collider"});
+    MALLOY_CHECK_EQ(summary(rigid, Entity{EntityKind::Plane, 0}), std::string{});
+    MALLOY_CHECK_EQ(summary(rigid, Entity{EntityKind::Body, 3}), std::string{});
+    Scenario plates = rigid;
+    plates.rigid_bodies3d = {plate};
+    MALLOY_CHECK_EQ(summary(plates, first), std::string{"Sphere"});
     MALLOY_CHECK_EQ(name(rigid.type, Entity{EntityKind::Plane, 0}), std::string{"Plane 0"});
 
     const Scenario net = parsed("type springs3d\nspring_body3 1 0 0 0 0 0 0\n"
@@ -671,6 +681,10 @@ int test_inspector()
     MALLOY_CHECK_EQ(unit(spring, "Damping"), std::string{"M / T"});
     MALLOY_CHECK_NEAR(value(inspect(sw, second), "Mass"), 2.0, 0.0);
     MALLOY_CHECK_EQ(name(net.type, second), std::string{"Node 1"});
+    MALLOY_CHECK_EQ(std::string{plural(net.type, EntityKind::Body)}, std::string{"Nodes"});
+    MALLOY_CHECK_EQ(std::string{plural(net.type, EntityKind::Spring)}, std::string{"Springs"});
+    MALLOY_CHECK_EQ(summary(net, second), std::string{});
+    MALLOY_CHECK_EQ(summary(net, Entity{EntityKind::Spring, 0}), std::string{"1 to 0"});
     MALLOY_CHECK_EQ(name(net.type, Entity{EntityKind::Spring, 0}), std::string{"Spring 0"});
     MALLOY_CHECK_EQ(count(net, EntityKind::Spring), std::size_t{1});
     MALLOY_CHECK_EQ(count(net, EntityKind::Body), std::size_t{2});
@@ -685,6 +699,8 @@ int test_inspector()
     MALLOY_CHECK_EQ(shown(inspect(cw, Entity{EntityKind::Body, 2}), "Sign of charge"),
                     std::string{"positive"});
     MALLOY_CHECK_EQ(name(charges.type, first), std::string{"Charge 0"});
+    MALLOY_CHECK_EQ(summary(charges, first), std::string{"negative"});
+    MALLOY_CHECK_EQ(summary(charges, second), std::string{"neutral"});
 
     const Scenario gas = parsed("type particles3d\nparticle3 1 0.25 0 0 0 1 0 0\n"
                                 "particle3 1 0 0.5 0.5 0.5 0 0 0\n");

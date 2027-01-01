@@ -4,6 +4,8 @@
 #include <cmath>
 #include <sstream>
 
+#include "palette.hpp"
+
 namespace viewer
 {
 namespace view3d = malloy::view3d;
@@ -167,5 +169,146 @@ PixelReport check_pixels(const std::vector<std::uint8_t>& rgba, int width, int h
         }
     }
     return report;
+}
+
+namespace
+{
+double brightness(const std::vector<std::uint8_t>& rgba, int width, int x, int y)
+{
+    const std::size_t i = 4U * (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                                static_cast<std::size_t>(x));
+    return palette::luminance(Rgb{rgba[i], rgba[i + 1], rgba[i + 2]});
+}
+} // namespace
+
+std::string check_panels(const std::vector<std::uint8_t>& rgba, int width, int height,
+                         const Layout& layout)
+{
+    if (width <= 0 || height <= 0 ||
+        rgba.size() != 4U * static_cast<std::size_t>(width) * static_cast<std::size_t>(height))
+    {
+        return "no pixels were read back";
+    }
+    struct Panel
+    {
+        const char* name;
+        Rect rect;
+    };
+    const Panel panels[]{{"run bar", layout.run_bar},
+                         {"objects", layout.left},
+                         {"right panel", layout.right},
+                         {"bottom panel", layout.bottom},
+                         {"status bar", layout.status}};
+    for (const Panel& p : panels)
+    {
+        const int x0 = static_cast<int>(p.rect.x) + 2;
+        const int y0 = static_cast<int>(p.rect.y) + 2;
+        const int x1 = static_cast<int>(p.rect.x + p.rect.w) - 3;
+        const int y1 = static_cast<int>(p.rect.y + p.rect.h) - 3;
+        if (p.rect.empty() || x0 < 0 || y0 < 0 || x1 >= width || y1 >= height || x1 <= x0 ||
+            y1 <= y0)
+        {
+            return std::string{"the "} + p.name + " has no place in the window";
+        }
+        for (const auto& [x, y] : {std::pair{x0, y0}, std::pair{x1, y0}, std::pair{x0, y1}})
+        {
+            if (!is_background(rgba, width, x, y, palette::panel))
+            {
+                return std::string{"the "} + p.name + " does not show its background at pixel (" +
+                       std::to_string(x) + ", " + std::to_string(y) + ")";
+            }
+        }
+        std::size_t drawn = 0;
+        for (int y = y0; y <= y1; ++y)
+        {
+            for (int x = x0; x <= x1; ++x)
+            {
+                drawn += is_background(rgba, width, x, y, palette::panel) ? 0U : 1U;
+            }
+        }
+        if (drawn < 50)
+        {
+            return std::string{"the "} + p.name + " is empty";
+        }
+    }
+    std::size_t scene = 0;
+    for (int y = static_cast<int>(layout.view.y) + 1;
+         y < static_cast<int>(layout.view.y + layout.view.h) - 1; ++y)
+    {
+        for (int x = static_cast<int>(layout.view.x) + 1;
+             x < static_cast<int>(layout.view.x + layout.view.w) - 1; ++x)
+        {
+            scene += is_background(rgba, width, x, y, background_color) ? 1U : 0U;
+        }
+    }
+    return scene > 0 ? std::string{} : std::string{"a panel covers the 3D view"};
+}
+
+std::string check_outline(const std::vector<std::uint8_t>& plain,
+                          const std::vector<std::uint8_t>& marked, int width, int height,
+                          const Rect& view, const view3d::Outline& outline)
+{
+    if (plain.size() != marked.size() || marked.empty() || outline.points.size() < 2)
+    {
+        return "there is no outline to check";
+    }
+    // A light pixel within two pixels of the point, and a dark one within four.
+    const auto has_mark = [&](const std::vector<std::uint8_t>& rgba, double px, double py) {
+        double lightest = 0.0;
+        double darkest = 1.0;
+        for (int dy = -4; dy <= 4; ++dy)
+        {
+            for (int dx = -4; dx <= 4; ++dx)
+            {
+                const int x = static_cast<int>(std::floor(px)) + dx;
+                const int y = static_cast<int>(std::floor(py)) + dy;
+                if (x < 0 || y < 0 || x >= width || y >= height || dx * dx + dy * dy > 16)
+                {
+                    continue;
+                }
+                const double b = brightness(rgba, width, x, y);
+                darkest = std::min(darkest, b);
+                if (dx * dx + dy * dy <= 4)
+                {
+                    lightest = std::max(lightest, b);
+                }
+            }
+        }
+        return lightest > 0.7 && darkest < 0.02;
+    };
+    std::size_t probes = 0;
+    std::size_t with = 0;
+    std::size_t without = 0;
+    const std::size_t n = outline.points.size();
+    for (std::size_t i = 0; i + (outline.closed ? 0U : 1U) < n; ++i)
+    {
+        const auto& a = outline.points[i];
+        const auto& b = outline.points[(i + 1) % n];
+        for (const double t : {0.25, 0.5, 0.75})
+        {
+            const double nx = a.x + (b.x - a.x) * t;
+            const double ny = a.y + (b.y - a.y) * t;
+            if (std::abs(nx) > 0.9 || std::abs(ny) > 0.7)
+            {
+                continue; // under the view's own controls, or outside it
+            }
+            const double px = view.x + (nx + 1.0) * 0.5 * view.w;
+            const double py = view.y + (1.0 - ny) * 0.5 * view.h;
+            ++probes;
+            with += has_mark(marked, px, py) ? 1U : 0U;
+            without += has_mark(plain, px, py) ? 1U : 0U;
+        }
+    }
+    std::ostringstream why;
+    if (probes == 0)
+    {
+        return "the outline is nowhere in the middle of the view";
+    }
+    if (10 * with < 9 * probes || 10 * without > 2 * probes)
+    {
+        why << "the outline is on " << with << " of " << probes << " probes, and on " << without
+            << " with nothing selected";
+    }
+    return why.str();
 }
 } // namespace viewer

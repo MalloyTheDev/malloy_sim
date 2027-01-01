@@ -36,8 +36,16 @@ std::size_t count(const Scenario& scenario, EntityKind kind);
 // What a type calls the things it moves: "Body", "Particle", "Charge", "Node".
 const char* body_noun(ScenarioType type);
 
+// The heading over all of them: "Bodies", "Charges", "Springs", "Ground planes".
+const char* plural(ScenarioType type, EntityKind kind);
+
 // "Body 3", "Particle 0", "Spring 1", "Plane 0", counted from 0 as in the file.
 std::string name(ScenarioType type, const Entity& entity);
+
+// The few words that tell one object from the next in a list: a rigid body's
+// collision shape, the sign of a charge, the two ends of a spring. Empty when
+// there is nothing to add to the name, or no such object.
+std::string summary(const Scenario& scenario, const Entity& entity);
 
 // The object's rows at the world's current tick, in the order and wording of
 // docs/11 section 7.2. Empty when the world has no such object.

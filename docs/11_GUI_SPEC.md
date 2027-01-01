@@ -2,30 +2,35 @@
 
 ## Status
 
-Design for issue #81. Brendan authorized the milestone on 2027-01-01 and chose
-the toolkit, Dear ImGui through rlImGui (section 13, ADR 0017). The GUI runs
-alongside the "Correctness gate" milestone but is not part of it. Its scope
-report is `docs/research/issue-81/SCOPE.md`.
+Design for issue #81, kept in step with what is built. Brendan authorized the
+milestone on 2027-01-01 and chose the toolkit, Dear ImGui through rlImGui
+(section 13, ADR 0017). The GUI runs alongside the "Correctness gate" milestone
+but is not part of it. Its scope report is `docs/research/issue-81/SCOPE.md`.
 
-The work comes in two parts:
+Both parts of the work are in the repository, and `CHANGELOG.md` lists them:
 
-- **Part one, in the repository:** everything that needs no toolkit. That is
-  loading, template discovery, readouts with units, the inspector's values,
-  plot history, picking and outlines, and the run controls. `CHANGELOG.md`
-  lists it.
-- **Part two, not built:** the toolkit and the window. **There is no GUI yet.**
-  Apart from section 2 and the shortcuts section 9 marks "Existing", every
-  panel, dialog, button and shortcut below is design.
+- **Part one:** everything that needs no toolkit. That is loading, template
+  discovery, readouts with units, the inspector's values, plot history, picking
+  and outlines, and the run controls.
+- **Part two:** the toolkit and the window. That is the picker, the panels, the
+  dialogs, selection, the plots, and the keyboard and mouse controls below.
 
-Left out of both parts: editing run parameters (section 4; not decided, so the
-first version is read-only), check evaluation (#64), contacts (#101) and the
-universe builder (#107). Declaring units in a scenario is planned under #107
-and ADR 0016 (section 6.1).
+**The milestone is not complete.** The interface has been run by hand only on
+Linux, on a virtual display with software OpenGL. Its checks on a Windows
+display are still to do (section 15).
 
-Everything described as current exists in the viewer or the libraries. A
-**gap** is something the current code does not expose or do; section 14 says
-which ones part one closed. Values for layout, refresh rates and colors in this
-document are design proposals, not measured results.
+Not built:
+
+- editing run parameters (section 4; not decided, so they are read-only);
+- check evaluation (#64), contacts (section 8, #101) and the universe builder
+  (section 12, #107);
+- declaring units in a scenario, planned under #107 and ADR 0016 (section 6.1);
+- the optional details in sections 6.4 and 6.5, each marked there.
+
+Everything else is described as it works now. A **gap** is something the code
+does not expose or do; section 14 lists them. The sizes, refresh rates and
+colors are design choices, not measured results, and the tests hold the code to
+them.
 
 ## 1. Goals and non-goals
 
@@ -71,36 +76,42 @@ copy takes effect only when the user loads it as a new run. If the proposed
 contact reporting of #101 is added, turning that read-only reporting on or off
 must not change any computed physical result.
 
-All stepping stays on one thread, between frames, as in the current viewer.
+All stepping stays on one thread, between frames.
 
-## 2. Current viewer
+## 2. What exists now
 
-- `apps/viewer` (`malloy_viewer`) is the only target that uses raylib. Raylib
-  6.0 is fetched by CMake and pinned by SHA-256. It opens an OpenGL 3.3 window
-  and draws with `raylib.h` and `rlgl.h`, both included only by
-  `apps/viewer/window.cpp`.
+- `apps/viewer` (`malloy_viewer`) is the only target that uses raylib, Dear
+  ImGui or rlImGui. CMake fetches all three, each pinned by SHA-256. It opens an
+  OpenGL 3.3 window. `raylib.h`, `rlgl.h`, GLFW's header and `rlImGui.h` are
+  included only by `apps/viewer/window.cpp`; the `gui*.cpp` files include Dear
+  ImGui's.
 - `malloy_view3d` builds a `Frame` of spheres, boxes, patches, segments, points
   and arrows from a const world. Most primitives carry `source`, the index of
-  the entity in the world's list. Coordinates are right-handed with +z up.
+  the entity in the world's list. Coordinates are right-handed with +z up. It
+  also picks and outlines objects (`pick.hpp`).
 - The `Pacer` uses an absolute wall clock to decide how many fixed steps are
   due. Each frame runs at most the number of steps in a quarter of a second of
   wall-clock time multiplied by playback speed (at least one), and the interactive loop
   stops starting further steps after about 12 ms. Excess time is dropped by
   rebasing, and the viewer reports that it is behind. Steps are never resized
   or skipped.
-- The viewer requires one scenario path on the command line, starts that run
-  immediately unless `--paused` is given, and draws a single-line HUD without
-  units.
-- The run layer exposes one readout struct per world type through
-  `readout()` in `include/malloy/scenario/run.hpp`.
-- Since part one of #81 it also loads and validates a file as a whole
-  (`load.hpp`), lists templates (`templates.hpp`), turns readouts and
-  parameters into labelled rows with units (`quantity.hpp`), reads one object
-  (`inspect.hpp`) and keeps plot samples (`history.hpp`). `malloy_view3d` picks
-  and outlines objects (`pick.hpp`), and the viewer's run controls are a class
-  of their own without a window (`apps/viewer/run.hpp`). The viewer uses the
-  loading, the number format and the run controls; nothing in its window uses
-  the rest yet.
+- The run layer loads and validates a file as a whole (`load.hpp`), lists
+  templates (`templates.hpp`), turns readouts and parameters into labelled rows
+  with units (`quantity.hpp`), reads one object (`inspect.hpp`), keeps plot
+  samples (`history.hpp`), and has one readout struct per world type
+  (`run.hpp`).
+- The viewer's own parts, in `apps/viewer`:
+
+| Files | Responsible for |
+|---|---|
+| `main.cpp` | The command line, `--headless` and `--self-test`, opening the window |
+| `program` | One scenario after another in one window; the switch over the types |
+| `session.hpp` | One scenario with its concrete world: input to run controls and camera, and each frame |
+| `run.hpp` | Run controls: play, pause, step, reset, speed, trails and plot samples |
+| `shown.hpp` | When the values on show are read again (section 6.2) |
+| `gui`, `gui_panels`, `gui_dialogs`, `gui_widgets` | The interface, with Dear ImGui. It is handed values and returns what the user asked for; it never sees a world |
+| `layout`, `picker`, `plot`, `stage`, `palette.hpp` | Panel sizes, choosing a scenario, plot arithmetic, the camera, and colors. No toolkit, so they are tested without one |
+| `window`, `file_dialog` | raylib and the system's open dialog |
 
 ### Constraints from decisions
 
@@ -131,35 +142,42 @@ One main window holds everything:
    directions and view toggles.
 5. **Right panel, tabs**: **Inspector**, **Scenario** (description and
    parameters), **Checks**.
-6. **Bottom panel, tabs**: **Readouts**, **Plots**, **Contacts** (rigid3d only,
-   depends on #101).
+6. **Bottom panel, tabs**: **Readouts** and **Plots**. A **Contacts** tab for
+   rigid3d waits for #101 and is not shown until then.
 7. **Status bar**: run state, tick, time, timestep, seed and the unit convention.
 8. **Help dialog**: keyboard shortcuts and mouse controls.
 
 The layout is fixed. Panels can be hidden and the boundaries resized during a
-session, but there are no detachable or dockable windows.
+session, but there are no detachable or dockable windows. Nothing of the layout
+is saved when the viewer closes.
+
+The **View** menu in the run bar shows and hides the three panels, restores
+their standard sizes, sets the UI scale (section 10), and turns the single-key
+shortcuts on and off (section 9). The boundaries are dragged with the mouse, or
+moved by 16 logical pixels with the arrow keys when they have the focus.
 
 ### Wireframe at 1280 x 720 logical pixels
 
 ```text
 +--------------------------------------------------------------------------------------+
-| [Scenarios] [Open file...]   box_stack.scn (rigid3d)            [?] Help            |
-| [Play] [Pause] [Step] [Reset]   Speed [ - ] 1x [ + ]   Status: Paused                |
+| [Scenarios] [Open file...] [View] [Help]   box_stack.scn (rigid3d)                   |
+| [Play] [Pause] [Step] [Reset]   Speed 1x [ - ] [ + ]   Status: Paused                |
 +------------------+-------------------------------------------+-----------------------+
-| Objects          | 3D view                                   | [Inspector][Scenario] |
-| [Filter by index]|                                           | [Checks]              |
+| Filter by index  | Orange: a collision shape                 | [Inspector][Scenario] |
+| [All            ]| ...                                       | [Checks]              |
 |                  |                                           |                       |
-| > Body 0  Sphere |                 (scene)                   | Body 0                |
-|   Body 1  Box    |                                           | Position (world)      |
-|   Body 2  Box    |                                           |   X ...               |
-|                  |                                           |   Y ...               |
-| Ground planes    |                              z            |   Z ...               |
-|   Plane 0        |                              |  y         | Velocity (world) ...  |
-|                  |                              | /          | Mass ...              |
-|                  |                        x ----+/           |                       |
-|                  | [Refit] [x] Auto-fit [x] Trails           | [Copy values]         |
+| Bodies (3)       |                 (scene)                   | Body 0                |
+| > Body 0  Box    |                                           | Values at tick 0      |
+|   Body 1  Box    |                                           | [Copy values]         |
+|   Body 2  Box    |                                           | Position (world)      |
+| Ground planes (1)|                              z            |   X ...               |
+|   Plane 0        |                              |  y         |   Y ...               |
+|                  |                              | /          |   Z ...               |
+|                  |                              |/           | Velocity (world) ...  |
+|                  | [Refit] [x] Auto-fit         +---- x      | Mass ...              |
 +------------------+-------------------------------------------+-----------------------+
-| [Readouts] [Plots] [Contacts]                                 Values at tick 0       |
+| [Readouts] [Plots] [Collapse]                                                        |
+| Values at tick 0  [Copy values]                                                      |
 | Total energy ...        Linear momentum (world) ...        Angular momentum ...      |
 +--------------------------------------------------------------------------------------+
 | Paused | Tick 0 / ... | Time ... | Fixed timestep ... | Seed ... | Units ... | fps   |
@@ -167,28 +185,28 @@ session, but there are no detachable or dockable windows.
 ```
 
 At 100 percent, the left panel is 200 logical pixels wide, the right panel 320,
-and the bottom panel 180 high. The 3D view takes the rest. Use the aspect ratio of the 3D region for the camera, not that of the whole
-window.
+and the bottom panel 180 high. The 3D view takes the rest. Use the aspect ratio
+of the 3D region for the camera, not that of the whole window.
 
 ### Scenario picker wireframe
 
 ```text
 +---------------------------------------------------------------+
 | Choose a scenario                                             |
-| [Search templates          ]   [ ] Show 2D scenarios          |
+| Search [Name or description ]  [ ] Show 2D scenarios          |
 +-----------------------------+---------------------------------+
-| Gravity (nbody3d)           | bouncing_sphere.scn             |
-|   inclined_orbits           | Type: rigid3d                   |
-| Particles (particles3d)     | Fixed timestep: ...             |
-|   hard_sphere_gas           | Steps: ...                      |
-|   particle_collision3d      | Bodies: ...                     |
-| Rigid bodies (rigid3d)      | Seed: ...                       |
-| > bouncing_sphere           |                                 |
-|   box_stack                 | Description from the file       |
-| Springs (springs3d)         | ...                             |
-|   spring_tetrahedron        |                                 |
-| Charges (charges3d)         |                                 |
-|   magnetic_helix            |                                 |
+| Gravity                     | bouncing_sphere.scn             |
+|   inclined_orbits.scn       | Type: rigid3d                   |
+| Particles                   | Fixed timestep: ...             |
+|   hard_sphere_gas.scn       | Steps: ...                      |
+|   particle_collision3d.scn  | Bodies: ...                     |
+| Rigid bodies                | Seed: ...                       |
+| > bouncing_sphere.scn       |                                 |
+|   box_stack.scn             | Description from the file       |
+| Springs                     | ...                             |
+|   spring_tetrahedron.scn    |                                 |
+| Charges                     |                                 |
+|   magnetic_helix.scn        |                                 |
 +-----------------------------+---------------------------------+
 | [Open file...]                     [Cancel] [Load scenario]   |
 +---------------------------------------------------------------+
@@ -197,13 +215,18 @@ window.
 ### Smaller windows
 
 - Below 1000 logical pixels of width, the left panel collapses into the right
-  panel as an **Objects** tab.
-- Below 600 logical pixels of height, the bottom panel collapses to its tab
-  strip and can be expanded over the lower part of the 3D view.
-- The run bar and status text wrap onto a second line rather than being cut
-  off. The current HUD is cut off below about 820 pixels of width.
-- Panels scroll vertically when their content does not fit. The 3D view never
-  disappears.
+  panel as an **Objects** tab. The right panel is then at least 372 logical
+  pixels wide, so that its four tabs fit side by side.
+- Below 600 logical pixels of height, the bottom panel starts as its tab strip.
+  **Expand** opens it and **Collapse** closes it. The open panel takes its
+  height from the 3D view and does not lie over it, so it never hides part of
+  the scene. In a window too low to open it in, neither control is shown.
+- The run bar and status text wrap onto further lines rather than being cut
+  off.
+- Panels scroll vertically when their content does not fit. The panels give way
+  before the 3D view does: it keeps at least 240 x 160 logical pixels for as
+  long as the window has them.
+- The window cannot be made smaller than 480 x 360 logical pixels.
 
 ## 4. Scenario picker and loading
 
@@ -218,9 +241,10 @@ refuses a 2D type and dispatches with a switch to the matching
 apply to every file.
 
 `list_templates()` finds and describes the scenario files in a folder. The
-current viewer does not call it, and cannot load another scenario without
-restarting the process. **Gap:** no CMake rule installs or copies the templates
-beside the viewer.
+build copies `scenarios/` to a `scenarios` folder beside the viewer, and the
+picker reads that folder whatever the working directory is. Every build copies
+it afresh, so a template that was renamed or removed does not stay behind.
+There is no install rule (#82).
 
 ### Picker contents
 
@@ -231,15 +255,15 @@ beside the viewer.
   as a short description. Most templates start with
   `# MalloySim scenario: ...`; strip that prefix for display. `gyroscope.scn`
   starts with a plain comment, which is shown as written. If there is no
-  leading comment, show the file name only. Long first paragraphs are
-  truncated in the list and shown in full in the details.
+  leading comment, show the file name only. The list shows file names; the
+  description is in the details, in full.
 - Show type, fixed timestep, step count, entity count and seed in the details,
   all taken from the parsed file. Search matches file names and descriptions.
-- Hide 2D templates by default. **Show 2D scenarios** lists them with the text
-  "2D: run with malloy_nbody_terminal", and **Load scenario** is disabled for
-  them.
-- A template that fails to parse stays in the list, marked "Error", with its
-  message in the details.
+- Hide 2D templates by default. **Show 2D scenarios** lists them, marked "2D".
+  **Load scenario** is disabled for them, with "2D: run with
+  malloy_nbody_terminal" above the buttons.
+- A template that fails to parse stays in the list, under "Files with an error"
+  and marked "Error", with its message in the details.
 - List only the shipped templates automatically. Parse each one with the
   existing parser and its existing caps.
 
@@ -249,28 +273,27 @@ instead: at most the first 64 KiB, with control characters turned into spaces.
 Do not add a second copy of any physics or check parsing to the viewer.
 Deriving descriptions from comments changes no file format.
 
-**Gap:** the location of shipped templates needs to be defined. Proposed:
-place the templates in a `scenarios` folder next to the executable during the
-build, and read that folder regardless of the working directory. Any change to
-how files are installed is part of the implementation scope.
-
 ### Load flow
 
 1. The user selects a template, or chooses **Open file...**. Opening a file
    uses the Windows common file dialog, filtered to `*.scn` with an "All files"
-   option, and passes UTF-8 paths. On Linux, where the picker and pixel tests
-   also run, provide a text field for the path if no native dialog is used.
-   Drag and drop of one file onto the window does the same as opening it.
+   option, and passes UTF-8 paths. On Linux, and if the Windows dialog cannot be
+   shown, a text field asks for the path. Dropping one file onto the window does
+   the same as opening it; dropping several is refused. A question or a refusal
+   that follows pauses the run, and closes the help or the path field if one is
+   open.
 2. Call `load_scenario_file()`. It parses the file, refuses an empty scenario,
    and builds and validates a candidate world apart from the current run.
-3. Refuse a 2D scenario with the existing explanation (`is_3d()` of the
-   result's type), before any other reason the file could not be loaded for.
+3. Refuse a 2D scenario that has parsed and is not empty with the existing
+   explanation (`is_3d()` of the result's type), whether or not its world
+   validates.
 4. If any step fails, keep the current run exactly as it was. If the current
    run was paused to open the picker, it stays paused.
-5. If the current run has advanced beyond tick 0 and has not finished, ask
+5. If the current run has advanced beyond tick 0 and could still go on, ask
    before replacing it: "Load box_stack.scn and discard the current run at
    tick N?" with **Load scenario** and **Cancel**. Cancel is the default focus.
-   If the current run is at tick 0 or finished, replace it without asking.
+   If the current run is at tick 0, finished or failed, replace it without
+   asking.
 6. On success, replace the session, clear trails and plots, clear the
    selection, fit the camera, reset playback speed to 1x, and hold at tick 0
    in **Ready** (paused) state. Move focus to **Play**.
@@ -283,18 +306,21 @@ a session of the new type in the same window. No object holds "a world of any
 type": no variant and no base class (ADR 0006, rule 12).
 
 Opening the picker pauses a running simulation so the user does not lose
-track of the state. Canceling the picker leaves it paused.
+track of the state. So does **Open file...**. Canceling leaves it paused.
+
+**Reload file**, in the **Scenario** tab, loads the current file again through
+the same steps, the question included.
 
 ### First run and command line
 
-- With no argument, the interactive GUI opens on the picker. **Gap:** the
-  current viewer exits with a usage message when no path is given.
+- With no argument, the interactive GUI opens on the picker.
 - With a path, load that file into the same window. Preserve the current
   command-line behavior: the run starts immediately unless `--paused` is
-  given. Headless and self-test modes keep their existing arguments, output
-  and exit codes.
+  given. A scenario loaded later in the window waits for **Play**. Headless and
+  self-test modes keep their existing arguments, output and exit codes.
 - If the command-line file fails in interactive mode, show the error and the
-  picker. Headless and self-test modes still exit with an error.
+  picker, and print the error on stderr. Headless and self-test modes need a
+  path and still exit with an error.
 
 ### Pre-run settings
 
@@ -327,23 +353,22 @@ file" mark are not built.
 ## 5. Run controls
 
 `apps/viewer/run.hpp` implements the behavior in this table without a window.
-The current viewer's keys drive it; the buttons are part two.
+The buttons and keys of the interface drive it.
 
 | Control | Behavior |
 |---|---|
 | **Play** | Runs from the current tick by calling `step()` as the pacer requires. Disabled while running, finished or failed, and when nothing is loaded. |
 | **Pause** | Stops advancing at the last completed step. Time spent paused is not made up later. |
-| **Step** | Enabled only while Ready or Paused and before the end. Advances exactly one fixed step and remains paused. Disabled while running, as in the current viewer. |
-| **Reset** | Rebuilds the world from the parsed (or applied) `Scenario`, not from `bodies()`, because warm-start impulses and the random stream are world state. Clears trails and plots, sets tick 0, and stays paused in **Ready**. |
-| **Playback speed** | Multiplies the number of steps per wall-clock second. Range 1/64x to 64x by factors of 2, as now. Labels read "1/4x", "1x", "4x". Tooltip: "Changes playback only. The fixed timestep does not change." |
+| **Step** | Enabled only while Ready or Paused and before the end. Advances exactly one fixed step and remains paused. Holding the button or its key repeats. Disabled while running. |
+| **Reset** | Rebuilds the world from the parsed (or applied) `Scenario`, not from `bodies()`, because warm-start impulses and the random stream are world state. Clears trails and plots, sets tick 0, and stays paused in **Ready**. Keeps the camera, the selection and the playback speed. |
+| **Playback speed** | Multiplies the number of steps per wall-clock second. Range 1/64x to 64x by factors of 2. Labels read "1/4x", "1x", "4x", and "1/64x min" and "64x max" at the ends. Tooltip: "Changes playback only. The fixed timestep does not change." |
 
-Differences from the current viewer, both intentional: Reset leaves the run
-paused (currently the viewer's R key plays on after the reset if the run was
-playing), and Reset keeps the camera and selection so the user can repeat an
-observation from the same view (currently R also restores the default view). A
-command-line `--stop-at` limit continues to cap the end tick.
+Reset leaves the run paused and keeps the view, so the user can repeat an
+observation from the same place. Before part two, the R key played on after a
+reset and restored the default view. A command-line `--stop-at` limit caps the
+end tick of every scenario loaded in that window.
 
-Use **Reset** everywhere in the GUI for what the current viewer calls restart.
+Use **Reset** everywhere in the GUI for this, never "restart".
 
 ### Timestep and status
 
@@ -353,8 +378,8 @@ speed. Also show **Tick** as completed ticks over the end tick, and **Time** as
 the world's elapsed time (`tick_count * dt`).
 
 When the simulation cannot keep up, show the text **Behind: playback is slower
-than requested** for as long as the current viewer holds its behind indicator
-(0.5 s). The physics is still correct; only the wall-clock playback is slower.
+than requested**, and hold it for 0.5 s so that it can be read. The physics is
+still correct; only the wall-clock playback is slower.
 
 ### Seed and determinism
 
@@ -405,8 +430,8 @@ In every table below:
 - **Gap:** no unit setting or unit declaration exists yet, in either the
   scenario format or the libraries. Until the declaration planned under #107
   and ADR 0016 lands, the status bar reads **Units: normalized (default)**,
-  and labels show the dimensional symbols (for example `L / T`), with a tooltip
-  explaining L, M, T and Q.
+  and labels show the dimensional symbols (for example `L / T`). The help
+  dialog, and a tooltip on that text, explain L, M, T and Q.
 - The GUI never infers units from the values in a file, such as a gravity of
   -9.81, and never converts values. The syntax of the unit declaration is a
   separate file-format decision under #107 and ADR 0016.
@@ -436,8 +461,8 @@ SI.
 
 | Quantity | Dimension | SI example | Source | Update rate |
 |---|---|---|---|---|
-| Tick | count | count | World's `tick_count()`; end tick from `steps` and `--stop-at` | Live |
-| Time | T | s | World's `elapsed_time()` | Live |
+| Tick | count | count | World's `tick_count()`; end tick from `steps` and `--stop-at` | Every rendered frame |
+| Time | T | s | World's `elapsed_time()` | Every rendered frame |
 | Fixed timestep | T | s | `Scenario::simulation.dt` | On load |
 | Playback speed | dimensionless | dimensionless | `Pacer::speed()` | On change |
 | Seed | none | none | `ParticleSettings3D::seed` | On load |
@@ -449,8 +474,8 @@ SI.
 All rows in this table come from the run layer's `readout()` for the loaded
 world unless noted, as rows made by `quantities()` (the wall impulses by
 `wall_impulses()`). Show only the rows for the loaded type. Vectors are in the
-world frame and are displayed as X, Y and Z components; an optional collapsed
-magnitude may be shown as well.
+world frame and are displayed as X, Y and Z components. An optional collapsed
+magnitude is not built; the plots offer each vector's magnitude.
 
 | Type | Quantity label | Dimension | SI example | Source | Update rate |
 |---|---|---|---|---|---|
@@ -462,7 +487,7 @@ magnitude may be shown as well.
 | particles3d | Gas temperature (k_B = 1) | M L^2 / T^2 | J | `temperature` | Live |
 | particles3d | Wall pressure (average since start) | M / (L T^2) | Pa | `pressure` | Live |
 | particles3d | Heat from wall min_x, max_x, min_y, max_y, min_z, max_z | M L^2 / T^2 | J | `heat`, one row per thermal wall | Live |
-| particles3d | Impulse from wall (six walls) | M L / T | N s | `ParticleWorld3D::wall_impulse()`, advanced subsection | Live |
+| particles3d | Impulse from wall (six walls) | M L / T | N s | `ParticleWorld3D::wall_impulse()`, under its own heading below the rest | Live |
 | rigid3d | Total energy | M L^2 / T^2 | J | `Rigid3DReadout::energy` (kinetic plus gravity and applied-force potentials) | Live |
 | rigid3d | Linear momentum (world) | M L / T | kg m/s | `momentum` | Live |
 | rigid3d | Angular momentum (world, about origin) | M L^2 / T | kg m^2/s | `angular_momentum` | Live |
@@ -474,12 +499,14 @@ magnitude may be shown as well.
 | charges3d | Linear momentum (world) | M L / T | kg m/s | `momentum` | Live |
 | charges3d | Speed of charge 0 | L / T | m/s | `first_speed` | Live |
 
-An optional collapsible **Energy details** subsection may show the component
-energies that the domain libraries already provide (for example
+Not built: an optional collapsible **Energy details** subsection may show the
+component energies that the domain libraries already provide (for example
 `total_kinetic_energy3d`). Any such grouping should go through the run layer
 so the terminal app and GUI cannot disagree.
 
-Tooltips explain each energy's components. Wall heat is positive when the wall
+A label with a note ends in "(?)". Hovering it, or reaching it with the arrow
+keys, shows the note; the Tab key passes it by. The notes explain each energy's
+components. Wall heat is positive when the wall
 delivers heat to the gas. Gas temperature is measured in the lab frame, so a
 drifting gas counts its drift as heat.
 
@@ -511,21 +538,27 @@ provide `total_angular_momentum3d()` in its domain library.
   locale.
 - An empty optional value shows **Not available**, with the reason in a
   tooltip or adjacent text. Pressure at tick 0 reads **Not available before
-  the first step**. A wall that is not thermal has no heat row; if the user
-  opens the wall list, it reads **Specular wall**. Never show a missing value
-  as zero.
+  the first step**. A wall that is not thermal has no heat row; its wall
+  temperature among the parameters reads **Specular wall**. Never show a missing
+  value as zero.
 - A non-finite diagnostic shows **Non-finite**, marked as a warning.
 - **Copy values** copies full-precision values (up to 17 significant digits,
-  enough to round-trip a `double`) with labels and unit labels. Hovering or
-  focusing a value for a keyboard details command can also show its
-  full-precision value.
+  enough to round-trip a `double`) with labels and unit labels. Showing one
+  value in full precision on hover or focus is not built.
 
 ### 6.6 Plots
 
-- The **Plots** tab plots one selected quantity against **Time**. Offer the
+- The **Plots** tab plots one selected quantity against **Time**, and states its
+  latest value in words. Pointing at the plot shows the nearest sample; with the
+  focus on it, Left, Right, Home and End move from sample to sample. Offer the
   energy values, components and magnitudes of linear and angular momentum,
   and, for particles3d, gas temperature, wall pressure and wall heat.
 - Both axes carry the quantity label and a derived unit label.
+- The plot fills the panel and is at least 84 logical pixels high; in a lower
+  panel the tab scrolls.
+- The vertical axis spans the samples. One that is all but constant is widened
+  to a ten-thousandth of its size, so the rounding noise of a conserved quantity
+  is drawn as the flat line it is.
 - Sample at tick 0 and then on the same tick interval the viewer uses for
   trails: every `ceil(steps / 2048)` ticks, at least every tick. Also record
   the final tick when the run finishes. Cap stored samples at 4096 by keeping
@@ -538,8 +571,7 @@ provide `total_angular_momentum3d()` in its domain library.
   without a value, such as the pressure at tick 0, leaves a gap in its plot.
 - `History` in the run layer holds the samples, and the run controls record
   into it between steps. It is handed values and never sees a world, so it
-  cannot call `step()` or alter one. The current viewer does not turn recording
-  on, because nothing draws a plot yet.
+  cannot call `step()` or alter one. Headless and self-test runs do not record.
 
 ### 6.7 Checks
 
@@ -585,14 +617,16 @@ the `source` and `role` of each primitive:
   not picked there and has no outline from inside. The viewer draws nothing of
   it, and a click finds what shows through it.
 
-**Gap:** the viewer's window does not call them yet, so nothing can be selected.
-
 The selected object gets a two-tone outline (light line with a dark edge) and
 a text label such as **Body 3**. The list marks the selected row with a marker
 and bold text as well as a background change.
 
 The object list draws only visible rows, because a scenario may contain up to
-100,000 entities. The filter accepts an index and jumps to it.
+100,000 entities. The filter takes an index and shows only the objects that have
+it: body 3, spring 3 and plane 3, where the scenario has them. Enter selects the
+first of them. Beside a name stand the few words that tell one object from the
+next (`summary()` in the run layer): a rigid body's collision shape, the sign of
+a charge, or the two ends of a spring.
 
 Names are kind plus zero-based index, matching the indices in scenario files:
 **Body 0**, **Particle 0**, **Charge 0**, **Spring 0**, **Node 0** (spring body),
@@ -623,7 +657,7 @@ an index, and no rows when the world has no such object.
 | rigid3d sphere | Collision shape, radius | L | m | `radius` when the body collides as a sphere | On load |
 | rigid3d box | Collision shape, half-extents (body frame) | L | m | `half_extents` when all three are positive | On load |
 | rigid3d without collider | Collision shape | none | none | Text: "None. Drawn as a box with the same inertia." | On load |
-| Spring | Endpoints | indices | indices | `Spring::a`, `Spring::b`; each links to that node | On load |
+| Spring | Endpoints | indices | indices | `Spring::a`, `Spring::b`; a button for each goes to that node | On load |
 | Spring | Rest length | L | m | `rest_length` | On load |
 | Spring | Current length | L | m | `math::distance()` between endpoint positions | Live |
 | Spring | Extension | L | m | Current length less rest length, positive when stretched | Live |
@@ -813,44 +847,45 @@ contact geometry.
 
 ## 9. Keyboard and mouse
 
-Keep the existing viewer shortcuts where they do not conflict with a focused
-control. Changes are listed in the table.
+The **Help** dialog lists these keys.
 
 | Input | Action | Notes |
 |---|---|---|
-| Space | Play or pause | Toggles between running and paused. When a focused button has keyboard focus, Space activates that button instead. |
-| N | Step | Only when paused. Repeat while held advances one step per repeat, as now. |
-| Right arrow | Step | Only when the 3D view has focus. In lists and tabs, arrows move within the control. |
-| R | Reset | The current viewer calls this restart. |
-| ] / [ | Double / halve playback speed | Existing. |
-| F | Refit camera to the current scene | Existing. |
-| A | Toggle auto-fit | Existing. |
+| Space | Play or pause | Toggles between running and paused. When another control has the keyboard focus, Space belongs to that control instead. |
+| N | Step | Only when paused. Repeat while held advances one step per repeat. |
+| Right arrow | Step | Only when the 3D view has focus. In lists, tabs and the plot, arrows move within the control. |
+| Home / End | First / last entry | In a list or the plot. |
+| R | Reset | Leaves the run paused, and keeps the camera and the selection. |
+| ] / [ | Double / halve playback speed | |
+| F | Refit camera to the current scene | |
+| A | Toggle auto-fit | |
 | T | Toggle trails | Enabled for nbody3d and charges3d only, the types that leave trails. |
-| Ctrl+O | Open file | New. |
-| Ctrl+T | Open scenario picker | New. |
-| F1 | Open help | New. |
-| F6 / Shift+F6 | Move focus to the next / previous panel | New. |
-| Tab / Shift+Tab | Move focus to the next / previous control | New. |
-| Enter | Activate the focused control | New. |
-| Esc | Close the top dialog, menu or help; otherwise clear selection | **Change:** Esc currently quits the viewer. Quit with the window close button or Ctrl+Q. |
-| Ctrl+Q | Quit | New. |
-| Ctrl+= / Ctrl+- | Increase / decrease UI scale | New. |
-| Ctrl+0 | Reset UI scale to 100 percent | New. |
-| Left drag in 3D view | Orbit | Existing. |
-| Left click in 3D view | Select or clear selection | New. |
-| Right drag, or Shift + left drag | Pan; turns off auto-fit | Existing. |
-| Wheel over 3D view | Zoom; turns off auto-fit | Existing. Wheel over a panel scrolls that panel only. |
+| Ctrl+O | Open file | Pauses the run. |
+| Ctrl+T | Open scenario picker | Pauses the run. |
+| F1 | Open help | The run goes on. |
+| F6 / Shift+F6 | Move focus to the next / previous panel | |
+| Tab / Shift+Tab | Move focus to the next / previous control | |
+| Enter | Activate the focused control | In the picker's list, loads the chosen scenario. |
+| Esc | Close the top dialog, menu or help; otherwise clear selection | It does not quit, as it did before part two. Quit with the window close button or Ctrl+Q. |
+| Ctrl+Q | Quit | Works in a dialog and in a text field too, and does not ask. |
+| Ctrl+= / Ctrl+- | Increase / decrease UI scale | |
+| Ctrl+0 | Reset UI scale to 100 percent | |
+| Left drag in 3D view | Orbit | |
+| Left click in 3D view | Select or clear selection | |
+| Right drag, or Shift + left drag | Pan; turns off auto-fit | |
+| Wheel over 3D view | Zoom; turns off auto-fit | Wheel over a panel scrolls that panel only. |
 
-When the 3D view has keyboard focus, provide camera movement without a mouse:
+When the 3D view has keyboard focus, the camera moves without a mouse:
 Ctrl + Left/Right arrows orbit horizontally, Ctrl + Up/Down arrows orbit
-vertically, Shift + arrows pan, and Page Up / Page Down zoom. Use fixed
-increments of 5 degrees for orbit and one wheel step for zoom.
+vertically, Shift + arrows pan, and Page Up / Page Down zoom. The increments are
+fixed: 5 degrees for orbit, 30 logical pixels for pan and one wheel step for
+zoom.
 
 Keyboard input captured by a panel never also moves the camera. Single-key
 shortcuts are disabled while a text field has focus and while a modal dialog
-is open, except the dialog's own keys. Provide a help-dialog option to turn
-off single-key shortcuts entirely; every action remains available through a
-visible control.
+is open, except the dialog's own keys. A checkbox in the help dialog and in the
+**View** menu turns off single-key shortcuts entirely; every action remains
+available through a visible control.
 
 ## 10. Accessibility
 
@@ -858,7 +893,7 @@ visible control.
 
 Target WCAG 2.2 level AA: at least 4.5:1 for normal text, 3:1 for large text,
 and 3:1 for control boundaries, focus indicators and meaningful graphics.
-Proposed opaque palette:
+The opaque palette (`apps/viewer/palette.hpp`; the pass color waits for #64):
 
 | Use | Foreground | Background | Contrast |
 |---|---|---|---|
@@ -872,8 +907,10 @@ Proposed opaque palette:
 | Error text | #FF9E9E | #1B1F27 | 8.36:1 |
 | Pass text | #8CE0A1 | #1B1F27 | 10.45:1 |
 
-Recheck contrast for hover, pressed and selected backgrounds before using
-these values on any other background.
+`malloy_viewer_tests` computes these ratios, and those of text, boundaries and
+the focus mark on the hover, pressed and selected backgrounds. Add a new
+background to that test before using it. Contrast on a real screen is part of
+the manual list (section 15).
 
 Never use color alone. Run states are words. Positive and negative charges,
 which the viewer colors differently, are named in the inspector. Trails and
@@ -886,21 +923,26 @@ The view overlay includes a short legend for the current domain.
   initial window size, fonts, spacing and hit targets. Keep the initial size
   within the display's usable area.
 - Offer UI scale settings of 100, 125, 150, 175 and 200 percent, multiplied by
-  the system DPI scale. Load fonts at the resulting pixel size so text stays
-  sharp.
-- Base text size is 16 logical pixels; no text is smaller than 14.
-- Interactive targets are at least 24 x 24 logical pixels, with 32 x 32 as the
-  preferred size for buttons.
-- The current viewer opens at 1280 x 720 actual pixels with a fixed 20-pixel
-  HUD, which looks small at 150 percent (CHANGELOG, M41).
-- Fonts must include the characters used in unit labels. If a superscript is
-  unavailable, write powers with a caret or as separate factors. Use a font
-  whose license permits distribution.
+  the system DPI scale. The font is a vector font drawn at the resulting pixel
+  size, so text stays sharp.
+- All text is 16 logical pixels high.
+- Interactive targets are at least 24 x 24 logical pixels, and buttons are 32
+  high. Three are smaller: the panel boundaries are 8 pixels wide, the
+  scrollbars 16, and the "(?)" notes one line of text high. The first two have
+  another way, by keyboard or wheel.
+- The scale has been tested by telling the program what the display reports, not
+  on a display with one (section 15).
+- The font is Dear ImGui's built-in one. Every character has the same width, so
+  live values do not shift. It has Latin letters and no Greek, Cyrillic or CJK:
+  such a character, in a file name or a description, shows as a replacement
+  mark. The file still opens, and copied text is complete. It has superscript 2
+  and 3 but not 4, so unit labels write powers with a caret.
 
 ### Keyboard navigation and assistive technology
 
-- Every function is reachable by keyboard. Focus order follows reading order:
-  top bar, objects, 3D view, right panel, bottom panel, status bar.
+- Every control and every sample of a plot is reachable by keyboard. Focus order
+  follows reading order: top bar, objects, 3D view, right panel, bottom panel.
+  The status bar has no controls.
 - Show a focus indicator at least 2 logical pixels wide, distinct from the
   selection highlight. Focusing a control scrolls it into view.
 - Arrow keys move between tabs. Modal dialogs trap focus and return it to the
@@ -908,7 +950,7 @@ The view overlay includes a short legend for the current domain.
 - A disabled control remains understandable: its reason is available as
   visible text or when the control is focused, not only on mouse hover.
 - Auto-fit camera movement can be turned off. Do not use flashing indicators.
-- Screen readers are not supported. The chosen toolkit does not expose its
+- Screen readers are not supported. The toolkit does not expose its
   controls to Windows UI Automation (ADR 0017). Give every control a visible
   text label, keep every function reachable by keyboard, and make **Copy
   values** and **Copy run details** available for text access.
@@ -917,14 +959,14 @@ The view overlay includes a short legend for the current domain.
 
 | State | What the user sees | Available actions |
 |---|---|---|
-| Empty | The scenario picker fills the window or opens over it. The 3D view shows "No scenario loaded. Choose a scenario to begin." Run controls are disabled. | Choose a template, open a file, open help, quit. |
+| Empty | The scenario picker opens over the window. The 3D view shows "No scenario loaded. Choose a scenario to begin." Run controls are disabled. | Choose a template, open a file, open help, quit. |
 | No templates found | Picker text: "No scenario templates were found in <path>. Open a scenario file instead." | Open file. |
-| No search results | "No templates match <search>." | Clear search. |
-| Loading | If loading takes longer than one frame, keep the previous view and show "Loading <file>..." with run controls disabled. Parsing itself has no progress measure, so show no percentage. | Not needed for a synchronous load that ends before the next frame. |
+| No search results | "No templates match "<search>"." | Clear search. |
+| Loading | Nothing. A load is synchronous, so the window stands still until it ends. | None. |
 | Empty file | Error: "The file defines nothing to simulate (no bodies, particles, charges or springs)." | Choose another file, dismiss. |
-| Load error | An error area in the picker shows the file name and the parser's message as given, including its line number. The previous run is unchanged. Offer **Copy error**. | Retry, choose another file, dismiss. |
+| Load error | An error area in the picker shows the file name and the parser's message as given, including its line number. The previous run is unchanged. Offers **Copy error**. | **Try again**, choose another file, **Dismiss**. |
 | Unsupported 2D | "This is a 2D scenario (type <type>). The viewer draws 3D scenarios only. Run it with malloy_nbody_terminal." | Choose another file. |
-| Invalid configuration | "<file>: invalid configuration", plus the returned category, **Invalid settings** or **Invalid state**. | Choose another file, reload file. |
+| Invalid configuration | "<file>: invalid configuration", plus the returned category, **Invalid settings** or **Invalid state**. | Choose another file, try again. |
 | Ready | Tick 0, initial values, status **Ready**. | Play, Step, Reset, select, open another scenario. |
 | Running | Status **Running**. | Pause, change speed, Reset, select, open another scenario. |
 | Paused | Status **Paused**. The scene, inspector and readouts show the same tick and stay still. | Play, Step, change speed, Reset, select. |
@@ -936,9 +978,9 @@ The view overlay includes a short legend for the current domain.
 **Gap:** `validate()` and `step()` return only `StepStatus`. Parse errors
 usually include a line, but validation errors do not yet identify a line or
 entity (#71). When #71 lands, show the line, entity and reason it returns.
-**Gap:** loading is synchronous today. The loading state does not require a
-second thread; draw a loading message before parsing only if the load is
-expected to be noticeable. Cancellation during parsing is not available.
+**Gap:** loading is synchronous. A message would not need a second thread: it
+could be drawn before parsing starts, if loads turn out to be noticeable.
+Cancellation during parsing is not available.
 
 If `Frame::dropped` is greater than zero, show a warning that some objects
 could not be drawn because their values were not finite.
@@ -1014,7 +1056,7 @@ must read these results from the library rather than derive physics itself.
   terminal app and the viewer, from one shared function in the run layer.
   Keep the existing report lines unchanged so the terminal and viewer parity
   checks still apply.
-- **Gap:** the current viewer has no user-facing screenshot or export feature.
+- **Gap:** the viewer has no user-facing screenshot or export feature.
   Any screenshot, plot or data export added later must carry the label. Draw
   it into the image itself, and include it with the active constants, units,
   fixed timestep and seed in a data export's header. The label cannot be
@@ -1088,10 +1130,10 @@ defines conversion.
 ## 13. GUI toolkit (decided: Dear ImGui through rlImGui)
 
 Brendan chose Dear ImGui through rlImGui on 2027-01-01. ADR 0017 records the
-decision, its licences, how the dependency is pinned, and the consequences. It
-is not in the build yet; part two adds it.
+decision, its licences, how the dependency is pinned, and the consequences.
+Both are in the build since part two.
 
-The comparison the choice was made from is kept below. Line counts are
+The comparison the choice was made from is kept below as it was. Line counts are
 approximate counts of source files retrieved for it; they are not binary sizes.
 No toolkit was built with MalloySim for it.
 
@@ -1139,27 +1181,29 @@ input filters do not replace it.
 | Qt 6 (Widgets) | `QFormLayout` and other layouts arrange labels, fields and errors and resize with the window. | `QLineEdit` with `QDoubleValidator`, and combo boxes for laws. The validator locale must be set consistently with the C locale, and library checks are still needed for stability limits. | `QTableView` and `QTableWidget` provide headers, selection and keyboard navigation. | Native keyboard navigation, labels associated with fields, and Windows UI Automation support. |
 | wxWidgets | Sizers such as `wxFlexGridSizer` arrange labeled fields and adapt to resizing. Adding error lines requires recalculating the layout. | `wxTextCtrl`, `wxChoice` and `wxComboBox`; `wxFloatingPointValidator` checks numeric input. Locale behavior needs checking, and library validation is still required. | `wxListCtrl` and `wxGrid` provide tables. `wxListCtrl` suits the read-only invariant list. | Native keyboard navigation and support for Windows accessibility interfaces. |
 
-The toolkit is confined to `malloy_viewer` and fetched as a pinned dependency
-only when `MALLOY_BUILD_VIEWER` is on. The change that adds it also adds its
-headers to the graphics-header check in `malloy_layering_tests`. Review license
+The toolkit is confined to `malloy_viewer` and its interface tests, and fetched
+as a pinned dependency only when `MALLOY_BUILD_VIEWER` is on.
+`malloy_layering_tests` refuses its headers in every library. Review license
 notices before distributing a binary, as noted for raylib in M41.
 
 ## 14. Summary of gaps
 
-The last column says what part one of #81 did about each gap. "Closed" means
-the code a front end calls exists and is tested; the window still has to use it.
+Both parts of #81 are in. "Closed" means it exists, is tested and is used by
+the window.
 
-| Gap | Needed for | Related | After part one |
+| Gap | Needed for | Related | State |
 |---|---|---|---|
-| Launching without a file | First run | #81 | Open: the viewer still exits with a usage message |
-| Switching scenarios in one window | Picker | #81 | Partly: `load_scenario_file()` checks a file without touching the current run; the switch in the window is open |
+| Launching without a file | First run | #81 | Closed: the picker opens |
+| Switching scenarios in one window | Picker | #81 | Closed: one session per scenario, started by one switch (`program.cpp`) |
 | Template discovery and descriptions | Picker | #81 | Closed: `list_templates()`, `describe()`, `matches()` |
-| Shipping templates with the viewer | Picker | #81 | Open: no CMake rule copies them |
+| Shipping templates with the viewer | Picker | #81 | Closed for a build: copied beside the executable. An installed package is #82 |
 | Readout rows, number format and unit labels in one place | Every panel | #81 | Closed: `quantities()`, `parameters()`, `format_number()`, `unit_label()` |
-| Object values for the inspector | Inspector | #81 | Closed: `inspect()`, by kind and index |
-| Picking and selection outline in the render model | Inspector | #81 | Closed: `pick()`, `outline()`; drawing the outline is open |
-| Plot history | Plots | #81 | Closed: `History`; the viewer does not record yet |
-| Shared `# check` evaluator | Checks tab | #64 | Open |
+| Object values for the inspector | Inspector | #81 | Closed: `inspect()` and `summary()`, by kind and index |
+| Picking and selection outline in the render model | Inspector | #81 | Closed: `pick()`, `outline()` |
+| Plot history | Plots | #81 | Closed: `History`, recorded by every run in the window |
+| Magnitudes of vectors, **Energy details**, full precision on hover | Readouts, optional | #81 | Open: not built |
+| Characters outside Latin in file names and descriptions | Every panel | ADR 0017 | Open: a replacement mark is shown |
+| Shared `# check` evaluator | Checks tab | #64 | Open: the tab says so |
 | Detailed validation and step errors | Error messages | #71 | Open: a refusal is "invalid settings" or "invalid state", with no line or entity |
 | No unit setting or unit declaration exists yet | Unit labels | #107, ADR 0016 | Open: every label is in normalized base units |
 | Contact geometry and solver statistics | Contacts tab | #101, proposed ADR 0014 | Open |
@@ -1171,21 +1215,29 @@ the code a front end calls exists and is tested; the window still has to use it.
 
 ## 15. Verification
 
-Part one covers the second and third points below, except that a failed load is
-tested only as returning no scenario, since nothing switches runs yet
-(`docs/05`).
+What CTest and CI check, with the details in `docs/05`:
 
-- Keep the existing headless parity checks: the viewer's report lines equal
-  the terminal app's at 20, 60 and 144 frames per second.
-- Add CTest coverage, without a window where possible, for number formatting
-  (zero, negative zero, very small and very large values, rounding across
-  1,000,000, non-finite values), unit label derivation, full 64-bit seed
-  display, and picking.
-- Test loading, stepping, pausing, resetting and changing speed, and compare
-  the resulting state with an uninterrupted run for one template of each 3D
-  type. Test that a failed load preserves the current run, and that selection
-  still reads the correct body after a failed step.
-- Extend the pixel self-test to check the selection highlight, keeping the
-  existing subjects-only checks.
-- Manually check keyboard-only use and display scaling at 100, 150 and 200
-  percent on Windows.
+- The viewer's report lines equal the terminal app's at 20, 60 and 144 frames
+  per second, and, in the interface's own test, whatever is pressed during a
+  run.
+- Without a window: number formatting, unit labels, the full 64-bit seed,
+  picking, the run controls against a plain loop for one template of each 3D
+  type, the layout at every window size, contrast, plot arithmetic, the picker
+  and the camera.
+- The whole program but its window, with a scripted keyboard and mouse: every
+  dialog, the panels, a load that is refused or declined with the run left as
+  it was, selection after a failed step, keyboard-only use, and scaling.
+- The pixel self-test checks the subjects as before, and then the panels and the
+  selection outline.
+
+**Checked by hand on Linux only,** under Xvfb with software OpenGL.
+
+**Still to be checked by hand, on a Windows display.** The milestone is not
+complete until this is done:
+
+- display scaling at 100, 150 and 200 percent, and a window moved between
+  displays with different scales;
+- the Windows open dialog, its effect on a running simulation, and paths
+  outside the ANSI code page in it;
+- keyboard-only use, the focus mark, the clipboard, and contrast on a real
+  screen.

@@ -9,6 +9,11 @@ what the GUI must not change.
 Evidence is marked **run** (run locally), **read** (in this repository),
 **reported** (in upstream documentation, not run), or **inferred**.
 
+**State on 2027-01-01:** both parts are built. Section 3 records what part two
+settled, and section 4 where it departs from the spec's first version. The
+milestone is not complete: the Windows part of section 9 is still to be done by
+hand.
+
 ## 1. Need and consumer
 
 At `9f960d0` the viewer takes one file on the command line, has no run controls
@@ -43,6 +48,8 @@ looks and behaves as before, apart from the changes in section 5.
 - Selection in the 3D view, and the outline drawn.
 - The Windows open dialog, a path field on Linux, and templates copied beside
   the executable.
+- One addition to the run layer, `summary()` in `inspect.hpp`: the few words
+  beside an object's name in the list.
 - Keyboard use, contrast and scaling (spec sections 9 and 10).
 
 **Out of scope, with the reason:**
@@ -69,14 +76,20 @@ looks and behaves as before, apart from the changes in section 5.
 | One `readout()` computes every readout of a type together | `src/scenario/run.cpp` | read |
 | `project()` is tested, and nothing turns a screen position back into an object | `tests/view3d` | read |
 | No 3D template has a thermal wall (#70) | `scenarios/` | run |
-| rlImGui has a branch for raylib 6.0 and Dear ImGui 1.92.7 | its README and build script | reported |
-| That branch compiles against the pinned raylib unchanged | not compiled yet | inferred |
+| rlImGui's `RL60ImGui19207` branch is for raylib 6.0 and Dear ImGui 1.92.7 | its README and build script | reported |
+| That branch, at the pinned commit, compiles unchanged with the pinned raylib and Dear ImGui: GCC 13 and clang 18 on Linux | part two's builds | run |
+| The same sources and the viewer compile and link for Windows with MinGW-w64 GCC 13; the result was never started | part two's builds | run |
+| The embedded font has 190 characters, all of one width: Latin letters, superscripts 1 to 3, no superscript 4, no Greek, Cyrillic or CJK | asked of Dear ImGui itself | run |
 | Dear ImGui has no screen reader support | its documentation | reported |
 
-**Unknown until part two:** the rlImGui commit and both SHA-256 values; whether
-MSVC, clang and GCC compile the pair without changes; which superscripts the
-embedded font has (the labels use a caret, `L^2`, so nothing depends on it);
-and how scaling looks on a real display at 125 or 150 per cent.
+**Settled by part two:** the rlImGui commit
+(`3bc5731c4216bb8caa67fbea24aa85ce80d57ccb`) and both SHA-256 values, which are
+in `CMakeLists.txt`; that GCC and clang compile the pair without changes; and
+the embedded font's characters (unit labels keep the caret, `L^2`).
+
+**Still unknown:** whether MSVC compiles the pair without changes, which the
+Windows CI jobs answer once this is pushed; and how scaling looks on a real
+display at 125 or 150 per cent.
 
 ## 4. Design
 
@@ -94,7 +107,9 @@ it, so it is tested without a window and a third front end could reuse it.
 | Plot samples | `malloy_scenario`, `history.hpp` | Values only; it never sees a world |
 | Picking, outlines, axis marker | `malloy_view3d`, `pick.hpp` | Geometry, the inverse of `project()` |
 | Play, pause, step, reset, speed | `apps/viewer/run.hpp` | Belongs to the viewer, but needs no window |
-| Panels, input, drawing | `malloy_viewer` | The only target with a graphics library |
+| Panel sizes, picker, plot arithmetic, camera, colors | `apps/viewer`: `layout`, `picker`, `plot`, `stage`, `palette.hpp` | The same |
+| Panels and dialogs | `apps/viewer/gui*.cpp` | Need Dear ImGui, but no window: they are handed values and return what was asked for |
+| The window, drawing | `apps/viewer/window.cpp` | The only file with raylib |
 
 `malloy_scenario` and `malloy_view3d` do not know each other, so a picked
 object and an inspected one have separate small types (`PickKind`,
@@ -118,8 +133,8 @@ involved. Only a result that is `ok()` ends the current session.
 Each scenario is run by one session of a concrete world type,
 `Session<World>`. The switch over `ScenarioType` stands outside. When a session
 ends with a new scenario in hand, that switch starts the next session in the
-same window. Part one has the switch and the sessions; part two adds the loop
-around them. Nothing holds "one of five worlds" (rule 12, ADR 0006).
+same window. The loop around them is in `program.cpp`. Nothing holds "one of
+five worlds" (rule 12, ADR 0006).
 
 The world is built twice per load. Loading is rare, and the caps bound it.
 
@@ -135,6 +150,23 @@ Found while building, and corrected in `docs/11_GUI_SPEC.md`:
    object seen through it.
 3. **Switching uses sessions, as above.** The spec did not say how.
 4. **Total energy is the first row for springs too,** as for the other types.
+
+Part two added:
+
+5. **The right panel is at least 372 wide in a narrow window.** It then has the
+   **Objects** tab as well, and four tab names do not fit in 320.
+6. **The open bottom panel takes its height from the 3D view** in a low window.
+   The spec let it lie over the view, where it would hide part of the scene.
+7. **The filter shows only the objects with that index,** and Enter selects the
+   first. The spec had it jump to a row, but one index can name a body, a spring
+   and a plane.
+8. **A View menu** holds what had no place in the spec: which panels show, the
+   UI scale and the single-key switch.
+9. **The Contacts tab is not shown** until #101 gives it something to show.
+10. **Tick and time in the status bar follow every frame,** not ten times a
+    second. They are two numbers the run already has.
+11. **Not built, all optional in the spec:** the magnitude beside a vector,
+    **Energy details**, full precision on hover, and a loading message.
 
 ## 5. Guarantees and limits
 
@@ -153,11 +185,23 @@ What must hold:
 - **No hidden order or locale.** A pick does not depend on list order, nor a
   printed number on the locale.
 
-One change a user of the viewer can see in part one:
+What a user of the viewer could see change in part one:
 
 - The on-screen line shows time in the new format, the speed as `4x` instead
   of `x4`, and the state as a word such as "Paused" instead of "PAUSED". A run
-  that has not started reads "Ready".
+  that has not started reads "Ready". Part two replaced that line with the
+  panels.
+
+And in part two, besides the interface itself:
+
+- Without a file the viewer opens the picker. It was a usage error, and still is
+  with `--headless` or `--self-test`.
+- A file that fails to load opens the picker with the reason, and ends the
+  program only in those two modes.
+- Esc closes a dialog or clears the selection, and no longer quits. Ctrl+Q and
+  the close button do.
+- R leaves the run paused and keeps the camera and the selection. It played on,
+  and restored the default view.
 
 Limits:
 
@@ -175,12 +219,13 @@ each to `malloy_view3d`, `apps/viewer/run.hpp`, and the tests in section 7.
 file-name code. No public function is changed or removed. No dependency is
 added.
 
-**Part two** adds two, recorded in ADR 0017:
+**Part two** adds the interface in `apps/viewer`, `summary()` in the run layer,
+two test files, and two dependencies, recorded in ADR 0017:
 
 | Dependency | Version | Licence |
 |---|---|---|
 | Dear ImGui | 1.92.7 | MIT (its embedded vector font too) |
-| rlImGui | one commit of `Raylib_6_0` | zlib |
+| rlImGui | commit `3bc5731c4216bb8caa67fbea24aa85ce80d57ccb` of `RL60ImGui19207` | zlib |
 
 Both are fetched only with `MALLOY_BUILD_VIEWER`, by commit and SHA-256.
 
@@ -203,16 +248,29 @@ Each expected answer comes from something other than the code under test.
 | Whole viewer | The terminal app's output, byte for byte | existing viewer checks |
 
 `malloy_viewer_tests` is new and links no raylib, so it runs in every build,
-the sanitizer job included. That makes 16 test executables and 47 CTest tests.
+the sanitizer job included. Part one ended with 16 test executables and 47 CTest
+tests.
 
 **Mutation checks.** Deliberate defects go into each new source: a dropped
 aspect ratio, a swapped axis, a wrong tie break, a reset that keeps the old
 world, a history that drops its first sample, a boundary moved by one. Each
 must fail a test, or be shown to change nothing. `CHANGELOG.md` has the result.
 
-**Part two adds:** a self-test that draws the selection outline and checks its
-pixels, the layering test's new header names, a check that no `imgui.ini`
-appears, and the manual list in section 9.
+**Part two** adds:
+
+| Subject | Oracle | Test |
+|---|---|---|
+| Layout | Sizes worked out by hand, and at every window size that no two panels overlap and the view keeps its least size | `malloy_viewer_tests` |
+| Contrast | The WCAG formula | `malloy_viewer_tests` |
+| Plots, picker, camera, when values are read again | Written by hand; the picker on a folder made by the test, and on the shipped one | `malloy_viewer_tests` |
+| The interface as a whole | The program run over a scripted keyboard and mouse; what it says is read from the text drawn. Its report lines against an untouched run's | `malloy_viewer_gui_tests` |
+| No `imgui.ini` or `imgui_log.txt` | The working directory after those runs | `malloy_viewer_gui_tests` |
+| Panels and selection outline | The layout's rectangles and `outline()`, against the pixels read back | `--self-test` |
+| Templates beside the viewer | The repository's, byte for byte | `malloy_viewer_ships_templates` |
+| The toolkit's headers in no library | The source files | `malloy_layering_tests` |
+
+`malloy_viewer_gui_tests` needs the toolkit, so it is built only with the
+viewer, and then there are 17 test executables and 49 CTest tests.
 
 ## 8. Decisions
 
@@ -241,8 +299,9 @@ the manual list is done, and its `CHANGELOG.md` entry exists.
 **What cannot be tested on Linux,** and so needs the Windows CI job or a person
 at a Windows display:
 
-- the MSVC build, `/W4 /WX` and Control Flow Guard (CI compiles it; the hosted
-  runner has no OpenGL 3.3, so it draws nothing there);
+- the MSVC build, `/W4 /WX` and Control Flow Guard (CI compiles it and runs the
+  interface's tests; the hosted runner has no OpenGL 3.3, so it draws nothing
+  there);
 - the Windows open dialog, its effect on a running simulation, and paths
   outside the ANSI code page in it;
 - display scaling at 100, 150 and 200 per cent, and a window moved between

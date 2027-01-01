@@ -420,10 +420,14 @@ int test_trails()
 }
 } // namespace
 
+// The interface's logic, in interface_tests.cpp.
+int run_interface_tests();
+
 int main()
 {
     if (test_same_states() != 0 || test_reset_restores_hidden_state() != 0 ||
-        test_failed_step() != 0 || test_playback_details() != 0 || test_limits() != 0 || test_trails() != 0)
+        test_failed_step() != 0 || test_playback_details() != 0 || test_limits() != 0 ||
+        test_trails() != 0 || run_interface_tests() != 0)
     {
         return 1;
     }

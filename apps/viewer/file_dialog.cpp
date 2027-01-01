@@ -1,0 +1,137 @@
+#include "file_dialog.hpp"
+
+#ifdef _WIN32
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+#include <objbase.h>
+#include <shobjidl.h>
+
+#include <array>
+
+namespace viewer
+{
+namespace
+{
+// Releases a COM object when it goes out of scope.
+template <typename T>
+class ComObject
+{
+public:
+    ComObject() = default;
+    ComObject(const ComObject&) = delete;
+    ComObject& operator=(const ComObject&) = delete;
+    ~ComObject()
+    {
+        if (object_ != nullptr)
+        {
+            object_->Release();
+        }
+    }
+    T** put() { return &object_; }
+    T* operator->() const { return object_; }
+
+private:
+    T* object_{nullptr};
+};
+
+// COM for this thread for as long as the dialog is up. A thread that already
+// has it in another mode can still show a dialog.
+class ComApartment
+{
+public:
+    ComApartment()
+        : started_{CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)}
+    {
+    }
+    ComApartment(const ComApartment&) = delete;
+    ComApartment& operator=(const ComApartment&) = delete;
+    ~ComApartment()
+    {
+        if (SUCCEEDED(started_))
+        {
+            CoUninitialize();
+        }
+    }
+    bool usable() const { return SUCCEEDED(started_) || started_ == RPC_E_CHANGED_MODE; }
+
+private:
+    HRESULT started_;
+};
+
+bool to_utf8(const wchar_t* wide, std::string& out)
+{
+    const int size =
+        WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, -1, nullptr, 0, nullptr, nullptr);
+    if (size <= 1)
+    {
+        return false; // empty, or a name that is not valid Unicode
+    }
+    out.assign(static_cast<std::size_t>(size), '\0');
+    const int written = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, -1, out.data(),
+                                            size, nullptr, nullptr);
+    out.resize(written > 0 ? static_cast<std::size_t>(written) - 1 : 0); // without the zero
+    return written > 0;
+}
+} // namespace
+
+FileDialogResult open_file_dialog(void* owner, std::string& path)
+{
+    const ComApartment com;
+    if (!com.usable())
+    {
+        return FileDialogResult::Unavailable;
+    }
+    ComObject<IFileOpenDialog> dialog;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(dialog.put()))))
+    {
+        return FileDialogResult::Unavailable;
+    }
+    const std::array<COMDLG_FILTERSPEC, 2> types{
+        COMDLG_FILTERSPEC{L"Scenario files (*.scn)", L"*.scn"},
+        COMDLG_FILTERSPEC{L"All files (*.*)", L"*.*"}};
+    FILEOPENDIALOGOPTIONS options = 0;
+    if (FAILED(dialog->SetFileTypes(static_cast<UINT>(types.size()), types.data())) ||
+        FAILED(dialog->SetTitle(L"Open a scenario file")) ||
+        FAILED(dialog->GetOptions(&options)) ||
+        FAILED(dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST |
+                                  FOS_NOCHANGEDIR)))
+    {
+        return FileDialogResult::Unavailable;
+    }
+    const HRESULT shown = dialog->Show(static_cast<HWND>(owner));
+    if (shown == HRESULT_FROM_WIN32(ERROR_CANCELLED))
+    {
+        return FileDialogResult::Canceled;
+    }
+    ComObject<IShellItem> item;
+    PWSTR wide = nullptr;
+    if (FAILED(shown) || FAILED(dialog->GetResult(item.put())) ||
+        FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &wide)))
+    {
+        return FileDialogResult::Unavailable;
+    }
+    const bool converted = to_utf8(wide, path);
+    CoTaskMemFree(wide);
+    return converted ? FileDialogResult::Chosen : FileDialogResult::Unavailable;
+}
+} // namespace viewer
+
+#else
+
+namespace viewer
+{
+FileDialogResult open_file_dialog(void* /*owner*/, std::string& /*path*/)
+{
+    return FileDialogResult::Unavailable;
+}
+} // namespace viewer
+
+#endif
