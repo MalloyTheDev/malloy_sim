@@ -375,6 +375,7 @@ void present(const CameraSetup& camera, const DrawList& scene, const Viewport& v
 {
     ImGuiContext& g = *ImGui::GetCurrentContext();
     fake.text = g.LogBuffer.c_str();
+    std::erase(fake.text, '\r'); // the toolkit ends a line in two characters on Windows
     g.LogBuffer.clear(); // so that finishing the log leaves the clipboard alone
     ImGui::LogFinish();
     ImGui::Render();
