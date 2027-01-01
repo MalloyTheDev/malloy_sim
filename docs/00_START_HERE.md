@@ -35,7 +35,8 @@ lands tilted comes to rest and short stacks stand (ADR 0011). M41 added
 real-time 3D rendering: `malloy_viewer` over a shared run layer and a pure render
 model (ADR 0012). What remains of the 3D arc is listed in
 `docs/07_POST_M5_ROADMAP.md`: immovable 3D bodies (#74) and the GUI (#81), each
-its own milestone.
+its own milestone. The GUI is under way: its first part is in, its window is
+not.
 
 That destination is why some of the current code looks the way it does: the
 scalar angle and scalar inertia in `RigidBody2D` are 2D specializations of the
@@ -58,7 +59,9 @@ alternative to them. See
 11. `docs/09_MISTAKES_TO_AVOID.md`
 12. `docs/10_CHANGELOG_TEMPLATE.md`
 13. `docs/11_GUI_SPEC.md`
-14. `docs/decisions/` (ADRs 0001-0013; 0013 is proposed, not accepted)
+14. `docs/decisions/` (ADRs 0001-0017; 0013 is proposed, not accepted; 0014,
+    0015 and 0016 are reserved by open issues #101, #109 and #107 and have no
+    file)
 
 `CHANGELOG.md` is the record of what each milestone actually shipped, and the
 open GitHub issues are the record of known defects and milestone candidates.
@@ -71,13 +74,13 @@ cmake --build --preset windows-msvc-debug
 ctest --preset windows-msvc-debug
 ```
 
-All 15 test executables should pass, and
+All 16 test executables should pass, and
 `out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe` should run to
-completion. CTest runs 46 tests in all: the executables, sixteen checks that
+completion. CTest runs 47 tests in all: the executables, sixteen checks that
 run the terminal app and fifteen that run the viewer. CI runs the Debug and
 Release builds with every test, a Linux clang build with every test and the
-viewer's pixel self-test, every test except the viewer's under ASan and UBSan,
-and a short fuzz run, on every push and pull request to `main`
+viewer's pixel self-test, every test except the fifteen that run the viewer
+under ASan and UBSan, and a short fuzz run, on every push and pull request to `main`
 (`.github/workflows/ci.yml`).
 
 To run one template:
@@ -99,14 +102,21 @@ the rigid domain with a per-point iterative contact solver (ADR 0011), and M41
 drew the 3D scenario types in real time (ADR 0012). Five finished domains sit
 behind multi-domain dispatch, across ten scenario types.
 
-Nothing further is scheduled. The candidates for the next milestone are open
-issues labelled `milestone candidate`, listed in
-`docs/07_POST_M5_ROADMAP.md`: a GUI, UI and UX over the viewer (#81, the
-destination), packaging the libraries for other projects (#82), immovable 3D
-bodies (#74), box against disc in 2D (#48), a piston (#75), accommodation
-coefficients (#76), a temperature profile (#77), a particle broadphase (#79),
-gravity for springs (#78), a rigid broadphase and contact-work budget (#85), and
-a shared `# check` evaluator (#64). A proposed order for them is in
+The GUI over the viewer (#81, the destination) is the milestone under way. The
+owner authorized it on 2027-01-01 and chose Dear ImGui through rlImGui (ADR
+0017). Part one is in the repository: everything that needs no toolkit, from
+loading a file safely to picking an object in the view (`CHANGELOG.md`,
+[Unreleased]). The viewer's window is otherwise as it was in M41; the panels are
+part two. The scope report is `docs/research/issue-81/SCOPE.md` and the design
+is `docs/11_GUI_SPEC.md`.
+
+Nothing is scheduled after it. The candidates are open issues labelled
+`milestone candidate`, listed in `docs/07_POST_M5_ROADMAP.md`: packaging the
+libraries for other projects (#82), immovable 3D bodies (#74), box against
+disc in 2D (#48), a piston (#75), accommodation coefficients (#76), a
+temperature profile (#77), a particle broadphase (#79), gravity for springs
+(#78), a rigid broadphase and contact-work budget (#85), and a shared
+`# check` evaluator (#64). A proposed order for them is in
 `docs/decisions/0013-the-roadmap-after-m41-is-gated.md` (proposed, not
 accepted). Work stays gated one milestone at a time, started only when asked.
 

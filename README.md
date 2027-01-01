@@ -8,8 +8,8 @@ immediately. It is meant to be seen: the destination is a simulator rendered
 in 3D, with a GUI, UI and UX on top. It is built simulation-first, because the
 system has to exist and be proven correct before an interface is built over
 it. Since M41 a real-time 3D viewer draws the 3D scenario types; the terminal
-app remains the base the physics is built and verified on. A GUI, UI and UX are
-planned, behind their own milestone (#81).
+app remains the base the physics is built and verified on. A GUI over the viewer
+is under way (#81); its window is not built yet.
 
 It is built as many concrete domain simulations behind a thin shared shell
 rather than as one generic engine
@@ -85,11 +85,11 @@ thermodynamics (M38-M39); and the per-point contact solver for rigid bodies
 
 The project builds clean under MSVC (`/W4 /WX /permissive-`, with Control Flow
 Guard and CET shadow-stack compatibility on every target), and all
-15 test executables pass via CTest, along with sixteen checks that run the
+16 test executables pass via CTest, along with sixteen checks that run the
 terminal app and fifteen that run the viewer, each requiring both an exit code
-and its output (46 CTest tests in all). CI runs the Debug and Release builds
+and its output (47 CTest tests in all). CI runs the Debug and Release builds
 with every test, a Linux clang build with every test and the viewer's pixel
-self-test, every test except the viewer's under ASan and UBSan, and a short fuzz run, on every push and pull request to `main`. The terminal app runs any of the ten scenario
+self-test, every test except the fifteen that run the viewer under ASan and UBSan, and a short fuzz run, on every push and pull request to `main`. The terminal app runs any of the ten scenario
 types from a text file, or two built-in N-body scenarios when given no argument,
 and reports each domain's diagnostics alongside an ASCII view of the bodies.
 
@@ -99,14 +99,14 @@ and reports each domain's diagnostics alongside an ASCII view of the bodies.
 | `malloy_time` | INTERFACE | `FixedStep` (fixed timestep, tick count, elapsed time) |
 | `malloy_sim_core` | STATIC | `SimulationSettings`, `StepStatus`, `StepResult` |
 | `malloy_nbody` | STATIC | `Body2D`, `NBodySettings`, `NBodyWorld`, softened gravity, diagnostics; `Body3D` and `NBody3DWorld` |
-| `malloy_scenario` | STATIC | parse a scenario text file of any of the ten `type`s into settings and initial state, within caps on steps, entities, ground planes, total work and reports; the run layer (`run.hpp`) builds each world, reads it back and formats the report line for both front ends |
+| `malloy_scenario` | STATIC | parse a scenario text file of any of the ten `type`s into settings and initial state, within caps on steps, entities, ground planes, total work and reports; the run layer (`run.hpp`) builds each world, reads it back and formats the report line for both front ends; since part one of #81, also validated loading, template descriptions, quantities with units, one object's values and plot history |
 | `malloy_ascii` | STATIC | fit a viewport to 2D points, render them as a framed character grid |
 | `malloy_collide` | STATIC | 2D `Circle`, `Aabb`, `Obb2`, `Halfplane`; 3D `Sphere`, `Plane3`, `Aabb3`, `Box3`; overlap tests and contacts (normal, depth, point), separating-axis tests for box pairs, and clipped contact manifolds for a box on a plane or on another box |
 | `malloy_particles` | STATIC | `Particle2D`/`ParticleWorld` and `Particle3D`/`ParticleWorld3D`: contacts with restitution and Coulomb friction, box walls, gravity, per-wall impulse and heat tallies, thermal walls drawing from a seeded `SplitMix64`; gas statistics (`temperature`, `pressure`, `speed_ratio`, `slow_fraction`) and the `lattice_gas` start in `thermo.hpp` |
 | `malloy_rigid` | STATIC | `RigidBody2D`/`RigidWorld`: mass properties, pose integration, impulses, disc-disc and box-box contacts, disc and box contacts with ground halfplanes, uniform gravity, friction; `RigidBody3D`/`Rigid3DWorld`: rotation free or under a constant torque, a constant applied force, sphere and box contacts with ground planes and with each other, and 3D mass properties from geometry (spheres, boxes, meshes, `combine`); since M40 both worlds solve every contact point with a warm-started, iterative solver (ADR 0011) |
 | `malloy_springs` | STATIC | `Spring`, `SpringNetwork`, deterministic force accumulation, `SpringWorld` and `SpringWorld3D` |
 | `malloy_charges` | STATIC | `ChargedParticle2D`/`ChargeWorld` and `ChargedParticle3D`/`Charge3DWorld`: signed Coulomb pairs, uniform E and B fields (B a scalar out of the plane in 2D, a vector in 3D) |
-| `malloy_view3d` | STATIC | the 3D render model: a world's state as final world-space primitives and triangle meshes, camera fitting and frame pacing; no graphics library |
+| `malloy_view3d` | STATIC | the 3D render model: a world's state as final world-space primitives and triangle meshes, camera fitting, frame pacing, and picking and outlining an object; no graphics library |
 | `malloy_viewer` | EXECUTABLE | the real-time 3D viewer (M41): draws the five 3D types with raylib; `--headless` prints the terminal's report lines |
 | `malloy_nbody_terminal` | EXECUTABLE | the terminal app, the development base (not the final product): runs any scenario file, or the built-in N-body demo |
 
@@ -436,8 +436,10 @@ waits for a need, and the third is a set of decisions.
 Intended, not yet built, and never added speculatively
 (`docs/07_POST_M5_ROADMAP.md`):
 
-- **a GUI, UI and UX** over the M41 viewer and its shared layers
-  ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81))
+- **a GUI** over the M41 viewer and its shared layers
+  ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)). This one is
+  under way: the parts that need no toolkit are in, and the toolkit (Dear ImGui,
+  ADR 0017) and the window are not
 - **a data-driven custom-universe builder**, with user-defined constants and
   laws that still run as a deterministic simulation
   ([#107](https://github.com/MalloyTheDev/malloy_sim/issues/107)); planned,

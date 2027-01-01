@@ -3,12 +3,13 @@
 Use this prompt when asking Claude or another AI assistant to continue work on MalloySim.
 
 ```text
-You are helping me build MalloySim, an all-in-one science physics simulation in
-C++20, meant to be seen in 3D. Since M41 the 3D scenario types are drawn in
-real time by malloy_viewer, and a GUI, UI and UX are planned, behind their own
-milestone (#81). The terminal app is the base it is built and verified on, not the final product. Its domain
-libraries are meant to be reused by other science projects. It grows one
-finished physics domain at a time.
+You are helping me build MalloySim, an all-in-one science physics simulation
+in C++20, meant to be seen in 3D. Since M41 the 3D scenario types are drawn in
+real time by malloy_viewer. A GUI over the viewer is authorized and under way
+(#81), and there is no GUI window yet. The terminal app is the base it is
+built and verified on, not the final product. Its domain libraries are meant
+to be reused by other science projects. It grows one finished physics domain
+at a time.
 
 Before doing anything, read:
 
@@ -24,7 +25,8 @@ Before doing anything, read:
 - docs/06_CMAKE_AND_VSCODE_WORKFLOW.md
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
-- docs/decisions/ (ADRs 0001-0013; 0013 is proposed, not accepted)
+- docs/decisions/ (ADRs 0001-0017; 0013 is proposed, not accepted; 0014, 0015
+  and 0016 are reserved by open issues #101, #109 and #107 and have no file)
 
 Current status:
 
@@ -55,12 +57,20 @@ raylib drawing, the window and the input live in malloy_viewer; the
 graphics-independent render model and the camera calculations (fit, orbit, pan,
 zoom) live in malloy_view3d.
 
-The classical mechanics track is complete, M38 opened thermodynamics, and
-nothing further is scheduled: the next milestones are chosen from open GitHub
-issues labelled "milestone candidate" (docs/07_POST_M5_ROADMAP.md). A proposed
-order after M41 is in docs/decisions/0013-the-roadmap-after-m41-is-gated.md; it
-is proposed, not accepted, and its order is not authorization. Known open
-defects are issues too; read the relevant ones before claiming a behaviour.
+The GUI milestone (#81) was authorized on 2027-01-01, with Dear ImGui through
+rlImGui as its toolkit (ADR 0017, docs/11_GUI_SPEC.md). Part one is in: loading,
+the template list, quantities with units, the inspector's values and plot
+history in the run layer; picking in malloy_view3d; the run controls in
+apps/viewer/run.hpp. Part two, the toolkit and the window, is not. Run
+parameters stay read-only until the owner decides otherwise.
+
+The classical mechanics track is complete and M38 opened thermodynamics.
+Nothing is scheduled after the GUI: the next milestones are chosen from open
+GitHub issues labelled "milestone candidate" (docs/07_POST_M5_ROADMAP.md). A
+proposed order after M41 is in
+docs/decisions/0013-the-roadmap-after-m41-is-gated.md; it is proposed, not
+accepted, and its order is not authorization. Known open defects are issues
+too; read the relevant ones before claiming a behaviour.
 
 Milestones are planned by the project lead without per-milestone owner
 approval. These still escalate to the owner, unchanged: spending or paid
@@ -79,7 +89,8 @@ step(), no registry, and no engine kernel. Adding a domain must leave
 malloy_sim_core unchanged (ADR 0006); malloy_layering_tests enforces the module
 graph.
 
-Do not add further rendering or viewer features, a GUI, library packaging,
+Do not add rendering, viewer or GUI features beyond #81's scope report
+(docs/research/issue-81/SCOPE.md), library packaging,
 ECS, quantum, package managers, or Catch2
 unless the milestone I asked for explicitly requires it. Plugins and
 scripting are permanently rejected. A general-purpose game or level editor is
@@ -91,9 +102,9 @@ That declaration is planned under #107 and ADR 0016 and is not implemented
 yet. Rendering landed in
 M41 (ADR 0012): raylib, the window and the input live only in malloy_viewer,
 and the pure render model and camera calculations in malloy_view3d, which has
-no graphics dependency. The GUI (#81) and packaging
-(#82) are planned, not unwanted: they wait for their milestone like everything
-else.
+no graphics dependency. The GUI (#81) is under way; its toolkit will live only
+in malloy_viewer too. Packaging (#82) is planned, not unwanted: it waits for its
+milestone like everything else.
 
 A domain is not finished until it has validation, an invariant checked by tests,
 malformed-input tests, and at least one scenario template in scenarios/, with a

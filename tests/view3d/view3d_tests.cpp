@@ -18,6 +18,8 @@
 #include <utility>
 #include <vector>
 
+int test_picking(); // pick_tests.cpp
+
 namespace
 {
 using namespace malloy;
@@ -1559,6 +1561,7 @@ int main(int argc, char** argv)
         {"templates_framed", test_templates_framed},
         {"templates_untouched", test_templates_untouched},
         {"meshes", test_meshes},
+        {"picking", test_picking},
     };
     int failures = 0;
     for (const auto& [name, test] : groups)

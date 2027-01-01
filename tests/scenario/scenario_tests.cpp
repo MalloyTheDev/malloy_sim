@@ -228,6 +228,8 @@ bool run_checked(World& world, const std::string& name, int steps,
 }
 } // namespace
 
+int front_end_tests(); // front_end_tests.cpp
+
 int main()
 {
     const double eps = 1e-12;
@@ -3766,6 +3768,11 @@ int main()
                             std::string("step      0   sep  1.00000000   E_total  "
                                         "-5.00000000e-07   L_total   1.00000000e-06"));
         }
+    }
+
+    if (front_end_tests() != 0)
+    {
+        return 1;
     }
 
     std::cout << "malloy_scenario_tests passed\n";

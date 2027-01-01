@@ -1,0 +1,798 @@
+#include <test_check.hpp>
+
+#include <charconv>
+#include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <locale>
+#include <optional>
+#include <random>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <malloy/scenario/history.hpp>
+#include <malloy/scenario/inspect.hpp>
+#include <malloy/scenario/load.hpp>
+#include <malloy/scenario/quantity.hpp>
+#include <malloy/scenario/run.hpp>
+#include <malloy/scenario/scenario.hpp>
+#include <malloy/scenario/templates.hpp>
+
+// What the run layer gives a front end that stays open (issue #81): loading,
+// the template list, quantities with units, the inspector and the plot
+// history.
+int front_end_tests(); // called by main() in scenario_tests.cpp
+
+namespace
+{
+namespace fs = std::filesystem;
+using namespace malloy::scenario;
+using malloy::math::Real;
+using malloy::math::Vec3;
+
+const std::string scenario_dir = MALLOY_SCENARIO_DIR;
+
+Scenario parsed(const std::string& text)
+{
+    std::istringstream in(text);
+    ScenarioParseResult r = parse_scenario(in);
+    if (!r.ok)
+    {
+        std::cerr << "a test scenario did not parse: " << r.error << '\n';
+    }
+    return std::move(r.scenario);
+}
+
+std::string description_of(const std::string& text)
+{
+    std::istringstream in(text);
+    return describe(in);
+}
+
+// A directory of scenario files that is removed again.
+class TestFolder
+{
+public:
+    // Its own name each time, since CTest may run two builds at once.
+    TestFolder()
+        : path_{fs::temp_directory_path() /
+                ("malloy_front_end_tests_" + std::to_string(std::random_device{}()) + "_" +
+                 std::to_string(std::random_device{}()))}
+    {
+        fs::create_directories(path_);
+    }
+    ~TestFolder()
+    {
+        std::error_code ignored;
+        fs::remove_all(path_, ignored);
+    }
+    TestFolder(const TestFolder&) = delete;
+    TestFolder& operator=(const TestFolder&) = delete;
+
+    std::string write(const std::string& name, const std::string& text) const
+    {
+        std::ofstream(path_ / name, std::ios::binary) << text;
+        return (path_ / name).string();
+    }
+    std::string path() const { return path_.string(); }
+
+private:
+    fs::path path_;
+};
+
+const Quantity* find(const std::vector<Quantity>& rows, const std::string& label)
+{
+    for (const Quantity& row : rows)
+    {
+        if (row.label == label)
+        {
+            return &row;
+        }
+    }
+    std::cerr << "no row is labelled " << label << '\n';
+    return nullptr;
+}
+
+std::vector<std::string> labels(const std::vector<Quantity>& rows)
+{
+    std::vector<std::string> out;
+    for (const Quantity& row : rows)
+    {
+        out.push_back(row.label);
+    }
+    return out;
+}
+
+// The value of a scalar row, or NaN, which no check accepts.
+Real value(const std::vector<Quantity>& rows, const std::string& label, std::size_t part = 0)
+{
+    const Quantity* row = find(rows, label);
+    return row != nullptr && part < row->components.size()
+               ? row->components[part].value
+               : std::numeric_limits<Real>::quiet_NaN();
+}
+
+std::string unit(const std::vector<Quantity>& rows, const std::string& label)
+{
+    const Quantity* row = find(rows, label);
+    return row != nullptr && row->has_value() ? unit_label(row->dimension) : "";
+}
+
+std::string shown(const std::vector<Quantity>& rows, const std::string& label)
+{
+    const Quantity* row = find(rows, label);
+    return row != nullptr ? row->text : "";
+}
+
+int test_numbers()
+{
+    const Real inf = std::numeric_limits<Real>::infinity();
+    struct Case
+    {
+        Real value;
+        const char* text;
+    };
+    const Case cases[] = {
+        {0.0, "0"},
+        {-0.0, "0"},
+        {1.0, "1"},
+        {-1.5, "-1.5"},
+        {100.0, "100"}, // the zeros before the point stay
+        {123456.0, "123456"},
+        {123456.7, "123457"},
+        {-12.34567, "-12.3457"},
+        {0.1, "0.1"},
+        // The lower boundary, on both sides and after rounding onto it.
+        {0.001, "0.001"},
+        {0.00123456789, "0.00123457"},
+        {0.000999, "9.99000e-04"},
+        {0.00099999949, "9.99999e-04"},
+        {0.00099999951, "0.001"},
+        // The upper boundary, the same.
+        {999999.0, "999999"},
+        {999999.4, "999999"},
+        {999999.7, "1.00000e+06"},
+        {-999999.7, "-1.00000e+06"},
+        {1000000.0, "1.00000e+06"},
+        {-5.0e-07, "-5.00000e-07"},
+        {1.0e-300, "1.00000e-300"},
+        {std::numeric_limits<Real>::max(), "1.79769e+308"},
+        {std::numeric_limits<Real>::denorm_min(), "4.94066e-324"},
+        {inf, "Non-finite"},
+        {-inf, "Non-finite"},
+        {std::numeric_limits<Real>::quiet_NaN(), "Non-finite"},
+    };
+    for (const Case& c : cases)
+    {
+        MALLOY_CHECK_EQ(format_number(c.value), std::string{c.text});
+    }
+
+    // Copied text reads back as the same double, and is never longer than 17
+    // digits, a sign, a point and an exponent.
+    for (const Real v : {0.1, 1.0 / 3.0, -2.0e-7 / 3.0, 6.02214076e23, 0.0062831853071795865,
+                         std::nextafter(1.0, 2.0), std::numeric_limits<Real>::max(),
+                         std::numeric_limits<Real>::denorm_min()})
+    {
+        const std::string text = format_exact(v);
+        Real back = 0.0;
+        const auto read = std::from_chars(text.data(), text.data() + text.size(), back);
+        MALLOY_CHECK_TRUE(read.ec == std::errc{} && read.ptr == text.data() + text.size());
+        MALLOY_CHECK_TRUE(back == v);
+        MALLOY_CHECK_TRUE(text.size() <= 24);
+    }
+    MALLOY_CHECK_EQ(format_exact(-inf), std::string{"Non-finite"});
+
+    // A global locale with a decimal comma and digit grouping changes nothing.
+    struct Comma : std::numpunct<char>
+    {
+        char do_decimal_point() const override { return ','; }
+        char do_thousands_sep() const override { return '.'; }
+        std::string do_grouping() const override { return "\3"; }
+    };
+    const std::locale before =
+        std::locale::global(std::locale{std::locale::classic(), new Comma});
+    const std::string number = format_number(123456.0) + format_number(0.5);
+    const std::string exact = format_exact(1234.5);
+    std::locale::global(before);
+    MALLOY_CHECK_EQ(number, std::string{"1234560.5"});
+    MALLOY_CHECK_EQ(exact, std::string{"1234.5"});
+    return 0;
+}
+
+int test_units()
+{
+    namespace d = dimension;
+    struct Case
+    {
+        Dimension dimension;
+        const char* text;
+    };
+    // As docs/11 sections 6.4, 7.2 and 7.3 list them.
+    const Case cases[] = {
+        {d::none, "dimensionless"},
+        {d::mass, "M"},
+        {d::length, "L"},
+        {d::charge, "Q"},
+        {d::time, "T"},
+        {d::velocity, "L / T"},
+        {d::angular_velocity, "rad / T"},
+        {d::acceleration, "L / T^2"},
+        {d::momentum, "M L / T"},
+        {d::angular_momentum, "M L^2 / T"},
+        {d::inertia, "M L^2"},
+        {d::force, "M L / T^2"},
+        {d::energy, "M L^2 / T^2"},
+        {d::pressure, "M / (L T^2)"},
+        {d::stiffness, "M / T^2"},
+        {d::damping, "M / T"},
+        {d::gravitational_constant, "L^3 / (M T^2)"},
+        {d::coulomb_constant, "M L^3 / (Q^2 T^2)"},
+        {d::electric_field, "M L / (Q T^2)"},
+        {d::magnetic_field, "M / (Q T)"},
+        {Dimension{0, 0, 0, -1}, "1 / T"},
+    };
+    for (const Case& c : cases)
+    {
+        MALLOY_CHECK_EQ(unit_label(c.dimension), std::string{c.text});
+    }
+    return 0;
+}
+
+int test_loading()
+{
+    const TestFolder folder;
+    const std::string body = "body3 1.0 0.0 0.0 0.0 0.0 0.0 0.0\n";
+
+    const LoadResult good = load_scenario_file(folder.write("good.scn", "type nbody3d\n" + body));
+    MALLOY_CHECK_TRUE(good.ok());
+    MALLOY_CHECK_TRUE(good.error.empty());
+    MALLOY_CHECK_TRUE(good.scenario.type == ScenarioType::NBody3D);
+    MALLOY_CHECK_EQ(good.scenario.bodies3d.size(), std::size_t{1});
+
+    const LoadResult missing = load_scenario_file(folder.path() + "/none.scn");
+    MALLOY_CHECK_TRUE(missing.status == LoadStatus::ParseError);
+    MALLOY_CHECK_TRUE(missing.error.find("cannot open") != std::string::npos);
+
+    const LoadResult broken =
+        load_scenario_file(folder.write("broken.scn", "type nbody3d\nbodi3 1\n"));
+    MALLOY_CHECK_TRUE(broken.status == LoadStatus::ParseError);
+    MALLOY_CHECK_EQ(broken.error.rfind("line 2: ", 0), std::size_t{0});
+
+    const LoadResult empty = load_scenario_file(folder.write("empty.scn", "# nothing\n"));
+    MALLOY_CHECK_TRUE(empty.status == LoadStatus::Empty);
+    MALLOY_CHECK_TRUE(empty.error.find("defines nothing to simulate") != std::string::npos);
+
+    // Parsed, but refused by its world: once for a setting, once for a body.
+    const LoadResult settings =
+        load_scenario_file(folder.write("dt.scn", "type nbody3d\ndt 0\n" + body));
+    MALLOY_CHECK_TRUE(settings.status == LoadStatus::InvalidSettings);
+    MALLOY_CHECK_TRUE(settings.type == ScenarioType::NBody3D);
+    MALLOY_CHECK_EQ(settings.error, std::string{"invalid configuration: invalid settings"});
+    const LoadResult state = load_scenario_file(
+        folder.write("mass.scn", "type nbody3d\nbody3 -1.0 0.0 0.0 0.0 0.0 0.0 0.0\n"));
+    MALLOY_CHECK_TRUE(state.status == LoadStatus::InvalidState);
+    MALLOY_CHECK_EQ(state.error, std::string{"invalid configuration: invalid state"});
+    for (const LoadResult* r : {&missing, &broken, &empty, &settings, &state})
+    {
+        MALLOY_CHECK_FALSE(r->ok());
+        MALLOY_CHECK_EQ(entity_count(r->scenario), std::size_t{0}); // nothing leaks out
+    }
+
+    // Each type's own world is the one asked: a dt of zero is refused by all
+    // ten, and the name round-trips through the parser.
+    struct Kind
+    {
+        const char* name;
+        bool in_3d;
+        Domain domain;
+        const char* body;
+    };
+    const Kind kinds[] = {
+        {"nbody", false, Domain::Gravity, "body 1 0 0 0 0"},
+        {"particles", false, Domain::Particles, "particle 1 0.1 0 0 0 0"},
+        {"rigid", false, Domain::Rigid, "rigid_body 1 1 0 0 0 0 0 0 0 0 0"},
+        {"springs", false, Domain::Springs, "spring_body 1 0 0 0 0"},
+        {"charges", false, Domain::Charges, "charge 1 1 0 0 0 0"},
+        {"nbody3d", true, Domain::Gravity, "body3 1 0 0 0 0 0 0"},
+        {"particles3d", true, Domain::Particles, "particle3 1 0.1 0 0 0 0 0 0"},
+        {"rigid3d", true, Domain::Rigid, "rigid_box3d 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0"},
+        {"springs3d", true, Domain::Springs, "spring_body3 1 0 0 0 0 0 0"},
+        {"charges3d", true, Domain::Charges, "charge3 1 1 0 0 0 0 0 0"},
+    };
+    for (const Kind& k : kinds)
+    {
+        const std::string head = std::string{"type "} + k.name + "\n" + k.body + "\n";
+        const Scenario s = parsed(head);
+        MALLOY_CHECK_EQ(std::string{type_name(s.type)}, std::string{k.name});
+        MALLOY_CHECK_EQ(is_3d(s.type), k.in_3d);
+        MALLOY_CHECK_TRUE(domain_of(s.type) == k.domain);
+        MALLOY_CHECK_TRUE(validate(s) == malloy::sim_core::StepStatus::Ok);
+        MALLOY_CHECK_TRUE(validate(parsed(head + "dt 0\n")) ==
+                          malloy::sim_core::StepStatus::InvalidSettings);
+        MALLOY_CHECK_EQ(parameters(s).empty(), !k.in_3d);
+
+        // And it is given the bodies: the mass, the first number, made negative.
+        std::string line = k.body;
+        line.insert(line.find(' ') + 1, "-");
+        MALLOY_CHECK_TRUE(validate(parsed(std::string{"type "} + k.name + "\n" + line + "\n")) ==
+                          malloy::sim_core::StepStatus::InvalidState);
+    }
+    return 0;
+}
+
+int test_descriptions()
+{
+    MALLOY_CHECK_EQ(description_of("# MalloySim scenario: two\n#   bodies\tmeet.\n#\n# More.\n"),
+                    std::string{"two bodies meet."});
+    MALLOY_CHECK_EQ(description_of("\xEF\xBB\xBF\r\n\r\n#\r\n# A top.\r\ntype rigid3d\r\n"),
+                    std::string{"A top."});
+    MALLOY_CHECK_EQ(description_of("# One.\n\n# Two.\n"), std::string{"One."});
+    MALLOY_CHECK_EQ(description_of("type nbody\n# Not an opening comment.\n"), std::string{});
+    MALLOY_CHECK_EQ(description_of(""), std::string{});
+    MALLOY_CHECK_EQ(description_of("#"), std::string{});
+    MALLOY_CHECK_EQ(description_of("# no newline"), std::string{"no newline"});
+    // The prefix is dropped once, at the start only.
+    MALLOY_CHECK_EQ(description_of("# About MalloySim scenario: files\n"),
+                    std::string{"About MalloySim scenario: files"});
+    // An escape sequence loses its escape; UTF-8 passes.
+    MALLOY_CHECK_EQ(description_of("# a\x1b[2Kb \xCF\x88\x7f!\n"), std::string{"a [2Kb \xCF\x88 !"});
+    // So does one that starts with U+009B, which a terminal may obey too, while
+    // U+00A0 is a printable character past it.
+    MALLOY_CHECK_EQ(description_of("# a\xC2\x9B[2Kb\xC2\xA0z\xC2\n"),
+                    std::string{"a [2Kb\xC2\xA0z\xC2"});
+    // A hostile file costs 64 KiB and no more.
+    MALLOY_CHECK_TRUE(description_of("# " + std::string(5000000, 'x')).size() <= 65536);
+
+    TemplateInfo t;
+    t.file_name = "box_stack.scn";
+    t.description = "Three boxes STANDING.";
+    MALLOY_CHECK_TRUE(matches(t, ""));
+    MALLOY_CHECK_TRUE(matches(t, "BOX_s"));
+    MALLOY_CHECK_TRUE(matches(t, "standing"));
+    MALLOY_CHECK_FALSE(matches(t, "sphere"));
+    MALLOY_CHECK_EQ(file_name("a/b\\c.scn"), std::string{"c.scn"});
+    MALLOY_CHECK_EQ(file_name("c.scn"), std::string{"c.scn"});
+    return 0;
+}
+
+int test_template_list()
+{
+    // The shipped folder: all of it, in the order docs/11 section 4 gives.
+    const std::vector<TemplateInfo> shipped = list_templates(scenario_dir);
+    std::size_t files = 0;
+    for (const auto& entry : fs::directory_iterator(scenario_dir))
+    {
+        files += entry.path().extension() == ".scn" ? 1U : 0U;
+    }
+    MALLOY_CHECK_TRUE(files >= 33);
+    MALLOY_CHECK_EQ(shipped.size(), files);
+    for (std::size_t i = 0; i < shipped.size(); ++i)
+    {
+        const TemplateInfo& t = shipped[i];
+        MALLOY_CHECK_TRUE(t.error.empty());
+        // Every template says what it shows, in a sentence, without the prefix.
+        if (t.description.size() < 20 || t.description.rfind("MalloySim", 0) == 0)
+        {
+            std::cerr << t.file_name << " is described as: " << t.description << '\n';
+            return 1;
+        }
+        MALLOY_CHECK_TRUE(t.entities > 0 && t.steps > 0 && t.dt > 0);
+        MALLOY_CHECK_TRUE(load_scenario_file(t.path).ok());
+        if (i > 0)
+        {
+            const TemplateInfo& before = shipped[i - 1];
+            MALLOY_CHECK_TRUE(domain_of(before.type) < domain_of(t.type) ||
+                              (domain_of(before.type) == domain_of(t.type) &&
+                               before.file_name < t.file_name));
+        }
+        if (t.file_name == "gyroscope.scn")
+        {
+            MALLOY_CHECK_EQ(t.description,
+                            std::string{"A symmetric top under constant world torque."});
+            MALLOY_CHECK_EQ(t.seed, std::string{"not used"});
+            MALLOY_CHECK_EQ(t.steps, 12000);
+        }
+    }
+
+    const TestFolder folder;
+    folder.write("z.scn", "# Last.\ntype nbody3d\nbody3 1 0 0 0 0 0 0\n");
+    folder.write("a_bad.scn", "# Broken.\ntype nbody3d\nnope\n");
+    folder.write("b.scn", "type charges\ncharge 1 1 0 0 0 0\n");
+    folder.write("notes.txt", "not a scenario");
+    fs::create_directories(fs::path{folder.path()} / "folder.scn");
+    const std::vector<TemplateInfo> own = list_templates(folder.path());
+    MALLOY_CHECK_EQ(own.size(), std::size_t{3});
+    MALLOY_CHECK_EQ(own[0].file_name, std::string{"z.scn"}); // gravity before charges
+    MALLOY_CHECK_EQ(own[1].file_name, std::string{"b.scn"});
+    MALLOY_CHECK_EQ(own[1].description, std::string{});
+    MALLOY_CHECK_EQ(own[2].file_name, std::string{"a_bad.scn"}); // kept, last
+    MALLOY_CHECK_EQ(own[2].description, std::string{"Broken."});
+    MALLOY_CHECK_EQ(own[2].error.rfind("line 3: ", 0), std::size_t{0});
+    MALLOY_CHECK_TRUE(list_templates(folder.path() + "/missing").empty());
+    return 0;
+}
+
+int test_seed()
+{
+    const std::string largest = "18446744073709551615";
+    const std::string gas = "type particles3d\nparticle3 1 0.1 0 0 0 0 0 0\nseed " + largest + "\n";
+    MALLOY_CHECK_EQ(seed_text(parsed(gas)), largest + " (not used: no thermal walls)");
+    MALLOY_CHECK_EQ(seed_text(parsed(gas + "wall_temperature max_z 1\n")), largest);
+    MALLOY_CHECK_EQ(seed_text(parsed("type particles3d\nwall_temperature min_y 1\n")),
+                    std::string{"0"});
+    MALLOY_CHECK_EQ(seed_text(parsed("type rigid3d\n")), std::string{"not used"});
+
+    const Scenario s = parsed(gas + "dt 0.0062831853071795865\nsteps 77\n");
+    MALLOY_CHECK_EQ(run_details(s, "gas.scn", 12),
+                    "Scenario: gas.scn\nType: particles3d\nFixed timestep: "
+                    "0.006283185307179587 T\nSteps: 77\nSeed: " +
+                        largest +
+                        " (not used: no thermal walls)\nTick: 12\nUnits: normalized "
+                        "(default)\n");
+    return 0;
+}
+
+int test_readouts()
+{
+    // Every number of the readout appears once, unchanged, under its own label.
+    Rigid3DReadout rigid;
+    rigid.energy = 1.25;
+    rigid.momentum = Vec3{2, 3, 4};
+    rigid.angular_momentum = Vec3{5, 6, 7};
+    const std::vector<Quantity> r = quantities(rigid);
+    MALLOY_CHECK_TRUE(labels(r) ==
+                      (std::vector<std::string>{"Total energy", "Linear momentum (world)",
+                                                "Angular momentum (world, about origin)"}));
+    MALLOY_CHECK_NEAR(value(r, "Total energy"), 1.25, 0.0);
+    MALLOY_CHECK_NEAR(value(r, "Linear momentum (world)", 1), 3.0, 0.0);
+    MALLOY_CHECK_NEAR(value(r, "Angular momentum (world, about origin)", 2), 7.0, 0.0);
+    MALLOY_CHECK_EQ(unit(r, "Linear momentum (world)"), std::string{"M L / T"});
+    MALLOY_CHECK_EQ(unit(r, "Angular momentum (world, about origin)"), std::string{"M L^2 / T"});
+
+    NBody3DReadout nbody;
+    nbody.energy = -1.5;
+    nbody.momentum = Vec3{1, 2, 3};
+    nbody.angular_momentum = Vec3{4, 5, 6};
+    const std::vector<Quantity> n = quantities(nbody);
+    MALLOY_CHECK_NEAR(value(n, "Total energy"), -1.5, 0.0);
+    MALLOY_CHECK_NEAR(value(n, "Linear momentum (world)", 0), 1.0, 0.0);
+    MALLOY_CHECK_NEAR(value(n, "Angular momentum (world, about origin)", 0), 4.0, 0.0);
+
+    Spring3DReadout spring;
+    spring.kinetic = 1;
+    spring.elastic = 2;
+    spring.energy = 3;
+    spring.momentum = Vec3{4, 5, 6};
+    const std::vector<Quantity> s = quantities(spring);
+    MALLOY_CHECK_NEAR(value(s, "Kinetic energy"), 1.0, 0.0);
+    MALLOY_CHECK_NEAR(value(s, "Elastic energy"), 2.0, 0.0);
+    MALLOY_CHECK_NEAR(value(s, "Total energy"), 3.0, 0.0);
+    MALLOY_CHECK_NEAR(value(s, "Linear momentum (world)", 2), 6.0, 0.0);
+
+    Charge3DReadout charge;
+    charge.energy = 8;
+    charge.momentum = Vec3{1, 0, 2};
+    MALLOY_CHECK_EQ(shown(quantities(charge), "Speed of charge 0"), std::string{"Not available"});
+    charge.first_speed = 0.5;
+    MALLOY_CHECK_NEAR(value(quantities(charge), "Linear momentum (world)", 2), 2.0, 0.0);
+    MALLOY_CHECK_EQ(unit(quantities(charge), "Linear momentum (world)"), std::string{"M L / T"});
+    MALLOY_CHECK_NEAR(value(quantities(charge), "Speed of charge 0"), 0.5, 0.0);
+    MALLOY_CHECK_EQ(unit(quantities(charge), "Speed of charge 0"), std::string{"L / T"});
+
+    // A gas: no pressure before the first step, never shown as zero, and a heat
+    // row for each thermal wall and for no other.
+    const Scenario gas = parsed("type particles3d\ndt 0.01\nbounds3 -1 -1 -1 1 1 1\n"
+                                "wall_temperature max_y 2\nwall_temperature min_z 0.5\n"
+                                "particle3 2.0 0.1 0.8 0.8 -0.8 30.0 20.0 -10.0\n");
+    malloy::particles::ParticleWorld3D world = make_particle3d_world(gas);
+    std::vector<Quantity> p = quantities(readout(world));
+    const char* const pressure = "Wall pressure (average since start)";
+    MALLOY_CHECK_EQ(shown(p, pressure), std::string{"Not available before the first step"});
+    MALLOY_CHECK_TRUE(labels(p) ==
+                      (std::vector<std::string>{"Total energy", "Linear momentum (world)",
+                                                "Gas temperature (k_B = 1)", pressure,
+                                                "Heat from wall max_y", "Heat from wall min_z"}));
+    for (int i = 0; i < 20; ++i)
+    {
+        MALLOY_CHECK_TRUE(world.step().ok());
+    }
+    p = quantities(readout(world));
+    MALLOY_CHECK_TRUE(value(p, pressure) > 0);
+    MALLOY_CHECK_EQ(unit(p, pressure), std::string{"M / (L T^2)"});
+    MALLOY_CHECK_EQ(unit(p, "Gas temperature (k_B = 1)"), std::string{"M L^2 / T^2"});
+    MALLOY_CHECK_NEAR(value(p, "Heat from wall max_y"), world.wall_heat().max_y, 0.0);
+    MALLOY_CHECK_TRUE(world.wall_heat().max_y != world.wall_heat().min_z);
+
+    // Every field of the readout distinct, so no two rows can be swapped.
+    Particle3DReadout full;
+    full.energy = 1;
+    full.momentum = Vec3{2, 3, 4};
+    full.temperature = 5;
+    full.pressure = 6;
+    full.heat = WallHeatReadout3D{7, 8, 9, 10, 11, 12};
+    const std::vector<Quantity> f = quantities(full);
+    std::vector<Real> numbers;
+    for (const Quantity& row : f)
+    {
+        for (const Component& c : row.components)
+        {
+            numbers.push_back(c.value);
+        }
+    }
+    MALLOY_CHECK_TRUE(numbers == (std::vector<Real>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}));
+    MALLOY_CHECK_EQ(f.at(4).label, std::string{"Heat from wall min_x"});
+    MALLOY_CHECK_EQ(f.at(5).label, std::string{"Heat from wall max_x"});
+    MALLOY_CHECK_EQ(f.at(6).label, std::string{"Heat from wall min_y"});
+    MALLOY_CHECK_EQ(f.at(7).label, std::string{"Heat from wall max_y"});
+    MALLOY_CHECK_EQ(f.at(8).label, std::string{"Heat from wall min_z"});
+    MALLOY_CHECK_EQ(f.at(9).label, std::string{"Heat from wall max_z"});
+    MALLOY_CHECK_EQ(unit(f, "Linear momentum (world)"), std::string{"M L / T"});
+
+    const std::vector<Quantity> w = wall_impulses(world);
+    MALLOY_CHECK_EQ(w.size(), std::size_t{6});
+    MALLOY_CHECK_NEAR(value(w, "Impulse from wall max_x"), world.wall_impulse().max_x, 0.0);
+    MALLOY_CHECK_NEAR(value(w, "Impulse from wall min_z"), world.wall_impulse().min_z, 0.0);
+    MALLOY_CHECK_TRUE(world.wall_impulse().max_x > 0);
+    MALLOY_CHECK_NEAR(value(w, "Impulse from wall max_y"), world.wall_impulse().max_y, 0.0);
+    MALLOY_CHECK_NEAR(value(w, "Impulse from wall min_y"), world.wall_impulse().min_y, 0.0);
+    MALLOY_CHECK_TRUE(world.wall_impulse().max_y != world.wall_impulse().min_y);
+
+    const std::string first_lines = "Total energy: 1.25 M L^2 / T^2\n"
+                                    "Linear momentum (world) X: 2 M L / T\n"
+                                    "Linear momentum (world) Y: 3 M L / T\n";
+    MALLOY_CHECK_EQ(copy_text(quantities(rigid)).substr(0, first_lines.size()), first_lines);
+    MALLOY_CHECK_EQ(copy_text(std::vector<Quantity>{scalar("x", dimension::length, 1.0 / 3)}),
+                    std::string{"x: 0.3333333333333333 L\n"});
+    MALLOY_CHECK_EQ(copy_text(std::vector<Quantity>{text("Steps", "12")}),
+                    std::string{"Steps: 12\n"});
+    return 0;
+}
+
+int test_parameters()
+{
+    const std::vector<Quantity> g =
+        parameters(parsed("type nbody3d\ndt 0.25\nsteps 9\noutput_every 3\ng 2\nsoftening 0.5\n"));
+    MALLOY_CHECK_NEAR(value(g, "Fixed timestep"), 0.25, 0.0);
+    MALLOY_CHECK_EQ(shown(g, "Steps"), std::string{"9"});
+    MALLOY_CHECK_EQ(shown(g, "Report interval (steps)"), std::string{"3"});
+    MALLOY_CHECK_NEAR(value(g, "Gravitational constant"), 2.0, 0.0);
+    MALLOY_CHECK_NEAR(value(g, "Softening length"), 0.5, 0.0);
+
+    const std::vector<Quantity> r = parameters(
+        parsed("type rigid3d\ngravity3 1 2 3\nforce 4 5 6\ntorque 7 8 9\nrestitution 0.5\n"
+               "friction 0.25\nplane3 0 0 1 0\nplane3 1 0 0 0\n"));
+    MALLOY_CHECK_NEAR(value(r, "Gravity (world)", 2), 3.0, 0.0);
+    MALLOY_CHECK_NEAR(value(r, "Applied force on every body (world)", 0), 4.0, 0.0);
+    MALLOY_CHECK_NEAR(value(r, "Applied torque on every body (world)", 1), 8.0, 0.0);
+    MALLOY_CHECK_NEAR(value(r, "Restitution"), 0.5, 0.0);
+    MALLOY_CHECK_NEAR(value(r, "Friction coefficient"), 0.25, 0.0);
+    MALLOY_CHECK_EQ(shown(r, "Ground planes"), std::string{"2"});
+    MALLOY_CHECK_EQ(unit(r, "Applied force on every body (world)"), std::string{"M L / T^2"});
+
+    const std::vector<Quantity> p = parameters(
+        parsed("type particles3d\nbounds3 1 2 3 4 5 6\nwall_temperature max_x 2\ngravity3 7 8 9\n"
+               "restitution 0.5\nfriction 0.25\n"));
+    MALLOY_CHECK_NEAR(value(p, "Box minimum", 1), 2.0, 0.0);
+    MALLOY_CHECK_NEAR(value(p, "Box maximum", 1), 5.0, 0.0);
+    MALLOY_CHECK_NEAR(value(p, "Gravity (world)", 0), 7.0, 0.0);
+    MALLOY_CHECK_NEAR(value(p, "Friction coefficient"), 0.25, 0.0);
+    MALLOY_CHECK_NEAR(value(p, "Wall temperature max_x (k_B = 1)"), 2.0, 0.0);
+    MALLOY_CHECK_EQ(shown(p, "Wall temperature min_x (k_B = 1)"), std::string{"Specular wall"});
+    std::string walls = "type particles3d\n";
+    const char* const names[] = {"min_x", "max_x", "min_y", "max_y", "min_z", "max_z"};
+    for (int i = 0; i < 6; ++i)
+    {
+        walls += std::string{"wall_temperature "} + names[i] + ' ' + std::to_string(i + 1) + '\n';
+    }
+    for (int i = 0; i < 6; ++i)
+    {
+        MALLOY_CHECK_NEAR(value(parameters(parsed(walls)),
+                                std::string{"Wall temperature "} + names[i] + " (k_B = 1)"),
+                          static_cast<Real>(i + 1), 0.0);
+    }
+
+    const std::vector<Quantity> c = parameters(
+        parsed("type charges3d\ncoulomb 2\nefield3 1 2 3\nbfield3 4 5 6\nsoftening 0.5\n"));
+    MALLOY_CHECK_NEAR(value(c, "Coulomb constant"), 2.0, 0.0);
+    MALLOY_CHECK_NEAR(value(c, "Electric field (world)", 2), 3.0, 0.0);
+    MALLOY_CHECK_NEAR(value(c, "Magnetic field (world)", 2), 6.0, 0.0);
+    MALLOY_CHECK_NEAR(value(c, "Softening length"), 0.5, 0.0);
+    MALLOY_CHECK_EQ(parameters(parsed("type springs3d\n")).size(), std::size_t{3});
+    return 0;
+}
+
+int test_inspector()
+{
+    const Entity first{EntityKind::Body, 0};
+    const Entity second{EntityKind::Body, 1};
+
+    const Scenario rigid = parsed(
+        "type rigid3d\nplane3 0 0 2 -3\n"
+        "rigid_body3d 2 1 1.5 2 0.5 1 2 3 0 0 1 0.5 4 5 6 7 8 9\n"
+        "rigid_box3d 3 1 2 3 10 11 12 0 0 0 0 0 0 0 0 0 0\n"
+        "rigid_body3d 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n");
+    const malloy::rigid::Rigid3DWorld rw = make_rigid3d_world(rigid);
+    const std::vector<Quantity> ball = inspect(rw, first);
+    MALLOY_CHECK_NEAR(value(ball, "Position (world)", 1), 2.0, 0.0);
+    MALLOY_CHECK_NEAR(value(ball, "Velocity (world)", 2), 6.0, 0.0);
+    MALLOY_CHECK_NEAR(value(ball, "Speed"), std::sqrt(77.0), 1e-14);
+    MALLOY_CHECK_NEAR(value(ball, "Mass"), 2.0, 0.0);
+    MALLOY_CHECK_EQ(unit(ball, "Mass"), std::string{"M"});
+    MALLOY_CHECK_EQ(unit(ball, "Position (world)"), std::string{"L"});
+    MALLOY_CHECK_EQ(unit(ball, "Velocity (world)"), std::string{"L / T"});
+    MALLOY_CHECK_NEAR(value(ball, "Orientation quaternion", 0), std::cos(0.25), 1e-15);
+    MALLOY_CHECK_NEAR(value(ball, "Orientation quaternion", 3), std::sin(0.25), 1e-15);
+    MALLOY_CHECK_NEAR(value(ball, "Angular velocity (body frame)", 0), 7.0, 0.0);
+    MALLOY_CHECK_EQ(unit(ball, "Angular velocity (body frame)"), std::string{"rad / T"});
+    MALLOY_CHECK_NEAR(value(ball, "Principal moments of inertia (body frame)", 1), 1.5, 0.0);
+    // I w turned by half a radian about z: (7, 12) in the plane, 18 along it.
+    MALLOY_CHECK_NEAR(value(ball, "Spin angular momentum (world)", 0),
+                      7 * std::cos(0.5) - 12 * std::sin(0.5), 1e-13);
+    MALLOY_CHECK_NEAR(value(ball, "Spin angular momentum (world)", 2), 18.0, 1e-13);
+    MALLOY_CHECK_NEAR(value(ball, "Rotational kinetic energy"),
+                      0.5 * (49 + 1.5 * 64 + 2 * 81), 1e-12);
+    MALLOY_CHECK_EQ(shown(ball, "Collision shape"), std::string{"Sphere"});
+    MALLOY_CHECK_NEAR(value(ball, "Radius"), 0.5, 0.0);
+    const std::vector<Quantity> box = inspect(rw, second);
+    MALLOY_CHECK_EQ(shown(box, "Collision shape"), std::string{"Box"});
+    MALLOY_CHECK_NEAR(value(box, "Half-extents (body frame)", 2), 3.0, 0.0);
+    // A box needs all three half-widths, as it does to collide.
+    malloy::rigid::RigidBody3D plate;
+    plate.half_extents = Vec3{1, 0, 2};
+    plate.radius = 0.75;
+    const malloy::rigid::Rigid3DWorld flat{{0.1}, {plate}};
+    MALLOY_CHECK_EQ(shown(inspect(flat, first), "Collision shape"), std::string{"Sphere"});
+    MALLOY_CHECK_EQ(shown(inspect(rw, Entity{EntityKind::Body, 2}), "Collision shape"),
+                    std::string{"None. Drawn as a box with the same inertia."});
+    const std::vector<Quantity> plane = inspect(rw, Entity{EntityKind::Plane, 0});
+    MALLOY_CHECK_NEAR(value(plane, "Normal (world)", 2), 1.0, 0.0);
+    MALLOY_CHECK_NEAR(value(plane, "Plane offset"), -3.0, 0.0);
+    MALLOY_CHECK_EQ(count(rigid, EntityKind::Body), std::size_t{3});
+    MALLOY_CHECK_EQ(count(rigid, EntityKind::Plane), std::size_t{1});
+    MALLOY_CHECK_EQ(count(rigid, EntityKind::Spring), std::size_t{0});
+    MALLOY_CHECK_EQ(name(rigid.type, second), std::string{"Body 1"});
+    MALLOY_CHECK_EQ(name(rigid.type, Entity{EntityKind::Plane, 0}), std::string{"Plane 0"});
+
+    const Scenario net = parsed("type springs3d\nspring_body3 1 0 0 0 0 0 0\n"
+                                "spring_body3 2 0 3 4 1 0 0\nspring 1 0 4.5 10 0.25\n");
+    const malloy::springs::SpringWorld3D sw = make_spring3d_world(net);
+    const std::vector<Quantity> spring = inspect(sw, Entity{EntityKind::Spring, 0});
+    MALLOY_CHECK_EQ(shown(spring, "Endpoints"), std::string{"Node 1, Node 0"});
+    MALLOY_CHECK_NEAR(value(spring, "Rest length"), 4.5, 0.0);
+    MALLOY_CHECK_NEAR(value(spring, "Current length"), 5.0, 1e-15);
+    MALLOY_CHECK_NEAR(value(spring, "Extension"), 0.5, 1e-15);
+    MALLOY_CHECK_NEAR(value(spring, "Stiffness"), 10.0, 0.0);
+    MALLOY_CHECK_NEAR(value(spring, "Damping"), 0.25, 0.0);
+    MALLOY_CHECK_EQ(unit(spring, "Stiffness"), std::string{"M / T^2"});
+    MALLOY_CHECK_EQ(unit(spring, "Damping"), std::string{"M / T"});
+    MALLOY_CHECK_NEAR(value(inspect(sw, second), "Mass"), 2.0, 0.0);
+    MALLOY_CHECK_EQ(name(net.type, second), std::string{"Node 1"});
+    MALLOY_CHECK_EQ(name(net.type, Entity{EntityKind::Spring, 0}), std::string{"Spring 0"});
+    MALLOY_CHECK_EQ(count(net, EntityKind::Spring), std::size_t{1});
+    MALLOY_CHECK_EQ(count(net, EntityKind::Body), std::size_t{2});
+
+    const Scenario charges = parsed("type charges3d\ncharge3 1 -2 1 2 3 0 0 0\n"
+                                    "charge3 1 0 5 2 3 0 0 0\ncharge3 1 2 9 2 3 0 0 0\n");
+    const malloy::charges::Charge3DWorld cw = make_charge3d_world(charges);
+    MALLOY_CHECK_NEAR(value(inspect(cw, first), "Charge"), -2.0, 0.0);
+    MALLOY_CHECK_EQ(unit(inspect(cw, first), "Charge"), std::string{"Q"});
+    MALLOY_CHECK_EQ(shown(inspect(cw, first), "Sign of charge"), std::string{"negative"});
+    MALLOY_CHECK_EQ(shown(inspect(cw, second), "Sign of charge"), std::string{"neutral"});
+    MALLOY_CHECK_EQ(shown(inspect(cw, Entity{EntityKind::Body, 2}), "Sign of charge"),
+                    std::string{"positive"});
+    MALLOY_CHECK_EQ(name(charges.type, first), std::string{"Charge 0"});
+
+    const Scenario gas = parsed("type particles3d\nparticle3 1 0.25 0 0 0 1 0 0\n"
+                                "particle3 1 0 0.5 0.5 0.5 0 0 0\n");
+    const malloy::particles::ParticleWorld3D pw = make_particle3d_world(gas);
+    MALLOY_CHECK_NEAR(value(inspect(pw, first), "Radius"), 0.25, 0.0);
+    MALLOY_CHECK_EQ(shown(inspect(pw, second), "Radius"), std::string{"0 (point particle)"});
+    MALLOY_CHECK_EQ(name(gas.type, second), std::string{"Particle 1"});
+
+    const Scenario orbit = parsed("type nbody3d\nbody3 5 1 2 3 0 0 0\n");
+    const malloy::nbody::NBody3DWorld nw = make_nbody3d_world(orbit);
+    MALLOY_CHECK_NEAR(value(inspect(nw, first), "Mass"), 5.0, 0.0);
+    MALLOY_CHECK_EQ(count(orbit, EntityKind::Body), std::size_t{1});
+
+    // An index past the end, or a kind the world does not have, is no row.
+    MALLOY_CHECK_TRUE(inspect(nw, second).empty());
+    MALLOY_CHECK_TRUE(inspect(nw, Entity{EntityKind::Plane, 0}).empty());
+    MALLOY_CHECK_TRUE(inspect(pw, Entity{EntityKind::Body, 2}).empty());
+    MALLOY_CHECK_TRUE(inspect(pw, Entity{EntityKind::Spring, 0}).empty());
+    MALLOY_CHECK_TRUE(inspect(cw, Entity{EntityKind::Body, 3}).empty());
+    MALLOY_CHECK_TRUE(inspect(cw, Entity{EntityKind::Plane, 0}).empty());
+    MALLOY_CHECK_TRUE(inspect(rw, Entity{EntityKind::Body, 3}).empty());
+    MALLOY_CHECK_TRUE(inspect(rw, Entity{EntityKind::Plane, 1}).empty());
+    MALLOY_CHECK_TRUE(inspect(rw, Entity{EntityKind::Spring, 0}).empty());
+    MALLOY_CHECK_TRUE(inspect(sw, Entity{EntityKind::Spring, 1}).empty());
+    MALLOY_CHECK_TRUE(inspect(sw, Entity{EntityKind::Body, 2}).empty());
+    return 0;
+}
+
+int test_history()
+{
+    MALLOY_CHECK_EQ(History(0).interval(), std::uint64_t{1});
+    MALLOY_CHECK_EQ(History(2048).interval(), std::uint64_t{1});
+    MALLOY_CHECK_EQ(History(2049).interval(), std::uint64_t{2});
+    MALLOY_CHECK_EQ(History(100000000).interval(), std::uint64_t{48829});
+    MALLOY_CHECK_TRUE(History(12000).due(12));
+    MALLOY_CHECK_FALSE(History(12000).due(13));
+
+    // A vector becomes four channels; text becomes none; a value that appears
+    // later has a gap before it, and a non-finite one is a gap.
+    History h{10};
+    const auto rows = [](Real energy, std::optional<Real> late) {
+        std::vector<Quantity> out{scalar("E", dimension::energy, energy),
+                                  vector("p", dimension::momentum, Vec3{3, 0, energy})};
+        out.push_back(late ? scalar("P", dimension::pressure, *late) : text("P", "not yet"));
+        return out;
+    };
+    h.record(0, 0.0, rows(4, {}));
+    h.record(1, 0.5, rows(-4, 7.0));
+    h.record(1, 0.5, rows(99, 99.0)); // the same tick again changes nothing
+    h.record(0, 0.0, rows(99, 99.0)); // nor does an earlier one
+    h.record(2, 1.0, rows(std::numeric_limits<Real>::infinity(), {}));
+    MALLOY_CHECK_TRUE(h.ticks() == (std::vector<std::uint64_t>{0, 1, 2}));
+    MALLOY_CHECK_TRUE(h.times() == (std::vector<Real>{0.0, 0.5, 1.0}));
+    std::vector<std::string> names;
+    for (const History::Channel& c : h.channels())
+    {
+        names.push_back(c.label);
+        MALLOY_CHECK_EQ(c.values.size(), std::size_t{3});
+    }
+    MALLOY_CHECK_TRUE(names ==
+                      (std::vector<std::string>{"E", "p X", "p Y", "p Z", "p magnitude", "P"}));
+    MALLOY_CHECK_NEAR(h.channels()[0].values[1], -4.0, 0.0);
+    MALLOY_CHECK_TRUE(std::isnan(h.channels()[0].values[2]));
+    MALLOY_CHECK_NEAR(h.channels()[4].values[1], 5.0, 1e-15);
+    MALLOY_CHECK_TRUE(h.channels()[4].dimension == dimension::momentum);
+    MALLOY_CHECK_TRUE(std::isnan(h.channels()[5].values[0]));
+    MALLOY_CHECK_NEAR(h.channels()[5].values[1], 7.0, 0.0);
+    MALLOY_CHECK_TRUE(std::isnan(h.channels()[5].values[2]));
+
+    // Thinning: bounded, the first and latest samples kept, still in order, and
+    // every sample still the value of its own tick.
+    History small{10, 8};
+    for (std::uint64_t tick = 0; tick <= 1000; ++tick)
+    {
+        small.record(tick, 0.25 * static_cast<Real>(tick),
+                     {scalar("E", dimension::energy, 2.0 * static_cast<Real>(tick) + 1)});
+        MALLOY_CHECK_TRUE(small.size() <= 8);
+        MALLOY_CHECK_EQ(small.ticks().front(), std::uint64_t{0});
+        MALLOY_CHECK_EQ(small.ticks().back(), tick);
+        MALLOY_CHECK_TRUE(tick < 7 || small.size() >= 5);
+        if (tick > 0)
+        {
+            // The sample before the newest survives the thinning that made room.
+            MALLOY_CHECK_EQ(small.ticks()[small.size() - 2], tick - 1);
+        }
+    }
+    for (std::size_t i = 0; i < small.size(); ++i)
+    {
+        const Real tick = static_cast<Real>(small.ticks()[i]);
+        MALLOY_CHECK_TRUE(i == 0 || small.ticks()[i - 1] < small.ticks()[i]);
+        MALLOY_CHECK_NEAR(small.times()[i], 0.25 * tick, 0.0);
+        MALLOY_CHECK_NEAR(small.channels()[0].values[i], 2 * tick + 1, 0.0);
+    }
+    small.clear();
+    MALLOY_CHECK_EQ(small.size(), std::size_t{0});
+    MALLOY_CHECK_TRUE(small.channels().empty());
+    small.record(0, 0.0, {});
+    MALLOY_CHECK_EQ(small.size(), std::size_t{1});
+    return 0;
+}
+} // namespace
+
+int front_end_tests()
+{
+    return test_numbers() != 0 || test_units() != 0 || test_loading() != 0 ||
+                   test_descriptions() != 0 || test_template_list() != 0 || test_seed() != 0 ||
+                   test_readouts() != 0 || test_parameters() != 0 || test_inspector() != 0 ||
+                   test_history() != 0
+               ? 1
+               : 0;
+}

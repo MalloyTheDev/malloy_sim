@@ -40,8 +40,8 @@ shipped.
 
 Being on this list means "not before its milestone", not "unwanted". Rendering
 in 3D, with the windowing, input and camera that come with it, had its
-milestone in M41 (raylib, the viewer only, ADR 0012). A GUI, UI and UX are
-planned, behind their own milestone
+milestone in M41 (raylib, the viewer only, ADR 0012). A GUI over the viewer is
+authorized and under way, within its scope report
 ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)); install and
 export rules would arrive if and when packaging the libraries for other projects
 is started ([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)). The
@@ -53,7 +53,7 @@ longer scope creep: config files (the scenario format, M7), collision geometry
 and has since given every domain a 3D form, quaternions, the inertia tensor as a
 construction step, and 3D contact geometry (M20 to M34), and M40 added the
 per-point contact solver, and M41 the real-time viewer. What remains of 3D,
-immovable 3D bodies and further viewer and GUI features among it, is still
+immovable 3D bodies and viewer and GUI features beyond #81 among it, is still
 gated, and each piece needs its own milestone (`CLAUDE.md` rule 6,
 `docs/07_POST_M5_ROADMAP.md`).
 

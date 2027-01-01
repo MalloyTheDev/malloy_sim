@@ -70,13 +70,25 @@ Not responsible for semantic validation (that stays in each domain's own `World:
 
 Since M41 it also holds the RUN LAYER (`include/malloy/scenario/run.hpp`): a `make_<type>_world(const Scenario&)` per scenario type, a plain readout struct and `readout()` per world, and `report_line()`, the exact line the terminal app prints. Both front ends call it, each with its own switch over the type (ADR 0006, ADR 0012); there is no base class, variant or registry.
 
+Since part one of the GUI milestone ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)) the run layer also has what a front end that stays open needs, as plain functions and values with no window and no toolkit:
+
+- `load.hpp`: `load_scenario_file()` parses a file, refuses an empty one, and builds and validates the world it declares before any caller replaces a run with it; the names of the types and domains.
+- `templates.hpp`: finds the `*.scn` files in a folder and describes each from its opening comment, which the parser skips.
+- `quantity.hpp`: readouts and parameters as labelled rows, with the one place a unit is spelled (`unit_label()`), the number format for reading and the exact one for copying.
+- `inspect.hpp`: the rows of one object of a 3D world, named by kind and index, never by a pointer, since a step swaps the world's buffers.
+- `history.hpp`: a run's readouts over time for a plot, at most 4096 samples. It is handed values and never sees a world.
+
+Not responsible for layout, colour, input, or which object is selected.
+
 ## `malloy_view3d`
 
-The 3D render model (M41), the sibling of `malloy_ascii`. Responsible for turning a 3D world's state into final world-space primitives (spheres, oriented boxes with their corners, plane patches, segments, points, arrows) and triangle meshes, fitting a camera to a frame (grow-only, with context such as walls and ground never enlarging the fit), projecting points for tests, and pacing fixed steps against a wall clock. Not responsible for any graphics library, window, input or drawing, and it never changes a world (a lock-step test pins that).
+The 3D render model (M41), the sibling of `malloy_ascii`. Responsible for turning a 3D world's state into final world-space primitives (spheres, oriented boxes with their corners, plane patches, segments, points, arrows) and triangle meshes, fitting a camera to a frame (grow-only, with context such as walls and ground never enlarging the fit), projecting points for tests, and pacing fixed steps against a wall clock. Since part one of #81 it also answers which object of a frame is under the pointer (`pick()`), gives the outline that marks a selected one (`outline()`) and the directions of a corner axis marker (`view_axes()`), all in `pick.hpp`. Not responsible for any graphics library, window, input or drawing, and it never changes a world (a lock-step test pins that).
 
 ## `malloy_viewer`
 
 The real-time 3D viewer (M41, ADR 0012), an executable and the only target that uses a graphics library (raylib, in `apps/viewer/window.cpp` alone). Draws the five 3D types, refuses 2D ones, stops at the scenario's `steps`, and restarts by rebuilding the world from the parsed scenario. Not responsible for physics, geometry (that is `malloy_view3d`) or world building (the run layer).
+
+Since part one of #81 its run controls are `apps/viewer/run.hpp`: `viewer::Run<World>`, a template over the concrete world, owns the world, the tick, the pacer, the trails and the plot samples, and offers play, pause, step, reset and speed. It includes no window, input or graphics header, so `malloy_viewer_tests` builds it without raylib. The GUI toolkit, when it is added, is confined to this executable like raylib (ADR 0017); it is not in the build yet.
 
 ## `malloy_ascii`
 

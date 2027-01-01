@@ -1,0 +1,130 @@
+#pragma once
+
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+#include <malloy/math/quat.hpp>
+#include <malloy/math/real.hpp>
+#include <malloy/math/vec3.hpp>
+#include <malloy/scenario/run.hpp>
+
+// Physical quantities as a person reads them (issue #81, docs/11 section 6): a
+// label, a value and a unit. A front end lays out the rows it is handed, so the
+// wording, the units and the number format are in one place, tested without a
+// window.
+namespace malloy::scenario
+{
+// A dimension as powers of the world's base units of mass (M), length (L),
+// charge (Q) and time (T). `radian` marks an angular velocity, whose unit is
+// written rad / T although a radian is dimensionless.
+struct Dimension
+{
+    int mass{0};
+    int length{0};
+    int charge{0};
+    int time{0};
+    bool radian{false};
+
+    bool operator==(const Dimension&) const = default;
+};
+
+namespace dimension
+{
+inline constexpr Dimension none{};
+inline constexpr Dimension mass{1, 0, 0, 0};
+inline constexpr Dimension length{0, 1, 0, 0};
+inline constexpr Dimension charge{0, 0, 1, 0};
+inline constexpr Dimension time{0, 0, 0, 1};
+inline constexpr Dimension velocity{0, 1, 0, -1};
+inline constexpr Dimension angular_velocity{0, 0, 0, -1, true};
+inline constexpr Dimension acceleration{0, 1, 0, -2};
+inline constexpr Dimension momentum{1, 1, 0, -1}; // and impulse
+inline constexpr Dimension angular_momentum{1, 2, 0, -1};
+inline constexpr Dimension inertia{1, 2, 0, 0};
+inline constexpr Dimension force{1, 1, 0, -2};
+inline constexpr Dimension energy{1, 2, 0, -2}; // torque, heat, and temperature (k_B = 1)
+inline constexpr Dimension pressure{1, -1, 0, -2};
+inline constexpr Dimension stiffness{1, 0, 0, -2};
+inline constexpr Dimension damping{1, 0, 0, -1};
+inline constexpr Dimension gravitational_constant{-1, 3, 0, -2};
+inline constexpr Dimension coulomb_constant{1, 3, -2, -2};
+inline constexpr Dimension electric_field{1, 1, -1, -2};
+inline constexpr Dimension magnetic_field{1, 0, -1, -1};
+} // namespace dimension
+
+// The one place a unit is spelled. No scenario declares its units yet, so every
+// label is in the base-unit symbols of a normalized world ("M L^2 / T^2"); when
+// a declaration exists (issue #107) this function is what reads it. A quantity
+// with no dimension reads "dimensionless".
+std::string unit_label(const Dimension& dimension);
+
+// A value for reading: six significant digits, in fixed notation from 0.001 up
+// to 1,000,000 with trailing zeros dropped, and in scientific notation with five
+// digits after the point outside that range. The range is judged after rounding,
+// so 999999.7 reads 1.00000e+06. Zero of either sign reads 0; an infinity or a
+// NaN reads "Non-finite". The same in every locale.
+std::string format_number(math::Real value);
+
+// A value for copying: the shortest text that reads back as the same double.
+std::string format_exact(math::Real value);
+
+// One row. It holds either numbers (one for a scalar, X Y Z for a vector, W X Y
+// Z for a quaternion) or, when `components` is empty, `text`: a count, a name,
+// or the reason there is no number.
+struct Component
+{
+    const char* axis{""}; // "X", "Y", "Z", "W", or "" for a scalar
+    math::Real value{0.0};
+};
+
+struct Quantity
+{
+    std::string label;
+    Dimension dimension{};
+    std::vector<Component> components;
+    std::string text;
+    std::string note; // what the quantity includes, for a tooltip; may be empty
+
+    bool has_value() const { return !components.empty(); }
+};
+
+Quantity scalar(std::string label, const Dimension& dimension, math::Real value,
+                std::string note = {});
+Quantity vector(std::string label, const Dimension& dimension, const math::Vec3& value,
+                std::string note = {});
+Quantity quaternion(std::string label, const math::Quat& value, std::string note = {});
+Quantity text(std::string label, std::string value, std::string note = {});
+
+// The system readouts of each 3D type, in the order and wording of docs/11
+// section 6.4. A pressure or first speed that does not exist yet is a row that
+// says why; a wall that is not thermal has no heat row.
+std::vector<Quantity> quantities(const NBody3DReadout& r);
+std::vector<Quantity> quantities(const Particle3DReadout& r);
+std::vector<Quantity> quantities(const Rigid3DReadout& r);
+std::vector<Quantity> quantities(const Spring3DReadout& r);
+std::vector<Quantity> quantities(const Charge3DReadout& r);
+
+// The impulse each of the six walls has delivered since the start.
+std::vector<Quantity> wall_impulses(const particles::ParticleWorld3D& world);
+
+// What a 3D scenario file set, or left at its default: the timestep, the run
+// length, and the settings of its own type (docs/11 section 7.3). Empty for a
+// 2D scenario.
+std::vector<Quantity> parameters(const Scenario& scenario);
+
+// The seed as an exact integer, with the reason when nothing draws from it:
+// "42", "42 (not used: no thermal walls)", or "not used" for a type that has
+// no random numbers.
+std::string seed_text(const Scenario& scenario);
+
+// Rows as text for the clipboard, one value a line, in full precision with its
+// unit: "Position (world) X: 0.1 L".
+std::string copy_text(std::span<const Quantity> rows);
+
+// What it takes to reach this state again, for the clipboard: the file, its
+// type, the fixed timestep, the steps, the seed and the tick.
+std::string run_details(const Scenario& scenario, const std::string& file_name,
+                        std::uint64_t tick);
+} // namespace malloy::scenario

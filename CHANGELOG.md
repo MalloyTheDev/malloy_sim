@@ -112,6 +112,61 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- Issue #81, part one of the GUI: everything that needs no toolkit. This is not
+  a GUI yet. No toolkit code is added, and the viewer's window has no new
+  panel or control.
+  - **Loading** (`malloy/scenario/load.hpp`). `load_scenario_file()` parses a
+    file, refuses an empty one, and builds and validates the world it declares,
+    so a front end can keep its current run until the new one is known to
+    start. The viewer now loads through it.
+  - **Templates** (`templates.hpp`). `list_templates()` finds the scenario
+    files in a folder, grouped by domain, each described by its own opening
+    comment. At most 64 KiB is read for a description, and control characters
+    in it become spaces. A file that does not parse stays in the list with its
+    error.
+  - **Quantities** (`quantity.hpp`). Readouts, scenario parameters and wall
+    impulses as labelled rows. One function spells every unit, in normalized
+    base units such as `M L^2 / T^2`. One format is for reading (six
+    significant digits) and one for copying (reads back as the same double).
+  - **Inspector values** (`inspect.hpp`). The rows of one body, particle,
+    charge, node, spring or ground plane, named by kind and index.
+  - **Plot history** (`history.hpp`). Every readout from tick 0, at most 4096
+    samples. The viewer does not record it yet, since nothing draws a plot.
+  - **Picking** (`malloy/view3d/pick.hpp`). Which object is under the pointer,
+    the outline that marks a selected one, and the directions for an axis
+    marker. Not connected to the window yet.
+  - **Run controls** (`apps/viewer/run.hpp`). Play, pause, step, reset and
+    speed moved out of the viewer's `main.cpp` into a class with no window.
+  - **What changes on screen.** The viewer's text line shows time in the new
+    number format, speed as `4x` and not `x4`, and the state as "Ready",
+    "Running", "Paused", "Finished" or "Failed". Keys, exit codes and printed
+    output are as they were.
+  - **Tests.** A new executable, `malloy_viewer_tests`, builds the run controls
+    without raylib; CTest runs 47 tests. The tests pin that:
+    - for one template of each 3D type, a run that is stepped, played, paused,
+      sped up, slowed down and reset matches a plain loop bit for bit wherever
+      the two are compared, its last state included, and prints the same lines;
+    - a reset restores the thermal walls' generator and the rigid warm start;
+    - a failed step holds the last good state, and an index still reads the
+      right body after it;
+    - a pick agrees with `project()` and with triangles tested in screen space,
+      at the right depth, whatever the order of the frame's lists;
+    - clicking the centre of any object in any 3D template finds it or
+      something nearer;
+    - numbers format correctly on both sides of each boundary, and the same
+      under a locale with a decimal comma; the largest 64-bit seed is shown in
+      full;
+    - each way a file can fail to load has its own status, and all ten types
+      are validated by their own world;
+    - thinning a plot keeps the first and latest samples, and every sample
+      keeps its own tick.
+  - **Mutation testing.** 150 defects were applied. In `pick.cpp`, 71: 70 were
+    caught, and one was equivalent (without the check that the pointer's y is
+    finite, every later comparison refuses a NaN anyway). In the run layer's new
+    sources and `run.hpp`, 79: all were caught, after earlier rounds left
+    gaps that new checks closed, among them swapped wall heats, copied
+    text rounded for reading, and a single step that no plot recorded.
+
 - Issue #47: M28's constant applied force could not be set from a scenario.
   - **The key.** `force <fx> <fy> <fz>` for `type rigid3d` sets it, read
     exactly as `torque` is: one world-frame force on every body, and a later
@@ -163,6 +218,15 @@ All notable changes to MalloySim are recorded here. The format follows
   it found the crash in 19 seconds.
 
 ### Documentation
+
+- Issue #81. ADR 0017 records the GUI toolkit, Dear ImGui through rlImGui,
+  chosen by the owner on 2027-01-01. Numbers 0014 to 0016 stay reserved by
+  open issues, and docs/00 and docs/08 now say ADRs 0001-0017. The scope
+  report is `docs/research/issue-81/SCOPE.md`. docs/11 is brought in line with
+  what was built: plots keep every readout from tick 0, an object around the
+  eye is not picked, and switching scenarios is described. CLAUDE.md, the
+  README and docs/00, 03, 05, 07, 08 and 09 say the GUI is under way and not
+  finished.
 
 - Milestones are planned by the project lead without per-milestone owner
   approval. CLAUDE.md, docs/07, docs/08 and ADR 0013 no longer require the

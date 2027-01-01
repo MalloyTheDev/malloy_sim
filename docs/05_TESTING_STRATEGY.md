@@ -36,10 +36,11 @@ executables themselves.
 
 ## Test executable layout
 
-All fifteen exist and pass (one per module, the render model's
+All sixteen exist and pass (one per module, the render model's
 `malloy_view3d_tests` among them, plus `malloy_quat_tests` for the quaternion
-half of `malloy_math` and `malloy_layering_tests`, which checks the build graph
-against the module boundaries):
+half of `malloy_math`, `malloy_viewer_tests` for the viewer's own logic, and
+`malloy_layering_tests`, which checks the build graph against the module
+boundaries):
 
 ```text
 malloy_view3d_tests
@@ -56,6 +57,7 @@ malloy_particles_tests
 malloy_rigid_tests
 malloy_springs_tests
 malloy_charges_tests
+malloy_viewer_tests
 malloy_layering_tests
 ```
 
@@ -63,6 +65,10 @@ Each domain's one executable covers both of its dimensions: the 3D worlds live
 in their domain's library (ADR 0009), so their tests do too.
 
 Each test executable should return 0 on success, return nonzero on failure, print useful failure messages, and link only the module it tests.
+
+`malloy_viewer_tests` is the one that tests part of an app. It builds the
+viewer's run controls (`apps/viewer/run.hpp`) without raylib, so it runs in
+every build, with the viewer or without it.
 
 CTest also runs sixteen app checks, registered after the executables are
 counted (`CMakeLists.txt`). Each goes through `cmake/run_app_check.cmake`,
@@ -91,6 +97,29 @@ runs on the Linux CI job under Xvfb and Mesa; the render model itself is unit
 tested in `malloy_view3d_tests` without any graphics library. Input, window
 resizing and display scaling are checked by hand, not by CTest; the M41 record
 of those checks is in `CHANGELOG.md` ([M41], Verified after merge).
+
+That makes 47 CTest tests with the viewer built: 16 executables, sixteen app
+checks and fifteen viewer checks.
+
+## What part one of the GUI (#81) is tested against
+
+Nothing here needs a window, and each expected answer comes from something
+other than the code under test:
+
+- **Run controls** (`malloy_viewer_tests`). One template of each 3D type is
+  stepped, played, paused, sped up, slowed down, reset and played to the end.
+  Each state compared is the one a plain loop with no viewer code reaches, bit
+  for bit, and the printed lines are the same. Separate tests cover the state
+  `bodies()` does not show (the thermal walls' generator and the rigid warm
+  start), a step that fails, `--stop-at`, a stall, and trails.
+- **Picking and outlines** (`malloy_view3d_tests`). Picking casts a ray, so the
+  tests never do: they use `project()` and triangles tested in screen space.
+  Every 3D template is also picked from its default view.
+- **Loading, template list, quantities, inspector and plot history**
+  (`malloy_scenario_tests`, `front_end_tests.cpp`). Number formats are checked
+  on both sides of each boundary and after rounding onto it, units against the
+  tables in `docs/11`, and every shipped template must load and have a
+  description.
 
 ## Test helpers
 

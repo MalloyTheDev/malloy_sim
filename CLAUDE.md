@@ -58,8 +58,8 @@ their mass and inertia can be computed from geometry (M25), for spheres, boxes
 and arbitrary triangle meshes (M27) assembled into compound bodies (M26). All
 five domains now have a 3D form as well as a 2D one, and any two 3D primitives
 collide. Rendering landed in M41 (below); what remains of the 3D arc is
-immovable 3D bodies (#74) and the GUI (#81), each its own milestone, and quantum
-stays separate.
+immovable 3D bodies (#74) and the GUI (#81, under way), each its own milestone,
+and quantum stays separate.
 
 Quantum remains a further destination and has not started
 (`docs/decisions/0009-three-dimensions-are-the-destination.md`).
@@ -69,8 +69,12 @@ M41 (issue #80, ADR 0012) added real-time rendering as a separate front end:
 `malloy_viewer` draws the five 3D types with raylib 6.0 (pinned by SHA-256),
 over two pure layers it shares with the terminal app, the run layer
 (`include/malloy/scenario/run.hpp`) and the render model (`malloy_view3d`). The
-GUI, UI and UX (issue #81) are a planned front-end milestone, not yet
-authorized, to be built over the same layers.
+GUI (issue #81) is being built over the same layers. The owner authorized it on
+2027-01-01 and chose its toolkit, Dear ImGui through rlImGui, for
+`malloy_viewer` only (ADR 0017). Part one, everything that needs no toolkit, is
+in; the toolkit and the window are not, so there is no GUI yet. Run parameters
+are read-only in it unless the owner decides otherwise (`docs/11_GUI_SPEC.md`,
+`docs/research/issue-81/SCOPE.md`).
 
 **Its libraries are foundations.** The domain libraries are meant to be reused
 as the base of other science projects, linked on their own. That is one more
@@ -174,9 +178,10 @@ history rewrites, disabling security controls, branch-protection changes, and
 hard-to-reverse decisions about public APIs, file formats or architecture.
 Proposed ADRs still need the owner's decision before they are accepted.
 
-Do not start any further milestone (M42 or later) unless the project lead has
-planned it, and then work only on that one milestone at a time. The all-in-one
-goal does not
+The milestone under way is the GUI (#81). It has no number until it is complete.
+
+Do not start any further milestone unless the project lead has planned it, and
+then work only on that one milestone at a time. The all-in-one goal does not
 license building ahead: it is reached one finished domain at a time.
 
 ## M1-M5 order (all complete)
@@ -192,7 +197,7 @@ M5: terminal N-body demo               [done]
 ## Rules
 
 1. Do not jump ahead; work one milestone at a time.
-2. Rendering exists since M41 and lives ONLY in `malloy_viewer` (`apps/viewer`): no library links a graphics library or includes its headers, which `malloy_layering_tests` enforces. The viewer reads world state between fixed steps and never changes it; geometry comes from `malloy_view3d` and world building from the run layer (ADR 0012). The GUI, UI and UX are their own milestone (#81). Terminal-first remains the build ORDER: physics is proven through the terminal app and the tests, without a window, before it is shown.
+2. Rendering exists since M41 and lives ONLY in `malloy_viewer` (`apps/viewer`): no library links a graphics library or includes its headers, which `malloy_layering_tests` enforces. The viewer reads world state between fixed steps and never changes it; geometry comes from `malloy_view3d` and world building from the run layer (ADR 0012). The GUI is its own milestone (#81, under way); its toolkit is confined to `malloy_viewer` in the same way (ADR 0017). Terminal-first remains the build ORDER: physics is proven through the terminal app and the tests, without a window, before it is shown.
 3. Do not add ECS (wait for real access-pattern pressure).
 4. Collision geometry landed in M9, non-rotational contact response in M10, rotational (rigid-body) contact response in M14, halfplanes in M16, and Coulomb friction in M17. M22 added the first 3D collision, `collide::Sphere` against `collide::Plane3`, with a normal-impulse response, M23 added Coulomb friction to it (a sphere rolls without slipping at 5/7 of its sliding speed), and M24 added sphere-against-sphere collisions. M30 added `collide::Box3` against a plane (an oriented box's penetrating corners, resolved as one centroid contact), so a box can rest and tumble on the ground, and M33 added box-against-box in 3D by the separating-axis test (`collide::overlaps`/`contact(Box3, Box3)`), and its clipped contact manifold (`collide::contacts(Box3, Box3)`) is resolved as one contact at the manifold's centroid (a bounce, not a stack; a single face-corner contact until the review pass after M37, which invented torque on head-on hits). M34 added box-against-sphere in 3D (`collide::contact(Box3, Sphere)`, the box's nearest point to the sphere centre), so every 3D movable pair now collides. M36 added box-against-box in 2D (`collide::Obb2` and its SAT), so 2D body against body is disc-disc or box-box, and M37 added a 2D box against a `Halfplane` ground (the 2D sibling of M30, penetrating corners reduced to one centroid contact), so boxes rest on the floor in both dimensions; box against disc in 2D is still deferred, and since issue #48 a 2D file that mixes a box with a disc that collides is refused at load. M40 replaced every single-contact reduction described above: each rigid world now solves EVERY manifold point with its own per-point iterative solver (ADR 0011), in 2D and 3D, so a box comes to rest and short stacks stand. The collide layer gained margin-aware (speculative) queries for it, and the 3D box-box SAT prefers a face axis over an edge axis within 5 per cent, adopted only with a randomized proof that no contact point leaves either box (the defect that removed an earlier version in issue #22). M35 gave particle contacts Coulomb friction (a tangential impulse clamped to the normal one, in 2D and 3D, for particle/particle and particle/wall), so they are no longer normal-only; a particle has no orientation, so it imparts no spin.
 5. Rigid bodies landed in M11, gained contact response in M14, a uniform gravity field in M15, and Coulomb friction in M17. Friction is a contact impulse clamped to the normal impulse, not a persistent force; since M40 it is accumulated PER POINT and clamped to friction times that point's accumulated normal impulse (in 3D a disc projected in the tangent effective-mass metric). The M40 solver is a per-step list of plain structs local to each world, warm-started from the last step's impulses, which are world state rolled back with the bodies; there is no Constraint type and no solver interface (ADR 0011). Gravity is a setting applied as an acceleration, not a force. M21 added a constant applied TORQUE and M28 a constant applied FORCE, each a single constant SETTING applied as forcing (F/m for the force, one kick a step for the torque, issue #88), NOT a force/torque ACCUMULATOR: do not add an accumulator that sums many force producers, or persistent per-body forces, to `malloy_rigid` until their dedicated milestone.
@@ -204,7 +209,7 @@ M5: terminal N-body demo               [done]
 11. Do not create speculative abstractions.
 12. Do not create `ISimulation`, `WorldBase`, `Engine`, `Scheduler`, `EventBus`, `ServiceLocator`, or plugin systems. All-in-one is reached with concrete worlds and a dispatch key, never with a base class.
 13. Keep `malloy_sim_core` tiny. Adding a domain must not grow it.
-14. Keep both front ends dumb (the terminal app and, since M41, the viewer). World building, readouts and the report line live in the run layer (`malloy_scenario`, `run.hpp`) and every piece of geometry in `malloy_view3d`, so nothing a later GUI would need lives only in an app.
+14. Keep both front ends dumb (the terminal app and, since M41, the viewer). World building, readouts and the report line live in the run layer (`malloy_scenario`, `run.hpp`), with loading, units, number formats, the inspector's values and plot samples beside them (#81), and every piece of geometry, picking included, in `malloy_view3d`, so nothing the GUI needs but its run controls (`apps/viewer/run.hpp`) lives only in an app.
 15. Put reusable physics logic in libraries, not in `main.cpp`.
 16. A domain is not done until it has validation, an invariant checked by tests, malformed-input tests, and at least one scenario template.
 17. `SpringWorld` is a local composition boundary, not the engine-wide force architecture (`docs/decisions/0008-spring-world-is-a-local-composition-boundary.md`). Do not generalise it into a shared force-provider API until several genuinely different force producers exist. If a third domain independently needs the same translational integration path, reassess extracting a shared integrator.

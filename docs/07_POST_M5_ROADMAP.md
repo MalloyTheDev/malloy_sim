@@ -73,9 +73,14 @@ M41 - real-time 3D rendering                [done]
 
 ## What is next: milestone candidates
 
-Nothing is scheduled. The candidates for the next milestones are open GitHub
-issues labelled `milestone candidate`, each with a scope sketch; none is
-started until the project lead plans it, and it gets a number only then.
+One milestone is under way: the GUI over the viewer
+([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)), authorized on
+2027-01-01. Its first part, everything that needs no toolkit, is in the
+repository (`CHANGELOG.md`, [Unreleased]); the toolkit and the window are not.
+
+The candidates for the milestones after it are open GitHub issues labelled
+`milestone candidate`, each with a scope sketch; none is started until the
+project lead plans it, and it gets a number only then.
 
 | Issue | Candidate | Track |
 |---|---|---|
@@ -87,7 +92,6 @@ started until the project lead plans it, and it gets a number only then.
 | [#79](https://github.com/MalloyTheDev/malloy_sim/issues/79) | a uniform-grid broadphase for the particle domain | 3 |
 | [#78](https://github.com/MalloyTheDev/malloy_sim/issues/78) | uniform gravity for spring networks | 1 |
 | [#64](https://github.com/MalloyTheDev/malloy_sim/issues/64) | one shared `# check` evaluator for the tests and the app | 2 |
-| [#81](https://github.com/MalloyTheDev/malloy_sim/issues/81) | a GUI, UI and UX over the rendering | 4 |
 | [#82](https://github.com/MalloyTheDev/malloy_sim/issues/82) | package the libraries for reuse by other projects (ADR 0013, proposed: after its correctness gate) | 2 |
 | [#85](https://github.com/MalloyTheDev/malloy_sim/issues/85) | a rigid broadphase and a runtime contact-work budget, so large rigid scenes run | 4 |
 
@@ -139,8 +143,9 @@ After the gates, work is scheduled by dependency, not in a fixed sequence:
   separate approval.
 
 **The GUI** ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)) is
-not scheduled by ADR 0013. It is an application milestone that needs its own
-authorization.
+not scheduled by ADR 0013. It is an application milestone that needed its own
+authorization, and the owner gave it on 2027-01-01 with the choice of toolkit
+(ADR 0017). Its scope report is `docs/research/issue-81/SCOPE.md`.
 
 **Every candidate is classified first:**
 
@@ -344,7 +349,7 @@ box against a sphere                    [done, M34: the box's nearest point to t
 immovable 3D bodies                     [candidate, #74]
 a per-point iterative contact solver    [done, M40: resting boxes and short stacks, ADR 0011]
 rendering in 3D         [done, M41: malloy_viewer over the run layer and malloy_view3d, ADR 0012]
-a GUI, UI and UX        [candidate, #81: after rendering, each its own milestone]
+a GUI, UI and UX        [under way, #81: part one is in; the toolkit (ADR 0017) and the window are not]
 ```
 
 M19 took the first step and deliberately took the smallest one. N-body is the
@@ -377,12 +382,12 @@ world as an orthographic flattening onto the xy plane, and since M41 the viewer
 draws it in 3D.
 
 M41 provides the existing 3D viewer; further 3D, viewer and GUI capabilities
-remain milestone-gated. Nothing more is added before its own milestone, and the
-2D types stay supported (`CLAUDE.md` rule 6). M41 chose raylib 6.0 and confined it to
-the viewer (ADR 0012); the GUI, UI and UX would be built over the same run
-layer and render model, each its own milestone. The simulation
-libraries stay free of any graphics dependency, so the rendering consumes them
-the way another project would.
+remain milestone-gated. Nothing more is added before its own milestone, and
+the 2D types stay supported (`CLAUDE.md` rule 6). M41 chose raylib 6.0 and
+confined it to the viewer (ADR 0012); the GUI (#81) is being built over the
+same run layer and render model, with its toolkit confined to the viewer too
+(ADR 0017). The simulation libraries stay free of any graphics dependency, so
+the rendering consumes them the way another project would.
 
 ## Track 5: separate
 

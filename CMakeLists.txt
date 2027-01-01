@@ -122,6 +122,11 @@ target_link_libraries(malloy_nbody
 add_library(malloy_scenario STATIC
     src/scenario/scenario.cpp
     src/scenario/run.cpp
+    src/scenario/load.cpp
+    src/scenario/templates.cpp
+    src/scenario/quantity.cpp
+    src/scenario/inspect.cpp
+    src/scenario/history.cpp
 )
 add_library(malloy::scenario ALIAS malloy_scenario)
 target_include_directories(malloy_scenario PUBLIC include)
@@ -162,6 +167,7 @@ target_link_libraries(malloy_ascii
 add_library(malloy_view3d STATIC
     src/view3d/view3d.cpp
     src/view3d/mesh.cpp
+    src/view3d/pick.cpp
 )
 add_library(malloy::view3d ALIAS malloy_view3d)
 target_include_directories(malloy_view3d PUBLIC include)
@@ -184,6 +190,7 @@ if(MALLOY_BUILD_TESTS)
     # through malloy_scenario, as the scenario tests do.
     add_executable(malloy_view3d_tests
         tests/view3d/view3d_tests.cpp
+        tests/view3d/pick_tests.cpp
     )
 
     target_include_directories(malloy_view3d_tests
@@ -431,6 +438,7 @@ if(MALLOY_BUILD_TESTS)
 
     add_executable(malloy_scenario_tests
         tests/scenario/scenario_tests.cpp
+        tests/scenario/front_end_tests.cpp
     )
 
     target_include_directories(malloy_scenario_tests
@@ -561,6 +569,35 @@ if(MALLOY_BUILD_TESTS)
     )
 
     add_test(NAME malloy_charges_tests COMMAND malloy_charges_tests)
+
+    # The viewer's own logic (issue #81), the part that needs no window: the run
+    # controls. Built without raylib, so it runs in every build, and so a
+    # graphics header cannot creep into these files.
+    add_executable(malloy_viewer_tests
+        tests/viewer/run_tests.cpp
+        apps/viewer/picture.cpp
+    )
+
+    target_include_directories(malloy_viewer_tests
+        PRIVATE
+            tests
+            apps/viewer
+    )
+
+    target_link_libraries(malloy_viewer_tests
+        PRIVATE
+            malloy::scenario
+            malloy::view3d
+            malloy::project_options
+            malloy::project_warnings
+    )
+
+    target_compile_definitions(malloy_viewer_tests
+        PRIVATE
+            MALLOY_SCENARIO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenarios"
+    )
+
+    add_test(NAME malloy_viewer_tests COMMAND malloy_viewer_tests)
 
     # Issue #13: the module graph is enforced at link time and nowhere else,
     # because every module puts the whole include/ tree on its consumers'

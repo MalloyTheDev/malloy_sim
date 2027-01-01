@@ -28,7 +28,6 @@
 
 #include <algorithm>
 #include <charconv>
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -39,14 +38,18 @@
 #include <string>
 #include <string_view>
 #include <system_error>
-#include <type_traits>
+#include <utility>
 #include <vector>
 
+#include <malloy/scenario/load.hpp>
+#include <malloy/scenario/quantity.hpp>
 #include <malloy/scenario/run.hpp>
 #include <malloy/scenario/scenario.hpp>
+#include <malloy/scenario/templates.hpp>
 #include <malloy/view3d/view3d.hpp>
 
 #include "picture.hpp"
+#include "run.hpp"
 #include "self_test.hpp"
 #include "window.hpp"
 
@@ -209,40 +212,6 @@ std::optional<Options> parse_options(int argc, char** argv)
     return options;
 }
 
-const char* type_name(ScenarioType type)
-{
-    switch (type)
-    {
-    case ScenarioType::NBody:
-        return "nbody";
-    case ScenarioType::Particles:
-        return "particles";
-    case ScenarioType::Rigid:
-        return "rigid";
-    case ScenarioType::Springs:
-        return "springs";
-    case ScenarioType::Charges:
-        return "charges";
-    case ScenarioType::NBody3D:
-        return "nbody3d";
-    case ScenarioType::Rigid3D:
-        return "rigid3d";
-    case ScenarioType::Charges3D:
-        return "charges3d";
-    case ScenarioType::Springs3D:
-        return "springs3d";
-    case ScenarioType::Particles3D:
-        return "particles3d";
-    }
-    return "unknown";
-}
-
-std::string file_name(const std::string& path)
-{
-    const std::size_t slash = path.find_last_of("/\\");
-    return slash == std::string::npos ? path : path.substr(slash + 1);
-}
-
 // The bounding sphere of what a frame draws but does not frame (ground,
 // walls, field arrows), so the clip planes never cut the context off. It goes
 // through the render model's own fit_bounds by presenting the context as
@@ -280,164 +249,61 @@ std::optional<view3d::Bounds> context_bounds(const view3d::Frame& frame)
     return view3d::fit_bounds(context);
 }
 
-std::string speed_label(int exponent)
-{
-    std::ostringstream out;
-    if (exponent >= 0)
-    {
-        out << 'x' << (1 << exponent);
-    }
-    else
-    {
-        out << "x1/" << (1 << -exponent);
-    }
-    return out.str();
-}
-
-// One run of one concrete world type. A template over the world, not a base
-// class: the five 3D worlds share nothing but step(), validate() and the
-// run-layer and render-model overloads (ADR 0006, rule 12).
-template <typename World, typename Make>
+// One run shown, in a window or without one. The run itself, its stepping and
+// its states are run.hpp's; this is the picture of it and the keys.
+template <typename World>
 class Session
 {
 public:
-    Session(const Options& options, const Scenario& scenario, Make make)
+    Session(const Options& options, Scenario scenario, typename viewer::Run<World>::Make make)
         : options_{options},
-          scenario_{scenario},
-          make_{make},
-          end_tick_{std::min<std::uint64_t>(
-              static_cast<std::uint64_t>(std::max(scenario.steps, 0)),
-              options.stop_at.value_or(UINT64_MAX))},
-          dt_{scenario.simulation.dt},
-          pacer_{dt_, frame_cap(64), end_tick_},
-          trail_every_{std::max<std::uint64_t>(
-              1, (static_cast<std::uint64_t>(std::max(scenario.steps, 0)) + 2047) / 2048)}
+          name_{run::file_name(options.path)},
+          run_{std::move(scenario), make,
+               typename viewer::Run<World>::Options{options.stop_at, &std::cout, false}, 0.0}
     {
     }
 
     int run()
     {
-        world_.emplace(make_(scenario_));
-        if (world_->validate() != malloy::sim_core::StepStatus::Ok)
-        {
-            std::cerr << options_.path << ": invalid configuration\n";
-            return 1;
-        }
         return options_.headless ? run_headless() : run_window();
     }
 
 private:
-    // Points and charges leave trails; the other types have nothing to trace.
-    static constexpr bool kTraced =
-        std::is_same_v<World, malloy::nbody::NBody3DWorld> ||
-        std::is_same_v<World, malloy::charges::Charge3DWorld>;
-
-    // At most a quarter of a second of simulated time at `speed` in one frame,
-    // so a stall (a dragged window, a breakpoint) is not repaid in a burst.
-    std::uint64_t frame_cap(double speed) const
-    {
-        const double cap = std::floor(0.25 * speed / dt_);
-        if (!std::isfinite(cap) || cap < 1.0)
-        {
-            return 1;
-        }
-        return cap > 1e15 ? static_cast<std::uint64_t>(1e15) : static_cast<std::uint64_t>(cap);
-    }
-
-    void report(std::uint64_t tick) const
-    {
-        std::cout << run::report_line(static_cast<std::int64_t>(tick), run::readout(*world_))
-                  << '\n';
-    }
-
-    // Back to tick 0 by building the world again from the parsed scenario,
-    // never from bodies(): the rigid warm-start impulses (ADR 0011) and the
-    // particle generator (ADR 0010) are world state too.
-    void restart(double now)
-    {
-        world_.emplace(make_(scenario_));
-        tick_ = 0;
-        failed_ = false;
-        trails_.clear();
-        pacer_.rebase(now, 0);
-        report(0);
-        bounds_ = view3d::fit_bounds(view3d::build_frame(*world_, view3d::Bounds{}));
-        if constexpr (kTraced)
-        {
-            trails_.record(view3d::build_frame(*world_, bounds_));
-        }
-    }
-
-    bool step_once()
-    {
-        if (!world_->step().ok())
-        {
-            std::cerr << options_.path << ": step " << (tick_ + 1) << " failed\n";
-            failed_ = true;
-            return false;
-        }
-        ++tick_;
-        if (scenario_.output_every > 0 &&
-            tick_ % static_cast<std::uint64_t>(scenario_.output_every) == 0)
-        {
-            report(tick_);
-        }
-        if constexpr (kTraced)
-        {
-            if (tick_ % trail_every_ == 0)
-            {
-                trails_.record(view3d::build_frame(*world_, bounds_));
-            }
-        }
-        return true;
-    }
-
-    // The steps due at `now`, run one at a time. `budget` is a cap on the real
-    // seconds spent stepping in this frame (none on a synthetic clock, so a
-    // headless run is the same on any machine). Whatever cannot be run now is
-    // dropped by rebasing the pacer: the run falls behind instead of bursting.
+    // Runs the steps due, and says so once when one fails.
     void advance(double now, std::optional<double> budget)
     {
-        std::uint64_t due = pacer_.due(now, tick_);
-        bool cut = false;
-        const std::uint64_t cap = frame_cap(pacer_.speed());
-        if (due > cap)
+        const bool failed_before = failed();
+        run_.advance(now, budget);
+        if (failed() && !failed_before)
         {
-            due = cap;
-            cut = true;
+            report_failure();
         }
-        const auto start = std::chrono::steady_clock::now();
-        for (std::uint64_t k = 0; k < due; ++k)
-        {
-            if (budget && k > 0 &&
-                std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() >
-                    *budget)
-            {
-                cut = true;
-                break;
-            }
-            if (!step_once())
-            {
-                return;
-            }
-        }
-        if (cut)
-        {
-            pacer_.rebase(now, tick_);
-        }
-        if (cut || pacer_.behind())
-        {
-            behind_until_ = now + 0.5;
-        }
+    }
+
+    bool failed() const { return run_.state() == viewer::RunState::Failed; }
+
+    void report_failure() const
+    {
+        std::cerr << options_.path << ": step " << (run_.tick() + 1) << " failed\n";
+    }
+
+    // The bounds the camera fits from tick 0: the bodies' own.
+    void fit_to_start()
+    {
+        bounds_ = view3d::fit_bounds(view3d::build_frame(run_.world(), view3d::Bounds{}));
     }
 
     int run_headless()
     {
         const double frame_time = options_.frame_time.value_or(1.0 / 60.0);
-        pacer_.set_paused(options_.paused, 0.0, 0);
-        restart(0.0);
+        run_.report();
+        if (!options_.paused)
+        {
+            run_.play(0.0);
+        }
+        fit_to_start();
         std::uint64_t frames = 0;
-        while (!failed_ && tick_ < end_tick_ && !pacer_.paused())
+        while (run_.state() == viewer::RunState::Running)
         {
             if (options_.frames && frames >= *options_.frames)
             {
@@ -447,10 +313,10 @@ private:
             advance(static_cast<double>(frames) * frame_time, std::nullopt);
             // The same frame work as a windowed run, minus the drawing, so a
             // headless line also says that building frames changes nothing.
-            const view3d::Frame frame = view3d::build_frame(*world_, bounds_);
+            const view3d::Frame frame = view3d::build_frame(run_.world(), bounds_);
             bounds_ = view3d::merge(bounds_, view3d::fit_bounds(frame));
         }
-        return failed_ ? 1 : 0;
+        return failed() ? 1 : 0;
     }
 
     view3d::ViewAngles angles(double aspect) const
@@ -462,30 +328,24 @@ private:
         return a;
     }
 
-    std::string hud(double fps) const
+    std::string hud(double fps, double now) const
     {
         std::ostringstream out;
-        out << file_name(options_.path) << "  " << type_name(scenario_.type) << "  tick "
-            << tick_ << " / " << end_tick_ << "  t " << std::fixed << std::setprecision(4)
-            << static_cast<double>(tick_) * dt_ << "  " << speed_label(speed_exponent_) << "  ";
-        if (failed_)
+        out << name_ << "  " << run::type_name(run_.scenario().type) << "  tick "
+            << run_.tick() << " / " << run_.end_tick() << "  t "
+            << run::format_number(run_.world().elapsed_time()) << "  "
+            << viewer::speed_text(run_.speed_exponent()) << "  "
+            << viewer::state_text(run_.state());
+        if (failed())
         {
-            out << "FAILED at step " << (tick_ + 1);
-        }
-        else if (tick_ >= end_tick_)
-        {
-            out << "FINISHED";
-        }
-        else
-        {
-            out << (pacer_.paused() ? "PAUSED" : "RUNNING");
+            out << " at step " << (run_.tick() + 1);
         }
         out << "  auto-fit " << (auto_fit_ ? "on" : "off");
-        if (behind_)
+        if (run_.behind(now))
         {
             out << "  BEHIND";
         }
-        out << "  " << std::setprecision(0) << fps << " fps";
+        out << "  " << std::fixed << std::setprecision(0) << fps << " fps";
         return out.str();
     }
 
@@ -502,7 +362,7 @@ private:
             window.vsync = false;
             window.resizable = false;
         }
-        if (!viewer::open_window("MalloySim viewer - " + file_name(options_.path), window))
+        if (!viewer::open_window("MalloySim viewer - " + name_, window))
         {
             std::cerr << "malloy_viewer: no OpenGL 3.3 context could be created "
                          "(no display, or no OpenGL 3.3 driver)\n";
@@ -519,21 +379,21 @@ private:
         return h > 0 ? static_cast<double>(viewer::render_width()) / h : 16.0 / 9.0;
     }
 
-    // Tick 0 in the default view, as at start and after R.
-    void start_view(double now)
+    // The default view of the run at tick 0, as at start and after R.
+    void start_view()
     {
-        restart(now);
+        fit_to_start();
         view_ = view3d::OrbitView{};
         view_ = view3d::fit_view(bounds_, angles(aspect()));
     }
 
     // The frame for the current state, with the camera following it under
     // auto-fit, drawn into the window. `pixels` asks for the picture back.
-    void draw(double fps, bool subjects_only, std::vector<std::uint8_t>* pixels,
+    void draw(double fps, double now, bool subjects_only, std::vector<std::uint8_t>* pixels,
               view3d::Frame* shown, viewer::Look* look_out)
     {
         const double a = aspect();
-        view3d::Frame frame = view3d::build_frame(*world_, bounds_);
+        view3d::Frame frame = view3d::build_frame(run_.world(), bounds_);
         bounds_ = view3d::merge(bounds_, view3d::fit_bounds(frame));
         if (auto_fit_)
         {
@@ -548,9 +408,9 @@ private:
         look.camera = view3d::to_camera(view_, scene);
         look.aspect = a;
         look.viewport_height = static_cast<double>(viewer::render_height());
-        painter_.paint(frame, look, trails_on_ ? &trails_ : nullptr, subjects_only, list_);
+        painter_.paint(frame, look, trails_on_ ? &run_.trails() : nullptr, subjects_only, list_);
         viewer::present(viewer::camera_setup(look.camera), list_,
-                        subjects_only ? std::string{} : hud(fps), viewer::background_color,
+                        subjects_only ? std::string{} : hud(fps, now), viewer::background_color,
                         pixels);
         if (shown != nullptr)
         {
@@ -573,8 +433,12 @@ private:
         std::cout << "keys: Space pause, N or Right step, R restart, ] [ speed, F refit, "
                      "A auto-fit, T trails, Esc quit; mouse: left drag orbit, right or "
                      "shift drag pan, wheel zoom\n";
-        pacer_.set_paused(options_.paused, clock(0), 0);
-        start_view(clock(0));
+        run_.report();
+        if (!options_.paused)
+        {
+            run_.play(clock(0));
+        }
+        start_view();
         std::uint64_t frames = 0;
         double fps = 0.0;
         double last = viewer::wall_seconds();
@@ -594,24 +458,36 @@ private:
 
             if (in.reset)
             {
-                start_view(now);
+                const bool was_playing = !run_.paused();
+                run_.reset(now);
+                if (was_playing)
+                {
+                    run_.play(now);
+                }
+                start_view();
             }
             if (in.toggle_pause)
             {
-                pacer_.set_paused(!pacer_.paused(), now, tick_);
+                if (run_.can_step())
+                {
+                    run_.play(now);
+                }
+                else
+                {
+                    run_.pause(now);
+                }
             }
             if (in.faster || in.slower)
             {
-                speed_exponent_ = std::clamp(speed_exponent_ + (in.faster ? 1 : -1), -6, 6);
-                pacer_.set_speed(std::ldexp(1.0, speed_exponent_), now, tick_);
+                run_.set_speed_exponent(run_.speed_exponent() + (in.faster ? 1 : -1), now);
             }
-            if (in.single_step && pacer_.paused() && !failed_ && tick_ < end_tick_)
+            if (in.single_step && run_.can_step() && !run_.step())
             {
-                step_once();
+                report_failure();
             }
             if (in.refit)
             {
-                bounds_ = view3d::fit_bounds(view3d::build_frame(*world_, bounds_));
+                bounds_ = view3d::fit_bounds(view3d::build_frame(run_.world(), bounds_));
                 view_ = view3d::fit_view(bounds_, angles(aspect()));
             }
             if (in.toggle_auto_fit)
@@ -634,11 +510,7 @@ private:
                 view3d::zoom(view_, in.wheel, 1e-3 * bounds_.radius, 1e3 * bounds_.radius);
             }
 
-            if (!failed_)
-            {
-                advance(now, options_.frame_time ? std::nullopt : std::optional<double>{0.012});
-            }
-            behind_ = now < behind_until_;
+            advance(now, options_.frame_time ? std::nullopt : std::optional<double>{0.012});
 
             const double wall = viewer::wall_seconds();
             const double elapsed = wall - last;
@@ -647,9 +519,9 @@ private:
             {
                 fps = fps == 0.0 ? 1.0 / elapsed : 0.9 * fps + 0.1 / elapsed;
             }
-            draw(fps, false, nullptr, nullptr, nullptr);
+            draw(fps, now, false, nullptr, nullptr, nullptr);
         }
-        return failed_ ? 1 : 0;
+        return failed() ? 1 : 0;
     }
 
     // Draws the subjects, reads them back and checks them; reports and
@@ -659,13 +531,13 @@ private:
     {
         view3d::Frame frame;
         viewer::Look look;
-        draw(0.0, true, &pixels, &frame, &look);
+        draw(0.0, 0.0, true, &pixels, &frame, &look);
         const viewer::PixelReport r =
             viewer::check_pixels(pixels, viewer::render_width(), viewer::render_height(),
                                  viewer::background_color, frame, look);
         if (!r.ok())
         {
-            std::cerr << "self-test: " << when << " (tick " << tick_ << "): " << r.failure
+            std::cerr << "self-test: " << when << " (tick " << run_.tick() << "): " << r.failure
                       << '\n';
             return false;
         }
@@ -684,15 +556,19 @@ private:
         viewer::PixelReport total;
         std::vector<std::uint8_t> first;
         std::vector<std::uint8_t> pixels;
-        pacer_.set_paused(options_.paused, clock(0), 0);
-        start_view(clock(0));
+        run_.report();
+        if (!options_.paused)
+        {
+            run_.play(clock(0));
+        }
+        start_view();
         if (!checked_frame("first frame", first, total))
         {
             return 1;
         }
         std::uint64_t frames = 0;
         std::uint64_t checked = 1;
-        while (!failed_ && tick_ < end_tick_ && !pacer_.paused() &&
+        while (run_.state() == viewer::RunState::Running &&
                !(options_.frames && frames >= *options_.frames))
         {
             ++frames;
@@ -707,10 +583,10 @@ private:
             }
             else
             {
-                draw(0.0, true, nullptr, nullptr, nullptr);
+                draw(0.0, 0.0, true, nullptr, nullptr, nullptr);
             }
         }
-        if (failed_)
+        if (failed())
         {
             return 1;
         }
@@ -719,10 +595,11 @@ private:
             return 1;
         }
         ++checked;
-        const std::uint64_t last_tick = tick_;
+        const std::uint64_t last_tick = run_.tick();
 
         // Restart: tick 0 again, and the very same picture as the first frame.
-        start_view(clock(frames + 1));
+        run_.reset(clock(frames + 1));
+        start_view();
         if (!checked_frame("after restart", pixels, total))
         {
             return 1;
@@ -748,33 +625,20 @@ private:
     }
 
     Options options_;
-    const Scenario& scenario_;
-    Make make_;
-    std::uint64_t end_tick_;
-    double dt_;
-    view3d::Pacer pacer_;
-    std::uint64_t trail_every_;
-    std::optional<World> world_;
-    std::uint64_t tick_{0};
-    bool failed_{false};
+    std::string name_;
+    viewer::Run<World> run_;
     view3d::Bounds bounds_{};
     view3d::OrbitView view_{};
     bool auto_fit_{true};
     bool trails_on_{true};
-    int speed_exponent_{0};
-    double behind_until_{-1.0};
-    bool behind_{false};
-    viewer::Trails trails_;
     viewer::Painter painter_;
     viewer::DrawList list_;
 };
 
-template <typename Make>
-int run_session(const Options& options, const Scenario& scenario, Make make)
+template <typename World>
+int run_session(const Options& options, Scenario scenario, World (*make)(const Scenario&))
 {
-    using World = decltype(make(scenario));
-    Session<World, Make> session{options, scenario, make};
-    return session.run();
+    return Session<World>{options, std::move(scenario), make}.run();
 }
 } // namespace
 
@@ -788,47 +652,49 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    const run::ScenarioParseResult parsed = run::parse_scenario_file(options->path);
-    if (!parsed.ok)
+    run::LoadResult loaded = run::load_scenario_file(options->path);
+    if (loaded.status == run::LoadStatus::ParseError || loaded.status == run::LoadStatus::Empty)
     {
-        std::cerr << "scenario error: " << parsed.error << '\n';
+        std::cerr << "scenario error: " << loaded.error << '\n';
         return 1;
     }
-    const Scenario& s = parsed.scenario;
-    // As the terminal app: a file that defines nothing is refused, not run
-    // (issue #31). Checked before the type, since an empty file parses as the
-    // default nbody type.
-    if (run::entity_count(s) == 0)
+    // The dimension before the contents: a 2D file is not one the viewer could
+    // draw if it were valid.
+    if (!run::is_3d(loaded.type))
     {
-        std::cerr << "scenario error: the file defines nothing to simulate "
-                     "(no bodies, particles, charges or springs)\n";
+        std::cerr << "malloy_viewer: " << options->path << " is a 2D scenario (type "
+                  << run::type_name(loaded.type)
+                  << "); the viewer draws the 3D types only (nbody3d, particles3d, rigid3d, "
+                     "springs3d, charges3d). Run it with malloy_nbody_terminal.\n";
         return 1;
     }
+    if (!loaded.ok())
+    {
+        std::cerr << options->path << ": invalid configuration\n";
+        return 1;
+    }
+    Scenario& s = loaded.scenario;
 
     // One switch, one concrete world per type (ADR 0006). The 2D types are not
     // drawn in M41; the terminal app runs them.
     switch (s.type)
     {
     case ScenarioType::NBody3D:
-        return run_session(*options, s, run::make_nbody3d_world);
+        return run_session(*options, std::move(s), run::make_nbody3d_world);
     case ScenarioType::Rigid3D:
-        return run_session(*options, s, run::make_rigid3d_world);
+        return run_session(*options, std::move(s), run::make_rigid3d_world);
     case ScenarioType::Charges3D:
-        return run_session(*options, s, run::make_charge3d_world);
+        return run_session(*options, std::move(s), run::make_charge3d_world);
     case ScenarioType::Springs3D:
-        return run_session(*options, s, run::make_spring3d_world);
+        return run_session(*options, std::move(s), run::make_spring3d_world);
     case ScenarioType::Particles3D:
-        return run_session(*options, s, run::make_particle3d_world);
+        return run_session(*options, std::move(s), run::make_particle3d_world);
     case ScenarioType::NBody:
     case ScenarioType::Particles:
     case ScenarioType::Rigid:
     case ScenarioType::Springs:
     case ScenarioType::Charges:
-        std::cerr << "malloy_viewer: " << options->path << " is a 2D scenario (type "
-                  << type_name(s.type)
-                  << "); the viewer draws the 3D types only (nbody3d, particles3d, rigid3d, "
-                     "springs3d, charges3d). Run it with malloy_nbody_terminal.\n";
-        return 1;
+        break; // refused above
     }
     return 1;
 }

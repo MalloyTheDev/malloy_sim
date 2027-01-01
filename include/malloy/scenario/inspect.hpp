@@ -1,0 +1,49 @@
+#pragma once
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+#include <malloy/scenario/load.hpp>
+#include <malloy/scenario/quantity.hpp>
+#include <malloy/scenario/scenario.hpp>
+
+// Looking at one object of a running 3D world (issue #81, docs/11 section 7).
+// An object is named by its kind and its index in the scenario file, never by a
+// pointer: a step swaps the world's buffers (docs/04), and a failed step swaps
+// them back, so a front end keeps an Entity and asks again after every step.
+namespace malloy::scenario
+{
+enum class EntityKind
+{
+    Body, // a body, particle, charge or spring node: whatever the world moves
+    Spring,
+    Plane,
+};
+
+struct Entity
+{
+    EntityKind kind{EntityKind::Body};
+    std::size_t index{0};
+
+    bool operator==(const Entity&) const = default;
+};
+
+// How many objects of a kind a scenario has. A 3D scenario only; 0 for a kind
+// its type does not have, and for a 2D scenario.
+std::size_t count(const Scenario& scenario, EntityKind kind);
+
+// What a type calls the things it moves: "Body", "Particle", "Charge", "Node".
+const char* body_noun(ScenarioType type);
+
+// "Body 3", "Particle 0", "Spring 1", "Plane 0", counted from 0 as in the file.
+std::string name(ScenarioType type, const Entity& entity);
+
+// The object's rows at the world's current tick, in the order and wording of
+// docs/11 section 7.2. Empty when the world has no such object.
+std::vector<Quantity> inspect(const nbody::NBody3DWorld& world, const Entity& entity);
+std::vector<Quantity> inspect(const particles::ParticleWorld3D& world, const Entity& entity);
+std::vector<Quantity> inspect(const rigid::Rigid3DWorld& world, const Entity& entity);
+std::vector<Quantity> inspect(const springs::SpringWorld3D& world, const Entity& entity);
+std::vector<Quantity> inspect(const charges::Charge3DWorld& world, const Entity& entity);
+} // namespace malloy::scenario
