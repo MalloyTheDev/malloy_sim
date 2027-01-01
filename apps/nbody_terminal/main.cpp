@@ -5,11 +5,13 @@
 #include <malloy/particles/particles.hpp>
 #include <malloy/rigid/rigid.hpp>
 #include <malloy/springs/springs.hpp>
+#include <malloy/scenario/problems.hpp>
 #include <malloy/scenario/run.hpp>
 #include <malloy/scenario/scenario.hpp>
 #include <malloy/sim_core/sim_core.hpp>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <iomanip>
 #include <iostream>
@@ -383,6 +385,69 @@ int run_builtin_scenarios()
                            Vec2{0.8660254 * omega, -0.5 * omega}, 1.0}}},
         10000, 1000);
 }
+
+// Runs a parsed scenario file. Returns 0 on success, 1 on a refused world or a
+// failed step.
+int run_file(const char* path, const malloy::scenario::Scenario& s)
+{
+    // The whole multi-domain mechanism: one switch, one concrete runner per
+    // domain, no base class (ADR 0006). Each world is built by the run
+    // layer's function for its type, the one the viewer calls too.
+    namespace run = malloy::scenario;
+    switch (s.type)
+    {
+    case ScenarioType::NBody:
+        return run_scenario(path, run::make_nbody_world(s), s.steps,
+                            s.output_every);
+    case ScenarioType::Particles:
+        return run_particles(path, run::make_particle_world(s), s.steps,
+                             s.output_every);
+    case ScenarioType::Rigid:
+        return run_rigid(path, run::make_rigid_world(s), s.steps, s.output_every);
+    case ScenarioType::Springs:
+        return run_springs(path, run::make_spring_world(s), s.steps,
+                           s.output_every);
+    case ScenarioType::Charges:
+        return run_charges(path, run::make_charge_world(s), s.steps,
+                           s.output_every);
+    case ScenarioType::NBody3D:
+        return run_nbody3d(path, run::make_nbody3d_world(s), s.steps,
+                           s.output_every);
+    case ScenarioType::Rigid3D:
+        return run_rigid3d(path, run::make_rigid3d_world(s), s.steps,
+                           s.output_every);
+    case ScenarioType::Charges3D:
+        return run_charges3d(path, run::make_charge3d_world(s), s.steps,
+                             s.output_every);
+    case ScenarioType::Springs3D:
+        return run_springs3d(path, run::make_spring3d_world(s), s.steps,
+                             s.output_every);
+    case ScenarioType::Particles3D:
+        return run_particles3d(path, run::make_particle3d_world(s), s.steps,
+                               s.output_every);
+    }
+    return 1;
+}
+
+// Says on stderr what the world refused in a file, one reason a line, each with
+// the line of the file it is about (issue #71). Nothing for a file whose world
+// is valid, which is one that failed in a step.
+void explain_refusal(const ScenarioParseResult& parsed)
+{
+    constexpr std::size_t max_printed = 10;
+    const std::vector<malloy::scenario::Problem> list =
+        malloy::scenario::problems(parsed.scenario);
+    for (std::size_t i = 0; i < std::min(list.size(), max_printed); ++i)
+    {
+        std::cerr << "  "
+                  << malloy::scenario::describe(parsed.scenario.type, list[i], parsed.lines)
+                  << '\n';
+    }
+    if (list.size() > max_printed)
+    {
+        std::cerr << "  and " << list.size() - max_printed << " more\n";
+    }
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -409,44 +474,12 @@ int main(int argc, char** argv)
                          "(no bodies, particles, charges or springs)\n";
             return 1;
         }
-        const auto& s = parsed.scenario;
-        // The whole multi-domain mechanism: one switch, one concrete runner per
-        // domain, no base class (ADR 0006). Each world is built by the run
-        // layer's function for its type, the one the viewer calls too.
-        namespace run = malloy::scenario;
-        switch (s.type)
+        const int exit_code = run_file(argv[1], parsed.scenario);
+        if (exit_code != 0)
         {
-        case ScenarioType::NBody:
-            return run_scenario(argv[1], run::make_nbody_world(s), s.steps,
-                                s.output_every);
-        case ScenarioType::Particles:
-            return run_particles(argv[1], run::make_particle_world(s), s.steps,
-                                 s.output_every);
-        case ScenarioType::Rigid:
-            return run_rigid(argv[1], run::make_rigid_world(s), s.steps, s.output_every);
-        case ScenarioType::Springs:
-            return run_springs(argv[1], run::make_spring_world(s), s.steps,
-                               s.output_every);
-        case ScenarioType::Charges:
-            return run_charges(argv[1], run::make_charge_world(s), s.steps,
-                               s.output_every);
-        case ScenarioType::NBody3D:
-            return run_nbody3d(argv[1], run::make_nbody3d_world(s), s.steps,
-                               s.output_every);
-        case ScenarioType::Rigid3D:
-            return run_rigid3d(argv[1], run::make_rigid3d_world(s), s.steps,
-                               s.output_every);
-        case ScenarioType::Charges3D:
-            return run_charges3d(argv[1], run::make_charge3d_world(s), s.steps,
-                                 s.output_every);
-        case ScenarioType::Springs3D:
-            return run_springs3d(argv[1], run::make_spring3d_world(s), s.steps,
-                                 s.output_every);
-        case ScenarioType::Particles3D:
-            return run_particles3d(argv[1], run::make_particle3d_world(s), s.steps,
-                                   s.output_every);
+            explain_refusal(parsed);
         }
-        return 1;
+        return exit_code;
     }
 
     return run_builtin_scenarios();

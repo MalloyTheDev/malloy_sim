@@ -17,10 +17,14 @@ rather than as one generic engine
 meant to be reused as the foundation of other science projects.
 
 It is not a game engine, a Unity, Godot or Unreal replacement, a
-general-purpose game or level editor, or a plugin or scripting framework, and
-it is not trying to become one. Nor is it render-first: it will be rendered,
-but over a finished simulation, never the other way round. A data-driven
-custom-universe builder is planned, not shipped.
+general-purpose game or level editor, or a plugin framework, and it is not
+trying to become one. People can make their own scenarios in the app, in boxes
+they can edit or with a script, and every scenario goes through the same checks
+and the same physics. That was approved on 2027-01-01 and is being built: the
+library that writes and checks scenarios is in, the screen for it and the
+scripts are not yet (ADR 0018). Nor is MalloySim render-first: it will be
+rendered, but over a finished simulation, never the other way round. A
+data-driven custom-universe builder is planned, not shipped.
 
 **It is intended to become a 3D simulator, and it has started.** M19 added
 `Vec3` and gravity in three dimensions; M20 added quaternions and torque-free
@@ -87,8 +91,8 @@ thermodynamics (M38-M39); and the per-point contact solver for rigid bodies
 The project builds clean under MSVC (`/W4 /WX /permissive-`, with Control Flow
 Guard and CET shadow-stack compatibility on every target), and all
 16 test executables pass via CTest, and a 17th, the GUI's, that is built only
-with the viewer. Sixteen more checks run the terminal app, each requiring both an
-exit code and its output, and sixteen are the viewer's (49 CTest tests in all).
+with the viewer. Seventeen more checks run the terminal app, each requiring both an
+exit code and its output, and sixteen are the viewer's (50 CTest tests in all).
 CI runs the Debug and Release builds with every test, a Linux clang build with
 every test and the viewer's pixel self-test, every test of the build without the
 viewer under ASan and UBSan, and a short fuzz run, on every push and pull
@@ -102,7 +106,7 @@ and reports each domain's diagnostics alongside an ASCII view of the bodies.
 | `malloy_time` | INTERFACE | `FixedStep` (fixed timestep, tick count, elapsed time) |
 | `malloy_sim_core` | STATIC | `SimulationSettings`, `StepStatus`, `StepResult` |
 | `malloy_nbody` | STATIC | `Body2D`, `NBodySettings`, `NBodyWorld`, softened gravity, diagnostics; `Body3D` and `NBody3DWorld` |
-| `malloy_scenario` | STATIC | parse a scenario text file of any of the ten `type`s into settings and initial state, within caps on steps, entities, ground planes, total work and reports; the run layer (`run.hpp`) builds each world, reads it back and formats the report line for both front ends; since #81, also validated loading, template descriptions, quantities with units, one object's values and plot history |
+| `malloy_scenario` | STATIC | parse a scenario text file of any of the ten `type`s into settings and initial state, within caps on steps, entities, ground planes, total work and reports; the run layer (`run.hpp`) builds each world, reads it back and formats the report line for both front ends; since #81, also validated loading, template descriptions, quantities with units, one object's values and plot history; since ADR 0018, writing a scenario file, drafts of a scenario with undo, and the object and reason when a scenario is refused |
 | `malloy_ascii` | STATIC | fit a viewport to 2D points, render them as a framed character grid |
 | `malloy_collide` | STATIC | 2D `Circle`, `Aabb`, `Obb2`, `Halfplane`; 3D `Sphere`, `Plane3`, `Aabb3`, `Box3`; overlap tests and contacts (normal, depth, point), separating-axis tests for box pairs, and clipped contact manifolds for a box on a plane or on another box |
 | `malloy_particles` | STATIC | `Particle2D`/`ParticleWorld` and `Particle3D`/`ParticleWorld3D`: contacts with restitution and Coulomb friction, box walls, gravity, per-wall impulse and heat tallies, thermal walls drawing from a seeded `SplitMix64`; gas statistics (`temperature`, `pressure`, `speed_ratio`, `slow_fraction`) and the `lattice_gas` start in `thermo.hpp` |
@@ -308,7 +312,8 @@ The settings of the whole scenario, such as the timestep, the steps, gravity or
 restitution, can be changed in the **Scenario** tab. **Apply and restart** starts
 the same bodies again with them, and **Revert to file** brings the file's values
 back. The file itself is never changed; to change a body, edit it and choose
-**Reload file**.
+**Reload file**. A screen for making and changing scenarios in the window is
+planned and not built yet (ADR 0018).
 
 - **Run:** Space plays and pauses, N steps once, R resets to step 0 and stays
   paused, `]` and `[` change the speed.
@@ -360,9 +365,21 @@ in `include/malloy/scenario/scenario.hpp`. A file that does not parse, defines
 nothing to simulate, or fails validation is refused with a message on stderr and
 exit code 1. With no argument, the terminal app runs the built-in scenarios shown above.
 
+When the values of a file cannot be simulated, the terminal app names the line, the
+object and the reason, for at most ten problems:
+
+```text
+scenarios\mine.scn: invalid configuration
+  line 12: Body 2: mass must be above 0
+```
+
+Objects are counted from 0, each kind in the order of the file, as in the viewer's
+list.
+
 Spring scenarios must use a fixed timestep small enough for the combined
 stiffness and damping of the entire network. If a previously accepted
-network now reports `invalid configuration`, check the
+network now reports `invalid configuration` because its springs are
+too stiff for the timestep, check the
 [network timestep bounds](docs/04_NUMERIC_AND_PHYSICS_CONVENTIONS.md#spring-network-timesteps)
 and try a smaller `dt`. Compare results at the same simulated time when
 checking accuracy.
@@ -471,6 +488,10 @@ Intended, not yet built, and never added speculatively
 - **the rest of the GUI milestone**
   ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)): its checks on a
   Windows display.
+- **making scenarios in the app** (ADR 0018,
+  `docs/research/scenario-making/SCOPE.md`): the draft screen, and then scripts
+  that build a starting scenario. The library under both is in. Changing a
+  simulation while it runs, approved after it, is not started.
 - **a data-driven custom-universe builder**, with user-defined constants and
   laws that still run as a deterministic simulation
   ([#107](https://github.com/MalloyTheDev/malloy_sim/issues/107)); planned,
@@ -495,7 +516,7 @@ needs it (`docs/09_MISTAKES_TO_AVOID.md`):
 
 - a package manager (`CLAUDE.md` rule 8)
 - threading
-- an asset manager, serialization, or a logging framework
+- an asset manager, serialization beyond scenario files, or a logging framework
 - a CLI parser (the app takes one positional path)
 - ECS, which is not rejected but is not adopted until real access-pattern
   pressure exists rather than an expectation of it (rule 3)
@@ -509,8 +530,10 @@ project is:
 - a render-first project: MalloySim is meant to be rendered, but over a
   finished simulation, so each rendering milestone comes after the physics it
   shows
-- a general-purpose game or level editor
-- a plugin framework or a scripting framework
+- a general-purpose game or level editor; the app's own editor only makes what a
+  scenario file can hold
+- a plugin framework, or scripts that compute physics; a script only builds a
+  starting scenario
 - a simulation base class, engine kernel, scheduler, event bus or service
   locator (rule 12: all-in-one is reached with concrete worlds and a dispatch
   key)

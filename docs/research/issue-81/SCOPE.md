@@ -56,7 +56,7 @@ looks and behaves as before, apart from the changes in section 5.
 
 | Left out | Why |
 |---|---|
-| Editing bodies, springs and ground planes, and writing a scenario file | Spec section 4: they are edited in the file. The settings of a whole scenario are editable; the owner decided that after part two. |
+| Editing bodies, springs and ground planes, and writing a scenario file | Spec section 4: they are edited in the file. The settings of a whole scenario are editable; the owner decided that after part two. Making scenarios in the app was approved later the same day and has its own report (`docs/research/scenario-making/SCOPE.md`). |
 | Pass and Fail in the Checks tab | Needs the shared evaluator (#64). The tab says so. |
 | Contacts tab and overlay | Needs contact reporting (#101, proposed ADR 0014). |
 | Universe builder | Needs constants in the format (#107, ADR 0016). |
@@ -270,7 +270,7 @@ must fail a test, or be shown to change nothing. `CHANGELOG.md` has the result.
 | The toolkit's headers in no library | The source files | `malloy_layering_tests` |
 
 `malloy_viewer_gui_tests` needs the toolkit, so it is built only with the
-viewer, and then there are 17 test executables and 49 CTest tests.
+viewer, and then there were 17 test executables and 49 CTest tests.
 
 ## 8. Decisions
 

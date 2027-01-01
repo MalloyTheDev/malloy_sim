@@ -37,6 +37,13 @@ vector in three, so a template would need specializing exactly where it matters
   changes a result (`CMakeLists.txt`).
 - Do not use `==` for floating-point simulation comparisons.
 - Use explicit tolerances.
+- Write a number to a scenario file as the shortest decimal that reads back as
+  the same double, with a decimal point in every locale (`format_exact()`, ADR
+  0018). A written scenario then starts from the same bits. The exceptions are
+  values that a file holds in another form: a turned 3D body's orientation is an
+  axis and an angle there, and changed by at most 4.44e-16 in a component over
+  1,000,000 random ones, and a slanted plane's normal is scaled to length 1 when
+  it is read.
 
 ## Determinism scope
 
@@ -473,6 +480,15 @@ validation failure, and the scenario parser returns a status rather than
 throwing too. The parser checks only syntax and resource caps; semantic rules
 live in exactly one place, the world's own `validate()`.
 
+A `StepStatus` is a category and names no body. For a scenario that is refused
+before it runs, `scenario::problems()` finds the object and the reason (#71). It
+asks the same `is_valid()` that `validate()` asks, about one value at a time, and
+adds no rule (ADR 0018). A step that fails still reports only the category.
+
+Some starts pass `validate()` and are still probably mistakes: overlapping
+bodies, a body below a ground plane, a particle outside its walls.
+`scenario::warnings()` lists them for the 3D types. They stop nothing.
+
 ## State accessors
 
 Every world exposes its live state through a const reference to a vector it
@@ -492,6 +508,13 @@ step just rejected. The accessor itself still reports the rolled-back
 pre-step state. Call the accessor again after each `step()`, and do not
 keep a pointer, iterator or span into the vector across a step. The rigid
 worlds swap the warm-start contacts with the bodies (ADR 0011).
+
+A scenario can hold a world's bodies and its random stream, but not its elapsed
+time, its tallies or the warm-start contacts. So a run started from another
+run's present state (`scenario::moment()`) begins at tick 0. Measured from the
+midpoint of each 3D template, it was bit-identical to the run it came from in 14
+of 15, and in `box_stack.scn`, where bodies rest on each other, within 1.7e-6 over
+the next 2,500 steps.
 
 Infinite mass and inertia are allowed in one place: a 2D rigid body, where
 they mean immovable, per quantity (`docs/03`, `malloy_rigid`). The 3D rigid

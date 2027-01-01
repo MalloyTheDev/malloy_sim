@@ -25,7 +25,7 @@ Before doing anything, read:
 - docs/06_CMAKE_AND_VSCODE_WORKFLOW.md
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
-- docs/decisions/ (ADRs 0001-0017; 0013 is proposed, not accepted; 0014, 0015
+- docs/decisions/ (ADRs 0001-0018; 0013 is proposed, not accepted; 0014, 0015
   and 0016 are reserved by open issues #101, #109 and #107 and have no file)
 
 Current status:
@@ -67,10 +67,18 @@ manual checks on a Windows display in docs/research/issue-81/SCOPE.md, section
 whole scenario can be changed in the window (owner's decision, 2027-01-01);
 bodies cannot, and the GUI writes no file.
 
+Making scenarios in the app was approved on 2027-01-01 (ADR 0018,
+docs/research/scenario-making/SCOPE.md). A draft is the values of a scenario file
+and runs only by being written and read back. The library part is in
+malloy_scenario: the writer, drafts, undo, errors that name the object and the
+reason, and warnings. The draft screen and the Lua scripts are approved and not
+built. Changing a simulation while it runs was approved later that day. It gets a
+scope report and a record of its own first, and none of it is built.
+
 The classical mechanics track is complete and M38 opened thermodynamics.
-Nothing is scheduled after the GUI: the next milestones are chosen from open
-GitHub issues labelled "milestone candidate" (docs/07_POST_M5_ROADMAP.md). A
-proposed order after M41 is in
+Nothing is scheduled after the GUI and making scenarios: the next milestones are
+chosen from open GitHub issues labelled "milestone candidate"
+(docs/07_POST_M5_ROADMAP.md). A proposed order after M41 is in
 docs/decisions/0013-the-roadmap-after-m41-is-gated.md; it is proposed, not
 accepted, and its order is not authorization. Known open defects are issues
 too; read the relevant ones before claiming a behaviour.
@@ -92,12 +100,14 @@ step(), no registry, and no engine kernel. Adding a domain must leave
 malloy_sim_core unchanged (ADR 0006); malloy_layering_tests enforces the module
 graph.
 
-Do not add rendering, viewer or GUI features beyond #81's scope report
-(docs/research/issue-81/SCOPE.md), library packaging,
+Do not add rendering, viewer or GUI features beyond the scope reports for #81
+(docs/research/issue-81/SCOPE.md) and for making scenarios
+(docs/research/scenario-making/SCOPE.md), library packaging,
 ECS, quantum, package managers, or Catch2
-unless the milestone I asked for explicitly requires it. Plugins and
-scripting are permanently rejected. A general-purpose game or level editor is
-rejected. A data-driven custom-universe builder, with user-defined constants
+unless the milestone I asked for explicitly requires it. Plugins are permanently
+rejected, and so is a general-purpose game or level editor. Making scenarios in
+the app, in boxes or with a script, is part of the simulator. Neither computes
+physics. A data-driven custom-universe builder, with user-defined constants
 and laws that still run as a deterministic simulation, is planned as a future
 milestone candidate (#107). It is not shipped. Normalized units are the
 default. A template may use SI-like magnitudes once it declares its units.

@@ -26,13 +26,14 @@ calls for it:
 
 a graphics library (Raylib, SDL, GLFW, SFML), a GUI toolkit (Dear ImGui) or
 window, input or drawing code anywhere but `malloy_viewer`, quantum, ECS,
-serialization, CLI parser, logging framework, asset manager, threading, package
-manager, or install/export rules.
+serialization beyond scenario files, CLI parser, logging framework, asset
+manager, threading, package manager, or install/export rules.
 (The pure render model and camera mathematics in `malloy_view3d` belong there:
 it has no graphics dependency, ADR 0012.)
 
-Plugins and scripting are permanently rejected, as is a general-purpose game
-or level editor. Those are not on the list above, because that list means
+Plugins are permanently rejected, as are scripts that compute physics and a
+general-purpose game or level editor. Scripts that build a starting scenario are
+allowed. The rejected ones are not on the list above, because that list means
 "not before its milestone". A data-driven custom-universe builder, with
 user-defined constants and laws that still run as a deterministic simulation,
 is planned as a future milestone candidate
@@ -44,7 +45,9 @@ in 3D, with the windowing, input and camera that come with it, had its
 milestone in M41 (raylib, the viewer only, ADR 0012). The GUI over the viewer
 was authorized and is in, within its scope report; its checks on a Windows
 display are still to do
-([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)); install and
+([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)). Making scenarios
+in the app was approved on 2027-01-01, within its own scope report (ADR 0018): its
+library part is in, its screen and its scripts are not. Install and
 export rules would arrive if and when packaging the libraries for other projects
 is started ([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)). The
 mistake is adding any of them early, not adding them.
@@ -55,8 +58,8 @@ longer scope creep: config files (the scenario format, M7), collision geometry
 and has since given every domain a 3D form, quaternions, the inertia tensor as a
 construction step, and 3D contact geometry (M20 to M34), and M40 added the
 per-point contact solver, and M41 the real-time viewer. What remains of 3D,
-immovable 3D bodies and viewer and GUI features beyond #81 among it, is still
-gated, and each piece needs its own milestone (`CLAUDE.md` rule 6,
+immovable 3D bodies and viewer and GUI features beyond #81 and ADR 0018 among it,
+is still gated, and each piece needs its own milestone (`CLAUDE.md` rule 6,
 `docs/07_POST_M5_ROADMAP.md`).
 
 The rule is the "until" clause, not the list. A list of names goes stale as

@@ -36,6 +36,7 @@ struct Setting
     std::string rule; // what it must be, after "must be": "from 0 to 1"
     std::string note; // what it does, for a tooltip; may be empty
     std::vector<SettingValue> values;
+    std::string name; // as a Problem names it (problems.hpp): "dt", "restitution"
 };
 
 // The settings of a scenario in the order of docs/11 section 7.3. Empty for a

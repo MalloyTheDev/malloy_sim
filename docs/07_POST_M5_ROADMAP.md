@@ -79,7 +79,13 @@ One milestone is under way: the GUI over the viewer
 checks on a Windows display are still to do, and it has no number until they
 are done.
 
-The candidates for the milestones after it are open GitHub issues labelled
+Making scenarios in the app is under way beside it, approved by the owner on
+2027-01-01 (ADR 0018, `docs/research/scenario-making/SCOPE.md`). Its library part
+is in the repository. The draft screen and the scripts are approved and not
+built. Changing a simulation while it runs was approved later that day, is work
+of its own and is not built. Neither has a number.
+
+The candidates for the milestones after these are open GitHub issues labelled
 `milestone candidate`, each with a scope sketch; none is started until the
 project lead plans it, and it gets a number only then.
 
@@ -351,6 +357,7 @@ immovable 3D bodies                     [candidate, #74]
 a per-point iterative contact solver    [done, M40: resting boxes and short stacks, ADR 0011]
 rendering in 3D         [done, M41: malloy_viewer over the run layer and malloy_view3d, ADR 0012]
 a GUI, UI and UX        [under way, #81: the GUI is in (ADR 0017); its checks on a Windows display are not done]
+making scenarios in the app             [under way, ADR 0018: the library part is in; the draft screen and scripts are not built]
 ```
 
 M19 took the first step and deliberately took the smallest one. N-body is the

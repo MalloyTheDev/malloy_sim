@@ -33,7 +33,22 @@ ScenarioParseResult make_error(std::size_t line_number, const std::string& messa
 {
     return ScenarioParseResult{false,
                                "line " + std::to_string(line_number) + ": " + message,
+                               {},
+                               line_number,
                                {}};
+}
+
+// Gives the objects added since the last call the line they came from. Only the
+// lists of the scenario's own type are ever filled, so the sums are that type's.
+void record_lines(const Scenario& scenario, std::size_t line_number, SourceLines& lines)
+{
+    const std::size_t springs =
+        scenario.spring_network.size() + scenario.spring_network3d.size();
+    lines.springs.resize(springs, line_number);
+    lines.bodies.resize(entity_count(scenario) - springs, line_number);
+    lines.planes.resize(scenario.rigid_settings.ground.size() +
+                            scenario.rigid3d_settings.ground.size(),
+                        line_number);
 }
 
 // True when nothing but whitespace remains. A directive that parsed its fields
@@ -402,6 +417,9 @@ public:
           line_number_(line_number),
           hex_error_(hex_error)
     {
+        // A file means the same whatever global locale the program around the
+        // parser has set: one with a decimal comma would refuse 0.5.
+        imbue(std::locale::classic());
     }
 
     template <typename T>
@@ -484,6 +502,7 @@ static ScenarioParseResult parse_scenario_lines(std::istream& input,
     const char* first_disc_key = "";
     // M40: the rigid colliders read so far, for the contact point cap.
     ColliderCount colliders;
+    SourceLines lines;
 
     for (;;)
     {
@@ -1595,6 +1614,7 @@ static ScenarioParseResult parse_scenario_lines(std::istream& input,
             return make_error(line_number,
                               "scenario exceeds the maximum contact point count (2000000)");
         }
+        record_lines(scenario, line_number, lines);
     }
 
     // --- #7: read_line stops on a read error as well as on end of input, so a
@@ -1645,6 +1665,7 @@ static ScenarioParseResult parse_scenario_lines(std::istream& input,
             scenario.particle_list.insert(scenario.particle_list.end(), grid.begin(),
                                           grid.end());
         }
+        record_lines(scenario, lattice->line, lines);
     }
 
     // Defence-in-depth cap on total scenario size (see max_entities above): a
@@ -1665,10 +1686,10 @@ static ScenarioParseResult parse_scenario_lines(std::istream& input,
     std::string over = limit_error(scenario);
     if (!over.empty())
     {
-        return ScenarioParseResult{false, std::move(over), {}};
+        return ScenarioParseResult{false, std::move(over), {}, 0, {}};
     }
 
-    return ScenarioParseResult{true, "", std::move(scenario)};
+    return ScenarioParseResult{true, "", std::move(scenario), 0, std::move(lines)};
 }
 
 ScenarioParseResult parse_scenario(std::istream& input)
@@ -1677,7 +1698,9 @@ ScenarioParseResult parse_scenario(std::istream& input)
     ScenarioParseResult result = parse_scenario_lines(input, hex_error);
     if (!hex_error.empty())
     {
-        return ScenarioParseResult{false, std::move(hex_error), {}};
+        // The refused number also failed its directive, on the same line.
+        result.ok = false;
+        result.error = std::move(hex_error);
     }
     return result;
 }
@@ -1825,7 +1848,7 @@ ScenarioParseResult parse_scenario_file(const std::string& path)
     std::ifstream file(path, std::ios::binary);
     if (!file)
     {
-        return ScenarioParseResult{false, "cannot open scenario file: " + path, {}};
+        return ScenarioParseResult{false, "cannot open scenario file: " + path, {}, 0, {}};
     }
     return parse_scenario(file);
 }

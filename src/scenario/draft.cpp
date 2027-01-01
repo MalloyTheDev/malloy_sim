@@ -1,0 +1,1186 @@
+#include <malloy/scenario/draft.hpp>
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <iterator>
+#include <limits>
+#include <sstream>
+#include <string_view>
+#include <utility>
+
+#include <malloy/math/vec2.hpp>
+#include <malloy/math/vec3.hpp>
+#include <malloy/scenario/load.hpp>
+
+namespace malloy::scenario
+{
+namespace
+{
+using math::Real;
+using math::Vec3;
+
+constexpr const char* index_note = "Nodes are counted from 0, in the order of the list.";
+constexpr const char* axis_note =
+    "The direction the body is turned about. Its length does not matter, and 0 0 0 is no "
+    "rotation whatever the angle.";
+constexpr const char* normal_note =
+    "Points out of the solid, into free space. Its length does not matter.";
+constexpr const char* offset_note = "How far the plane is from the origin, along its normal.";
+constexpr const char* collider_note = "0 is a body that collides with nothing.";
+
+// Fields that several kinds share.
+constexpr Field mass{"Mass", "mass", dimension::mass, 1, 1.0};
+constexpr Field position2{"Position (world)", "px py", dimension::length, 2};
+constexpr Field velocity2{"Velocity (world)", "vx vy", dimension::velocity, 2};
+constexpr Field position3{"Position (world)", "px py pz", dimension::length, 3};
+constexpr Field velocity3{"Velocity (world)", "vx vy vz", dimension::velocity, 3};
+constexpr Field angle2{"Angle (radians)", "angle", dimension::none};
+constexpr Field spin2{"Angular velocity", "omega", dimension::angular_velocity};
+constexpr Field axis{"Rotation axis",      "axisx axisy axisz", dimension::none, 3, 0.0,
+                     false, axis_note};
+constexpr Field angle{"Rotation angle (radians)", "angle", dimension::none};
+constexpr Field spin3{"Angular velocity (body frame)", "wx wy wz",
+                      dimension::angular_velocity, 3};
+constexpr Field charge{"Charge",
+                       "q",
+                       dimension::charge,
+                       1,
+                       1.0,
+                       false,
+                       "Positive, negative, or 0 for a neutral particle."};
+
+constexpr Field body_fields[] = {mass, position2, velocity2};
+constexpr Field body3_fields[] = {mass, position3, velocity3};
+constexpr Field particle_fields[] = {
+    mass, {"Radius", "radius", dimension::length, 1, 0.1}, position2, velocity2};
+constexpr Field particle3_fields[] = {
+    mass, {"Radius", "radius", dimension::length, 1, 0.1}, position3, velocity3};
+constexpr Field charge_fields[] = {mass, charge, position2, velocity2};
+constexpr Field charge3_fields[] = {mass, charge, position3, velocity3};
+constexpr Field spring_fields[] = {
+    {"First node", "a", dimension::none, 1, 0.0, true, index_note},
+    {"Second node", "b", dimension::none, 1, 0.0, true, index_note},
+    {"Rest length", "rest_length", dimension::length, 1, 1.0},
+    {"Stiffness", "stiffness", dimension::stiffness, 1, 10.0},
+    {"Damping", "damping", dimension::damping}};
+constexpr Field rigid_body_fields[] = {
+    mass,
+    {"Moment of inertia", "inertia", dimension::inertia, 1, 1.0, false,
+     "About the center of mass."},
+    {"Radius", "radius", dimension::length, 1, 0.5, false, collider_note},
+    {"Center of mass (body frame)", "comx comy", dimension::length, 2},
+    position2,
+    angle2,
+    velocity2,
+    spin2};
+constexpr Field rigid_static_fields[] = {
+    {"Radius", "radius", dimension::length, 1, 0.5, false, collider_note}, position2, angle2};
+constexpr Field rigid_box_fields[] = {
+    mass,      {"Half-widths (body frame)", "hx hy", dimension::length, 2, 0.5}, position2,
+    angle2,    velocity2,
+    spin2};
+constexpr Field box3_fields[] = {
+    mass,      {"Half-widths (body frame)", "hx hy hz", dimension::length, 3, 0.5},
+    position3, axis,
+    angle,     velocity3,
+    spin3};
+constexpr Field sphere3_fields[] = {
+    mass,  {"Radius", "radius", dimension::length, 1, 0.5}, position3, axis, angle,
+    velocity3, spin3};
+constexpr Field rigid_body3_fields[] = {
+    mass,
+    {"Principal moments of inertia (body frame)", "Ix Iy Iz", dimension::inertia, 3, 1.0,
+     false, "About the center of mass. None can be larger than the other two together."},
+    {"Radius", "radius", dimension::length, 1, 0.0, false, collider_note},
+    position3,
+    axis,
+    angle,
+    velocity3,
+    spin3};
+constexpr Field ground_fields[] = {
+    {"Normal (world)", "nx ny", dimension::none, 2, 0.0, false, normal_note},
+    {"Plane offset", "offset", dimension::length, 1, 0.0, false, offset_note}};
+constexpr Field plane3_fields[] = {
+    {"Normal (world)", "nx ny nz", dimension::none, 3, 0.0, false, normal_note},
+    {"Plane offset", "offset", dimension::length, 1, 0.0, false, offset_note}};
+
+bool same(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+
+std::string_view first_name(const Field& field)
+{
+    const std::string_view names{field.names};
+    return names.substr(0, names.find(' '));
+}
+
+// How many numbers an object of a kind has.
+std::size_t value_count(ObjectKind kind)
+{
+    std::size_t total = 0;
+    for (const Field& field : fields(kind))
+    {
+        total += field.count;
+    }
+    return total;
+}
+
+// The name of the field that holds the value at `at`.
+std::string name_at(ObjectKind kind, std::size_t at)
+{
+    for (const Field& field : fields(kind))
+    {
+        if (at < field.count)
+        {
+            return std::string{first_name(field)};
+        }
+        at -= field.count;
+    }
+    return {};
+}
+
+// The same as a vector, with 0 for the components a 2D field does not have.
+Vec3 vector_of(const Object& object, std::string_view first)
+{
+    const std::span<const Real> v = values_of(object, first);
+    return Vec3{v.empty() ? Real{0} : v[0], v.size() < 2 ? Real{0} : v[1],
+                v.size() < 3 ? Real{0} : v[2]};
+}
+
+// The radius of a sphere that holds the object: 0 for a point.
+Real reach_of(const Object& object)
+{
+    return std::max(math::length(vector_of(object, "hx")), vector_of(object, "radius").x);
+}
+
+// How far the objects of a list must stay apart to be seen apart: a point has no
+// size, so it is given one.
+Real clearance(const Object& object)
+{
+    const Real reach = reach_of(object);
+    return reach > Real{0} ? reach : Real{0.5};
+}
+
+// `value` rounded to this many significant decimal digits.
+Real round_to_digits(Real value, int digits)
+{
+    std::array<char, 64> text;
+    const std::to_chars_result written = std::to_chars(
+        text.data(), text.data() + text.size(), value, std::chars_format::general, digits);
+    Real rounded = value;
+    std::from_chars(text.data(), written.ptr, rounded);
+    return rounded;
+}
+
+// The next plain number at or above `x`, for a place a person will read: in
+// steps of a tenth of the largest power of ten that is not above `size`.
+Real next_plain(Real x, Real size)
+{
+    const Real step = std::pow(Real{10}, std::floor(std::log10(size)) - Real{1});
+    const Real plain = round_to_digits(std::ceil(x / step) * step, 15);
+    return math::is_finite(plain) ? plain : x;
+}
+
+Object blank_object(ObjectKind kind)
+{
+    Object object{kind, {}};
+    for (const Field& field : fields(kind))
+    {
+        object.values.insert(object.values.end(), field.count, field.start);
+    }
+    // A direction has to point somewhere.
+    for (const char* const name : {"axisx", "nx"})
+    {
+        const std::span<Real> direction = values_of(object, name);
+        if (!direction.empty())
+        {
+            direction.back() = Real{1};
+        }
+    }
+    return object;
+}
+
+// The first cell of a grid over the walls that no particle is near, or the
+// middle when they are all taken.
+void place_in_walls(Object& object, const Draft& draft)
+{
+    const bool three = object.kind == ObjectKind::Particle3;
+    Vec3 low{};
+    Vec3 high{};
+    if (three)
+    {
+        low = draft.settings.particle3d_settings.bounds.min;
+        high = draft.settings.particle3d_settings.bounds.max;
+    }
+    else
+    {
+        const collide::Aabb& box = draft.settings.particle_settings.bounds;
+        low = Vec3{box.min.x, box.min.y, 0.0};
+        high = Vec3{box.max.x, box.max.y, 0.0};
+    }
+    const Vec3 middle = (low + high) * Real{0.5};
+    const std::span<Real> position = values_of(object, "px");
+    const auto put = [&](const Vec3& p) {
+        position[0] = p.x;
+        position[1] = p.y;
+        if (three)
+        {
+            position[2] = p.z;
+        }
+    };
+    put(middle);
+
+    const Real pitch = Real{2.5} * clearance(object);
+    const auto cells = [&](Real length) {
+        // At most 32 a side, so that this stays quick in a large box, and one when
+        // the walls are not in order and every comparison is false.
+        const Real fit = length / pitch;
+        return fit >= Real{32} ? 32 : fit >= Real{1} ? static_cast<int>(fit) : 1;
+    };
+    const int nx = cells(high.x - low.x);
+    const int ny = cells(high.y - low.y);
+    const int nz = three ? cells(high.z - low.z) : 1;
+    const Vec3 first = middle - Vec3{static_cast<Real>(nx - 1), static_cast<Real>(ny - 1),
+                                     static_cast<Real>(nz - 1)} *
+                                    (Real{0.5} * pitch);
+
+    // Each particle takes the cells whose middles its bounding box, grown by the
+    // new object's size, covers.
+    std::vector<bool> taken(static_cast<std::size_t>(nx) * ny * nz);
+    std::size_t left = taken.size();
+    for (const Object& other : draft.bodies)
+    {
+        if (left == 0)
+        {
+            return; // no room: it stays in the middle
+        }
+        const Vec3 from_first = vector_of(other, "px") - first;
+        const Real near = clearance(other) + clearance(object);
+        const auto low_cell = [&](Real x) {
+            return static_cast<int>(std::ceil(std::clamp((x - near) / pitch, Real{0}, Real{32})));
+        };
+        const auto high_cell = [&](Real x, int count) {
+            return static_cast<int>(
+                std::floor(std::clamp((x + near) / pitch, Real{-1}, static_cast<Real>(count - 1))));
+        };
+        if (!math::is_finite(from_first) || !math::is_finite(near))
+        {
+            continue;
+        }
+        for (int z = low_cell(from_first.z); z <= high_cell(from_first.z, nz); ++z)
+        {
+            for (int y = low_cell(from_first.y); y <= high_cell(from_first.y, ny); ++y)
+            {
+                for (int x = low_cell(from_first.x); x <= high_cell(from_first.x, nx); ++x)
+                {
+                    const std::size_t cell = (static_cast<std::size_t>(z) * ny + y) * nx + x;
+                    left -= taken[cell] ? 0 : 1;
+                    taken[cell] = true;
+                }
+            }
+        }
+    }
+    const auto free = std::find(taken.begin(), taken.end(), false);
+    if (free != taken.end())
+    {
+        const int i = static_cast<int>(free - taken.begin());
+        const Vec3 p = first + Vec3{static_cast<Real>(i % nx), static_cast<Real>(i / nx % ny),
+                                    static_cast<Real>(i / (nx * ny))} *
+                                   pitch;
+        put(Vec3{round_to_digits(p.x, 12), round_to_digits(p.y, 12), round_to_digits(p.z, 12)});
+    }
+}
+
+// Lifts an unturned rigid body onto any plane it would start inside.
+void place_on_planes(Object& object, const Draft& draft)
+{
+    const std::span<Real> position = values_of(object, "px");
+    const Vec3 half = vector_of(object, "hx");
+    const Real radius = vector_of(object, "radius").x;
+    for (const Object& plane : draft.planes)
+    {
+        const Vec3 direction = vector_of(plane, "nx");
+        const Real length = math::length(direction);
+        if (!(length > Real{0}) || !math::is_finite(length))
+        {
+            continue;
+        }
+        const Vec3 n = direction / length;
+        const Real support = same(half, Vec3{}) ? radius
+                                            : std::abs(n.x) * half.x + std::abs(n.y) * half.y +
+                                                  std::abs(n.z) * half.z;
+        const Vec3 p = vector_of(object, "px");
+        const Real missing = support + vector_of(plane, "offset").x - math::dot(n, p);
+        if (missing > Real{0})
+        {
+            const Vec3 lifted = p + n * missing;
+            position[0] = lifted.x;
+            position[1] = lifted.y;
+            if (position.size() > 2)
+            {
+                position[2] = lifted.z;
+            }
+        }
+    }
+}
+
+// --- From a scenario ---
+
+void append(std::vector<Real>& out, Real v) { out.push_back(v); }
+void append(std::vector<Real>& out, const math::Vec2& v) { out.insert(out.end(), {v.x, v.y}); }
+void append(std::vector<Real>& out, const Vec3& v) { out.insert(out.end(), {v.x, v.y, v.z}); }
+
+template <typename... Parts>
+Object object(ObjectKind kind, const Parts&... parts)
+{
+    Object made{kind, {}};
+    (append(made.values, parts), ...);
+    return made;
+}
+
+// The largest component of a vector, which scales a direction a person typed as
+// 1 1 0 back to 1 1 0.
+Real largest(const Vec3& v) { return std::max({std::abs(v.x), std::abs(v.y), std::abs(v.z)}); }
+
+// A parser's message without the "line 12: " in front, for text whose lines the
+// reader has not seen.
+std::string without_line(const ScenarioParseResult& parsed)
+{
+    const std::string prefix = "line " + std::to_string(parsed.error_line) + ": ";
+    return parsed.error.starts_with(prefix) ? parsed.error.substr(prefix.size()) : parsed.error;
+}
+
+// The setting a line of a written draft sets, by the name a Problem uses, or empty
+// when there is no such line.
+std::string setting_on_line(std::string_view text, std::size_t line)
+{
+    for (std::size_t skipped = 1; line != 0 && skipped < line; ++skipped)
+    {
+        text.remove_prefix(std::min(text.find('\n'), text.size() - 1) + 1);
+    }
+    std::string name{line == 0 ? std::string_view{} : text.substr(0, text.find(' '))};
+    if (name.ends_with('3'))
+    {
+        name.pop_back(); // the 3D spelling: gravity3, bounds3, efield3, bfield3
+    }
+    return name;
+}
+
+std::vector<Object> spring_objects(const springs::SpringNetwork& network)
+{
+    std::vector<Object> out;
+    for (const springs::Spring& spring : network.springs())
+    {
+        out.push_back(object(ObjectKind::Spring, static_cast<Real>(spring.a),
+                             static_cast<Real>(spring.b), spring.rest_length, spring.stiffness,
+                             spring.damping));
+    }
+    return out;
+}
+
+struct Turn
+{
+    Vec3 axis{0.0, 0.0, 1.0};
+    Real angle{0.0};
+};
+
+bool same(const math::Quat& a, const math::Quat& b) { return a.w == b.w && same(a.v, b.v); }
+
+// The smallest component that is not 0, or 0 when they all are.
+Real smallest(const Vec3& v)
+{
+    Real least{0};
+    for (const Real component : {std::abs(v.x), std::abs(v.y), std::abs(v.z)})
+    {
+        least = component > Real{0} && (least == Real{0} || component < least) ? component : least;
+    }
+    return least;
+}
+
+// The scaling left rounding in the last places, which a typed direction had not.
+Vec3 rounded(const Vec3& v)
+{
+    return Vec3{round_to_digits(v.x, 14), round_to_digits(v.y, 14), round_to_digits(v.z, 14)};
+}
+
+// An axis and an angle for an orientation, the plainest that give it exactly:
+// first with the axis scaled to a largest component of 1, then to a smallest one,
+// and the angle in as few digits as will do, which is usually what was typed.
+Turn turn_of(const math::Quat& q)
+{
+    if (same(q, math::Quat{}))
+    {
+        return {};
+    }
+    const Real sine = math::length(q.v);
+    if (!(sine > Real{0}))
+    {
+        return Turn{Vec3{0.0, 0.0, 1.0}, Real{2} * std::atan2(sine, q.w)};
+    }
+    const Real exact = Real{2} * std::atan2(sine, q.w);
+    const Vec3 axes[] = {rounded(q.v / largest(q.v)), rounded(q.v / smallest(q.v)),
+                         q.v / largest(q.v), q.v / sine, q.v};
+    for (const Vec3& candidate : axes)
+    {
+        for (int digits = 1; digits <= 17; ++digits)
+        {
+            const Real rounded = round_to_digits(exact, digits);
+            if (same(math::from_axis_angle(candidate, rounded), q))
+            {
+                return Turn{candidate, rounded};
+            }
+        }
+    }
+    return Turn{q.v, exact};
+}
+
+// A direction whose unit vector is exactly `normal`, scaled as above when that
+// gives it.
+Vec3 direction_of(const Vec3& normal)
+{
+    for (const Vec3& scaled : {rounded(normal / largest(normal)),
+                               rounded(normal / smallest(normal)), normal / largest(normal)})
+    {
+        if (same(scaled / math::length(scaled), normal))
+        {
+            return scaled;
+        }
+    }
+    return normal;
+}
+} // namespace
+
+math::Real ball_inertia(math::Real mass_value, math::Real radius)
+{
+    return Real{2} / Real{5} * mass_value * radius * radius;
+}
+
+std::span<const Field> fields(ObjectKind kind)
+{
+    switch (kind)
+    {
+    case ObjectKind::Body:
+    case ObjectKind::SpringNode:
+        return body_fields;
+    case ObjectKind::Body3:
+    case ObjectKind::SpringNode3:
+        return body3_fields;
+    case ObjectKind::Particle:
+        return particle_fields;
+    case ObjectKind::Particle3:
+        return particle3_fields;
+    case ObjectKind::RigidBody:
+        return rigid_body_fields;
+    case ObjectKind::RigidStatic:
+        return rigid_static_fields;
+    case ObjectKind::RigidBox:
+        return rigid_box_fields;
+    case ObjectKind::Box3:
+        return box3_fields;
+    case ObjectKind::Sphere3:
+        return sphere3_fields;
+    case ObjectKind::RigidBody3:
+        return rigid_body3_fields;
+    case ObjectKind::Spring:
+        return spring_fields;
+    case ObjectKind::Charge:
+        return charge_fields;
+    case ObjectKind::Charge3:
+        return charge3_fields;
+    case ObjectKind::Ground:
+        return ground_fields;
+    case ObjectKind::Plane3:
+        return plane3_fields;
+    }
+    return {};
+}
+
+std::span<math::Real> values_of(Object& object, std::string_view name)
+{
+    std::size_t offset = 0;
+    for (const Field& field : fields(object.kind))
+    {
+        if (first_name(field) == name)
+        {
+            return offset + field.count <= object.values.size()
+                       ? std::span{object.values}.subspan(offset, field.count)
+                       : std::span<Real>{};
+        }
+        offset += field.count;
+    }
+    return {};
+}
+
+std::span<const math::Real> values_of(const Object& object, std::string_view name)
+{
+    return values_of(const_cast<Object&>(object), name);
+}
+
+std::optional<std::size_t> field_of(ObjectKind kind, std::string_view name)
+{
+    const std::span<const Field> list = fields(kind);
+    const auto at = std::find_if(list.begin(), list.end(),
+                                 [&](const Field& field) { return first_name(field) == name; });
+    return at == list.end() ? std::nullopt
+                            : std::optional{static_cast<std::size_t>(at - list.begin())};
+}
+
+const char* kind_name(ObjectKind kind)
+{
+    switch (kind)
+    {
+    case ObjectKind::Body:
+    case ObjectKind::Body3:
+        return "Body";
+    case ObjectKind::Particle:
+    case ObjectKind::Particle3:
+        return "Particle";
+    case ObjectKind::RigidBody:
+        return "Disc";
+    case ObjectKind::RigidStatic:
+        return "Immovable disc";
+    case ObjectKind::RigidBox:
+    case ObjectKind::Box3:
+        return "Box";
+    case ObjectKind::Sphere3:
+        return "Sphere";
+    case ObjectKind::RigidBody3:
+        return "Body with typed inertia";
+    case ObjectKind::SpringNode:
+    case ObjectKind::SpringNode3:
+        return "Node";
+    case ObjectKind::Spring:
+        return "Spring";
+    case ObjectKind::Charge:
+    case ObjectKind::Charge3:
+        return "Charge";
+    case ObjectKind::Ground:
+    case ObjectKind::Plane3:
+        return "Ground plane";
+    }
+    return "Object";
+}
+
+const char* key(ObjectKind kind)
+{
+    switch (kind)
+    {
+    case ObjectKind::Body:
+        return "body";
+    case ObjectKind::Body3:
+        return "body3";
+    case ObjectKind::Particle:
+        return "particle";
+    case ObjectKind::Particle3:
+        return "particle3";
+    case ObjectKind::RigidBody:
+        return "rigid_body";
+    case ObjectKind::RigidStatic:
+        return "rigid_static";
+    case ObjectKind::RigidBox:
+        return "rigid_box";
+    case ObjectKind::Box3:
+        return "rigid_box3d";
+    case ObjectKind::Sphere3:
+    case ObjectKind::RigidBody3:
+        return "rigid_body3d";
+    case ObjectKind::SpringNode:
+        return "spring_body";
+    case ObjectKind::SpringNode3:
+        return "spring_body3";
+    case ObjectKind::Spring:
+        return "spring";
+    case ObjectKind::Charge:
+        return "charge";
+    case ObjectKind::Charge3:
+        return "charge3";
+    case ObjectKind::Ground:
+        return "ground";
+    case ObjectKind::Plane3:
+        return "plane3";
+    }
+    return "";
+}
+
+EntityKind entity_kind(ObjectKind kind)
+{
+    if (kind == ObjectKind::Spring)
+    {
+        return EntityKind::Spring;
+    }
+    return kind == ObjectKind::Ground || kind == ObjectKind::Plane3 ? EntityKind::Plane
+                                                                   : EntityKind::Body;
+}
+
+const std::vector<Object>& objects(const Draft& draft, EntityKind kind)
+{
+    return kind == EntityKind::Spring  ? draft.springs
+           : kind == EntityKind::Plane ? draft.planes
+                                       : draft.bodies;
+}
+
+const Object* find(const Draft& draft, const Entity& entity)
+{
+    const std::vector<Object>& list = objects(draft, entity.kind);
+    return entity.index < list.size() ? &list[entity.index] : nullptr;
+}
+
+Object* find(Draft& draft, const Entity& entity)
+{
+    return const_cast<Object*>(find(std::as_const(draft), entity));
+}
+
+Draft blank_draft(ScenarioType type)
+{
+    Draft draft;
+    draft.settings.type = type;
+    draft.settings.steps = 10000;
+    if (type == ScenarioType::Rigid3D)
+    {
+        rigid::Rigid3DSettings& settings = draft.settings.rigid3d_settings;
+        settings.gravity = Vec3{0.0, 0.0, -9.8};
+        settings.restitution = 0.0;
+        settings.friction = 0.5;
+        draft.planes.push_back(blank_object(ObjectKind::Plane3));
+    }
+    return draft;
+}
+
+Draft make_draft(const Scenario& s, std::string name, std::string notes)
+{
+    Draft draft;
+    draft.name = std::move(name);
+    draft.notes = std::move(notes);
+
+    // The settings alone. Copying the lists only to clear them again would
+    // double a large scenario.
+    draft.settings.type = s.type;
+    draft.settings.simulation = s.simulation;
+    draft.settings.steps = s.steps;
+    draft.settings.output_every = s.output_every;
+
+    std::vector<Object>& bodies = draft.bodies;
+    switch (s.type)
+    {
+    case ScenarioType::NBody:
+        draft.settings.nbody_settings = s.nbody_settings;
+        for (const nbody::Body2D& b : s.bodies)
+        {
+            bodies.push_back(object(ObjectKind::Body, b.mass, b.position, b.velocity));
+        }
+        break;
+    case ScenarioType::NBody3D:
+        draft.settings.nbody_settings = s.nbody_settings;
+        for (const nbody::Body3D& b : s.bodies3d)
+        {
+            bodies.push_back(object(ObjectKind::Body3, b.mass, b.position, b.velocity));
+        }
+        break;
+    case ScenarioType::Particles:
+        draft.settings.particle_settings = s.particle_settings;
+        for (const particles::Particle2D& p : s.particle_list)
+        {
+            bodies.push_back(
+                object(ObjectKind::Particle, p.mass, p.radius, p.position, p.velocity));
+        }
+        break;
+    case ScenarioType::Particles3D:
+        draft.settings.particle3d_settings = s.particle3d_settings;
+        for (const particles::Particle3D& p : s.particle_list3d)
+        {
+            bodies.push_back(
+                object(ObjectKind::Particle3, p.mass, p.radius, p.position, p.velocity));
+        }
+        break;
+    case ScenarioType::Charges:
+        draft.settings.charge_settings = s.charge_settings;
+        for (const charges::ChargedParticle2D& p : s.charge_list)
+        {
+            bodies.push_back(
+                object(ObjectKind::Charge, p.mass, p.charge, p.position, p.velocity));
+        }
+        break;
+    case ScenarioType::Charges3D:
+        draft.settings.charge3d_settings = s.charge3d_settings;
+        for (const charges::ChargedParticle3D& p : s.charge_list3d)
+        {
+            bodies.push_back(
+                object(ObjectKind::Charge3, p.mass, p.charge, p.position, p.velocity));
+        }
+        break;
+    case ScenarioType::Springs:
+        for (const springs::SpringBody2D& b : s.spring_bodies)
+        {
+            bodies.push_back(object(ObjectKind::SpringNode, b.mass, b.position, b.velocity));
+        }
+        draft.springs = spring_objects(s.spring_network);
+        break;
+    case ScenarioType::Springs3D:
+        for (const springs::SpringBody3D& b : s.spring_bodies3d)
+        {
+            bodies.push_back(object(ObjectKind::SpringNode3, b.mass, b.position, b.velocity));
+        }
+        draft.springs = spring_objects(s.spring_network3d);
+        break;
+    case ScenarioType::Rigid:
+        draft.settings.rigid_settings = s.rigid_settings;
+        draft.settings.rigid_settings.ground.clear();
+        for (const collide::Halfplane& plane : s.rigid_settings.ground)
+        {
+            const Vec3 normal = direction_of(Vec3{plane.normal.x, plane.normal.y, 0.0});
+            draft.planes.push_back(
+                object(ObjectKind::Ground, math::Vec2{normal.x, normal.y}, plane.offset));
+        }
+        for (const rigid::RigidBody2D& b : s.rigid_bodies)
+        {
+            if (b.half_extents.x != Real{0} || b.half_extents.y != Real{0})
+            {
+                bodies.push_back(object(ObjectKind::RigidBox, b.mass, b.half_extents,
+                                        b.position, b.angle, b.velocity, b.angular_velocity));
+            }
+            else if (b.is_static() && b.velocity.x == Real{0} && b.velocity.y == Real{0} &&
+                     b.angular_velocity == Real{0} && b.local_center_of_mass.x == Real{0} &&
+                     b.local_center_of_mass.y == Real{0})
+            {
+                bodies.push_back(
+                    object(ObjectKind::RigidStatic, b.radius, b.position, b.angle));
+            }
+            else
+            {
+                // An immovable body that moves comes here too. No key can hold it,
+                // and the parser refuses the infinite mass this one writes.
+                bodies.push_back(object(ObjectKind::RigidBody, b.mass, b.inertia, b.radius,
+                                        b.local_center_of_mass, b.position, b.angle,
+                                        b.velocity, b.angular_velocity));
+            }
+        }
+        break;
+    case ScenarioType::Rigid3D:
+        draft.settings.rigid3d_settings = s.rigid3d_settings;
+        draft.settings.rigid3d_settings.ground.clear();
+        for (const collide::Plane3& plane : s.rigid3d_settings.ground)
+        {
+            draft.planes.push_back(
+                object(ObjectKind::Plane3, direction_of(plane.normal), plane.offset));
+        }
+        for (const rigid::RigidBody3D& b : s.rigid_bodies3d)
+        {
+            const Turn turn = turn_of(b.orientation);
+            const Real ball = ball_inertia(b.mass, b.radius);
+            if (b.half_extents.x != Real{0} || b.half_extents.y != Real{0} ||
+                b.half_extents.z != Real{0})
+            {
+                bodies.push_back(object(ObjectKind::Box3, b.mass, b.half_extents, b.position,
+                                        turn.axis, turn.angle, b.velocity,
+                                        b.angular_velocity));
+            }
+            else if (b.radius > Real{0} && same(b.inertia, Vec3{ball, ball, ball}))
+            {
+                bodies.push_back(object(ObjectKind::Sphere3, b.mass, b.radius, b.position,
+                                        turn.axis, turn.angle, b.velocity,
+                                        b.angular_velocity));
+            }
+            else
+            {
+                bodies.push_back(object(ObjectKind::RigidBody3, b.mass, b.inertia, b.radius,
+                                        b.position, turn.axis, turn.angle, b.velocity,
+                                        b.angular_velocity));
+            }
+        }
+        break;
+    }
+    return draft;
+}
+
+Scenario moment(const Scenario& started, const nbody::NBody3DWorld& world)
+{
+    Scenario now = started;
+    now.bodies3d = world.bodies();
+    return now;
+}
+
+Scenario moment(const Scenario& started, const particles::ParticleWorld3D& world)
+{
+    Scenario now = started;
+    now.particle_list3d = world.particles();
+    now.particle3d_settings.seed = world.random_state();
+    return now;
+}
+
+Scenario moment(const Scenario& started, const rigid::Rigid3DWorld& world)
+{
+    Scenario now = started;
+    now.rigid_bodies3d = world.bodies();
+    return now;
+}
+
+Scenario moment(const Scenario& started, const springs::SpringWorld3D& world)
+{
+    Scenario now = started;
+    now.spring_bodies3d = world.bodies();
+    return now;
+}
+
+Scenario moment(const Scenario& started, const charges::Charge3DWorld& world)
+{
+    Scenario now = started;
+    now.charge_list3d = world.particles();
+    return now;
+}
+
+std::vector<ObjectKind> kinds(ScenarioType type)
+{
+    switch (type)
+    {
+    case ScenarioType::NBody:
+        return {ObjectKind::Body};
+    case ScenarioType::NBody3D:
+        return {ObjectKind::Body3};
+    case ScenarioType::Particles:
+        return {ObjectKind::Particle};
+    case ScenarioType::Particles3D:
+        return {ObjectKind::Particle3};
+    case ScenarioType::Rigid:
+        return {ObjectKind::RigidBody, ObjectKind::RigidBox, ObjectKind::RigidStatic,
+                ObjectKind::Ground};
+    case ScenarioType::Rigid3D:
+        return {ObjectKind::Box3, ObjectKind::Sphere3, ObjectKind::Plane3,
+                ObjectKind::RigidBody3};
+    case ScenarioType::Springs:
+        return {ObjectKind::SpringNode, ObjectKind::Spring};
+    case ScenarioType::Springs3D:
+        return {ObjectKind::SpringNode3, ObjectKind::Spring};
+    case ScenarioType::Charges:
+        return {ObjectKind::Charge};
+    case ScenarioType::Charges3D:
+        return {ObjectKind::Charge3};
+    }
+    return {};
+}
+
+std::optional<Object> new_object(ObjectKind kind, const Draft& draft)
+{
+    Object made = blank_object(kind);
+    if (kind == ObjectKind::Spring)
+    {
+        const std::size_t count = draft.bodies.size();
+        if (count < 2)
+        {
+            return std::nullopt;
+        }
+        made.values[0] = static_cast<Real>(count - 2);
+        made.values[1] = static_cast<Real>(count - 1);
+        values_of(made, "rest_length")[0] =
+            math::distance(vector_of(draft.bodies[count - 2], "px"),
+                           vector_of(draft.bodies[count - 1], "px"));
+        return made;
+    }
+    if (kind == ObjectKind::Particle || kind == ObjectKind::Particle3)
+    {
+        place_in_walls(made, draft);
+        return made;
+    }
+    if (entity_kind(kind) == EntityKind::Plane)
+    {
+        return made;
+    }
+
+    // Past the rightmost body, by a tenth of its own size.
+    if (!draft.bodies.empty())
+    {
+        Real right = -std::numeric_limits<Real>::infinity();
+        for (const Object& body : draft.bodies)
+        {
+            right = std::max(right, vector_of(body, "px").x + clearance(body));
+        }
+        right = math::is_finite(right) ? right : Real{0};
+        const Real size = clearance(made);
+        values_of(made, "px")[0] = next_plain(right + Real{1.1} * size, size);
+    }
+    place_on_planes(made, draft);
+    return made;
+}
+
+Entity add(Draft& draft, Object object)
+{
+    const EntityKind kind = entity_kind(object.kind);
+    std::vector<Object>& list = kind == EntityKind::Spring  ? draft.springs
+                                : kind == EntityKind::Plane ? draft.planes
+                                                            : draft.bodies;
+    list.push_back(std::move(object));
+    return Entity{kind, list.size() - 1};
+}
+
+std::optional<Entity> duplicate(Draft& draft, const Entity& entity)
+{
+    const Object* const original = find(std::as_const(draft), entity);
+    if (original == nullptr)
+    {
+        return std::nullopt;
+    }
+    Object copy = *original;
+    const bool particle =
+        copy.kind == ObjectKind::Particle || copy.kind == ObjectKind::Particle3;
+    if (particle && !values_of(copy, "px").empty())
+    {
+        place_in_walls(copy, draft);
+        return add(draft, std::move(copy));
+    }
+    if (const std::span<Real> position = values_of(copy, "px"); !position.empty())
+    {
+        // One width along x, and another for as long as something is there, up to a
+        // thousand, which is enough for a row a person would make.
+        const Real size = clearance(copy);
+        const Real from = position[0];
+        for (int steps = 1; steps <= 1000; ++steps)
+        {
+            position[0] = next_plain(from + Real{2.1} * size * steps, size);
+            const Vec3 here = vector_of(copy, "px");
+            if (std::none_of(draft.bodies.begin(), draft.bodies.end(), [&](const Object& other) {
+                    return math::distance(vector_of(other, "px"), here) < size + clearance(other);
+                }))
+            {
+                break;
+            }
+        }
+    }
+    return add(draft, std::move(copy));
+}
+
+bool remove(Draft& draft, const Entity& entity)
+{
+    if (find(std::as_const(draft), entity) == nullptr)
+    {
+        return false;
+    }
+    const auto at = static_cast<std::ptrdiff_t>(entity.index);
+    if (entity.kind == EntityKind::Spring)
+    {
+        draft.springs.erase(draft.springs.begin() + at);
+        return true;
+    }
+    if (entity.kind == EntityKind::Plane)
+    {
+        draft.planes.erase(draft.planes.begin() + at);
+        return true;
+    }
+    draft.bodies.erase(draft.bodies.begin() + at);
+    const Real gone = static_cast<Real>(entity.index);
+    std::erase_if(draft.springs, [&](const Object& spring) {
+        return vector_of(spring, "a").x == gone || vector_of(spring, "b").x == gone;
+    });
+    for (Object& spring : draft.springs)
+    {
+        for (const char* const end : {"a", "b"})
+        {
+            for (Real& node : values_of(spring, end))
+            {
+                node -= node > gone ? Real{1} : Real{0};
+            }
+        }
+    }
+    return true;
+}
+
+std::string add_gas(Draft& draft, int nx, int ny, int nz, math::Real mass_value,
+                    math::Real radius, math::Real speed)
+{
+    const bool three = draft.settings.type == ScenarioType::Particles3D;
+    if (!three && draft.settings.type != ScenarioType::Particles)
+    {
+        return "only a particle scenario can hold a gas";
+    }
+    // The parser expands the line, so its limits and its layout are the ones a
+    // file gets. Only the walls matter to it. The particles already here, and the
+    // other settings, are looked at when the draft is checked.
+    Draft walls;
+    walls.settings.type = draft.settings.type;
+    walls.settings.steps = 0;
+    walls.settings.particle_settings.bounds = draft.settings.particle_settings.bounds;
+    walls.settings.particle3d_settings.bounds = draft.settings.particle3d_settings.bounds;
+    std::string line = three ? "lattice3" : "lattice";
+    for (const int cells : {nx, ny})
+    {
+        line += ' ' + std::to_string(cells);
+    }
+    if (three)
+    {
+        line += ' ' + std::to_string(nz);
+    }
+    for (const Real value : {mass_value, radius, speed})
+    {
+        line += ' ' + format_exact(value);
+    }
+    std::istringstream text(write_draft(walls) + line + '\n');
+    ScenarioParseResult parsed = parse_scenario(text);
+    if (!parsed.ok)
+    {
+        return without_line(parsed);
+    }
+    Draft gas = make_draft(parsed.scenario);
+    draft.bodies.insert(draft.bodies.end(), std::make_move_iterator(gas.bodies.begin()),
+                        std::make_move_iterator(gas.bodies.end()));
+    return {};
+}
+
+DraftCheck check(const Draft& draft)
+{
+    DraftCheck result;
+    SourceLines lines;
+    result.text = write_draft(draft, &lines);
+
+    // What a file cannot say, or says in other words: an object with too few or too
+    // many numbers, a number that is not one, and the radius a ball's computed
+    // moments of inertia come from. At most as many as problems() lists.
+    constexpr std::size_t max_listed = 100;
+    for (const EntityKind kind : {EntityKind::Body, EntityKind::Plane, EntityKind::Spring})
+    {
+        const std::vector<Object>& list = objects(draft, kind);
+        for (std::size_t i = 0; i < list.size() && result.problems.size() < max_listed; ++i)
+        {
+            const std::size_t needed = value_count(list[i].kind);
+            if (list[i].values.size() != needed)
+            {
+                result.problems.push_back({Entity{kind, i},
+                                           "has " + std::to_string(list[i].values.size()) +
+                                               " values where its kind has " +
+                                               std::to_string(needed),
+                                           {}});
+                continue;
+            }
+            const auto bad = std::find_if(list[i].values.begin(), list[i].values.end(),
+                                          [](Real v) { return !math::is_finite(v); });
+            if (bad != list[i].values.end())
+            {
+                result.problems.push_back(
+                    {Entity{kind, i}, "every value must be a finite number",
+                     name_at(list[i].kind, static_cast<std::size_t>(bad - list[i].values.begin()))});
+            }
+            else if (list[i].kind == ObjectKind::Sphere3 &&
+                     vector_of(list[i], "radius").x == Real{0})
+            {
+                result.problems.push_back({Entity{kind, i}, "radius must be above 0", "radius"});
+            }
+            else if (list[i].kind == ObjectKind::Spring)
+            {
+                // The parser takes -1 for the largest number there is, and stops
+                // at the point of 0.5.
+                for (const char* const end : {"a", "b"})
+                {
+                    const Real node = vector_of(list[i], end).x;
+                    if (node < Real{0} || node != std::floor(node))
+                    {
+                        result.problems.push_back(
+                            {Entity{kind, i},
+                             "the number of a node must be a whole number from 0", end});
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    if (!result.problems.empty())
+    {
+        return result;
+    }
+
+    std::istringstream text(result.text);
+    ScenarioParseResult parsed = parse_scenario(text);
+    if (!parsed.ok)
+    {
+        Problem problem{std::nullopt, without_line(parsed), {}};
+        const auto look_in = [&](const std::vector<std::size_t>& list, EntityKind kind) {
+            const auto at = std::lower_bound(list.begin(), list.end(), parsed.error_line);
+            if (at != list.end() && *at == parsed.error_line)
+            {
+                problem.entity = Entity{kind, static_cast<std::size_t>(at - list.begin())};
+            }
+        };
+        look_in(lines.bodies, EntityKind::Body);
+        look_in(lines.springs, EntityKind::Spring);
+        look_in(lines.planes, EntityKind::Plane);
+        if (!problem.entity)
+        {
+            problem.field = setting_on_line(result.text, parsed.error_line);
+        }
+        else if (problem.entity->kind == EntityKind::Plane &&
+                 !(math::length(vector_of(draft.planes[problem.entity->index], "nx")) > Real{0}))
+        {
+            problem.field = "nx";
+        }
+        result.problems.push_back(std::move(problem));
+        return result;
+    }
+    if (entity_count(parsed.scenario) == 0)
+    {
+        result.problems.push_back({std::nullopt, "there is nothing to simulate yet", {}});
+        return result;
+    }
+    result.problems = problems(parsed.scenario);
+    if (result.problems.empty())
+    {
+        result.warnings = warnings(parsed.scenario);
+        result.scenario = std::move(parsed.scenario);
+    }
+    return result;
+}
+
+// --- Undo ---
+
+DraftHistory::DraftHistory(Draft draft) : now_{std::move(draft), 0} {}
+
+void DraftHistory::change(Draft next, const std::string& field)
+{
+    if (field.empty() || field != field_)
+    {
+        before_.push_back(std::move(now_));
+        trim();
+    }
+    now_ = Version{std::move(next), ++last_id_};
+    after_.clear();
+    field_ = field;
+}
+
+void DraftHistory::undo()
+{
+    if (can_undo())
+    {
+        after_.push_back(std::move(now_));
+        now_ = std::move(before_.back());
+        before_.pop_back();
+        field_.clear();
+    }
+}
+
+void DraftHistory::redo()
+{
+    if (can_redo())
+    {
+        before_.push_back(std::move(now_));
+        now_ = std::move(after_.back());
+        after_.pop_back();
+        field_.clear();
+    }
+}
+
+// Keeps 200 steps, and fewer of a large draft: a million objects in all, which
+// is about 200 MB. The latest step is always kept.
+void DraftHistory::trim()
+{
+    constexpr std::size_t max_steps = 200;
+    constexpr std::size_t max_objects = 1000000;
+    std::size_t total = 0;
+    std::size_t kept = 0;
+    for (auto version = before_.rbegin(); version != before_.rend(); ++version)
+    {
+        total += version->draft.bodies.size() + version->draft.springs.size() +
+                 version->draft.planes.size();
+        if (kept == max_steps || (kept > 0 && total > max_objects))
+        {
+            break;
+        }
+        ++kept;
+    }
+    before_.erase(before_.begin(), before_.end() - static_cast<std::ptrdiff_t>(kept));
+}
+} // namespace malloy::scenario

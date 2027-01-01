@@ -1,0 +1,277 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <iosfwd>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include <malloy/charges/charges.hpp>
+#include <malloy/math/real.hpp>
+#include <malloy/nbody/nbody.hpp>
+#include <malloy/particles/particles.hpp>
+#include <malloy/rigid/rigid.hpp>
+#include <malloy/scenario/inspect.hpp>
+#include <malloy/scenario/problems.hpp>
+#include <malloy/scenario/quantity.hpp>
+#include <malloy/scenario/scenario.hpp>
+#include <malloy/springs/springs.hpp>
+
+// Making a scenario, as opposed to running one (ADR 0018). A Draft holds what a
+// person types: the values of a scenario file, one list of numbers for each
+// object line. It is not a world and nothing steps it. To run, it is written as
+// scenario text and that text is read back by parse_scenario(), so
+//
+//   - what runs is exactly what a saved file holds, and
+//   - the parser and the world's validate() stay the only judges of a value.
+//
+// Like the rest of the run layer these are plain data and plain functions with
+// a switch over ScenarioType inside (ADR 0006), and none of them needs a window.
+namespace malloy::scenario
+{
+// The kinds of object line, each with the key it is written with. Two kinds
+// share `rigid_body3d`: a Sphere3's moments of inertia are computed from its
+// mass and radius, a RigidBody3's are typed, as a gyroscope's are.
+enum class ObjectKind
+{
+    Body,         // body
+    Body3,        // body3
+    Particle,     // particle
+    Particle3,    // particle3
+    RigidBody,    // rigid_body
+    RigidStatic,  // rigid_static
+    RigidBox,     // rigid_box
+    Box3,         // rigid_box3d
+    Sphere3,      // rigid_body3d
+    RigidBody3,   // rigid_body3d
+    SpringNode,   // spring_body
+    SpringNode3,  // spring_body3
+    Spring,       // spring
+    Charge,       // charge
+    Charge3,      // charge3
+    Ground,       // ground
+    Plane3,       // plane3
+};
+
+// One thing a person edits: a number, or the two or three numbers of a vector.
+struct Field
+{
+    const char* label; // "Mass", "Position (world)"
+    const char* names; // as in the file's documentation: "mass", "px py pz"
+    Dimension dimension{};
+    std::size_t count{1};
+    math::Real start{0.0};  // what a new object begins with, in each component
+    bool index{false};      // the number of a node, counted from 0
+    const char* note{""};   // for a tooltip; may be empty
+};
+
+// The fields of a kind, in the order `Object::values` holds them.
+std::span<const Field> fields(ObjectKind kind);
+
+// The place in fields(kind) of the field a Problem names, or nothing when it
+// names none of them.
+std::optional<std::size_t> field_of(ObjectKind kind, std::string_view name);
+
+const char* kind_name(ObjectKind kind); // "Box", "Sphere", "Spring", ...
+const char* key(ObjectKind kind);       // "rigid_box3d", ...
+EntityKind entity_kind(ObjectKind kind);
+
+// Each of the three moments of inertia a Sphere3 is written with: a solid ball's,
+// 2/5 m r^2.
+math::Real ball_inertia(math::Real mass, math::Real radius);
+
+struct Object
+{
+    ObjectKind kind{ObjectKind::Body3};
+    std::vector<math::Real> values; // one for each component of fields(kind)
+
+    bool operator==(const Object&) const = default;
+};
+
+struct Draft
+{
+    std::string name;  // one line
+    std::string notes; // any number of lines
+
+    // The type and the settings of the whole scenario. Its lists of bodies,
+    // springs and planes stay empty: the objects are below.
+    Scenario settings;
+
+    std::vector<Object> bodies; // what the world moves, in file order
+    std::vector<Object> springs;
+    std::vector<Object> planes;
+};
+
+// The numbers of one field of an object, by the first of the field's names: "mass",
+// "px". Empty when its kind has no such field, or it has too few values.
+std::span<math::Real> values_of(Object& object, std::string_view name);
+std::span<const math::Real> values_of(const Object& object, std::string_view name);
+
+const std::vector<Object>& objects(const Draft& draft, EntityKind kind);
+
+// The object, or null when the draft has no such one.
+const Object* find(const Draft& draft, const Entity& entity);
+Object* find(Draft& draft, const Entity& entity);
+
+// --- Where a draft starts ---
+
+// A scenario of this type with nothing in it, at the file format's defaults,
+// but 10,000 steps long. A rigid3d one also has a floor at z = 0, gravity 9.8
+// downward, restitution 0 and friction 0.5, so a box put in it lands.
+Draft blank_draft(ScenarioType type);
+
+// A scenario as a draft. Of a turned 3D body it keeps an axis and an angle that
+// give the same orientation, to the last bit where such a pair is found and
+// within a few units in the last place otherwise. A 3D sphere is a Sphere3 only
+// when its moments of inertia are exactly the computed ones.
+Draft make_draft(const Scenario& scenario, std::string name = {}, std::string notes = {});
+
+// A run as it is now: the scenario it was started from, with every position,
+// velocity, orientation and spin of this moment, and the random number stream
+// carried on. Its time and its tallies start again at 0. So does what the rigid
+// contact solver remembers of the step before, which no scenario can hold, so
+// bodies resting on each other continue very nearly, not exactly, as they would
+// have.
+Scenario moment(const Scenario& started, const nbody::NBody3DWorld& world);
+Scenario moment(const Scenario& started, const particles::ParticleWorld3D& world);
+Scenario moment(const Scenario& started, const rigid::Rigid3DWorld& world);
+Scenario moment(const Scenario& started, const springs::SpringWorld3D& world);
+Scenario moment(const Scenario& started, const charges::Charge3DWorld& world);
+
+// A file's opening comment: its first paragraph as describe() reads it, and the
+// lines after that, without the template library's `# check` lines, which a
+// changed scenario would not keep to.
+struct OpeningComment
+{
+    std::string name;
+    std::string notes;
+};
+OpeningComment read_opening_comment(std::istream& input);
+
+// --- Changing it ---
+
+// What can be added to a draft of this type, the usual choice first.
+std::vector<ObjectKind> kinds(ScenarioType type);
+
+// A new object that overlaps nothing in the draft where there is room for it. A
+// spring joins the last two nodes at their present distance, and there is none
+// to give while the draft has fewer than two.
+std::optional<Object> new_object(ObjectKind kind, const Draft& draft);
+
+// Puts an object at the end of its list, since the order of a file is the order
+// its world computes in, and returns where it went.
+Entity add(Draft& draft, Object object);
+
+// Adds a copy where there is room for it: for a particle, the first free place
+// between the walls, and for any other body the first along x from the original.
+// A spring's copy joins the same two nodes, and a plane's is the same plane.
+// Nothing happens when there is no such object.
+std::optional<Entity> duplicate(Draft& draft, const Entity& entity);
+
+// Removes an object. A node takes its springs with it, and the springs of later
+// nodes are renumbered. False when there is no such object.
+bool remove(Draft& draft, const Entity& entity);
+
+// Fills the walls of a particle draft with a grid of gas, as the `lattice` and
+// `lattice3` keys do, with one particle object for each (nz is 1 in 2D). Returns
+// why it could not, in the parser's own words, or nothing.
+std::string add_gas(Draft& draft, int nx, int ny, int nz, math::Real mass,
+                    math::Real radius, math::Real speed);
+
+// --- Writing it ---
+
+// The scenario file. Every number is the shortest decimal that reads back as the
+// same double, in every locale. The text is plain ASCII except for the name and
+// the notes, which keep their UTF-8. `lines`, when given, receives the line each
+// object was written on.
+std::string write_draft(const Draft& draft, SourceLines* lines = nullptr);
+
+// make_draft() and write_draft() in one. A scenario that was parsed comes back
+// with every value it had, but for the last places of a turned body's
+// orientation or a slanted plane's normal (see make_draft). One built in memory
+// can hold what no file can. For an immovable 2D box, or an immovable disc that
+// moves, the parser refuses what is written. A box's inertia is computed from its
+// size again, and the radius of a 3D box, which its world never reads, is left out.
+std::string write_scenario(const Scenario& scenario, const std::string& name = {},
+                           const std::string& notes = {});
+
+// A file name for a scenario: "Ring of boxes!" gives "ring_of_boxes.scn". Only
+// lower-case ASCII letters, digits and underscores, never a name Windows keeps
+// for itself, and "scenario.scn" when nothing is left.
+std::string suggested_file_name(const std::string& name);
+
+// Writes text to a path in UTF-8, whole or not at all: it goes to a new file in
+// the same folder, which then takes the name. An existing file is left alone
+// unless `replace` is set; replacing a link replaces the file it leads to. Returns
+// why it failed, or nothing.
+std::string save_text(const std::string& path, const std::string& text, bool replace);
+
+// --- Asking whether it can run ---
+
+struct DraftCheck
+{
+    std::string text;                  // what Save writes
+    std::vector<Problem> problems;     // why it cannot run; empty when it can
+    std::vector<Problem> warnings;     // why it may not be what was meant
+    std::optional<Scenario> scenario;  // what a run starts from, when it can run
+
+    bool can_run() const { return scenario.has_value(); }
+};
+
+// Writes the draft, reads it back and asks its world, as loading a file does.
+DraftCheck check(const Draft& draft);
+
+// --- Undo ---
+
+// A draft and the ones before and after it.
+class DraftHistory
+{
+public:
+    explicit DraftHistory(Draft draft);
+
+    const Draft& draft() const { return now_.draft; }
+
+    // Makes `next` the draft. Changes in a row that name the same `field` are
+    // undone together, so typing 12.5 is one step back and not four. An empty
+    // `field` is always a step of its own.
+    void change(Draft next, const std::string& field = {});
+
+    // The next change is a new step even if it names the same field: the user
+    // has left it.
+    void end_field() { field_.clear(); }
+
+    bool can_undo() const { return !before_.empty(); }
+    bool can_redo() const { return !after_.empty(); }
+    void undo();
+    void redo();
+
+    // Whether the draft differs from the last one saved, or from the first.
+    // Undoing back to that one makes it saved again, so the next change is a new
+    // step even if it names the same field.
+    bool unsaved() const { return now_.id != saved_; }
+    void mark_saved()
+    {
+        saved_ = now_.id;
+        end_field();
+    }
+
+private:
+    struct Version
+    {
+        Draft draft;
+        std::uint64_t id{0};
+    };
+    void trim();
+
+    Version now_;
+    std::deque<Version> before_;
+    std::vector<Version> after_;
+    std::string field_;
+    std::uint64_t last_id_{0};
+    std::uint64_t saved_{0};
+};
+} // namespace malloy::scenario

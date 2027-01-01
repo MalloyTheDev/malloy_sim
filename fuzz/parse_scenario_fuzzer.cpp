@@ -41,15 +41,23 @@
 // UBSAN_OPTIONS=print_stacktrace=1 in the environment. The parser must never do
 // more than return a status (docs/04: never throw), so the only accepted
 // outcomes are a clean parse or a reported error, and the checks below hold
-// whatever the input.
+// whatever the input. A file that parses is also explained, written and read back,
+// so the writer and the explanations of a refusal meet every number a file can hold.
 
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <sstream>
 #include <string>
+#include <vector>
 
+#include <malloy/scenario/draft.hpp>
+#include <malloy/scenario/load.hpp>
+#include <malloy/scenario/problems.hpp>
 #include <malloy/scenario/scenario.hpp>
+
+#include "../tests/scenario/scenario_numbers.hpp"
 
 namespace
 {
@@ -59,6 +67,54 @@ namespace
 {
     std::fprintf(stderr, "parse_scenario_fuzzer: %s\n", why);
     __builtin_trap();
+}
+
+// What can be said of a file the parser accepted: why its world refuses it, when it
+// does, and that writing it and reading that back gives the same scenario.
+void check_explained_and_written(const malloy::scenario::Scenario& s)
+{
+    namespace scenario = malloy::scenario;
+    const malloy::sim_core::StepStatus status = scenario::validate(s);
+    const bool valid = status == malloy::sim_core::StepStatus::Ok;
+    const std::vector<scenario::Problem> problems = scenario::problems(s);
+    if (problems.empty() != valid)
+    {
+        fail("problems() and validate() disagree");
+    }
+    for (const scenario::Problem& problem : problems)
+    {
+        // The category alone is what problems() says when it finds no reason.
+        if (problem.reason == scenario::status_text(status))
+        {
+            fail("a refusal that nothing explains");
+        }
+    }
+
+    std::istringstream text(scenario::write_scenario(s));
+    const scenario::ScenarioParseResult again = scenario::parse_scenario(text);
+    if (!again.ok)
+    {
+        std::fprintf(stderr, "%s\n", again.error.c_str());
+        fail("a scenario was written as a file that does not parse");
+    }
+    // A direction or an axis so short that its square has few digits gives a
+    // normal or an orientation that is a little off a unit long. The worlds allow
+    // 1e-12 of its square, and it comes back exactly a unit long. One that is
+    // further off is refused, and comes back as another direction.
+    const double turned_by = valid ? 1e-12 : std::numeric_limits<double>::infinity();
+    const std::string difference =
+        scenario_numbers::difference(s, again.scenario, turned_by);
+    if (!difference.empty())
+    {
+        std::fprintf(stderr, "%s\n", difference.c_str());
+        fail("a scenario changed by being written and read back");
+    }
+
+    const scenario::DraftCheck checked = scenario::check(scenario::make_draft(s));
+    if (valid && scenario::entity_count(s) > 0 && !checked.can_run())
+    {
+        fail("a draft of a scenario that can run cannot run");
+    }
 }
 } // namespace
 
@@ -188,6 +244,13 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
             {
                 fail("a successful parse accepted a line longer than 4096 bytes");
             }
+        }
+
+        // Bounded, so that one large lattice does not take the time of thousands
+        // of small files.
+        if (entities <= 2000)
+        {
+            check_explained_and_written(s);
         }
     }
     else

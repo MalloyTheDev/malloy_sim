@@ -1,15 +1,14 @@
 #include <test_check.hpp>
 
+#include "scenario_test_tools.hpp"
+
 #include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <limits>
-#include <locale>
 #include <optional>
-#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -35,55 +34,17 @@ using namespace malloy::scenario;
 using malloy::math::Real;
 using malloy::math::Vec3;
 
-const std::string scenario_dir = MALLOY_SCENARIO_DIR;
+using scenario_test_tools::CommaLocale;
+using scenario_test_tools::parsed;
+using scenario_test_tools::TestFolder;
 
-Scenario parsed(const std::string& text)
-{
-    std::istringstream in(text);
-    ScenarioParseResult r = parse_scenario(in);
-    if (!r.ok)
-    {
-        std::cerr << "a test scenario did not parse: " << r.error << '\n';
-    }
-    return std::move(r.scenario);
-}
+const std::string scenario_dir = MALLOY_SCENARIO_DIR;
 
 std::string description_of(const std::string& text)
 {
     std::istringstream in(text);
     return describe(in);
 }
-
-// A directory of scenario files that is removed again.
-class TestFolder
-{
-public:
-    // Its own name each time, since CTest may run two builds at once.
-    TestFolder()
-        : path_{fs::temp_directory_path() /
-                ("malloy_front_end_tests_" + std::to_string(std::random_device{}()) + "_" +
-                 std::to_string(std::random_device{}()))}
-    {
-        fs::create_directories(path_);
-    }
-    ~TestFolder()
-    {
-        std::error_code ignored;
-        fs::remove_all(path_, ignored);
-    }
-    TestFolder(const TestFolder&) = delete;
-    TestFolder& operator=(const TestFolder&) = delete;
-
-    std::string write(const std::string& name, const std::string& text) const
-    {
-        std::ofstream(path_ / name, std::ios::binary) << text;
-        return (path_ / name).string();
-    }
-    std::string path() const { return path_.string(); }
-
-private:
-    fs::path path_;
-};
 
 const Quantity* find(const std::vector<Quantity>& rows, const std::string& label)
 {
@@ -188,17 +149,13 @@ int test_numbers()
     MALLOY_CHECK_EQ(format_exact(-inf), std::string{"Non-finite"});
 
     // A global locale with a decimal comma and digit grouping changes nothing.
-    struct Comma : std::numpunct<char>
+    std::string number;
+    std::string exact;
     {
-        char do_decimal_point() const override { return ','; }
-        char do_thousands_sep() const override { return '.'; }
-        std::string do_grouping() const override { return "\3"; }
-    };
-    const std::locale before =
-        std::locale::global(std::locale{std::locale::classic(), new Comma});
-    const std::string number = format_number(123456.0) + format_number(0.5);
-    const std::string exact = format_exact(1234.5);
-    std::locale::global(before);
+        const CommaLocale comma;
+        number = format_number(123456.0) + format_number(0.5);
+        exact = format_exact(1234.5);
+    }
     MALLOY_CHECK_EQ(number, std::string{"1234560.5"});
     MALLOY_CHECK_EQ(exact, std::string{"1234.5"});
     return 0;
@@ -321,12 +278,43 @@ int test_loading()
         load_scenario_file(folder.write("dt.scn", "type nbody3d\ndt 0\n" + body));
     MALLOY_CHECK_TRUE(settings.status == LoadStatus::InvalidSettings);
     MALLOY_CHECK_TRUE(settings.type == ScenarioType::NBody3D);
-    MALLOY_CHECK_EQ(settings.error, std::string{"invalid configuration: invalid settings"});
+    MALLOY_CHECK_EQ(settings.error, std::string{"invalid configuration: dt must be above 0"});
+    MALLOY_CHECK_TRUE(settings.reasons == std::vector<std::string>{"dt must be above 0"});
     const LoadResult state = load_scenario_file(
         folder.write("mass.scn", "type nbody3d\nbody3 -1.0 0.0 0.0 0.0 0.0 0.0 0.0\n"));
     MALLOY_CHECK_TRUE(state.status == LoadStatus::InvalidState);
-    MALLOY_CHECK_EQ(state.error, std::string{"invalid configuration: invalid state"});
-    for (const LoadResult* r : {&missing, &broken, &empty, &settings, &state})
+    MALLOY_CHECK_EQ(state.error, std::string{"invalid configuration: line 2: Body 0: "
+                                             "mass must be above 0"});
+    MALLOY_CHECK_TRUE(state.reasons ==
+                      std::vector<std::string>{"line 2: Body 0: mass must be above 0"});
+
+    // Every reason is given, each with the line of its own object, and the error
+    // says how many there are beside the first.
+    const LoadResult several = load_scenario_file(
+        folder.write("several.scn", "type springs3d\n# three nodes\n"
+                                    "spring_body3 1 0 0 0 0 0 0\n"
+                                    "spring_body3 0 1 0 0 0 0 0\n"
+                                    "spring 0 1 1 10 0\n\n"
+                                    "spring_body3 1 1e200 0 0 0 0 0\n"));
+    MALLOY_CHECK_TRUE(several.status == LoadStatus::InvalidState);
+    MALLOY_CHECK_TRUE(several.reasons ==
+                      (std::vector<std::string>{"line 4: Node 1: mass must be above 0",
+                                                "line 7: Node 2: position is too far out"}));
+    MALLOY_CHECK_EQ(several.error, std::string{"invalid configuration: line 4: Node 1: mass "
+                                               "must be above 0 (and 1 more)"});
+    const LoadResult spring = load_scenario_file(
+        folder.write("spring.scn", "type springs\nspring_body 1 0 0 0 0\n"
+                                   "spring_body 1 1 0 0 0\nspring 0 1 1 10 0\n"
+                                   "spring 1 1 1 10 0\nspring 0 1 -1 10 0\n"));
+    MALLOY_CHECK_TRUE(spring.reasons ==
+                      (std::vector<std::string>{
+                          "line 5: Spring 1: both ends are node 1",
+                          "line 6: Spring 2: rest length must be 0 or more"}));
+    for (const LoadResult* r : {&good, &missing, &broken, &empty})
+    {
+        MALLOY_CHECK_TRUE(r->reasons.empty());
+    }
+    for (const LoadResult* r : {&missing, &broken, &empty, &settings, &state, &several, &spring})
     {
         MALLOY_CHECK_FALSE(r->ok());
         MALLOY_CHECK_EQ(entity_count(r->scenario), std::size_t{0}); // nothing leaks out

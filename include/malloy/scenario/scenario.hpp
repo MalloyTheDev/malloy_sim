@@ -98,6 +98,15 @@ struct Scenario
     springs::SpringNetwork spring_network3d;
 };
 
+// The line of the file, counted from 1, that made each object of a scenario. Every
+// particle of a lattice has the lattice's line.
+struct SourceLines
+{
+    std::vector<std::size_t> bodies; // bodies, particles, charges or spring nodes
+    std::vector<std::size_t> springs;
+    std::vector<std::size_t> planes;
+};
+
 // The outcome of parsing. On failure `error` holds a human-readable message
 // (with the offending line number) and `scenario` is unspecified. Parsing
 // never throws (docs/04: status/result returns for normal failures).
@@ -115,6 +124,11 @@ struct ScenarioParseResult
     bool ok{false};
     std::string error;
     Scenario scenario;
+    // The line the error names, counted from 1, or 0 when it names none.
+    std::size_t error_line{0};
+    // When ok: the line that made each object, in the order of its list, so that
+    // what a world refuses can be found in the file (issue #71).
+    SourceLines lines{};
 };
 
 // Parse a scenario from a text stream. One directive per line; '#' starts a

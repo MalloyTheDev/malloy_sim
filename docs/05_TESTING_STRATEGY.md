@@ -78,7 +78,7 @@ ImGui, which is fetched only for the viewer, but no raylib, display or OpenGL.
 count that `malloy_scenario_tests` holds the README and docs/00 to is sixteen,
 with or without the viewer.
 
-CTest also runs sixteen app checks, registered after the executables are
+CTest also runs seventeen app checks, registered after the executables are
 counted (`CMakeLists.txt`). Each goes through `cmake/run_app_check.cmake`,
 which requires the exit code AND the output (issue #65), since
 `PASS_REGULAR_EXPRESSION` alone makes CTest ignore the exit code. The real
@@ -86,6 +86,8 @@ terminal app is run:
 - on an empty file, a comment-only file, an empty `charges` and an empty
   `charges3d` scenario, each of which it must refuse with exit 1 and "defines
   nothing to simulate";
+- on a file with a body its world refuses, whose line, number and reason it must
+  print (issue #71);
 - on a scenario whose path lies outside the ANSI code page, which it must open;
 - on one shipped template of every scenario type, which must exit 0 and print
   its final report;
@@ -115,7 +117,7 @@ under Xvfb and Mesa. It checks that:
 The render model itself is unit tested in `malloy_view3d_tests` without any
 graphics library.
 
-That makes 49 CTest tests with the viewer built: 17 executables, sixteen app
+That makes 50 CTest tests with the viewer built: 17 executables, seventeen app
 checks and sixteen viewer checks.
 
 ## What the GUI (#81) is tested against
@@ -178,6 +180,40 @@ Windows (scaling, moving between displays, the open dialog, keyboard-only use,
 the clipboard, contrast) is in `docs/research/issue-81/SCOPE.md`, section 9, and
 is still to be done. The M41 record of such checks is in `CHANGELOG.md` ([M41],
 Verified after merge).
+
+## What making scenarios (ADR 0018) is tested against
+
+All of it is in `malloy_scenario_tests`. Scenarios are compared number by number
+and bit for bit, and -0 differs from 0.
+
+- **The writer** (`draft_tests.cpp`). The parser is the judge, since a file is what
+  it reads. Every shipped template comes back exactly, writes the same text a
+  second time, and gives no warning. So do random scenarios of all ten types, and
+  numbers at both ends of the range of a `double`. An orientation and a slanted
+  plane's normal may differ by 1e-15, because the file holds them in another form.
+  One file is compared with text written by hand. Nothing changes under a locale
+  with a decimal comma.
+- **Drafts.** What the add and copy functions make runs at once with no warning,
+  for every kind of object, and adds no overlap to a random rigid or particle
+  scenario. Removing a
+  node is checked against a list written by hand. A grid of gas must equal the
+  `lattice` line of a file and is refused in the parser's words.
+- **A run as a scenario.** For one scenario of each 3D type: taking the moment
+  leaves the run as an undisturbed one, bit for bit, and a world made from it
+  starts where the run is. Four types must then continue exactly, a gas with
+  thermal walls among them. The rigid one need not, since a scenario does not hold
+  what the contact solver remembers.
+- **Saving.** The file is read back. A name that is taken, a folder that is not
+  there and a folder in the file's place are refused, and nothing half written is
+  left.
+- **Undo.** Typing in one field is one step, a saved version is found again in both
+  directions, and the limits on what is kept hold.
+- **Errors** (`problem_tests.cpp`, issue #71). Each value a file can get wrong has a
+  file that is valid but for it, and the message is written by hand. Then bad
+  values go into random scenarios of every type: the list must be empty exactly
+  when `validate()` says Ok, and every refusal must be explained.
+- **Warnings.** Starts on both sides of touching, worked out by hand, and for
+  random spheres the same number as asking every pair.
 
 ## Test helpers
 

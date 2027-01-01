@@ -23,6 +23,9 @@ Not built:
 
 - check evaluation (#64), contacts (section 8, #101) and the universe builder
   (section 12, #107);
+- making scenarios in the window, with fields or with a script. The owner approved
+  both on 2027-01-01. ADR 0018 and `docs/research/scenario-making/SCOPE.md` say
+  what they are; the library part is in, the screens are not;
 - declaring units in a scenario, planned under #107 and ADR 0016 (section 6.1);
 - the optional details in sections 6.4 and 6.5, each marked there.
 
@@ -54,15 +57,19 @@ them.
 
 ### Non-goals
 
-- A scene editor. Users do not add, move or delete bodies in the 3D view, and
-  the inspector is read-only.
-- A game engine, plugin framework or scripting layer.
+- Editing a run through the inspector, which stays read-only. Bodies are added,
+  changed and deleted in a draft, and a draft starts a new run. Until the draft
+  screen is built (ADR 0018), that is done in the file (section 4).
+- A game engine or plugin framework. A script builds a scenario and does not
+  control the interface or compute physics.
 - Physics computed in UI code. The GUI is a client of the run layer
   (`malloy_scenario`) and the render model (`malloy_view3d`), per ADR 0012.
 - Rendering 2D scenarios in the first version. The viewer draws the five 3D
   types; 2D scenarios remain available in the terminal app.
 - Backward stepping, saving or restoring arbitrary states, looping past the
-  scenario's `steps`, and interpolated rendering between steps.
+  scenario's `steps`, and interpolated rendering between steps. A run's current
+  moment can be copied into a draft, which starts again at tick 0 (ADR 0018; the
+  library can, the window cannot yet).
 - Converting values between unit systems.
 
 ### State ownership
@@ -102,7 +109,8 @@ All stepping stays on one thread, between frames.
   templates (`templates.hpp`), turns readouts and parameters into labelled rows
   with units (`quantity.hpp`), reads one object (`inspect.hpp`), keeps plot
   samples (`history.hpp`), and has one readout struct per world type
-  (`run.hpp`).
+  (`run.hpp`). It also has the library part of making scenarios (`draft.hpp`,
+  `problems.hpp`, ADR 0018), which the window does not use yet.
 - The viewer's own parts, in `apps/viewer`:
 
 | Files | Responsible for |
@@ -131,6 +139,7 @@ All stepping stays on one thread, between frames.
 | 0011 | Contacts are solved per point. Warm-start records are not a full contact report. |
 | 0013 (proposed) | The GUI needs its own authorization, given on 2027-01-01. |
 | 0017 | The toolkit is Dear ImGui through rlImGui, in `malloy_viewer` only. |
+| 0018 | Scenarios are made as drafts, which run only by being written and read back. A script only builds a draft. No running world is changed. |
 
 ## 3. Information architecture and layout
 
@@ -351,7 +360,10 @@ decided on 2027-01-01 that the settings are editable. The line is:
   playback speed. **Reset** then starts the applied settings again.
 - **Revert to file** puts the file's values back into the form. A run with
   applied changes keeps them until the reverted form is applied as well.
-- The file on disk is not changed. The GUI writes no scenario file.
+- The file on disk is not changed. The GUI writes no scenario file. Making,
+  changing and saving scenarios in the app is approved and not built yet; ADR 0018
+  and `docs/research/scenario-making/SCOPE.md` specify it. This form is then used
+  for a draft's settings as well.
 - A changed run reads **Modified from file** after the scenario's name in the run
   bar, and in **Copy run details**, which also lists each
   changed setting with the file's value. Settings changed back to the file's
@@ -1030,9 +1042,10 @@ itself.
 | No selection | Inspector text: "Click an object in the view, or choose one in the Objects list, to see its numbers." | Select. |
 | No OpenGL | The window cannot open. Keep the existing stderr message and exit code. | None in the window. |
 
-**Gap:** `validate()` and `step()` return only `StepStatus`. Parse errors
-usually include a line, but validation errors do not yet identify a line or
-entity (#71). When #71 lands, show the line, entity and reason it returns.
+**Gap:** the picker does not yet show why a world refuses a file.
+`load_scenario_file()` returns every reason with its line and object, such as
+"line 12: Body 2: mass must be above 0" (#71, `LoadResult::reasons`); show them.
+`step()` still returns only `StepStatus`, so a failed step has no reason to show.
 **Gap:** loading is synchronous. A message would not need a second thread: it
 could be drawn before parsing starts, if loads turn out to be noticeable.
 Cancellation during parsing is not available.
@@ -1064,10 +1077,12 @@ that #107 leaves open are listed at the end of this section.
   built-in set of parameterized forms. #107 gives a force exponent other than
   2 and a dissipative rule as examples. Present the laws as a dropdown and
   show numeric fields only for the parameters of the selected law.
-- There is no field for expressions, formulas, scripts or uploaded code.
-  Plugins and scripting are permanently rejected, and a general-purpose game
-  or level editor is out of scope (#107, #97). The form changes only the
-  constants and built-in laws; it does not add, move or delete bodies.
+- This form has no field for expressions, formulas or uploaded code. A scenario
+  script may set the same constants and choose the same built-in laws, and
+  cannot define a new law. Plugins are permanently rejected, and a
+  general-purpose game or level editor is out of scope (#107, #97). The form
+  changes only the constants and built-in laws; it does not add, move or delete
+  bodies.
 - Proposed actions: **Apply and restart**, **Revert to loaded values**, and
   **Use real-physics defaults**. Applying builds and validates a new world and
   starts it paused at tick 0, after the same confirmation as loading another
@@ -1176,8 +1191,9 @@ defines conversion.
    values are all equal to the defaults?
 6. May the GUI edit constants and laws, or only display the active constants?
    #107 mentions showing them in the viewer and GUI.
-7. Can the user save a custom universe to a scenario file? The project
-   currently has no scenario serializer.
+7. Can the user save a custom universe to a scenario file? The run layer can
+   write every scenario the format holds (`write_scenario()`, ADR 0018), so this
+   waits for the constants block to be in the format.
 8. Which unit systems can a scenario declare under #107 and ADR 0016, and what
    happens to a custom universe that omits the declaration? The current
    default is normalized units per `docs/04`.
@@ -1260,7 +1276,9 @@ the window.
 | Magnitudes of vectors, **Energy details**, full precision on hover | Readouts, optional | #81 | Open: not built |
 | Characters outside Latin in file names and descriptions | Every panel | ADR 0017 | Open: a replacement mark is shown |
 | Shared `# check` evaluator | Checks tab | #64 | Open: there is no tab until then |
-| Detailed validation and step errors | Error messages | #71 | Open: a refusal is "invalid settings" or "invalid state", with no line or entity |
+| Detailed validation errors | Error messages | #71 | In the run layer: `LoadResult::reasons` has the line, the object and the reason. Open in the window: the picker shows "Invalid settings" or "Invalid state" |
+| Detailed step errors | Error messages | #71 | Open: a failed step is "Invalid settings" or "Invalid state" |
+| Making scenarios: the draft screen, and scripts | Making scenarios in the app | ADR 0018 | Open: the library part is in, and no screen uses it |
 | No unit setting or unit declaration exists yet | Unit labels | #107, ADR 0016 | Open: every label is in normalized base units |
 | Contact geometry and solver statistics | Contacts tab | #101, proposed ADR 0014 | Open |
 | Validation of edited settings against the parser's limits | Settings | #81 | Closed: `limit_error()` and `with_settings()` |

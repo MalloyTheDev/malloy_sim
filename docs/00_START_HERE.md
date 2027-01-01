@@ -60,7 +60,7 @@ alternative to them. See
 12. `docs/10_CHANGELOG_TEMPLATE.md`
 13. `docs/11_GUI_SPEC.md`
 14. `docs/12_GUI_DESIGN_RULES.md`
-15. `docs/decisions/` (ADRs 0001-0017; 0013 is proposed, not accepted; 0014,
+15. `docs/decisions/` (ADRs 0001-0018; 0013 is proposed, not accepted; 0014,
     0015 and 0016 are reserved by open issues #101, #109 and #107 and have no
     file)
 
@@ -78,7 +78,7 @@ ctest --preset windows-msvc-debug
 All 16 test executables should pass, and the 17th that comes with the viewer
 (`malloy_viewer_gui_tests`), and
 `out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe` should run to
-completion. CTest runs 49 tests in all: the executables, sixteen checks that
+completion. CTest runs 50 tests in all: the executables, seventeen checks that
 run the terminal app and sixteen of the viewer. CI runs the Debug and
 Release builds with every test, a Linux clang build with every test and the
 viewer's pixel self-test, every test of the build without the viewer under ASan
@@ -120,7 +120,14 @@ complete and has no number. The scope report is
 and the design is `docs/11_GUI_SPEC.md`, with the rules for how screens look in
 `docs/12_GUI_DESIGN_RULES.md`.
 
-Nothing is scheduled after it. The candidates are open issues labelled
+Making scenarios in the app is under way beside it. The owner approved the design
+on 2027-01-01 (ADR 0018): fields to edit, with Save, and then scripts that build a
+starting scenario. The library part is in the repository: it writes scenario
+files, holds a draft with undo, and names the object and the reason when a
+scenario is refused. The screen and the scripts are not built yet. The scope
+report is `docs/research/scenario-making/SCOPE.md`.
+
+Nothing is scheduled after these two. The candidates are open issues labelled
 `milestone candidate`, listed in `docs/07_POST_M5_ROADMAP.md`: packaging the
 libraries for other projects (#82), immovable 3D bodies (#74), box against
 disc in 2D (#48), a piston (#75), accommodation coefficients (#76), a

@@ -112,6 +112,61 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- ADR 0018: the library part of making scenarios in the app. The owner approved
+  the design on 2027-01-01. This part has no screen: the draft screen and the
+  scripts that build a scenario come later, and changing a simulation while it
+  runs, approved later that day, is not part of it.
+  - **Writing scenario files** (`malloy/scenario/draft.hpp`). `write_scenario()`
+    writes a scenario of any of the ten types, and `write_draft()` a draft. Every
+    number is the shortest decimal that reads back as the same double, in every
+    locale. All 33 templates come back with every value bit for bit, and writing
+    them again gives the same text. The file format is unchanged. `save_text()`
+    writes a file whole or not at all, and replaces one only when told to.
+  - **Rotations.** A file holds an axis and an angle, a world a quaternion. The
+    writer looks for the pair that gives the same quaternion. Over 1,000,000
+    random orientations the largest change in a component was 4.44e-16.
+  - **Drafts.** A `Draft` is the values of a scenario file: its settings, a name,
+    notes, and the numbers of each object's line. Objects can be added, copied,
+    changed and removed, and a box of gas added as a grid. It starts blank, from a
+    scenario, or from a 3D run as it is now (`moment()`). `DraftHistory` is its
+    undo and redo.
+  - **Running one.** `check()` writes the draft, reads it back with the parser and
+    asks its world to validate, as loading a file does. What can run is exactly
+    what the text it returns holds.
+  - **From a run.** Time and tallies start again at 0. The random stream carries
+    on. What the contact solver remembers is not in a scenario, so bodies resting
+    on each other continue very nearly, not exactly: in `box_stack.scn` no value
+    differed by more than 1.7e-6 over 2,500 steps. The other 14 3D templates, and a
+    gas with thermal walls, continued bit for bit.
+  - **Warnings** (`malloy/scenario/problems.hpp`). `warnings()` lists starts that a
+    3D world accepts but that are probably mistakes: bodies inside each other,
+    below a ground plane or outside the walls, and masses, charges or joined
+    nodes at the same point. No shipped template gives one.
+  - **Limits.** A `lattice` line is written as its particles. Comments other than
+    the name and the notes at the top of a file are not kept, and neither are
+    `# check` lines. Writing 100,000 bodies took about 0.14 s and parsing them
+    about 0.23 s (12.9 MB).
+  - **Tests.** Every template and 2,000 random scenarios of all ten types are
+    written and read back, number for number; each value that a world refuses is
+    named on the right object and field; and a draft made from a running gas
+    leaves its later states bit for bit the same. 76 of 83 deliberate defects in
+    the new code fail a test. Three of the others change only speed, one only
+    matters on Windows, one repeats a check made before it, and two are the
+    cleanup after a failed save, which no portable test can cause.
+- Issue #71: a file that its world refuses is explained by line, object and
+  reason, such as `line 12: Body 2: mass must be above 0`. Objects are counted from
+  0, as in the viewer's list.
+  - The terminal app prints up to ten reasons under its "invalid configuration"
+    line, which it used to print alone. The exit code is unchanged.
+  - `problems()` returns every reason, up to 100, for all ten types. It holds no
+    limit of its own: it asks each domain's `is_valid()` about one value at a time.
+  - `load_scenario_file()` returns them as `reasons`, and the first in `error`,
+    which used to say only "invalid settings" or "invalid state". The viewer does
+    not show them yet.
+  - The parser's result now has the line that made each object (`lines`) and the
+    line an error names (`error_line`).
+  - A new app check runs the terminal app on such a file. CTest runs 50 tests.
+  - A step that fails during a run still reports only the category.
 - Issue #81: the viewer's screens are redesigned, to one set of rules
   (`docs/12_GUI_DESIGN_RULES.md`, new). What the viewer computes is unchanged.
   - **The run bar.** Two rows: the scenario by its name ("Box stack", with its file
@@ -342,6 +397,14 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Documentation
 
+- ADR 0018 records how scenarios are made in the app: as drafts that run only by
+  being written and read back. Its scope report is
+  `docs/research/scenario-making/SCOPE.md`. README, CLAUDE.md, docs/08, docs/09
+  and docs/11 have the wording the owner approved: plugins, a general-purpose
+  editor and scripts that compute physics stay rejected, and making scenarios in
+  fields or with a script is part of the simulator. They say what is not built
+  yet. docs/00 and docs/08 now say ADRs 0001-0018. docs/03, 04, 05 and 07 cover
+  the library part.
 - Issue #81. ADR 0017 records the GUI toolkit, Dear ImGui through rlImGui,
   chosen by the owner on 2027-01-01. Numbers 0014 to 0016 stay reserved by
   open issues, and docs/00 and docs/08 now say ADRs 0001-0017. The scope

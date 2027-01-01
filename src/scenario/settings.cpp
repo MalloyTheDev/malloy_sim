@@ -18,6 +18,7 @@ namespace
 // Everything about a setting but where its values are.
 struct About
 {
+    std::string name;
     std::string label;
     Dimension dimension{};
     std::string rule;
@@ -43,17 +44,17 @@ void visit_vector(Vec& v, About about, Visit& visit)
 template <typename Settings, typename Visit>
 void visit_contact(Settings& s, Visit& visit)
 {
-    visit(About{"Restitution", dimension::none, "from 0 to 1",
+    visit(About{"restitution", "Restitution", dimension::none, "from 0 to 1",
                 "The bounciness of every contact: 1 is perfectly elastic."},
           {Place{"", &s.restitution}});
-    visit(About{"Friction coefficient", dimension::none, "0 or more", "0 is frictionless."},
+    visit(About{"friction", "Friction coefficient", dimension::none, "0 or more", "0 is frictionless."},
           {Place{"", &s.friction}});
 }
 
 template <typename Field, typename Visit>
 void visit_softening(Field& softening, Visit& visit)
 {
-    visit(About{"Softening length", dimension::length, "0 or more, and below about 1.3e154",
+    visit(About{"softening", "Softening length", dimension::length, "0 or more, and below about 1.3e154",
                 "Keeps the force finite when two bodies come close."},
           {Place{"", &softening}});
 }
@@ -70,23 +71,23 @@ void for_each_setting(S& s, Visit&& visit)
         return;
     }
     const Domain domain = domain_of(s.type);
-    visit(About{"Fixed timestep", dimension::time,
+    visit(About{"dt", "Fixed timestep", dimension::time,
                 domain == Domain::Springs
                     ? "more than 0, and short enough for these springs to stay stable"
                     : "more than 0",
                 "The simulated time of one step."},
           {Place{"", &s.simulation.dt}});
-    visit(About{"Steps", dimension::none, "a whole number from 0 to 100000000",
+    visit(About{"steps", "Steps", dimension::none, "a whole number from 0 to 100000000",
                 "The length of the run."},
           {Place{"", &s.steps}});
-    visit(About{"Report interval (steps)", dimension::none,
+    visit(About{"output_every", "Report interval (steps)", dimension::none,
                 "a whole number from 0 to 2147483647",
                 "Steps between printed report lines. 0 prints only the first."},
           {Place{"", &s.output_every}});
     switch (domain)
     {
     case Domain::Gravity:
-        visit(About{"Gravitational constant", dimension::gravitational_constant, "0 or more", {}},
+        visit(About{"g", "Gravitational constant", dimension::gravitational_constant, "0 or more", {}},
               {Place{"", &s.nbody_settings.g}});
         visit_softening(s.nbody_settings.softening, visit);
         break;
@@ -94,22 +95,22 @@ void for_each_setting(S& s, Visit&& visit)
     {
         auto& p = s.particle3d_settings;
         auto& t = p.wall_temperature;
-        visit(About{"Seed", dimension::none, "a whole number from 0 to 18446744073709551615",
+        visit(About{"seed", "Seed", dimension::none, "a whole number from 0 to 18446744073709551615",
                     "Starts the random numbers that a thermal wall draws. Without one it "
                     "changes nothing."},
               {Place{"", &p.seed}});
-        visit_vector(p.gravity, About{"Gravity (world)", dimension::acceleration,
+        visit_vector(p.gravity, About{"gravity", "Gravity (world)", dimension::acceleration,
                                       "a finite number", {}},
                      visit);
         visit_contact(p, visit);
-        visit(About{"Box", dimension::length,
+        visit(About{"bounds", "Box", dimension::length,
                     "larger at each maximum than at its minimum, with room for every particle",
                     "Every particle starts where the file put it, also in another box. One "
                     "outside is put back at the wall by the first step."},
               {Place{"min_x", &p.bounds.min.x}, Place{"max_x", &p.bounds.max.x},
                Place{"min_y", &p.bounds.min.y}, Place{"max_y", &p.bounds.max.y},
                Place{"min_z", &p.bounds.min.z}, Place{"max_z", &p.bounds.max.z}});
-        visit(About{"Wall temperature (k_B = 1)", dimension::energy, "0 or more",
+        visit(About{"wall_temperature", "Wall temperature (k_B = 1)", dimension::energy, "0 or more",
                     "0 is an ordinary wall. Above 0 the wall is thermal: it sends particles "
                     "back with random speeds of that temperature."},
               {Place{"min_x", &t.min_x}, Place{"max_x", &t.max_x}, Place{"min_y", &t.min_y},
@@ -120,11 +121,11 @@ void for_each_setting(S& s, Visit&& visit)
     {
         auto& p = s.rigid3d_settings;
         visit_vector(p.gravity,
-                     About{"Gravity (world)", dimension::acceleration, finite_square, {}}, visit);
-        visit_vector(p.force, About{"Applied force on every body (world)", dimension::force,
+                     About{"gravity", "Gravity (world)", dimension::acceleration, finite_square, {}}, visit);
+        visit_vector(p.force, About{"force", "Applied force on every body (world)", dimension::force,
                                     finite_square, {}},
                      visit);
-        visit_vector(p.torque, About{"Applied torque on every body (world)", dimension::energy,
+        visit_vector(p.torque, About{"torque", "Applied torque on every body (world)", dimension::energy,
                                      finite_square, {}},
                      visit);
         visit_contact(p, visit);
@@ -135,12 +136,12 @@ void for_each_setting(S& s, Visit&& visit)
     case Domain::Charges:
     {
         auto& p = s.charge3d_settings;
-        visit(About{"Coulomb constant", dimension::coulomb_constant, "a finite number", {}},
+        visit(About{"coulomb", "Coulomb constant", dimension::coulomb_constant, "a finite number", {}},
               {Place{"", &p.k}});
-        visit_vector(p.electric, About{"Electric field (world)", dimension::electric_field,
+        visit_vector(p.electric, About{"efield", "Electric field (world)", dimension::electric_field,
                                        finite_square, {}},
                      visit);
-        visit_vector(p.magnetic, About{"Magnetic field (world)", dimension::magnetic_field,
+        visit_vector(p.magnetic, About{"bfield", "Magnetic field (world)", dimension::magnetic_field,
                                        finite_square, {}},
                      visit);
         visit_softening(p.softening, visit);
@@ -248,7 +249,8 @@ std::vector<Setting> settings(const Scenario& scenario)
     for_each_setting(scenario, [&out]<typename Field>(About about,
                                                       std::initializer_list<Place<Field>> places) {
         Setting row{std::move(about.label), about.dimension, kind_of<std::remove_const_t<Field>>(),
-                    std::move(about.rule), std::move(about.note), {}};
+                    std::move(about.rule), std::move(about.note), {},
+                    std::move(about.name)};
         for (const Place<Field>& place : places)
         {
             row.values.push_back(SettingValue{place.axis, to_text(*place.field)});

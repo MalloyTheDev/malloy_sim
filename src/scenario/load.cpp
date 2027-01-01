@@ -2,6 +2,7 @@
 
 #include <utility>
 
+#include <malloy/scenario/problems.hpp>
 #include <malloy/scenario/run.hpp>
 
 namespace malloy::scenario
@@ -142,7 +143,7 @@ LoadResult load_scenario_file(const std::string& path)
     ScenarioParseResult parsed = parse_scenario_file(path);
     if (!parsed.ok)
     {
-        return LoadResult{LoadStatus::ParseError, std::move(parsed.error), {}, {}};
+        return LoadResult{LoadStatus::ParseError, std::move(parsed.error), {}, {}, {}};
     }
     const ScenarioType type = parsed.scenario.type;
     // Before the world is asked: an empty file parses as an nbody scenario
@@ -152,19 +153,31 @@ LoadResult load_scenario_file(const std::string& path)
         return LoadResult{LoadStatus::Empty,
                           "the file defines nothing to simulate "
                           "(no bodies, particles, charges or springs)",
+                          {},
                           type,
                           {}};
     }
     const sim_core::StepStatus status = validate(parsed.scenario);
     if (status != sim_core::StepStatus::Ok)
     {
+        std::vector<std::string> reasons;
+        for (const Problem& problem : problems(parsed.scenario))
+        {
+            reasons.push_back(describe(type, problem, parsed.lines));
+        }
+        std::string error = "invalid configuration: " + reasons.front();
+        if (reasons.size() > 1)
+        {
+            error += " (and " + std::to_string(reasons.size() - 1) + " more)";
+        }
         return LoadResult{status == sim_core::StepStatus::InvalidState
                               ? LoadStatus::InvalidState
                               : LoadStatus::InvalidSettings,
-                          std::string{"invalid configuration: "} + status_text(status),
+                          std::move(error),
+                          std::move(reasons),
                           type,
                           {}};
     }
-    return LoadResult{LoadStatus::Ok, {}, type, std::move(parsed.scenario)};
+    return LoadResult{LoadStatus::Ok, {}, {}, type, std::move(parsed.scenario)};
 }
 } // namespace malloy::scenario

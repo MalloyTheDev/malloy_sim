@@ -128,6 +128,9 @@ add_library(malloy_scenario STATIC
     src/scenario/settings.cpp
     src/scenario/inspect.cpp
     src/scenario/history.cpp
+    src/scenario/problems.cpp
+    src/scenario/draft.cpp
+    src/scenario/write.cpp
 )
 add_library(malloy::scenario ALIAS malloy_scenario)
 target_include_directories(malloy_scenario PUBLIC include)
@@ -440,6 +443,8 @@ if(MALLOY_BUILD_TESTS)
     add_executable(malloy_scenario_tests
         tests/scenario/scenario_tests.cpp
         tests/scenario/front_end_tests.cpp
+        tests/scenario/problem_tests.cpp
+        tests/scenario/draft_tests.cpp
     )
 
     target_include_directories(malloy_scenario_tests
@@ -647,9 +652,10 @@ endif()
 # ----------------------------------------------------------------------------
 # App checks: run the real terminal app on inputs it must refuse cleanly, with a
 # clear message rather than a crash or a "successful" empty run (issues #24 and
-# #31), on one it must open (issue #33), and on one shipped template of every
-# scenario type (issue #65). They run the app rather than adding a test
-# executable, so they are registered after the count above, which is unchanged.
+# #31), on one it must explain (issue #71), on one it must open (issue #33), and
+# on one shipped template of every scenario type (issue #65). They run the app
+# rather than adding a test executable, so they are registered after the count
+# above, which is unchanged.
 # The refused inputs are written at configure time, so no fixture files live in
 # the repository.
 #
@@ -678,6 +684,15 @@ if(MALLOY_BUILD_TESTS AND MALLOY_BUILD_APPS)
         malloy_add_app_check(malloy_app_refuses_${input}
             "${malloy_app_inputs}/${input}.scn" 1 "defines nothing to simulate")
     endforeach()
+
+    # Issue #71: a file its world refuses is explained by line, object and reason,
+    # not only as an invalid configuration.
+    file(WRITE "${malloy_app_inputs}/bad_body.scn"
+        "type nbody3d\nsteps 1\nbody3 1.0 0.0 0.0 0.0 0.0 0.0 0.0\n"
+        "body3 -2.0 1.0 0.0 0.0 0.0 0.0 0.0\n")
+    malloy_add_app_check(malloy_app_explains_bad_body
+        "${malloy_app_inputs}/bad_body.scn" 1
+        "bad_body.scn: invalid configuration\n  line 4: Body 1: mass must be above 0\n$")
 
     # Issue #33: a scenario whose path lies outside the ANSI code page must
     # open. The name holds a Greek psi (U+03C8, missing from the Western code

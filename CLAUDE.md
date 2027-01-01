@@ -37,9 +37,11 @@ should, holds determinism, and ships tested templates.
 - a Unity/Godot/Unreal replacement
 - a render-first project (it WILL be rendered, but the rendering is built over
   a finished simulation, never the other way round)
-- an editor project
+- a general-purpose editor (the app makes and changes scenarios, and only what a
+  scenario file can hold)
 - a plugin framework
-- a scripting framework
+- a scripting framework (a script builds a starting scenario and never computes
+  physics)
 
 Those are rejected on purpose, not deferred. ECS is a separate case: not
 rejected, but not adopted until real access-pattern pressure exists (rule 3).
@@ -77,6 +79,16 @@ display are still to do, and the milestone is not complete until they are. The
 settings of a whole scenario can be changed in it, by the owner's decision of
 2027-01-01; bodies cannot, and it writes no file
 (`docs/11_GUI_SPEC.md`, `docs/research/issue-81/SCOPE.md`).
+
+**Scenarios will be made in it.** The owner approved this on 2027-01-01 (ADR
+0018): a draft in editable fields, with Save, and then Lua scripts that only build
+a starting scenario. A draft is the values of a scenario file and runs only by
+being written and read back, so the parser and `validate()` stay the only judges.
+The library part is in `malloy_scenario`: the writer, drafts, undo, named errors
+and warnings. The draft screen and the scripts are NOT built
+(`docs/research/scenario-making/SCOPE.md`). Changing a simulation while it runs
+was approved after it and is NOT built; it gets a scope report and a record of
+its own first.
 
 **Its libraries are foundations.** The domain libraries are meant to be reused
 as the base of other science projects, linked on their own. That is one more
@@ -184,6 +196,9 @@ The milestone under way is the GUI (#81). Its code is in; the manual list in
 `docs/research/issue-81/SCOPE.md`, section 9, is still to be done on a Windows
 display. It has no number until it is complete.
 
+Making scenarios in the app (ADR 0018) is under way beside it, by the owner's
+approval of 2027-01-01, within its own scope report. Its library part is in.
+
 Do not start any further milestone unless the project lead has planned it, and
 then work only on that one milestone at a time. The all-in-one goal does not
 license building ahead: it is reached one finished domain at a time.
@@ -213,7 +228,7 @@ M5: terminal N-body demo               [done]
 11. Do not create speculative abstractions.
 12. Do not create `ISimulation`, `WorldBase`, `Engine`, `Scheduler`, `EventBus`, `ServiceLocator`, or plugin systems. All-in-one is reached with concrete worlds and a dispatch key, never with a base class.
 13. Keep `malloy_sim_core` tiny. Adding a domain must not grow it.
-14. Keep both front ends dumb (the terminal app and, since M41, the viewer). World building, readouts and the report line live in the run layer (`malloy_scenario`, `run.hpp`), with loading, units, number formats, the inspector's values and plot samples beside them (#81), and every piece of geometry, picking included, in `malloy_view3d`, so no value the GUI shows is computed in an app. What is the viewer's own (run controls, layout, picker, plot arithmetic, camera) is kept free of the window and the toolkit in `apps/viewer`, where `malloy_viewer_tests` covers it.
+14. Keep both front ends dumb (the terminal app and, since M41, the viewer). World building, readouts and the report line live in the run layer (`malloy_scenario`, `run.hpp`), with loading, units, number formats, the inspector's values and plot samples beside them (#81), and the scenario writer, drafts, problems and warnings (ADR 0018), and every piece of geometry, picking included, in `malloy_view3d`, so no value the GUI shows is computed in an app. What is the viewer's own (run controls, layout, picker, plot arithmetic, camera) is kept free of the window and the toolkit in `apps/viewer`, where `malloy_viewer_tests` covers it.
 15. Put reusable physics logic in libraries, not in `main.cpp`.
 16. A domain is not done until it has validation, an invariant checked by tests, malformed-input tests, and at least one scenario template.
 17. `SpringWorld` is a local composition boundary, not the engine-wide force architecture (`docs/decisions/0008-spring-world-is-a-local-composition-boundary.md`). Do not generalise it into a shared force-provider API until several genuinely different force producers exist. If a third domain independently needs the same translational integration path, reassess extracting a shared integrator.
