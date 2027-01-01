@@ -63,8 +63,9 @@ the template list, quantities with units, the inspector's values and plot
 history in the run layer; picking in malloy_view3d; the run controls, the
 layout, the picker and the panels in apps/viewer. What is left is the list of
 manual checks on a Windows display in docs/research/issue-81/SCOPE.md, section
-9; the milestone has no number until they are done. Run parameters stay
-read-only until the owner decides otherwise.
+9; the milestone has no number until they are done. The settings of a
+whole scenario can be changed in the window (owner's decision, 2027-01-01);
+bodies cannot, and the GUI writes no file.
 
 The classical mechanics track is complete and M38 opened thermodynamics.
 Nothing is scheduled after the GUI: the next milestones are chosen from open

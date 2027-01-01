@@ -7,8 +7,6 @@
 #include <string_view>
 #include <utility>
 
-#include <malloy/scenario/load.hpp>
-
 namespace malloy::scenario
 {
 namespace
@@ -68,31 +66,6 @@ void add_heat(std::vector<Quantity>& rows, const char* wall,
                               "Energy this thermal wall has given the gas since the start. "
                               "Negative when it has taken energy out."));
     }
-}
-
-Quantity wall_temperature(const char* wall, math::Real value)
-{
-    std::string label = std::string{"Wall temperature "} + wall + " (k_B = 1)";
-    if (value == math::Real{0})
-    {
-        return text(std::move(label), "Specular wall",
-                    "A specular wall reflects a particle and has no temperature.");
-    }
-    return scalar(std::move(label), dimension::energy, value);
-}
-
-void add_contact_settings(std::vector<Quantity>& rows, math::Real restitution,
-                          math::Real friction)
-{
-    rows.push_back(scalar("Restitution", dimension::none, restitution,
-                          "Bounciness of every contact: 1 is perfectly elastic."));
-    rows.push_back(scalar("Friction coefficient", dimension::none, friction));
-}
-
-Quantity softening(math::Real value)
-{
-    return scalar("Softening length", dimension::length, value,
-                  "Keeps the force between two close bodies finite.");
 }
 } // namespace
 
@@ -267,68 +240,6 @@ std::vector<Quantity> wall_impulses(const particles::ParticleWorld3D& world)
             row("max_y", w.max_y), row("min_z", w.min_z), row("max_z", w.max_z)};
 }
 
-std::vector<Quantity> parameters(const Scenario& s)
-{
-    if (!is_3d(s.type))
-    {
-        return {};
-    }
-    std::vector<Quantity> rows{
-        scalar("Fixed timestep", dimension::time, s.simulation.dt),
-        text("Steps", std::to_string(s.steps)),
-        text("Report interval (steps)", std::to_string(s.output_every),
-             "Steps between printed report lines."),
-    };
-    switch (domain_of(s.type))
-    {
-    case Domain::Gravity:
-        rows.push_back(scalar("Gravitational constant", dimension::gravitational_constant,
-                              s.nbody_settings.g));
-        rows.push_back(softening(s.nbody_settings.softening));
-        break;
-    case Domain::Particles:
-    {
-        const particles::ParticleSettings3D& p = s.particle3d_settings;
-        const particles::WallTemperature3D& t = p.wall_temperature;
-        rows.push_back(vector("Gravity (world)", dimension::acceleration, p.gravity));
-        add_contact_settings(rows, p.restitution, p.friction);
-        rows.push_back(vector("Box minimum", dimension::length, p.bounds.min));
-        rows.push_back(vector("Box maximum", dimension::length, p.bounds.max));
-        rows.push_back(wall_temperature("min_x", t.min_x));
-        rows.push_back(wall_temperature("max_x", t.max_x));
-        rows.push_back(wall_temperature("min_y", t.min_y));
-        rows.push_back(wall_temperature("max_y", t.max_y));
-        rows.push_back(wall_temperature("min_z", t.min_z));
-        rows.push_back(wall_temperature("max_z", t.max_z));
-        break;
-    }
-    case Domain::Rigid:
-    {
-        const rigid::Rigid3DSettings& p = s.rigid3d_settings;
-        rows.push_back(vector("Gravity (world)", dimension::acceleration, p.gravity));
-        rows.push_back(
-            vector("Applied force on every body (world)", dimension::force, p.force));
-        rows.push_back(
-            vector("Applied torque on every body (world)", dimension::energy, p.torque));
-        add_contact_settings(rows, p.restitution, p.friction);
-        rows.push_back(text("Ground planes", std::to_string(p.ground.size())));
-        break;
-    }
-    case Domain::Springs:
-        break; // everything else a spring file sets belongs to a spring or a node
-    case Domain::Charges:
-    {
-        const charges::Charge3DSettings& p = s.charge3d_settings;
-        rows.push_back(scalar("Coulomb constant", dimension::coulomb_constant, p.k));
-        rows.push_back(vector("Electric field (world)", dimension::electric_field, p.electric));
-        rows.push_back(vector("Magnetic field (world)", dimension::magnetic_field, p.magnetic));
-        rows.push_back(softening(p.softening));
-        break;
-    }
-    }
-    return rows;
-}
-
 std::string seed_text(const Scenario& s)
 {
     const auto shown = [](std::uint64_t seed, bool thermal) {
@@ -367,14 +278,5 @@ std::string copy_text(std::span<const Quantity> rows)
         }
     }
     return out;
-}
-
-std::string run_details(const Scenario& s, const std::string& file_name, std::uint64_t tick)
-{
-    return "Scenario: " + file_name + "\nType: " + type_name(s.type) +
-           "\nFixed timestep: " + format_exact(s.simulation.dt) + ' ' +
-           unit_label(dimension::time) + "\nSteps: " + std::to_string(s.steps) +
-           "\nSeed: " + seed_text(s) + "\nTick: " + std::to_string(tick) +
-           "\nUnits: normalized (default)\n";
 }
 } // namespace malloy::scenario

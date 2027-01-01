@@ -512,4 +512,15 @@ double step_work(const Scenario& scenario);
 // which are the ones that keep a step's contact points (M40). Exported for the
 // same reason as step_work.
 std::uint64_t potential_contact_points(const Scenario& scenario);
+
+// The most steps a scenario may ask for (1e8).
+inline constexpr int max_scenario_steps = 100000000;
+
+// Which of the limits above `scenario` breaks, in the parser's words, or empty
+// when it is inside all of them. The parser asks this before it accepts a file.
+// A caller that changes a scenario afterwards, as the viewer's settings do
+// (issue #81), asks it again before a world is built: fewer bodies are not the
+// only way to change the work, which also follows from the steps, the reports
+// and, in the rigid domains, the restitution.
+std::string limit_error(const Scenario& scenario);
 } // namespace malloy::scenario

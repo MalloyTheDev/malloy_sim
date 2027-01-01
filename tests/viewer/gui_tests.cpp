@@ -1574,9 +1574,10 @@ Script failing_step()
     EXPECT(shows("Status: Ready"));
 }
 
-// Values can be read and copied, and the parameters are only shown.
+// Values can be read and copied, and a file can be read again.
 Script scenario_tab()
 {
+    fake.height = 2000.0F; // the whole tab fits
     co_await settle();
     click("Scenario");
     co_await settle();
@@ -1602,6 +1603,272 @@ Script scenario_tab()
     click("Load scenario");
     co_await frames(6);
     EXPECT(shown_tick() == 0);
+}
+
+// Empties a field and types into it.
+void fill_in(const std::string& id, const std::string& text)
+{
+    click(id);
+    key(ImGuiMod_Ctrl | ImGuiKey_A);
+    key(ImGuiKey_Delete);
+    type(text);
+}
+
+// Changing the settings: nothing happens to the run before they are applied,
+// and then it starts again with them; what is refused, and the way back.
+Script editing_settings()
+{
+    co_await settle();
+    const std::string title = "magnetic_helix.scn (charges3d)";
+    const std::string end = "Tick 0 / 2000";
+    fake.width = 1280.0F;
+    fake.height = 1400.0F; // the whole form fits
+    ui().select(Entity{EntityKind::Body, 0});
+    key(ImGuiKey_RightBracket);
+    click("Scenario");
+    co_await settle();
+    EXPECT(shows("These are the values of the file."));
+    EXPECT(shows("Coulomb constant, M L^3 / (Q^2 T^2)"));
+    EXPECT(!shows("Modified from file"));
+    click("Step");
+    click("Apply and restart"); // nothing to apply
+    click("Revert to file");
+    co_await settle();
+    EXPECT(shows("Tick 1 / 2000"));
+    click("Reset");
+    co_await settle();
+    EXPECT(shows(end));
+    EXPECT(!shows("Error"));
+
+    // An edit: the run goes on as it was, and the form says what is not applied.
+    click("Play");
+    co_await frames(5);
+    const float place = find("##Magnetic field (world) Z")->Min.y;
+    fill_in("##Steps ", "50");
+    co_await settle();
+    EXPECT(find("##Magnetic field (world) Z")->Min.y == place); // typing moves nothing
+    EXPECT(shows("Status: Running"));
+    EXPECT(shows("Not applied yet."));
+    EXPECT(shows("In this run:\n2000"));
+    EXPECT(shows(" / 2000"));
+    fill_in("##Magnetic field (world) Z", "0.5");
+    co_await settle();
+    key(ImGuiKey_F6); // from the form to the 3D view
+    key(ImGuiKey_F6);
+    key(ImGuiKey_F6);
+    key(ImGuiKey_F6);
+    key(ImGuiMod_Ctrl | ImGuiKey_LeftArrow);
+    co_await settle();
+    const double turned = azimuth();
+    click("Apply and restart");
+    co_await frames(4);
+    EXPECT(shows("Tick 0 / 50"));
+    EXPECT(shows("Status: Ready"));
+    EXPECT(shows(title + " - Modified from file"));
+    EXPECT(shows("|  Modified from file"));
+    EXPECT(shows("This run has other values than the file."));
+    EXPECT(shows("In the file:\n2000"));
+    EXPECT(!shows("In this run"));
+    EXPECT(focused() == "Play");
+    EXPECT(shows("Speed 2x")); // all of the view is as it was
+    EXPECT(ui().selection() == (std::optional<Entity>{Entity{EntityKind::Body, 0}}));
+    EXPECT(std::abs(azimuth() - turned) < 1e-3);
+    click("Copy run details");
+    co_await settle();
+    EXPECT(clipboard.find("Steps: 50\n") != std::string::npos);
+    EXPECT(clipboard.find("Modified from file: yes\nSteps: 50 (file: 2000)\n"
+                          "Magnetic field (world): X 0, Y 0, Z 0.5 (file: ") !=
+           std::string::npos);
+    // A reset starts the applied run again, not the file's.
+    key(ImGuiKey_Space);
+    co_await frames(20);
+    EXPECT(shown_tick() == 50);
+    click("Reset");
+    co_await settle();
+    EXPECT(shows("Tick 0 / 50"));
+    EXPECT(shows(title + " - Modified from file"));
+
+    // Refused: the run is not touched, and the field at fault has the focus.
+    click("Step");
+    fill_in("##Softening length ", "-1");
+    fill_in("##Fixed timestep ", "0x1");
+    click("Apply and restart");
+    co_await settle();
+    EXPECT(shows("Error: not applied. A setting is not accepted."));
+    EXPECT(shows("Error: Fixed timestep must be more than 0."));
+    EXPECT(shows("Error: Softening length must be 0 or more, and below about 1.3e154."));
+    EXPECT(focused() == "##Fixed timestep ");
+    EXPECT(shows("Tick 1 / 50"));
+    const float at = find("##Fixed timestep ")->Min.y;
+    key(ImGuiMod_Ctrl | ImGuiKey_A);
+    type("0.01");
+    co_await settle();
+    EXPECT(find("##Fixed timestep ")->Min.y == at); // correcting it does not move it
+    EXPECT(!shows("Error: Fixed timestep"));
+    EXPECT(shows("Error: Softening length"));
+    fill_in("##Softening length ", "0");
+    co_await settle();
+    fill_in("##Report interval (steps) ", "1");
+    fill_in("##Steps ", "100000000");
+    click("Apply and restart");
+    co_await settle();
+    EXPECT(shows("Error: not applied. scenario would print more than 100000 reports (raise "
+                 "output_every)."));
+    EXPECT(shows("Tick 1 / 50"));
+
+    // Another scenario would lose the changes, also at tick 0, and says so.
+    click("Reload file");
+    co_await settle();
+    EXPECT(shows("Load magnetic_helix.scn and discard the current run at tick 1 and the changed "
+                 "settings?"));
+    click("Cancel");
+    click("Reset");
+    click("Reload file");
+    co_await settle();
+    EXPECT(shows("Load magnetic_helix.scn and discard the changed settings?"));
+    click("Cancel");
+    co_await settle();
+
+    // Also when the changes are applied and the form has nothing pending, and
+    // from the picker.
+    click("Revert to file");
+    co_await settle();
+    fill_in("##Steps ", "60");
+    fill_in("##Electric field (world) X", "2");
+    co_await settle();
+    EXPECT(shows("17 M L^2 / T^2"));
+    click("Apply and restart"); // at tick 0, from tick 0
+    co_await frames(4);
+    EXPECT(shows("Tick 0 / 60"));
+    EXPECT(shows("11 M L^2 / T^2")); // less 2 for each L along X: the values are new
+    click("Scenarios");
+    co_await settle();
+    type("orbits");
+    co_await settle();
+    key(ImGuiKey_Tab);
+    key(ImGuiKey_Tab);
+    key(ImGuiKey_DownArrow);
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(shows("Load inclined_orbits.scn and discard the changed settings?"));
+    key(ImGuiKey_Escape);
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(!ui().picker_open());
+
+    // Back to the file: the form first, and the run when it is applied.
+    click("Revert to file");
+    co_await settle();
+    EXPECT(!shows("Error"));
+    EXPECT(shows("In this run:\n60"));
+    EXPECT(shows(title + " - Modified from file"));
+    click("Apply and restart");
+    co_await frames(4);
+    EXPECT(shows(end));
+    EXPECT(!shows("Modified from file"));
+    EXPECT(shows("These are the values of the file."));
+    // With nothing changed nothing is asked.
+    click("Reload file");
+    co_await frames(6);
+    EXPECT(!shows("discard"));
+    EXPECT(shows(end));
+
+    // Edits that were never applied are not taken to another scenario.
+    fill_in("##Steps ", "7");
+    co_await settle();
+    fake.dropped = {scenario_dir + "/inclined_orbits.scn"};
+    co_await settle();
+    EXPECT(shows("and discard the changed settings?"));
+    click("Load scenario");
+    co_await frames(6);
+    EXPECT(shows("inclined_orbits.scn (nbody3d)"));
+    EXPECT(shows("Tick 0 / 12000"));
+    EXPECT(shows("These are the values of the file."));
+
+    // Nor is the text of a field that was being edited.
+    click("##Steps ");
+    co_await settle();
+    fake.dropped = {scenario_dir + "/magnetic_helix.scn"};
+    co_await frames(6);
+    EXPECT(shows(title));
+    EXPECT(shows("{ 2000 }"));
+    EXPECT(shows("These are the values of the file."));
+}
+
+// In a narrow panel the note goes below its field, and a limit on the command
+// line holds for the applied run as well.
+Script narrow_settings()
+{
+    fake.height = 2400.0F;
+    co_await settle();
+    const viewer::Rect edge = ui().layout().right_splitter;
+    mouse_to(edge.x + edge.w / 2, edge.y + edge.h / 2);
+    mouse(ImGuiMouseButton_Left, true);
+    mouse_to(edge.x + 300.0F, edge.y + edge.h / 2);
+    mouse(ImGuiMouseButton_Left, false);
+    co_await settle();
+    click("Scenario");
+    co_await settle();
+    EXPECT(ui().layout().right.w == 240.0F);
+    fill_in("##Gravity (world) X", "0.25");
+    co_await settle();
+    EXPECT(shows("In this run: 0\n"));
+    EXPECT(find("##Gravity (world) X")->Max.x <= 1280.0F);
+    click("##Seed ");
+    key(ImGuiMod_Ctrl | ImGuiKey_A);
+    type("18446744073709551615");
+    co_await settle();
+    click("Apply and restart");
+    co_await frames(4);
+    EXPECT(shows("Modified from file"));
+    EXPECT(shows("Tick 0 / 7"));
+    click("##Seed ");
+    key(ImGuiMod_Ctrl | ImGuiKey_A);
+    type("3");
+    co_await settle();
+    EXPECT(shows("18446...51615"));
+}
+
+// A gas with everything in the form changed by typing, and run to its end: the
+// lines must be those of a file that says the same.
+Script a_changed_run()
+{
+    fake.height = 1400.0F;
+    co_await settle();
+    click("Scenario");
+    co_await settle();
+    fill_in("##Steps ", "60");
+    fill_in("##Report interval (steps) ", "20");
+    fill_in("##Seed ", "18446744073709551615");
+    fill_in("##Gravity (world) Z", "-1.5");
+    fill_in("##Restitution ", "0.5");
+    co_await settle();
+    // The rest with the keyboard: the form scrolls to what the Tab key reaches.
+    fake.height = 720.0F;
+    for (int i = 0; i < 80 && focused() != "##Wall temperature (k_B = 1) min_x"; ++i)
+    {
+        key(ImGuiKey_Tab);
+        co_await settle();
+    }
+    EXPECT(focused() == "##Wall temperature (k_B = 1) min_x");
+    key(ImGuiMod_Ctrl | ImGuiKey_A);
+    type("2.5");
+    for (int i = 0; i < 80 && focused() != "Apply and restart"; ++i)
+    {
+        key(ImGuiMod_Shift | ImGuiKey_Tab);
+        co_await settle();
+    }
+    key(ImGuiKey_Space);
+    co_await frames(4);
+    EXPECT(shows("Modified from file"));
+    EXPECT(shows("Seed: 18446744073709551615"));
+    EXPECT(focused() == "Play");
+    key(ImGuiKey_Space);
+    while (!shows("Status: Finished"))
+    {
+        EXPECT(fake.program->frames < 5000);
+        co_await settle();
+    }
 }
 
 std::string report_lines(const std::string& printed)
@@ -1711,6 +1978,46 @@ int main()
     {
         std::cerr << "the interface changed the report lines:\n" << report_lines(printed);
         good = false;
+    }
+
+    good = run("editing_settings", editing_settings(), with_file("magnetic_helix.scn")) && good;
+    viewer::Options short_gas = with_file("hard_sphere_gas.scn");
+    short_gas.stop_at = 7;
+    good = run("narrow_settings", narrow_settings(), short_gas) && good;
+    {
+        const fs::path gas = fs::temp_directory_path() / "malloy_gui_gas.scn";
+        const std::string bodies = "type particles3d\nlattice3 3 3 3 1 0.1 1\n";
+        std::ofstream{gas} << bodies;
+        viewer::Options options;
+        options.path = gas.string();
+        options.paused = true;
+        good = run("a_changed_run", a_changed_run(), options, scenario_dir, &printed) && good;
+        fs::remove(gas);
+        std::istringstream same{bodies +
+                                "steps 60\noutput_every 20\nseed 18446744073709551615\n"
+                                "gravity3 0 0 -1.5\nrestitution 0.5\nwall_temperature min_x "
+                                "2.5\n"};
+        std::ostringstream lines;
+        viewer::Run<malloy::particles::ParticleWorld3D> plain{
+            malloy::scenario::parse_scenario(same).scenario,
+            malloy::scenario::make_particle3d_world,
+            {std::nullopt, &lines, false},
+            0.0};
+        plain.report();
+        while (plain.step())
+        {
+        }
+        // What was printed from the moment the settings were applied.
+        const std::size_t applied = printed.find("settings changed from the file:\nSteps: 60");
+        const std::string after =
+            applied == std::string::npos ? "" : report_lines(printed.substr(applied));
+        if (after != report_lines(lines.str()) || after.empty())
+        {
+            std::cerr << "a run with changed settings is not the run of such a file:\n"
+                      << printed << "expected\n"
+                      << lines.str();
+            good = false;
+        }
     }
 
     if (fs::exists("imgui.ini") || fs::exists("imgui_log.txt"))

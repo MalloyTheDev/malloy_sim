@@ -13,6 +13,7 @@
 
 #include <malloy/scenario/load.hpp>
 #include <malloy/scenario/scenario.hpp>
+#include <malloy/scenario/settings.hpp>
 #include <malloy/scenario/templates.hpp>
 #include <malloy/view3d/pick.hpp>
 #include <malloy/view3d/view3d.hpp>
@@ -42,10 +43,9 @@ public:
             Make make, double now)
         : options_{options},
           path_{std::move(path)},
-          run_{std::move(scenario), make,
-               typename Run<World>::Options{options.stop_at, &std::cout,
-                                            !options.headless && !options.self_test},
-               now}
+          file_{std::move(scenario)},
+          make_{make},
+          run_{start_run(file_, now)}
     {
     }
 
@@ -96,7 +96,7 @@ public:
             Interface& gui = program.gui;
             shown_.refresh(run_, gui.selection(), now);
             const RunView view = run_view();
-            const Actions actions = gui.update(&view, program.rate.tick(wall_seconds()));
+            Actions actions = gui.update(&view, program.rate.tick(wall_seconds()));
             if (!program.carry_out(actions))
             {
                 break;
@@ -113,7 +113,7 @@ public:
                 start_view(size);
                 started = true;
             }
-            apply(actions, gui, size, now);
+            apply(std::move(actions), gui, size, now);
             advance(now, options_.frame_time ? std::nullopt : std::optional<double>{0.012});
             finish_frame(gui);
         }
@@ -162,6 +162,29 @@ private:
                         static_cast<double>(gui.scale())};
     }
 
+    Run<World> start_run(malloy::scenario::Scenario scenario, double now) const
+    {
+        return Run<World>{std::move(scenario), make_,
+                          typename Run<World>::Options{options_.stop_at, &std::cout,
+                                                       !options_.headless && !options_.self_test},
+                          now};
+    }
+
+    // The same bodies with other settings, from tick 0 and paused. Like a reset
+    // it keeps the camera, the selection and the playback speed.
+    void restart_with(malloy::scenario::Scenario scenario, double now)
+    {
+        const int speed = run_.speed_exponent();
+        run_ = start_run(std::move(scenario), now);
+        run_.set_speed_exponent(speed, now);
+        shown_ = Shown<World>{}; // a new world at tick 0 is not the old one there
+        const std::string changes = malloy::scenario::changed_settings(run_.scenario(), file_);
+        modified_ = !changes.empty();
+        std::cout << (modified_ ? "settings changed from the file:\n" + changes
+                                : std::string{"settings of the file\n"});
+        run_.report();
+    }
+
     bool failed() const { return run_.state() == RunState::Failed; }
 
     void report_failure() const
@@ -192,6 +215,8 @@ private:
     {
         RunView view;
         view.scenario = &run_.scenario();
+        view.file = &file_;
+        view.modified = modified_;
         view.path = path_;
         view.description = description_;
         view.state = run_.state();
@@ -214,7 +239,7 @@ private:
 
     // What was asked for, in an order that lets one frame hold several: the
     // object under the pointer first, in the picture that was clicked.
-    void apply(const Actions& actions, Interface& gui, const ViewSize& size, double now)
+    void apply(Actions actions, Interface& gui, const ViewSize& size, double now)
     {
         if (actions.click)
         {
@@ -223,6 +248,10 @@ private:
             gui.select(hit ? std::optional<Entity>{Entity{entity_kind(hit->kind),
                                                            hit->source}}
                             : std::nullopt);
+        }
+        if (actions.apply)
+        {
+            restart_with(std::move(*actions.apply), now);
         }
         if (actions.reset)
         {
@@ -310,6 +339,9 @@ private:
     const Options& options_;
     std::string path_;
     std::string description_;
+    malloy::scenario::Scenario file_; // as it was loaded
+    Make make_;
+    bool modified_{false}; // whether the run has other settings than the file
     Run<World> run_;
     bool behind_{false}; // whether the last frame ran late; the next one says so
     Shown<World> shown_;

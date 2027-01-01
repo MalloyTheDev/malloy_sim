@@ -48,6 +48,8 @@ bool checkbox(const char* label, bool& value);
 // A one-line text field; `submitted` is set when Enter ended the edit.
 bool text_field(const char* id, const char* hint, std::string& value, float width,
                 bool* submitted = nullptr, bool digits_only = false);
+// Two short lines to the right of the field just made, in its own height.
+void beside_field(std::string_view label, std::string_view value, const Rgb& c);
 
 // The next control goes on this line if it fits and on the next one if it does
 // not, so a narrow bar wraps instead of being cut off. True when it fits.
@@ -84,6 +86,12 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
                     const std::function<ListItem(std::size_t)>& row_at, ListState& state);
 
 // --- physical quantities ---
+// A label, quieter than what it names. One with a note is an item of its own, so
+// that the note can be read with the keyboard as well as the mouse; the arrow
+// keys reach it and the Tab key passes it by. `index` tells it from the others
+// in the same place.
+void note_label(const std::string& label, const std::string& note, int index);
+
 // One under the other, each vector with a line per component, to the width of
 // the current column.
 void quantity_rows(std::span<const malloy::scenario::Quantity> rows);

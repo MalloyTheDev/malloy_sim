@@ -54,8 +54,8 @@ bool at_end_of_directive(std::istringstream& tokens)
 // (a local denial of service, per the 2026-09-13 security review) without
 // affecting any real scenario: the shipped templates use at most a few thousand
 // steps and a handful of bodies, orders of magnitude below these limits.
-constexpr int max_steps = 100000000;         // 1e8 steps
-constexpr std::size_t max_entities = 100000; // total bodies plus springs
+constexpr int max_steps = max_scenario_steps; // 1e8 steps
+constexpr std::size_t max_entities = 100000;  // total bodies plus springs
 
 // The caps above bound steps and entities SEPARATELY, but a step of the
 // pairwise domains costs O(N^2), so together they still allowed about 1e8 x 5e9
@@ -1660,31 +1660,12 @@ static ScenarioParseResult parse_scenario_lines(std::istream& input,
     }
 
     // The work budget and the report cap (issue #25). Both depend on values
-    // that may sit on different lines, so neither names one. A report costs
-    // about a step too, since its diagnostics include an O(N^2) potential in
-    // the nbody and charges domains, so the work counts the reports as well as
-    // the steps: otherwise a `steps 0` file of 1e5 bodies counted as no work,
-    // while its one report ran 5e9 pair tests.
-    const long long reports =
-        scenario.output_every > 0
-            ? static_cast<long long>(scenario.steps) / scenario.output_every + 1
-            : 1;
-    const double work = (static_cast<double>(scenario.steps) + static_cast<double>(reports)) *
-                        step_work(scenario);
-    if (work > max_work)
+    // that may sit on different lines, so neither names one. The other limits
+    // in limit_error() have been met line by line.
+    std::string over = limit_error(scenario);
+    if (!over.empty())
     {
-        return ScenarioParseResult{
-            false,
-            "scenario exceeds the work budget: steps plus reports, times pair tests "
-            "per step, must be at most 1e11 (fewer steps or fewer bodies)",
-            {}};
-    }
-    if (reports > max_reports)
-    {
-        return ScenarioParseResult{
-            false,
-            "scenario would print more than 100000 reports (raise output_every)",
-            {}};
+        return ScenarioParseResult{false, std::move(over), {}};
     }
 
     return ScenarioParseResult{true, "", std::move(scenario)};
@@ -1787,6 +1768,52 @@ std::uint64_t potential_contact_points(const Scenario& scenario)
     ColliderCount count;
     count_colliders(scenario, count);
     return contact_points(scenario, count);
+}
+
+std::string limit_error(const Scenario& scenario)
+{
+    if (scenario.steps < 0 || scenario.steps > max_steps)
+    {
+        return "steps must be from 0 to 100000000";
+    }
+    if (scenario.output_every < 0)
+    {
+        return "output_every must be >= 0";
+    }
+    if (entity_count(scenario) > max_entities)
+    {
+        return "scenario exceeds the maximum entity count (100000)";
+    }
+    if (scenario.rigid_settings.ground.size() > max_planes ||
+        scenario.rigid3d_settings.ground.size() > max_planes)
+    {
+        return "scenario exceeds the maximum ground plane count (1000)";
+    }
+    if (potential_contact_points(scenario) > max_contact_points)
+    {
+        return "scenario exceeds the maximum contact point count (2000000)";
+    }
+
+    // A report costs about a step too, since its diagnostics include an O(N^2)
+    // potential in the nbody and charges domains, so the work counts the reports
+    // as well as the steps: otherwise a `steps 0` file of 1e5 bodies counted as
+    // no work, while its one report ran 5e9 pair tests.
+    const long long reports =
+        scenario.output_every > 0
+            ? static_cast<long long>(scenario.steps) / scenario.output_every + 1
+            : 1;
+    const double work = (static_cast<double>(scenario.steps) + static_cast<double>(reports)) *
+                        step_work(scenario);
+    if (work > max_work)
+    {
+        return "scenario exceeds the work budget: steps plus reports, times pair tests "
+               "per step, must be at most 1e11 (fewer steps or fewer bodies)";
+    }
+    if (reports > max_reports)
+    {
+        return "scenario would print more than 100000 reports (raise output_every)";
+    }
+    return {};
 }
 
 ScenarioParseResult parse_scenario_file(const std::string& path)

@@ -56,7 +56,7 @@ looks and behaves as before, apart from the changes in section 5.
 
 | Left out | Why |
 |---|---|
-| Editing run parameters | Spec section 4 leaves it to the owner, who has not decided. Parameters are shown read-only. |
+| Editing bodies, springs and ground planes, and writing a scenario file | Spec section 4: they are edited in the file. The settings of a whole scenario are editable; the owner decided that after part two. |
 | Pass and Fail in the Checks tab | Needs the shared evaluator (#64). The tab says so. |
 | Contacts tab and overlay | Needs contact reporting (#101, proposed ADR 0014). |
 | Universe builder | Needs constants in the format (#107, ADR 0016). |

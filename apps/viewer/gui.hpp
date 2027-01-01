@@ -15,6 +15,7 @@
 #include <malloy/scenario/inspect.hpp>
 #include <malloy/scenario/quantity.hpp>
 #include <malloy/scenario/scenario.hpp>
+#include <malloy/scenario/settings.hpp>
 #include <malloy/sim_core/sim_core.hpp>
 #include <malloy/view3d/pick.hpp>
 
@@ -32,7 +33,9 @@ namespace viewer
 // they are given to.
 struct RunView
 {
-    const malloy::scenario::Scenario* scenario{nullptr};
+    const malloy::scenario::Scenario* scenario{nullptr}; // the one that runs
+    const malloy::scenario::Scenario* file{nullptr};     // as it was loaded
+    bool modified{false}; // whether the settings of the two differ
     std::string path;
     std::string description; // the file's opening comment
 
@@ -67,6 +70,9 @@ struct Actions
     bool toggle_auto_fit{false};
     bool open_file{false}; // show the system's open dialog, or ask_path()
     std::optional<int> speed_exponent;
+    // Start again at tick 0 with this scenario, which has been checked: the
+    // current one with changed settings.
+    std::optional<malloy::scenario::Scenario> apply;
 
     // The camera: logical pixels of a drag, radians from the arrow keys.
     double orbit_dx{0.0};
@@ -165,6 +171,13 @@ private:
     void right_panel(const RunView* run, Actions& actions);
     void inspector(const RunView* run);
     void scenario_tab(const RunView* run, Actions& actions);
+    void settings_form(const RunView& run, Actions& actions);
+    void setting_field(const malloy::scenario::Setting& used,
+                       const malloy::scenario::Setting& file, std::size_t which);
+    void apply_settings(const RunView& run, Actions& actions);
+    bool settings_changed(const RunView& run) const;
+    // Whether loading another scenario would lose something a person did.
+    bool discards() const { return discards_progress_ || discards_settings_; }
     void bottom_panel(const RunView* run);
     void readouts(const RunView& run);
     void plots(const RunView& run);
@@ -215,9 +228,18 @@ private:
     bool was_busy_{false}; // a field was being edited or a popup was open
     bool discards_progress_{false};
     std::uint64_t dialog_tick_{0};
+    bool discards_settings_{false};
     bool pause_wanted_{false};  // something came up that the run has to wait for
     bool scene_focused_{false}; // the keyboard is on the 3D view itself
     std::optional<std::uint64_t> plot_tick_; // the sample the arrow keys are on
+
+    // The settings as they stand in the form; the run has its own until they
+    // are applied. Empty: read them from the run again.
+    std::vector<malloy::scenario::Setting> form_;
+    std::vector<malloy::scenario::SettingError> form_errors_;
+    std::string form_error_; // what the last Apply came to, until the next one
+    std::optional<std::size_t> focus_setting_;
+    int runs_{0}; // how many scenarios there have been
 
     bool dragging_{false}; // a press in the 3D view that has moved 4 pixels
 };

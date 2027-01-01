@@ -301,8 +301,14 @@ templates, which the build copies beside it:
 
 A file given on the command line plays at once, unless `--paused` is given; one
 chosen in the window waits for Play. Around the 3D view are the run controls, the
-list of objects, an inspector for the selected one, the scenario's parameters
-(read-only), and live readouts and plots, all with units.
+list of objects, an inspector for the selected one, the scenario's settings,
+and live readouts and plots, all with units.
+
+The settings of the whole scenario, such as the timestep, the steps, gravity or
+restitution, can be changed in the **Scenario** tab. **Apply and restart** starts
+the same bodies again with them, and **Revert to file** brings the file's values
+back. The file itself is never changed; to change a body, edit it and choose
+**Reload file**.
 
 - **Run:** Space plays and pauses, N steps once, R resets to tick 0 and stays
   paused, `]` and `[` change the speed.
@@ -464,7 +470,7 @@ Intended, not yet built, and never added speculatively
 
 - **the rest of the GUI milestone**
   ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)): its checks on a
-  Windows display. Editing run parameters in the GUI is not decided
+  Windows display.
 - **a data-driven custom-universe builder**, with user-defined constants and
   laws that still run as a deterministic simulation
   ([#107](https://github.com/MalloyTheDev/malloy_sim/issues/107)); planned,

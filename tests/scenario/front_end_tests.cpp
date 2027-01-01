@@ -20,6 +20,7 @@
 #include <malloy/scenario/quantity.hpp>
 #include <malloy/scenario/run.hpp>
 #include <malloy/scenario/scenario.hpp>
+#include <malloy/scenario/settings.hpp>
 #include <malloy/scenario/templates.hpp>
 
 // What the run layer gives a front end that stays open (issue #81): loading,
@@ -313,7 +314,7 @@ int test_loading()
         MALLOY_CHECK_TRUE(validate(s) == malloy::sim_core::StepStatus::Ok);
         MALLOY_CHECK_TRUE(validate(parsed(head + "dt 0\n")) ==
                           malloy::sim_core::StepStatus::InvalidSettings);
-        MALLOY_CHECK_EQ(parameters(s).empty(), !k.in_3d);
+        MALLOY_CHECK_EQ(malloy::scenario::settings(s).empty(), !k.in_3d);
 
         // And it is given the bodies: the mass, the first number, made negative.
         std::string line = k.body;
@@ -427,12 +428,18 @@ int test_seed()
     MALLOY_CHECK_EQ(seed_text(parsed("type rigid3d\n")), std::string{"not used"});
 
     const Scenario s = parsed(gas + "dt 0.0062831853071795865\nsteps 77\n");
-    MALLOY_CHECK_EQ(run_details(s, "gas.scn", 12),
-                    "Scenario: gas.scn\nType: particles3d\nFixed timestep: "
-                    "0.006283185307179587 T\nSteps: 77\nSeed: " +
-                        largest +
-                        " (not used: no thermal walls)\nTick: 12\nUnits: normalized "
-                        "(default)\n");
+    const std::string details = "Scenario: gas.scn\nType: particles3d\nFixed timestep: "
+                                "0.006283185307179587 T\nSteps: 77\nSeed: " +
+                                largest +
+                                " (not used: no thermal walls)\nTick: 12\nUnits: normalized "
+                                "(default)\nModified from file: ";
+    MALLOY_CHECK_EQ(run_details(s, s, "gas.scn", 12), details + "no\n");
+    Scenario file = s;
+    file.particle3d_settings.restitution = 0.25;
+    file.particle3d_settings.gravity = Vec3{0, 0, -2};
+    MALLOY_CHECK_EQ(run_details(s, file, "gas.scn", 12),
+                    details + "yes\nGravity (world): X 0, Y 0, Z 0 (file: X 0, Y 0, Z -2)\n"
+                              "Restitution: 1 (file: 0.25)\n");
     return 0;
 }
 
@@ -552,56 +559,292 @@ int test_readouts()
     return 0;
 }
 
-int test_parameters()
+// The text of one value of a setting; "" when there is none of that name.
+std::string setting_text(const Scenario& s, const std::string& label, std::size_t which = 0)
 {
-    const std::vector<Quantity> g =
-        parameters(parsed("type nbody3d\ndt 0.25\nsteps 9\noutput_every 3\ng 2\nsoftening 0.5\n"));
-    MALLOY_CHECK_NEAR(value(g, "Fixed timestep"), 0.25, 0.0);
-    MALLOY_CHECK_EQ(shown(g, "Steps"), std::string{"9"});
-    MALLOY_CHECK_EQ(shown(g, "Report interval (steps)"), std::string{"3"});
-    MALLOY_CHECK_NEAR(value(g, "Gravitational constant"), 2.0, 0.0);
-    MALLOY_CHECK_NEAR(value(g, "Softening length"), 0.5, 0.0);
-
-    const std::vector<Quantity> r = parameters(
-        parsed("type rigid3d\ngravity3 1 2 3\nforce 4 5 6\ntorque 7 8 9\nrestitution 0.5\n"
-               "friction 0.25\nplane3 0 0 1 0\nplane3 1 0 0 0\n"));
-    MALLOY_CHECK_NEAR(value(r, "Gravity (world)", 2), 3.0, 0.0);
-    MALLOY_CHECK_NEAR(value(r, "Applied force on every body (world)", 0), 4.0, 0.0);
-    MALLOY_CHECK_NEAR(value(r, "Applied torque on every body (world)", 1), 8.0, 0.0);
-    MALLOY_CHECK_NEAR(value(r, "Restitution"), 0.5, 0.0);
-    MALLOY_CHECK_NEAR(value(r, "Friction coefficient"), 0.25, 0.0);
-    MALLOY_CHECK_EQ(shown(r, "Ground planes"), std::string{"2"});
-    MALLOY_CHECK_EQ(unit(r, "Applied force on every body (world)"), std::string{"M L / T^2"});
-
-    const std::vector<Quantity> p = parameters(
-        parsed("type particles3d\nbounds3 1 2 3 4 5 6\nwall_temperature max_x 2\ngravity3 7 8 9\n"
-               "restitution 0.5\nfriction 0.25\n"));
-    MALLOY_CHECK_NEAR(value(p, "Box minimum", 1), 2.0, 0.0);
-    MALLOY_CHECK_NEAR(value(p, "Box maximum", 1), 5.0, 0.0);
-    MALLOY_CHECK_NEAR(value(p, "Gravity (world)", 0), 7.0, 0.0);
-    MALLOY_CHECK_NEAR(value(p, "Friction coefficient"), 0.25, 0.0);
-    MALLOY_CHECK_NEAR(value(p, "Wall temperature max_x (k_B = 1)"), 2.0, 0.0);
-    MALLOY_CHECK_EQ(shown(p, "Wall temperature min_x (k_B = 1)"), std::string{"Specular wall"});
-    std::string walls = "type particles3d\n";
-    const char* const names[] = {"min_x", "max_x", "min_y", "max_y", "min_z", "max_z"};
-    for (int i = 0; i < 6; ++i)
+    for (const Setting& row : settings(s))
     {
-        walls += std::string{"wall_temperature "} + names[i] + ' ' + std::to_string(i + 1) + '\n';
+        if (row.label == label && which < row.values.size())
+        {
+            return row.values[which].text;
+        }
     }
-    for (int i = 0; i < 6; ++i)
+    return {};
+}
+
+// The settings of `s` with one text replaced.
+std::vector<Setting> edited(const Scenario& s, const std::string& label, const std::string& text,
+                            std::size_t which = 0)
+{
+    std::vector<Setting> rows = settings(s);
+    for (Setting& row : rows)
     {
-        MALLOY_CHECK_NEAR(value(parameters(parsed(walls)),
-                                std::string{"Wall temperature "} + names[i] + " (k_B = 1)"),
-                          static_cast<Real>(i + 1), 0.0);
+        if (row.label == label)
+        {
+            row.values.at(which).text = text;
+        }
+    }
+    return rows;
+}
+
+// The report lines of a run from the start to its end.
+template <typename World>
+std::string lines_of(const Scenario& s, World (*make)(const Scenario&))
+{
+    World world = make(s);
+    std::string out = report_line(0, readout(world)) + '\n';
+    for (int i = 1; i <= s.steps; ++i)
+    {
+        if (!world.step().ok())
+        {
+            return out + "failed";
+        }
+        out += report_line(i, readout(world)) + '\n';
+    }
+    return out;
+}
+
+std::string run_lines(const Scenario& s)
+{
+    switch (s.type)
+    {
+    case ScenarioType::NBody3D:
+        return lines_of(s, make_nbody3d_world);
+    case ScenarioType::Rigid3D:
+        return lines_of(s, make_rigid3d_world);
+    case ScenarioType::Charges3D:
+        return lines_of(s, make_charge3d_world);
+    case ScenarioType::Springs3D:
+        return lines_of(s, make_spring3d_world);
+    case ScenarioType::Particles3D:
+        return lines_of(s, make_particle3d_world);
+    default:
+        return "not a 3D type";
+    }
+}
+
+int test_settings()
+{
+    // Changing every setting in the window is the same as changing it in the
+    // file: one file with the defaults, one with every key set, and the run of
+    // the second from the first one's bodies.
+    struct Kind
+    {
+        std::string bodies; // with the type
+        std::string keys;
+        std::size_t count;
+        std::vector<std::string> texts; // of every value, in order
+    };
+    const std::vector<Kind> kinds{
+        {"type nbody3d\nbody3 1 0 0 0 0 0 0\nbody3 2 1 0 0 0 0.5 0\n",
+         "dt 0.25\nsteps 9\noutput_every 3\ng 2\nsoftening 0.5\n",
+         5,
+         {"0.25", "9", "3", "2", "0.5"}},
+        {"type rigid3d\nplane3 0 0 1 0\n"
+         "rigid_body3d 1 1 1 1 0.5 0 0 0.6 0 0 1 0 1 0 -2 0 0 0\n",
+         "dt 0.002\nsteps 200\noutput_every 7\ngravity3 1 2 -3\nforce 4 5 -6\ntorque 7 8 9\n"
+         "restitution 0.5\nfriction 0.25\n",
+         8,
+         {"0.002", "200", "7", "1", "2", "-3", "4", "5", "-6", "7", "8", "9", "0.5", "0.25"}},
+        {"type particles3d\nparticle3 1 0.1 0 0 0 3 2 1\nparticle3 1 0.1 0.5 0.5 0.5 -3 2 1\n",
+         "dt 0.02\nsteps 300\noutput_every 11\nseed 18446744073709551615\ngravity3 0.5 -0.5 -1\n"
+         "restitution 0.75\nfriction 0.125\nbounds3 -1.5 -2 -2.5 1.25 2.25 3.25\n"
+         "wall_temperature min_x 1\nwall_temperature max_x 2\nwall_temperature min_y 3\n"
+         "wall_temperature max_y 4\nwall_temperature min_z 5\n",
+         9,
+         {"0.02", "300", "11", "18446744073709551615", "0.5", "-0.5", "-1", "0.75", "0.125",
+          "-1.5", "1.25", "-2", "2.25", "-2.5", "3.25", "1", "2", "3", "4", "5", "0"}},
+        {"type springs3d\nspring_body3 1 0 0 0 0 0 0\nspring_body3 1 2 0 0 0 1 0\n"
+         "spring 0 1 1 3 0.1\n",
+         "dt 0.03\nsteps 50\noutput_every 5\n",
+         3,
+         {"0.03", "50", "5"}},
+        {"type charges3d\ncharge3 1 1 0 0 0 0 0 1\ncharge3 2 -1 1 0 0 0 1 0\n",
+         "dt 0.004\nsteps 60\noutput_every 6\ncoulomb -2\nefield3 1 2 3\nbfield3 4 5 6\n"
+         "softening 0.5\n",
+         7,
+         {"0.004", "60", "6", "-2", "1", "2", "3", "4", "5", "6", "0.5"}},
+    };
+    for (const Kind& k : kinds)
+    {
+        const Scenario plain = parsed(k.bodies);
+        const Scenario full = parsed(k.bodies + k.keys);
+        const std::vector<Setting> wanted = settings(full);
+        MALLOY_CHECK_EQ(wanted.size(), k.count);
+        std::vector<std::string> texts;
+        for (const Setting& row : wanted)
+        {
+            MALLOY_CHECK_FALSE(row.rule.empty());
+            for (const SettingValue& v : row.values)
+            {
+                texts.push_back(v.text);
+            }
+        }
+        MALLOY_CHECK_TRUE(texts == k.texts);
+
+        const SettingsResult changed = with_settings(plain, wanted);
+        MALLOY_CHECK_TRUE(changed.ok());
+        MALLOY_CHECK_TRUE(changed_settings(changed.scenario, full).empty());
+        MALLOY_CHECK_FALSE(changed_settings(changed.scenario, plain).empty());
+        MALLOY_CHECK_EQ(run_lines(changed.scenario), run_lines(full));
+        MALLOY_CHECK_TRUE(run_lines(changed.scenario) != run_lines(plain));
+        // Back to the file is the file, and nothing changed is nothing changed.
+        const SettingsResult back = with_settings(changed.scenario, settings(plain));
+        MALLOY_CHECK_TRUE(back.ok());
+        MALLOY_CHECK_TRUE(changed_settings(back.scenario, plain).empty());
     }
 
-    const std::vector<Quantity> c = parameters(
-        parsed("type charges3d\ncoulomb 2\nefield3 1 2 3\nbfield3 4 5 6\nsoftening 0.5\n"));
-    MALLOY_CHECK_NEAR(value(c, "Coulomb constant"), 2.0, 0.0);
-    MALLOY_CHECK_NEAR(value(c, "Electric field (world)", 2), 3.0, 0.0);
-    MALLOY_CHECK_NEAR(value(c, "Magnetic field (world)", 2), 6.0, 0.0);
-    MALLOY_CHECK_NEAR(value(c, "Softening length"), 0.5, 0.0);
-    MALLOY_CHECK_EQ(parameters(parsed("type springs3d\n")).size(), std::size_t{3});
+    // Units, and every value by its own axis.
+    const Scenario gas = parsed("type particles3d\nparticle3 1 0.1 0 0 0 0 0 0\n");
+    for (const Setting& row : settings(gas))
+    {
+        if (row.label == "Box")
+        {
+            MALLOY_CHECK_EQ(unit_label(row.dimension), std::string{"L"});
+            MALLOY_CHECK_EQ(std::string{row.values[3].axis}, std::string{"max_y"});
+        }
+        MALLOY_CHECK_TRUE(row.kind == (row.label == "Seed" ? SettingKind::Seed
+                                       : row.label == "Steps" ||
+                                               row.label == "Report interval (steps)"
+                                           ? SettingKind::Count
+                                           : SettingKind::Real));
+    }
+
+    // Numbers as the parser reads them.
+    for (const auto& [text, number] :
+         std::vector<std::pair<std::string, Real>>{{" 0.5 ", 0.5},
+                                                   {"+0.5", 0.5},
+                                                   {"5e-1", 0.5},
+                                                   {".5", 0.5},
+                                                   {"1", 1.0},
+                                                   {"0.1", 0.1},
+                                                   {"-0", -0.0}})
+    {
+        const SettingsResult r = with_settings(gas, edited(gas, "Restitution", text));
+        MALLOY_CHECK_TRUE(r.ok());
+        MALLOY_CHECK_EQ(r.scenario.particle3d_settings.restitution, number);
+    }
+    const auto refused = [](const Scenario& s, const std::string& label, const std::string& text,
+                            const std::string& message, std::size_t which = 0) {
+        const SettingsResult r = with_settings(s, edited(s, label, text, which));
+        return r.errors.size() == 1 && r.error.empty() && !r.ok() &&
+               settings(s).at(r.errors[0].setting).label == label &&
+               r.errors[0].message == message;
+    };
+    for (const char* bad : {"", " ", "abc", "0x1", "0,5", "0.5 1", "inf", "nan", "1e999", "+-1",
+                            "++1", "--1", "0.5x", "-0.1", "1.1"})
+    {
+        MALLOY_CHECK_TRUE(
+            refused(gas, "Restitution", bad, "Restitution must be from 0 to 1."));
+    }
+    for (const char* bad : {"+-1", "inf", "1e999", "nan", ""})
+    {
+        MALLOY_CHECK_TRUE(refused(gas, "Gravity (world)", bad,
+                                  "Gravity (world) must be a finite number.", 1));
+    }
+    for (const char* bad : {"1.5", "1e3", "-1", "100000001", "99999999999", ""})
+    {
+        MALLOY_CHECK_TRUE(
+            refused(gas, "Steps", bad, "Steps must be a whole number from 0 to 100000000."));
+    }
+    for (const char* bad : {"-1", "18446744073709551616", "1.0", "+5"})
+    {
+        MALLOY_CHECK_TRUE(refused(gas, "Seed", bad,
+                                  "Seed must be a whole number from 0 to "
+                                  "18446744073709551615."));
+    }
+    MALLOY_CHECK_TRUE(refused(gas, "Report interval (steps)", "-1",
+                              "Report interval (steps) must be a whole number from 0 to "
+                              "2147483647."));
+    MALLOY_CHECK_TRUE(
+        refused(gas, "Fixed timestep", "0", "Fixed timestep must be more than 0."));
+    MALLOY_CHECK_TRUE(refused(gas, "Friction coefficient", "-1",
+                              "Friction coefficient must be 0 or more."));
+    MALLOY_CHECK_TRUE(
+        refused(gas, "Wall temperature (k_B = 1)", "-1",
+                "Wall temperature (k_B = 1) must be 0 or more.", 4));
+    const std::string box = "Box must be larger at each maximum than at its minimum, with room "
+                            "for every particle.";
+    MALLOY_CHECK_TRUE(refused(gas, "Box", "-2", box, 1));
+    MALLOY_CHECK_TRUE(refused(gas, "Box", "-0.85", box, 5)); // below one diameter
+    const Scenario springs = parsed(kinds[3].bodies);
+    MALLOY_CHECK_TRUE(refused(springs, "Fixed timestep", "10",
+                              "Fixed timestep must be more than 0, and short enough for these "
+                              "springs to stay stable."));
+    const Scenario rigid = parsed(kinds[1].bodies);
+    MALLOY_CHECK_TRUE(refused(rigid, "Applied force on every body (world)", "1e200",
+                              "Applied force on every body (world) must be a number with a "
+                              "finite square (below about 1.3e154).",
+                              2));
+
+    // Several at once are all named, in order, and only those.
+    std::vector<Setting> many = edited(gas, "Fixed timestep", "-1");
+    many[4].values[2].text = "x";  // gravity
+    many[5].values[0].text = "0.5"; // good
+    SettingsResult r = with_settings(gas, many);
+    MALLOY_CHECK_EQ(r.errors.size(), std::size_t{2}); // no number, and a refused one
+    MALLOY_CHECK_EQ(r.errors[0].setting, std::size_t{0});
+    MALLOY_CHECK_EQ(r.errors[1].setting, std::size_t{4});
+    many[4].values[2].text = "1";
+    many[6].values[0].text = "-3"; // friction
+    r = with_settings(gas, many);
+    MALLOY_CHECK_EQ(r.errors.size(), std::size_t{2});
+    MALLOY_CHECK_EQ(r.errors[0].setting, std::size_t{0});
+    MALLOY_CHECK_EQ(r.errors[1].setting, std::size_t{6});
+    many = edited(gas, "Steps", "-1");
+    many[2].values[0].text = "-1";
+    MALLOY_CHECK_EQ(with_settings(gas, many).errors.size(), std::size_t{2});
+    // Settings of another type are refused and not written somewhere.
+    MALLOY_CHECK_FALSE(with_settings(gas, settings(springs)).ok());
+    many = settings(gas);
+    many[4].values.pop_back();
+    MALLOY_CHECK_FALSE(with_settings(gas, many).ok());
+
+    // The limits of a file hold for an edit: the steps, the reports, and the
+    // restitution, which doubles the work of a contact.
+    const std::string boxes = "type rigid3d\nrigid_box3d 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0\n"
+                              "rigid_box3d 1 1 1 1 9 0 0 0 0 0 0 0 0 0 0 0 0\n";
+    const Scenario slow = parsed(boxes + "restitution 0\nsteps 3000000\noutput_every 0\n");
+    r = with_settings(slow, settings(slow));
+    MALLOY_CHECK_TRUE(r.ok());
+    r = with_settings(slow, edited(slow, "Restitution", "0.5"));
+    MALLOY_CHECK_TRUE(r.errors.empty());
+    MALLOY_CHECK_TRUE(r.error.find("work budget") != std::string::npos);
+    std::istringstream same(boxes + "restitution 0.5\nsteps 3000000\noutput_every 0\n");
+    MALLOY_CHECK_EQ(parse_scenario(same).error, r.error);
+    r = with_settings(slow, edited(slow, "Steps", "5000000"));
+    MALLOY_CHECK_TRUE(r.error.find("work budget") != std::string::npos);
+    r = with_settings(gas, edited(parsed("type particles3d\nparticle3 1 0.1 0 0 0 0 0 0\n"
+                                         "steps 100000\noutput_every 1000\n"),
+                                  "Report interval (steps)", "1"));
+    MALLOY_CHECK_TRUE(r.error.find("more than 100000 reports") != std::string::npos);
+
+    // The same check over a scenario no parser has seen.
+    Scenario own = gas;
+    MALLOY_CHECK_TRUE(limit_error(own).empty());
+    own.steps = max_scenario_steps + 1;
+    MALLOY_CHECK_TRUE(limit_error(own).find("steps") == 0);
+    own.steps = -1;
+    MALLOY_CHECK_TRUE(limit_error(own).find("steps") == 0);
+    own.steps = 1;
+    own.output_every = -1;
+    MALLOY_CHECK_TRUE(limit_error(own).find("output_every") == 0);
+    own.output_every = 1;
+    own.particle_list3d.resize(100001);
+    MALLOY_CHECK_TRUE(limit_error(own).find("entity count") != std::string::npos);
+    own = rigid;
+    own.rigid3d_settings.ground.resize(1001);
+    MALLOY_CHECK_TRUE(limit_error(own).find("ground plane count") != std::string::npos);
+    own.rigid3d_settings.ground.clear();
+    own.rigid_bodies3d.resize(2100, own.rigid_bodies3d[0]);
+    MALLOY_CHECK_TRUE(limit_error(own).find("contact point count") != std::string::npos);
+
+    // Full precision, in both directions.
+    Scenario exact = gas;
+    exact.simulation.dt = 1.0 / 3.0 * 1e-9;
+    MALLOY_CHECK_EQ(with_settings(gas, settings(exact)).scenario.simulation.dt,
+                    exact.simulation.dt);
+    MALLOY_CHECK_EQ(setting_text(exact, "Fixed timestep"), format_exact(exact.simulation.dt));
     return 0;
 }
 
@@ -807,7 +1050,7 @@ int front_end_tests()
 {
     return test_numbers() != 0 || test_units() != 0 || test_loading() != 0 ||
                    test_descriptions() != 0 || test_template_list() != 0 || test_seed() != 0 ||
-                   test_readouts() != 0 || test_parameters() != 0 || test_inspector() != 0 ||
+                   test_readouts() != 0 || test_settings() != 0 || test_inspector() != 0 ||
                    test_history() != 0
                ? 1
                : 0;

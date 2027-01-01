@@ -112,6 +112,31 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- Issue #81: the settings of a scenario can be changed in the viewer. The owner
+  decided this on 2027-01-01; the first version showed them read-only.
+  - **The form.** The **Scenario** tab has a field for every setting of the whole
+    scenario: the timestep, the steps, the report interval, and the uniform
+    settings of its type, such as gravity, restitution, fields, the seed, the box
+    and the wall temperatures. **Apply and restart** starts the same bodies again
+    at tick 0, paused. **Revert to file** brings the file's values back into the
+    form. Bodies, springs and ground planes are still edited in the file, and no
+    file is written.
+  - **What is checked.** A changed scenario has to meet the parser's limits and
+    the world's own rules before anything is built. Every refused setting is named
+    with what it must be, and the current run goes on untouched.
+  - **Saying so.** A changed run reads "Modified from file" in the top bar and the
+    status bar. **Copy run details** lists each change with the file's value, and
+    the changes are printed above the report lines. Loading another scenario asks
+    before changed settings are lost.
+  - **Run layer.** `settings.hpp` is new: `settings()`, `with_settings()` and
+    `changed_settings()`. `limit_error()` is the parser's check of its limits,
+    now public; its messages are the same. `parameters()` is gone, since
+    `settings()` has the same rows, and `run_details()` takes the file's scenario
+    as well.
+  - **Tests.** For each 3D type a run with every setting changed prints the report
+    lines of a file with those values. Headless output is unchanged. 38 of 39
+    deliberate defects in the new code fail a test; the other one removes a check
+    that the worlds make as well.
 - Issue #81, part two of the GUI: the toolkit and the window. The viewer now has
   a graphical interface. The milestone is not complete: its checks on a Windows
   display are still to do (Still to check, below).

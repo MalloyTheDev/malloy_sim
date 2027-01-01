@@ -1,6 +1,7 @@
 #include "gui.hpp"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cmath>
 #include <utility>
@@ -22,12 +23,33 @@ namespace viewer
 namespace run_layer = malloy::scenario;
 using run_layer::Entity;
 using run_layer::EntityKind;
+using run_layer::Setting;
 using widgets::px;
 
 namespace
 {
 constexpr ImGuiChildFlags region_flags =
     ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened;
+
+bool same_texts(const Setting& a, const Setting& b)
+{
+    return std::equal(a.values.begin(), a.values.end(), b.values.begin(), b.values.end(),
+                      [](const auto& x, const auto& y) { return x.text == y.text; });
+}
+
+// A value of a setting in no more than 13 characters. A longer whole number
+// shows its two ends.
+std::string short_text(run_layer::SettingKind kind, const std::string& text)
+{
+    if (kind != run_layer::SettingKind::Real)
+    {
+        return text.size() <= 13 ? text
+                                 : text.substr(0, 5) + "..." + text.substr(text.size() - 5);
+    }
+    double number = 0.0;
+    std::from_chars(text.data(), text.data() + text.size(), number); // format_exact() made it
+    return run_layer::format_number(number);
+}
 
 std::optional<std::size_t> parse_index(const std::string& text)
 {
@@ -283,9 +305,11 @@ void Interface::scenario_tab(const RunView* run, Actions& actions)
     {
         widgets::wrapped(run->description, palette::text);
     }
+    settings_form(*run, actions);
+    widgets::heading("File");
     if (widgets::button("Copy run details"))
     {
-        ImGui::SetClipboardText(run_layer::run_details(s, file, run->tick).c_str());
+        ImGui::SetClipboardText(run_layer::run_details(s, *run->file, file, run->tick).c_str());
     }
     widgets::same_line_if_fits(widgets::button_width("Reload file"));
     if (widgets::button("Reload file"))
@@ -303,8 +327,155 @@ void Interface::scenario_tab(const RunView* run, Actions& actions)
         }
     }
     widgets::text("Seed: " + run_layer::seed_text(s));
-    widgets::heading("Parameters");
-    widgets::quantity_rows(run_layer::parameters(s));
+}
+
+bool Interface::settings_changed(const RunView& run) const
+{
+    if (form_.empty())
+    {
+        return false;
+    }
+    const std::vector<Setting> used = run_layer::settings(*run.scenario);
+    return !std::equal(form_.begin(), form_.end(), used.begin(), used.end(), same_texts);
+}
+
+// Changing the settings of the whole scenario (docs/11, section 4). The form is
+// a copy; the run keeps its own settings until Apply and restart, and the file
+// is never written.
+void Interface::settings_form(const RunView& run, Actions& actions)
+{
+    widgets::heading("Settings");
+    if (form_.empty())
+    {
+        form_ = run_layer::settings(*run.scenario);
+    }
+    const std::vector<Setting> used = run_layer::settings(*run.scenario);
+    const std::vector<Setting> file = run_layer::settings(*run.file);
+    const bool changed = settings_changed(run);
+    const bool from_file =
+        std::equal(form_.begin(), form_.end(), file.begin(), file.end(), same_texts);
+    // As high as the longest of the three, so that typing moves no field.
+    constexpr std::array<const char*, 3> standings{
+        "These are the values of the file.",
+        "This run has other values than the file.",
+        "Not applied yet. Apply and restart begins again at tick 0."};
+    const float top = ImGui::GetCursorPosY();
+    float height = 0.0F;
+    for (const char* standing : standings)
+    {
+        height = std::max(height, ImGui::CalcTextSize(standing, nullptr, false,
+                                                      ImGui::GetContentRegionAvail().x)
+                                      .y);
+    }
+    widgets::wrapped(standings[changed ? 2 : from_file ? 0 : 1],
+                     changed ? palette::warning : palette::secondary);
+    ImGui::SetCursorPosY(top + height + ImGui::GetStyle().ItemSpacing.y);
+    if (widgets::button("Apply and restart", changed, widgets::ButtonKind::Primary))
+    {
+        apply_settings(run, actions);
+    }
+    widgets::same_line_if_fits(widgets::button_width("Revert to file"));
+    if (widgets::button("Revert to file", !from_file))
+    {
+        form_ = file;
+        form_errors_.clear();
+        form_error_.clear();
+    }
+    if (!form_error_.empty())
+    {
+        widgets::wrapped("Error: not applied. " + form_error_ + '.', palette::error);
+    }
+    // The toolkit keeps the text of the field being edited by its name. Each
+    // scenario has fields of its own, so that it is not put into the next one.
+    ImGui::PushID(runs_);
+    for (std::size_t i = 0; i < form_.size() && i < used.size() && i < file.size(); ++i)
+    {
+        setting_field(used[i], file[i], i);
+    }
+    ImGui::PopID();
+}
+
+void Interface::setting_field(const Setting& used, const Setting& file, std::size_t which)
+{
+    Setting& setting = form_[which];
+    const std::string unit = run_layer::unit_label(setting.dimension);
+    widgets::note_label(unit == "dimensionless" ? setting.label : setting.label + ", " + unit,
+                        setting.note, static_cast<int>(which));
+    bool edited = false;
+    for (std::size_t i = 0; i < setting.values.size(); ++i)
+    {
+        run_layer::SettingValue& value = setting.values[i];
+        if (value.axis[0] != '\0')
+        {
+            ImGui::AlignTextToFramePadding();
+            widgets::text(value.axis, palette::secondary);
+            ImGui::SameLine(px(setting.values.size() > 3 ? 48.0F : 20.0F));
+        }
+        if (i == 0 && focus_setting_ == which)
+        {
+            focus_setting_.reset();
+            widgets::focus_next_item();
+        }
+        // Beside the field, where it moves nothing: what this value replaces, or
+        // what the file says instead.
+        const std::string& now = used.values[i].text;
+        const std::string& loaded = file.values[i].text;
+        const bool pending = value.text != now;
+        const float note_width =
+            ImGui::CalcTextSize("In this run: ").x + ImGui::GetStyle().ItemSpacing.x;
+        const float width = ImGui::GetContentRegionAvail().x;
+        const bool beside = width >= note_width + px(80.0F);
+        const std::string id = "##" + setting.label + ' ' + value.axis;
+        edited = widgets::text_field(id.c_str(), "", value.text,
+                                     beside ? width - note_width : width) ||
+                 edited;
+        if (pending || now != loaded)
+        {
+            const char* const which_value = pending ? "In this run:" : "In the file:";
+            const std::string old = short_text(setting.kind, pending ? now : loaded);
+            const Rgb& ink = pending ? palette::warning : palette::secondary;
+            if (beside)
+            {
+                widgets::beside_field(which_value, old, ink);
+            }
+            else // a narrow panel
+            {
+                widgets::wrapped(std::string{which_value} + ' ' + old, ink);
+            }
+        }
+    }
+    if (edited)
+    {
+        // What was said about the value before says nothing about this one.
+        std::erase_if(form_errors_, [which](const auto& e) { return e.setting == which; });
+    }
+    // Below its fields, so that correcting one does not move it.
+    for (const run_layer::SettingError& error : form_errors_)
+    {
+        if (error.setting == which)
+        {
+            widgets::wrapped("Error: " + error.message, palette::error);
+        }
+    }
+}
+
+void Interface::apply_settings(const RunView& run, Actions& actions)
+{
+    run_layer::SettingsResult result = run_layer::with_settings(*run.scenario, form_);
+    form_errors_ = std::move(result.errors);
+    form_error_ = std::move(result.error);
+    if (!form_errors_.empty())
+    {
+        form_error_ = "A setting is not accepted";
+        focus_setting_ = form_errors_.front().setting;
+        return;
+    }
+    if (form_error_.empty())
+    {
+        form_ = run_layer::settings(result.scenario); // in the run's own spelling
+        actions.apply = std::move(result.scenario);
+        focus_play_ = true;
+    }
 }
 
 void Interface::bottom_panel(const RunView* run)

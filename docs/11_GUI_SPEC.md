@@ -21,7 +21,6 @@ display are still to do (section 15).
 
 Not built:
 
-- editing run parameters (section 4; not decided, so they are read-only);
 - check evaluation (#64), contacts (section 8, #101) and the universe builder
   (section 12, #107);
 - declaring units in a scenario, planned under #107 and ADR 0016 (section 6.1);
@@ -66,13 +65,14 @@ them.
 ### State ownership
 
 **Nothing in the GUI writes simulation state except the run controls.** The run
-controls are Play, Pause, Step, Reset, playback speed, and loading a scenario.
+controls are Play, Pause, Step, Reset, playback speed, **Apply and restart**, and
+loading a scenario.
 Play and Step advance the world only through whole calls to `step()`. Loading
 and Reset build a world from a parsed `Scenario` through the run layer. Pause
 and playback speed change only when steps happen. Camera movement, selection,
 panel layout, plots, unit display and copying values never write to the world.
-Settings edits before a run change only a pending copy of the scenario; that
-copy takes effect only when the user loads it as a new run. If the proposed
+Edits of the settings change only a pending copy; the copy takes effect only
+when the user applies it, which builds a new world (section 4). If the proposed
 contact reporting of #101 is added, turning that read-only reporting on or off
 must not change any computed physical result.
 
@@ -322,33 +322,57 @@ the same steps, the question included.
   picker, and print the error on stderr. Headless and self-test modes need a
   path and still exit with an error.
 
-### Pre-run settings
+### Settings
 
 Issue #81 includes settings panels for a scenario's parameters before a run
-and asks where the line is between a settings panel and an editor. This design
-draws that line as follows:
+and asks where the line is between a settings panel and an editor. Brendan
+decided on 2027-01-01 that the settings are editable. The line is:
 
-- The **Scenario** tab always shows the parsed parameters, read-only.
-- A later addition may allow editing only the existing whole-scenario
-  parameters: `dt`, `steps`, `output_every`, `seed` (particles3d), and the
-  uniform settings of that domain (for example `g`, gravity, restitution,
-  friction, fields).
-- Individual bodies, their initial positions and velocities, and the number of
-  entities are not editable in the GUI. The user edits the file in a text
-  editor and chooses **Reload file**.
-- Edits apply only through **Apply and restart**, which builds and validates a
-  new world at tick 0 and leaves it paused. The file on disk is not changed.
-  **Revert to file** discards the edits. Mark a changed run as "Modified from
-  file" in the top bar and status details.
+- The **Scenario** tab has a form with the settings of the whole scenario: `dt`,
+  `steps`, `output_every`, `seed` (particles3d), and the uniform settings of
+  that domain (section 7.3 has the list). The form is in the tab at all times,
+  also during a run.
+- Individual bodies, their initial positions and velocities, springs, ground
+  planes and the number of entities are not editable in the GUI. The user edits
+  the file in a text editor and chooses **Reload file**.
+- Edits change a pending copy. They apply only through **Apply and restart**,
+  which builds and validates a new world at tick 0 and leaves it paused. Like
+  Reset it asks no question, and keeps the camera, the selection and the
+  playback speed. **Reset** then starts the applied settings again.
+- **Revert to file** puts the file's values back into the form. A run with
+  applied changes keeps them until the reverted form is applied as well.
+- The file on disk is not changed. The GUI writes no scenario file.
+- A changed run reads **Modified from file** after the file's name in the top
+  bar, in the status bar, and in **Copy run details**, which also lists each
+  changed setting with the file's value. Settings changed back to the file's
+  values are not a change.
 
-**Gaps for editable settings:** the parser enforces the work, report and
-contact limits while reading a file. Changing `dt`, `steps` or other values on
-an already parsed `Scenario` must be checked against the same limits before a
-world is built. The project has no scenario serializer, and adding one is not
-proposed here. Whether any parameter editing is included is for Brendan to
-decide. He has not decided it, so the first version shows the parameters
-read-only, and **Apply and restart**, **Revert to file** and the "Modified from
-file" mark are not built.
+**What the form shows.** One of three lines says where the form stands: the
+values are the file's, the run has other values than the file, or an edit is not
+applied yet. Beside a field is the value it replaces (**In this run:**) or, once
+applied, the file's (**In the file:**). Both are words and not a color, and
+in a panel of ordinary width neither moves the fields below. The form starts with the full value, so a number
+that is not edited is not rounded.
+
+**What is refused.** A number is read by the parser's rules: decimal, with an
+optional sign and exponent. The changed scenario must meet every limit a file has
+to meet (`limit_error()`, which the parser asks as well) before a world is
+built. That includes changes that look harmless: a restitution above 0 doubles
+the worst-case work of a contact. Then the world must validate. Every setting
+that is refused is named with what it must be, in the form and beside its field,
+the first one gets the focus, and the current run is not touched. A limit is
+given in the parser's words.
+
+**Loading another scenario** asks first when settings were changed, applied or
+not, even at tick 0: "Load {file} and discard the changed settings?" During a
+run the question names both: "... and discard the current run at tick {N} and the
+changed settings?"
+
+In a particles3d scenario every particle starts where the file put it, also in a
+box of another size. A `lattice3` line is laid out when the file is read, so a
+larger box leaves the gas where it was, and in a smaller one the first step puts
+the particles that are outside back at the walls, where they can pile up. To tile
+the new box, edit the file.
 
 ## 5. Run controls
 
@@ -393,9 +417,8 @@ still correct; only the wall-clock playback is slower.
 - No 3D template currently has a thermal wall (#70), but a user's file can
   define one.
 - A **Copy run details** action copies the file name, type, fixed timestep,
-  step count, seed, current tick and the unit convention (`run_details()`). If
-  parameter editing is ever added, it must also say whether the run was
-  modified from the file.
+  step count, seed, current tick and the unit convention (`run_details()`), and
+  whether the run was modified from the file, with every setting that was.
 - Help text: "The same binary, platform, initial state, fixed timestep, update
   order and seed repeat a run. Pausing, stepping and changing playback speed do
   not change the result at a given tick. Identical results across different
@@ -538,9 +561,8 @@ provide `total_angular_momentum3d()` in its domain library.
   locale.
 - An empty optional value shows **Not available**, with the reason in a
   tooltip or adjacent text. Pressure at tick 0 reads **Not available before
-  the first step**. A wall that is not thermal has no heat row; its wall
-  temperature among the parameters reads **Specular wall**. Never show a missing
-  value as zero.
+  the first step**. A wall that is not thermal has no heat row. Never show
+  a missing value as zero.
 - A non-finite diagnostic shows **Non-finite**, marked as a warning.
 - **Copy values** copies full-precision values (up to 17 significant digits,
   enough to round-trip a `double`) with labels and unit labels. Showing one
@@ -677,28 +699,29 @@ N-body and charge worlds have `compute_accelerations()` and
 `compute_electric_accelerations()`, but calling these pairwise computations on
 every refresh is not required for this design.
 
-### 7.3 Scenario parameters
+### 7.3 Scenario settings
 
-Show the parameters of the loaded scenario in the **Scenario** tab, on load
-and after applying or resetting. These are all read from the parsed scenario, by
-`parameters()` in the run layer.
+Show the settings of the loaded scenario in the **Scenario** tab, in the form of
+section 4. `settings()` in the run layer lists them, and `with_settings()` reads
+them back. The number of bodies, springs and ground planes is shown below the
+form and is not a setting.
 
 | Quantity label | Dimension | SI example | Source key | Update rate |
 |---|---|---|---|---|
-| Fixed timestep | T | s | `dt` | On load |
-| Steps, report interval | count | count | `steps`, `output_every` | On load |
-| Gravitational constant | L^3 / (M T^2) | m^3 / (kg s^2) | `g` | On load |
-| Softening length | L | m | `softening` | On load |
-| Gravity (world) | L / T^2 | m/s^2 | `gravity3` | On load |
-| Applied force on every body (world) | M L / T^2 | N | `force` | On load |
-| Applied torque on every body (world) | M L^2 / T^2 | N m | `torque` | On load |
-| Restitution, friction coefficient | dimensionless | dimensionless | `restitution`, `friction` | On load |
-| Ground planes (how many) | count | count | `plane3` | On load |
-| Box bounds (minimum, maximum) | L | m | `bounds3` | On load |
-| Wall temperature (k_B = 1) | M L^2 / T^2 | J | `wall_temperature`; 0 reads "Specular wall" | On load |
-| Coulomb constant | M L^3 / (Q^2 T^2) | N m^2 / C^2 | `coulomb` | On load |
-| Electric field (world) | M L / (Q T^2) | V/m | `efield3` | On load |
-| Magnetic field (world) | M / (Q T) | T (tesla) | `bfield3` | On load |
+| Fixed timestep | T | s | `dt` | On load, and when applied |
+| Steps, report interval | count | count | `steps`, `output_every` | On load, and when applied |
+| Seed (particles3d) | count | count | `seed` | On load, and when applied |
+| Gravitational constant | L^3 / (M T^2) | m^3 / (kg s^2) | `g` | On load, and when applied |
+| Softening length | L | m | `softening` | On load, and when applied |
+| Gravity (world) | L / T^2 | m/s^2 | `gravity3` | On load, and when applied |
+| Applied force on every body (world) | M L / T^2 | N | `force` | On load, and when applied |
+| Applied torque on every body (world) | M L^2 / T^2 | N m | `torque` | On load, and when applied |
+| Restitution, friction coefficient | dimensionless | dimensionless | `restitution`, `friction` | On load, and when applied |
+| Box (min_x to max_z) | L | m | `bounds3` | On load, and when applied |
+| Wall temperature (k_B = 1) | M L^2 / T^2 | J | `wall_temperature`; 0 is an ordinary wall | On load, and when applied |
+| Coulomb constant | M L^3 / (Q^2 T^2) | N m^2 / C^2 | `coulomb` | On load, and when applied |
+| Electric field (world) | M L / (Q T^2) | V/m | `efield3` | On load, and when applied |
+| Magnetic field (world) | M / (Q T) | T (tesla) | `bfield3` | On load, and when applied |
 
 ## 8. Contacts and solver statistics (depends on #101)
 
@@ -1197,7 +1220,7 @@ the window.
 | Switching scenarios in one window | Picker | #81 | Closed: one session per scenario, started by one switch (`program.cpp`) |
 | Template discovery and descriptions | Picker | #81 | Closed: `list_templates()`, `describe()`, `matches()` |
 | Shipping templates with the viewer | Picker | #81 | Closed for a build: copied beside the executable. An installed package is #82 |
-| Readout rows, number format and unit labels in one place | Every panel | #81 | Closed: `quantities()`, `parameters()`, `format_number()`, `unit_label()` |
+| Readout rows, number format and unit labels in one place | Every panel | #81 | Closed: `quantities()`, `settings()`, `format_number()`, `unit_label()` |
 | Object values for the inspector | Inspector | #81 | Closed: `inspect()` and `summary()`, by kind and index |
 | Picking and selection outline in the render model | Inspector | #81 | Closed: `pick()`, `outline()` |
 | Plot history | Plots | #81 | Closed: `History`, recorded by every run in the window |
@@ -1207,7 +1230,7 @@ the window.
 | Detailed validation and step errors | Error messages | #71 | Open: a refusal is "invalid settings" or "invalid state", with no line or entity |
 | No unit setting or unit declaration exists yet | Unit labels | #107, ADR 0016 | Open: every label is in normalized base units |
 | Contact geometry and solver statistics | Contacts tab | #101, proposed ADR 0014 | Open |
-| Validation of edited parameters against parser limits | Pre-run settings, if included | #81 | Not needed while parameters are read-only |
+| Validation of edited settings against the parser's limits | Settings | #81 | Closed: `limit_error()` and `with_settings()` |
 | Reliable spring force values | Per-node spring force, deferred | #52 | Open |
 | 3D template with a thermal wall | Demonstrating seed and wall heat | #70 | Open |
 | Long Windows paths | Opening files | #62 | Open |

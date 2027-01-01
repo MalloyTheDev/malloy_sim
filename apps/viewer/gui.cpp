@@ -109,7 +109,7 @@ void Interface::request(const std::string& path)
     // the picker (two at one level would fight for it), and the run waits.
     help_open_ = false;
     path_open_ = false;
-    picker_.request(path, discards_progress_);
+    picker_.request(path, discards());
     pause_wanted_ = picker_.waiting() != nullptr || picker_.problem().has_value();
     if (picker_.problem())
     {
@@ -154,11 +154,17 @@ void Interface::run_replaced()
     reveal_selection_ = false;
     index_filter_.clear();
     plot_tick_.reset();
+    ++runs_;
+    form_.clear();
+    form_errors_.clear();
+    form_error_.clear();
+    focus_setting_.reset();
     picker_open_ = false;
     path_open_ = false;
     focus_play_ = true;
     focus_pause_ = false;
     discards_progress_ = false;
+    discards_settings_ = false;
 }
 
 Actions Interface::update(const RunView* run, double fps)
@@ -166,6 +172,7 @@ Actions Interface::update(const RunView* run, double fps)
     Actions actions;
     discards_progress_ = run != nullptr && run->tick > 0 && run->state != RunState::Finished &&
                          run->state != RunState::Failed;
+    discards_settings_ = run != nullptr && (run->modified || settings_changed(*run));
     if (run != nullptr && selection_ &&
         selection_->index >= run_layer::count(*run->scenario, selection_->kind))
     {
@@ -423,7 +430,8 @@ void Interface::run_bar(const RunView* run, Actions& actions)
     }
     const std::string title =
         loaded ? run_layer::file_name(run->path) + " (" +
-                     run_layer::type_name(run->scenario->type) + ")"
+                     run_layer::type_name(run->scenario->type) + ")" +
+                     (run->modified ? " - Modified from file" : "")
                : std::string{"No scenario loaded"};
     widgets::same_line_if_fits(ImGui::CalcTextSize(title.c_str()).x);
     ImGui::AlignTextToFramePadding();
@@ -850,6 +858,10 @@ void Interface::status_bar(const RunView* run, double fps)
         parts.push_back("Fixed timestep " + run_layer::format_number(s.simulation.dt) + time);
         parts.push_back("Seed: " + run_layer::seed_text(s));
         parts.emplace_back("Units: normalized (default)");
+        if (run->modified)
+        {
+            parts.emplace_back("Modified from file");
+        }
     }
     else
     {

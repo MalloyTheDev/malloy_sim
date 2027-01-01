@@ -51,52 +51,18 @@ std::string with_unit(const std::string& number, const std::string& unit)
     return unit == "dimensionless" ? number : number + ' ' + unit;
 }
 
-// The label of a quantity. One with a note is an item of its own, so that the
-// note can be read with the keyboard as well as the mouse; the arrow keys
-// reach it and the Tab key passes it by.
-void quantity_label(const malloy::scenario::Quantity& q, int index)
-{
-    if (q.note.empty())
-    {
-        wrapped(q.label, palette::secondary);
-        return;
-    }
-    const float width = ImGui::GetContentRegionAvail().x;
-    const std::string shown = q.label + " (?)";
-    const ImVec2 size =
-        ImGui::CalcTextSize(begin_of(shown), end_of(shown), false, std::max(width, 1.0F));
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    ImGui::PushID(index);
-    ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, true);
-    ImGui::InvisibleButton("note", ImVec2(std::max(size.x, 1.0F), std::max(size.y, 1.0F)),
-                           ImGuiButtonFlags_EnableNav);
-    ImGui::PopItemFlag();
-    ImGui::PopID();
-    const bool asked =
-        ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
-    ImGui::SetCursorScreenPos(at); // the words go over their own item
-    wrapped(shown, palette::secondary);
-    if (asked && ImGui::BeginTooltip())
-    {
-        ImGui::PushTextWrapPos(px(360.0F));
-        text(q.note);
-        ImGui::PopTextWrapPos();
-        ImGui::EndTooltip();
-    }
-}
-
 void quantity_row(const malloy::scenario::Quantity& q, int index)
 {
     const std::string unit = malloy::scenario::unit_label(q.dimension);
     if (!q.has_value())
     {
-        quantity_label(q, index);
+        note_label(q.label, q.note, index);
         ImGui::Indent(px(12.0F));
         wrapped(q.text, palette::text);
         ImGui::Unindent(px(12.0F));
         return;
     }
-    quantity_label(q, index);
+    note_label(q.label, q.note, index);
     ImGui::Indent(px(12.0F));
     for (const malloy::scenario::Component& c : q.components)
     {
@@ -278,6 +244,19 @@ bool text_field(const char* id, const char* hint, std::string& value, float widt
         *submitted = entered;
     }
     return value != before;
+}
+
+void beside_field(std::string_view label, std::string_view value, const Rgb& c)
+{
+    ImGui::SameLine();
+    // From the top of the field, where a text beside it would start lower to
+    // stand on the same line as the text in it.
+    ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset = 0.0F;
+    ImGui::BeginGroup();
+    text(label, palette::secondary);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y);
+    wrapped(value, c);
+    ImGui::EndGroup();
 }
 
 bool same_line_if_fits(float width)
@@ -479,6 +458,37 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
     }
     ImGui::EndChild();
     return result;
+}
+
+void note_label(const std::string& label, const std::string& note, int index)
+{
+    if (note.empty())
+    {
+        wrapped(label, palette::secondary);
+        return;
+    }
+    const float width = ImGui::GetContentRegionAvail().x;
+    const std::string shown = label + " (?)";
+    const ImVec2 size =
+        ImGui::CalcTextSize(begin_of(shown), end_of(shown), false, std::max(width, 1.0F));
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImGui::PushID(index);
+    ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, true);
+    ImGui::InvisibleButton("note", ImVec2(std::max(size.x, 1.0F), std::max(size.y, 1.0F)),
+                           ImGuiButtonFlags_EnableNav);
+    ImGui::PopItemFlag();
+    ImGui::PopID();
+    const bool asked =
+        ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
+    ImGui::SetCursorScreenPos(at); // the words go over their own item
+    wrapped(shown, palette::secondary);
+    if (asked && ImGui::BeginTooltip())
+    {
+        ImGui::PushTextWrapPos(px(360.0F));
+        text(note);
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
 }
 
 void quantity_rows(std::span<const malloy::scenario::Quantity> rows)

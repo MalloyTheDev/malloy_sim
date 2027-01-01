@@ -73,8 +73,9 @@ GUI (issue #81) is built over the same layers. The owner authorized it on
 2027-01-01 and chose its toolkit, Dear ImGui through rlImGui, for
 `malloy_viewer` only (ADR 0017). The GUI is in: a scenario picker, run controls,
 an object list, an inspector, readouts and plots. Its checks on a Windows
-display are still to do, and the milestone is not complete until they are. Run
-parameters are read-only in it unless the owner decides otherwise
+display are still to do, and the milestone is not complete until they are. The
+settings of a whole scenario can be changed in it, by the owner's decision of
+2027-01-01; bodies cannot, and it writes no file
 (`docs/11_GUI_SPEC.md`, `docs/research/issue-81/SCOPE.md`).
 
 **Its libraries are foundations.** The domain libraries are meant to be reused

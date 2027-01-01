@@ -74,7 +74,8 @@ Since the GUI milestone ([#81](https://github.com/MalloyTheDev/malloy_sim/issues
 
 - `load.hpp`: `load_scenario_file()` parses a file, refuses an empty one, and builds and validates the world it declares before any caller replaces a run with it; the names of the types and domains.
 - `templates.hpp`: finds the `*.scn` files in a folder and describes each from its opening comment, which the parser skips.
-- `quantity.hpp`: readouts and parameters as labelled rows, with the one place a unit is spelled (`unit_label()`), the number format for reading and the exact one for copying.
+- `quantity.hpp`: readouts as labelled rows, with the one place a unit is spelled (`unit_label()`), the number format for reading and the exact one for copying.
+- `settings.hpp`: the settings of a whole 3D scenario as text, and a checked copy of the scenario with changed ones (`with_settings()`). It reads numbers by the parser's rules and asks the parser's own `limit_error()` and then the world; it writes no file.
 - `inspect.hpp`: the rows of one object of a 3D world, named by kind and index, never by a pointer, since a step swaps the world's buffers; and `summary()`, the few words that tell one object from the next in a list.
 - `history.hpp`: a run's readouts over time for a plot, at most 4096 samples. It is handed values and never sees a world.
 

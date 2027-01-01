@@ -125,6 +125,7 @@ add_library(malloy_scenario STATIC
     src/scenario/load.cpp
     src/scenario/templates.cpp
     src/scenario/quantity.cpp
+    src/scenario/settings.cpp
     src/scenario/inspect.cpp
     src/scenario/history.cpp
 )

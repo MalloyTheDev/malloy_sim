@@ -109,11 +109,6 @@ std::vector<Quantity> quantities(const Charge3DReadout& r);
 // The impulse each of the six walls has delivered since the start.
 std::vector<Quantity> wall_impulses(const particles::ParticleWorld3D& world);
 
-// What a 3D scenario file set, or left at its default: the timestep, the run
-// length, and the settings of its own type (docs/11 section 7.3). Empty for a
-// 2D scenario.
-std::vector<Quantity> parameters(const Scenario& scenario);
-
 // The seed as an exact integer, with the reason when nothing draws from it:
 // "42", "42 (not used: no thermal walls)", or "not used" for a type that has
 // no random numbers.
@@ -122,9 +117,4 @@ std::string seed_text(const Scenario& scenario);
 // Rows as text for the clipboard, one value a line, in full precision with its
 // unit: "Position (world) X: 0.1 L".
 std::string copy_text(std::span<const Quantity> rows);
-
-// What it takes to reach this state again, for the clipboard: the file, its
-// type, the fixed timestep, the steps, the seed and the tick.
-std::string run_details(const Scenario& scenario, const std::string& file_name,
-                        std::uint64_t tick);
 } // namespace malloy::scenario

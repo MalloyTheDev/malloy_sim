@@ -197,7 +197,7 @@ void Interface::picker_dialog(Actions& actions)
     load = widgets::button("Load scenario", refusal.empty(), widgets::ButtonKind::Primary) || load;
     if (load && refusal.empty() && picker_.chosen() != nullptr)
     {
-        picker_.request(picker_.chosen()->path, discards_progress_);
+        picker_.request(picker_.chosen()->path, discards());
     }
 
     // On top of the picker, so that closing one comes back to it.
@@ -263,7 +263,7 @@ void Interface::problem_area()
             widgets::same_line_if_fits(widgets::button_width("Try again"));
             if (widgets::button("Try again"))
             {
-                picker_.request(problem.path, discards_progress_);
+                picker_.request(problem.path, discards());
             }
         }
         widgets::same_line_if_fits(widgets::button_width("Dismiss"));
@@ -317,9 +317,16 @@ void Interface::confirm_dialog()
         confirm_shown_ = false;
         return;
     }
-    widgets::wrapped("Load " + run_layer::file_name(waiting->path) +
-                         " and discard the current run at tick " +
-                         std::to_string(dialog_tick_) + "?",
+    // The run can have ended since the question came up; its tick is then what is
+    // left to name.
+    std::string lost = discards_progress_ || !discards_settings_
+                           ? "the current run at tick " + std::to_string(dialog_tick_)
+                           : std::string{};
+    if (discards_settings_)
+    {
+        lost += lost.empty() ? "the changed settings" : " and the changed settings";
+    }
+    widgets::wrapped("Load " + run_layer::file_name(waiting->path) + " and discard " + lost + "?",
                      palette::text);
     push_right(widgets::button_width("Load scenario") + ImGui::GetStyle().ItemSpacing.x +
                widgets::button_width("Cancel"));

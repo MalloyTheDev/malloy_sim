@@ -137,6 +137,10 @@ other than the code under test:
   on both sides of each boundary and after rounding onto it, units against the
   tables in `docs/11`, and every shipped template must load and have a
   description.
+- **Settings** (`malloy_scenario_tests`, `front_end_tests.cpp`). For each 3D type
+  every setting is changed to what a second file says, and the run is then that
+  file's, line for line. Refusals are checked one by one and together, and a
+  change that crosses a limit gets the parser's own message for such a file.
 - **The interface's own arithmetic** (`malloy_viewer_tests`,
   `interface_tests.cpp`).
   - Layout: the sizes in `docs/11` worked out by hand, and then about 2,000
@@ -154,6 +158,9 @@ other than the code under test:
     question before a run is discarded, and a failed step;
   - files dropped while a dialog is open or the run plays, the camera with the
     mouse, and reading a plot;
+  - changing the settings: nothing happens before they are applied, a refused
+    edit leaves the run alone, reverting, and a gas changed by typing whose
+    report lines are those of a file with the same values;
   - the keyboard alone: every control is reached with Tab, and panels with F6;
   - small windows, and scaling with the scale the display reports;
   - a run during which 120 random things are pressed, whose report lines must be
