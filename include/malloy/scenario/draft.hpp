@@ -208,6 +208,10 @@ std::string suggested_file_name(const std::string& name);
 // the same folder, which then takes the name. An existing file is left alone
 // unless `replace` is set; replacing a link replaces the file it leads to. Returns
 // why it failed, or nothing.
+//
+// parse_scenario_file() opens a path in the program's own code page. On Windows that
+// is UTF-8 only with the manifest the apps here have, so a program without one should
+// keep to plain ASCII paths.
 std::string save_text(const std::string& path, const std::string& text, bool replace);
 
 // --- Asking whether it can run ---

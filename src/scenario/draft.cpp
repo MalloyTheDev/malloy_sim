@@ -177,7 +177,9 @@ Real round_to_digits(Real value, int digits)
 Real next_plain(Real x, Real size)
 {
     const Real step = std::pow(Real{10}, std::floor(std::log10(size)) - Real{1});
-    const Real plain = round_to_digits(std::ceil(x / step) * step, 15);
+    // The quotient is rounded first: another math library's last digit in `step` would
+    // otherwise turn 308 into 309.
+    const Real plain = round_to_digits(std::ceil(round_to_digits(x / step, 14)) * step, 15);
     return math::is_finite(plain) ? plain : x;
 }
 

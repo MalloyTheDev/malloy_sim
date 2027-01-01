@@ -1178,7 +1178,8 @@ int test_check()
     draft.planes[1].values = {0, 0, 0, 4};
     MALLOY_CHECK_TRUE(refused_for(draft, Entity{EntityKind::Plane, 1},
                                   "plane3 normal must be non-zero and finite", "nx"));
-    draft.planes.assign(1002, draft.planes[0]);
+    const Object plane = draft.planes[0]; // a copy: assign() may not be handed its own element
+    draft.planes.assign(1002, plane);
     MALLOY_CHECK_TRUE(refused_for(draft, Entity{EntityKind::Plane, 1000},
                                   "scenario exceeds the maximum plane count (1000)"));
 
