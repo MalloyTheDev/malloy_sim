@@ -59,7 +59,8 @@ alternative to them. See
 11. `docs/09_MISTAKES_TO_AVOID.md`
 12. `docs/10_CHANGELOG_TEMPLATE.md`
 13. `docs/11_GUI_SPEC.md`
-14. `docs/decisions/` (ADRs 0001-0017; 0013 is proposed, not accepted; 0014,
+14. `docs/12_GUI_DESIGN_RULES.md`
+15. `docs/decisions/` (ADRs 0001-0017; 0013 is proposed, not accepted; 0014,
     0015 and 0016 are reserved by open issues #101, #109 and #107 and have no
     file)
 
@@ -116,7 +117,8 @@ picker, run controls, an object list, an inspector, readouts and plots around th
 3D view. Its checks on a Windows display are still to do, so the milestone is not
 complete and has no number. The scope report is
 `docs/research/issue-81/SCOPE.md`, with the list of those checks in section 9,
-and the design is `docs/11_GUI_SPEC.md`.
+and the design is `docs/11_GUI_SPEC.md`, with the rules for how screens look in
+`docs/12_GUI_DESIGN_RULES.md`.
 
 Nothing is scheduled after it. The candidates are open issues labelled
 `milestone candidate`, listed in `docs/07_POST_M5_ROADMAP.md`: packaging the

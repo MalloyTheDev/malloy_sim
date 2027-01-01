@@ -310,11 +310,11 @@ the same bodies again with them, and **Revert to file** brings the file's values
 back. The file itself is never changed; to change a body, edit it and choose
 **Reload file**.
 
-- **Run:** Space plays and pauses, N steps once, R resets to tick 0 and stays
+- **Run:** Space plays and pauses, N steps once, R resets to step 0 and stays
   paused, `]` and `[` change the speed.
 - **Look:** left drag orbits, right drag (or Shift and left drag) pans, the wheel
-  zooms, a click selects an object. F refits the view, A toggles auto-fit and T
-  toggles trails.
+  zooms, a click selects an object. F shows everything, 1 to 4 look from the top,
+  the front, the side or at an angle, A toggles auto-fit and T toggles trails.
 - **Window:** Ctrl+O opens a file, Ctrl+T the list of templates, F1 the help with
   every key. Esc closes a dialog or clears the selection, and Ctrl+Q quits.
 

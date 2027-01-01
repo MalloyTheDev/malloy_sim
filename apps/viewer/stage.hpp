@@ -1,5 +1,8 @@
 #pragma once
 
+#include <cstddef>
+#include <optional>
+
 #include <malloy/math/vec2.hpp>
 #include <malloy/view3d/pick.hpp>
 #include <malloy/view3d/view3d.hpp>
@@ -23,6 +26,15 @@ struct ViewSize
     double aspect() const { return height > 0.0 ? width / height : 16.0 / 9.0; }
 };
 
+// The standard views: along an axis of the world, and the one a run starts with.
+enum class Angle
+{
+    Top,
+    Front,
+    Side,
+    Angled,
+};
+
 class Stage
 {
 public:
@@ -31,18 +43,27 @@ public:
     void start(const malloy::view3d::Frame& first, const ViewSize& size);
 
     // Before each picture: the bounds grow to hold the frame, and the camera
-    // follows them under auto-fit. Returns how to draw it.
-    Look look_at(const malloy::view3d::Frame& frame, const ViewSize& size);
+    // follows them under auto-fit. While a body is followed the camera looks at
+    // it instead, from the same side and as near as it was; `followed` is the
+    // body, and without one, or when the frame does not hold it, following
+    // ends. Returns how to draw it.
+    Look look_at(const malloy::view3d::Frame& frame, const ViewSize& size,
+                 std::optional<std::size_t> followed = std::nullopt);
 
     // The bounds a frame is built with: they set the size of the ground and of
     // the field arrows.
     const malloy::view3d::Bounds& bounds() const { return bounds_; }
 
     // The camera controls. Movements are in logical pixels, angles in radians.
-    // Panning and zooming take the camera from auto-fit; orbiting does not.
+    // Panning and zooming take the camera from auto-fit; orbiting does not. Only
+    // one thing decides where the camera looks: following takes it from
+    // auto-fit, and auto-fit, a refit and a pan end following.
     void refit(const malloy::view3d::Frame& frame, const ViewSize& size);
-    void toggle_auto_fit() { auto_fit_ = !auto_fit_; }
+    void toggle_auto_fit();
     bool auto_fit() const { return auto_fit_; }
+    void toggle_follow();
+    bool following() const { return following_; }
+    void look_from(Angle angle);
     void orbit(double yaw_pixels, double pitch_pixels);
     void orbit_by(double yaw, double pitch);
     void pan(double dx, double dy, const ViewSize& size);
@@ -54,6 +75,7 @@ private:
     malloy::view3d::Bounds bounds_{};
     malloy::view3d::OrbitView view_{};
     bool auto_fit_{true};
+    bool following_{false};
 };
 
 // What a click is measured against: the same camera and marker size as the

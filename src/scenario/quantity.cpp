@@ -1,5 +1,6 @@
 #include <malloy/scenario/quantity.hpp>
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -98,8 +99,9 @@ std::string unit_label(const Dimension& d)
            (below > 1 ? "(" + bottom + ")" : bottom);
 }
 
-std::string format_number(math::Real value)
+std::string format_number(math::Real value, int digits)
 {
+    const int after = std::clamp(digits, 1, 6) - 1; // digits after the first
     if (!std::isfinite(value))
     {
         return "Non-finite";
@@ -108,17 +110,17 @@ std::string format_number(math::Real value)
     {
         return "0";
     }
-    // The scientific form is rounded to six digits, so its exponent is that of
-    // the ROUNDED value, which is what decides the notation.
+    // The scientific form is rounded to the digits asked for, so its exponent is
+    // that of the ROUNDED value, which is what decides the notation.
     Buffer buffer{};
-    const std::string_view text = print(buffer, value, std::chars_format::scientific, 5);
+    const std::string_view text = print(buffer, value, std::chars_format::scientific, after);
     const int exponent = exponent_of(text);
     if (exponent < -3 || exponent > 5)
     {
         return std::string{text};
     }
     Buffer plain{};
-    std::string out{print(plain, value, std::chars_format::fixed, 5 - exponent)};
+    std::string out{print(plain, value, std::chars_format::fixed, std::max(after - exponent, 0))};
     if (out.find('.') != std::string::npos)
     {
         out.erase(out.find_last_not_of('0') + 1);
@@ -138,6 +140,39 @@ std::string format_exact(math::Real value)
     }
     Buffer buffer{};
     return std::string{print(buffer, value)};
+}
+
+std::vector<std::string> changes(std::span<const Quantity> start, std::span<const Quantity> now)
+{
+    std::vector<std::string> out;
+    out.reserve(now.size());
+    for (std::size_t i = 0; i < now.size(); ++i)
+    {
+        const std::vector<Component>& to = now[i].components;
+        if (i >= start.size() || to.empty() || start[i].components.size() != to.size())
+        {
+            out.emplace_back();
+            continue;
+        }
+        const std::vector<Component>& from = start[i].components;
+        if (to.size() == 1 && from[0].value != math::Real{0})
+        {
+            // Of two values this close the difference is exact; a ratio is not.
+            const math::Real percent = (to[0].value - from[0].value) /
+                                       std::abs(from[0].value) * math::Real{100};
+            out.push_back(!std::isfinite(percent) ? format_number(percent)
+                                                  : (percent > math::Real{0} ? "+" : "") +
+                                                        format_number(percent, 3) + " %");
+            continue;
+        }
+        math::Real size{0};
+        for (std::size_t c = 0; c < to.size(); ++c)
+        {
+            size = std::hypot(size, to[c].value - from[c].value);
+        }
+        out.push_back(format_number(size, 4));
+    }
+    return out;
 }
 
 Quantity scalar(std::string label, const Dimension& dimension, math::Real value,

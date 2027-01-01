@@ -1,12 +1,14 @@
-# MalloySim scenario: a stack of three boxes standing on the floor (M40).
+# MalloySim scenario: Three boxes stand on the floor in a stack, each set a
+# little to one side of the one below. Nothing should move: watch the stack
+# stay standing to the end.
 #
-# Until M40 a box contact manifold (a box on a plane, M30; box against box,
-# M33) was reduced to ONE contact at its centroid. One contact cannot stop
-# several corners at once, so a stack never stood: its boxes kept a phantom
-# downward velocity while the positional correction pushed them back, and a
-# staggered stack crept sideways until it fell. This one, on the solver before
-# M40: its top box drifted 0.19 m in the first 10 s and the stack fell at
-# 12.4 s.
+# This is a stack of three boxes standing on the floor (M40). Until M40 a box
+# contact manifold (a box on a plane, M30; box against box, M33) was reduced to
+# ONE contact at its centroid. One contact cannot stop several corners at once,
+# so a stack never stood: its boxes kept a phantom downward velocity while the
+# positional correction pushed them back, and a staggered stack crept sideways
+# until it fell. This one, on the solver before M40: its top box drifted 0.19 m
+# in the first 10 s and the stack fell at 12.4 s.
 #
 # M40 resolves every point of every manifold (issue #73), with accumulated
 # impulses clamped to push only and to the Coulomb disc, iterated until the

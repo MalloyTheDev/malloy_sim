@@ -42,23 +42,19 @@ void Picker::build_rows()
         if (heading != group)
         {
             group = heading;
-            rows_.push_back(Row{heading, std::nullopt});
+            rows_.push_back(Row{heading, {}, std::nullopt});
         }
-        std::string text = info.file_name;
-        if (!readable)
-        {
-            text += "  Error";
-        }
-        else if (!run::is_3d(info.type))
-        {
-            text += "  2D";
-        }
-        rows_.push_back(Row{std::move(text), i});
+        const char* const detail = !readable ? "Error" : run::is_3d(info.type) ? "" : "2D";
+        rows_.push_back(Row{run::title(info.file_name), detail, i});
         still_there = still_there || info.path == chosen_;
     }
     if (!still_there)
     {
         chosen_.clear();
+        for (std::size_t r = 0; r < rows_.size() && chosen_.empty(); ++r)
+        {
+            choose_row(r);
+        }
     }
 }
 

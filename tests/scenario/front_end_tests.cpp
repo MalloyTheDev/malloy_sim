@@ -204,6 +204,55 @@ int test_numbers()
     return 0;
 }
 
+// Fewer digits for a narrow column, and how far a value is from its start.
+int test_changes()
+{
+    namespace sc = malloy::scenario;
+    namespace dim = malloy::scenario::dimension;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double big = std::numeric_limits<double>::max();
+    MALLOY_CHECK_EQ(format_number(-4.586254e-4, 4), std::string{"-4.586e-04"});
+    MALLOY_CHECK_EQ(format_number(1.05, 4), std::string{"1.05"});
+    MALLOY_CHECK_EQ(format_number(15.2884, 4), std::string{"15.29"});
+    MALLOY_CHECK_EQ(format_number(123456.0, 3), std::string{"123456"}); // no digit is made up
+    MALLOY_CHECK_EQ(format_number(9.9996, 4), std::string{"10"});
+    MALLOY_CHECK_EQ(format_number(0.0, 1), std::string{"0"});
+    MALLOY_CHECK_EQ(format_number(2.5e9, 1), format_number(2.5e9, 0)); // at least one digit
+
+    const auto moved = [](double from, double to) {
+        const std::vector<sc::Quantity> start{sc::scalar("E", dim::energy, from, {})};
+        const std::vector<sc::Quantity> now{sc::scalar("E", dim::energy, to, {})};
+        return sc::changes(start, now).at(0);
+    };
+    MALLOY_CHECK_EQ(moved(2.0, 2.0), std::string{"0 %"});
+    MALLOY_CHECK_EQ(moved(2.0, 2.5), std::string{"+25 %"});
+    MALLOY_CHECK_EQ(moved(2.0, 1.0), std::string{"-50 %"});
+    MALLOY_CHECK_EQ(moved(-2.0, -1.0), std::string{"+50 %"}); // up is up, below zero too
+    MALLOY_CHECK_EQ(moved(-4.58611e-4, -4.58636e-4), std::string{"-0.00545 %"});
+    MALLOY_CHECK_EQ(moved(0.0, 0.25), std::string{"0.25"}); // nothing to take a part of
+    MALLOY_CHECK_EQ(moved(0.0, -0.25), std::string{"0.25"});
+    MALLOY_CHECK_EQ(moved(0.0, 0.0), std::string{"0"});
+    MALLOY_CHECK_EQ(moved(1.0, nan), std::string{"Non-finite"});
+    MALLOY_CHECK_EQ(moved(nan, 1.0), std::string{"Non-finite"});
+    MALLOY_CHECK_EQ(moved(-big, big), std::string{"Non-finite"});
+
+    // A vector gives the length of its difference, whichever way it points, and
+    // a row without a value gives nothing.
+    using malloy::math::Vec3;
+    const std::vector<sc::Quantity> start{sc::vector("P", dim::momentum, Vec3{1, 2, 3}, {}),
+                                          sc::text("T", "none yet"),
+                                          sc::scalar("E", dim::energy, 1.0, {})};
+    const std::vector<sc::Quantity> now{sc::vector("P", dim::momentum, Vec3{1, 5, -1}, {}),
+                                        sc::scalar("T", dim::energy, 1.0, {}),
+                                        sc::text("E", "gone"),
+                                        sc::scalar("Q", dim::energy, 1.0, {})};
+    const std::vector<std::string> said = sc::changes(start, now);
+    MALLOY_CHECK_EQ(said.size(), std::size_t{4});
+    MALLOY_CHECK_EQ(said[0], std::string{"5"});
+    MALLOY_CHECK_TRUE(said[1].empty() && said[2].empty() && said[3].empty());
+    return 0;
+}
+
 int test_units()
 {
     namespace d = dimension;
@@ -328,23 +377,32 @@ int test_loading()
 int test_descriptions()
 {
     MALLOY_CHECK_EQ(description_of("# MalloySim scenario: two\n#   bodies\tmeet.\n#\n# More.\n"),
-                    std::string{"two bodies meet."});
+                    std::string{"Two bodies meet."});
     MALLOY_CHECK_EQ(description_of("\xEF\xBB\xBF\r\n\r\n#\r\n# A top.\r\ntype rigid3d\r\n"),
                     std::string{"A top."});
     MALLOY_CHECK_EQ(description_of("# One.\n\n# Two.\n"), std::string{"One."});
     MALLOY_CHECK_EQ(description_of("type nbody\n# Not an opening comment.\n"), std::string{});
     MALLOY_CHECK_EQ(description_of(""), std::string{});
     MALLOY_CHECK_EQ(description_of("#"), std::string{});
-    MALLOY_CHECK_EQ(description_of("# no newline"), std::string{"no newline"});
+    MALLOY_CHECK_EQ(description_of("# no newline"), std::string{"No newline"});
     // The prefix is dropped once, at the start only.
     MALLOY_CHECK_EQ(description_of("# About MalloySim scenario: files\n"),
                     std::string{"About MalloySim scenario: files"});
     // An escape sequence loses its escape; UTF-8 passes.
-    MALLOY_CHECK_EQ(description_of("# a\x1b[2Kb \xCF\x88\x7f!\n"), std::string{"a [2Kb \xCF\x88 !"});
+    MALLOY_CHECK_EQ(description_of("# a\x1b[2Kb \xCF\x88\x7f!\n"), std::string{"A [2Kb \xCF\x88 !"});
     // So does one that starts with U+009B, which a terminal may obey too, while
     // U+00A0 is a printable character past it.
     MALLOY_CHECK_EQ(description_of("# a\xC2\x9B[2Kb\xC2\xA0z\xC2\n"),
-                    std::string{"a [2Kb\xC2\xA0z\xC2"});
+                    std::string{"A [2Kb\xC2\xA0z\xC2"});
+    // The capital is the first character's or nobody's: a number, a mark and a
+    // UTF-8 letter are left alone, with the word after them.
+    MALLOY_CHECK_EQ(description_of("# MalloySim scenario: 144 balls\n"), std::string{"144 balls"});
+    MALLOY_CHECK_EQ(description_of("# (a top)\n"), std::string{"(a top)"});
+    MALLOY_CHECK_EQ(description_of("# \xC3\xA9t\xC3\xA9\n"), std::string{"\xC3\xA9t\xC3\xA9"});
+    MALLOY_CHECK_EQ(description_of("# Already.\n"), std::string{"Already."});
+    MALLOY_CHECK_EQ(description_of("# z\n"), std::string{"Z"});
+    MALLOY_CHECK_EQ(description_of("# MalloySim scenario:\n# a top\n"), std::string{"A top"});
+    MALLOY_CHECK_EQ(description_of("# MalloySim scenario:\n#\n# More.\n"), std::string{"More."});
     // A hostile file costs 64 KiB and no more.
     MALLOY_CHECK_TRUE(description_of("# " + std::string(5000000, 'x')).size() <= 65536);
 
@@ -355,8 +413,66 @@ int test_descriptions()
     MALLOY_CHECK_TRUE(matches(t, "BOX_s"));
     MALLOY_CHECK_TRUE(matches(t, "standing"));
     MALLOY_CHECK_FALSE(matches(t, "sphere"));
+    MALLOY_CHECK_TRUE(matches(t, "BOX stack")); // the title, in neither other text
+    MALLOY_CHECK_TRUE(matches(t, "stack.scn"));
+    MALLOY_CHECK_FALSE(matches(t, "box  stack"));
+    MALLOY_CHECK_TRUE(matches(TemplateInfo{}, ""));
+    MALLOY_CHECK_FALSE(matches(TemplateInfo{}, "a"));
     MALLOY_CHECK_EQ(file_name("a/b\\c.scn"), std::string{"c.scn"});
     MALLOY_CHECK_EQ(file_name("c.scn"), std::string{"c.scn"});
+    return 0;
+}
+
+int test_titles()
+{
+    struct Case
+    {
+        const char* file;
+        const char* title;
+    };
+    const Case cases[] = {
+        {"box_stack.scn", "Box stack"},
+        {"particle_collision3d.scn", "Particle collision 3D"},
+        {"box_drop2d.scn", "Box drop 2D"},
+        {"gyroscope.scn", "Gyroscope"},
+        {"gyroscope", "Gyroscope"},
+        {"Two_Body.scn", "Two Body"},
+        // Runs of underscores and spaces, and both ends.
+        {"__a___b _ c__.scn", "A b c"},
+        // The dimension: alone, attached, already a capital, and only at the end.
+        {"3d.scn", "3D"},
+        {"_2d_.scn", "2D"},
+        {"box_2d.scn", "Box 2D"},
+        {"box2D.scn", "Box 2D"},
+        {"box2d_drop.scn", "Box2d drop"},
+        {"day_12d.scn", "Day 12d"},
+        {"12d.scn", "12d"},
+        {"box4d.scn", "Box4d"},
+        {"d.scn", "D"},
+        // Only the extension goes, once, and only from the end.
+        {"a.scn.scn", "A.scn"},
+        {"a.scn.txt", "A.scn.txt"},
+        {"a.SCN", "A.SCN"},
+        {"v1.5.scn", "V1.5"},
+        {"100_balls.scn", "100 balls"},
+        // UTF-8 is kept, and never given a capital; so are broken UTF-8 and
+        // control characters.
+        {"\xC3\xA9toile_x.scn", "\xC3\xA9toile x"},
+        {"caf\xC3\xA9" "3d.scn", "Caf\xC3\xA9 3D"},
+        {"\xFF_\x1b.scn", "\xFF \x1b"},
+        // Nothing left: the name comes back.
+        {"", ""},
+        {".scn", ".scn"},
+        {"___.scn", "___.scn"},
+        {"_", "_"},
+        {" ", " "},
+    };
+    for (const Case& c : cases)
+    {
+        MALLOY_CHECK_EQ(title(c.file), std::string{c.title});
+    }
+    // A byte of zero is a character like any other.
+    MALLOY_CHECK_EQ(title(std::string("a\0b.scn", 7)), std::string("A\0b", 3));
     return 0;
 }
 
@@ -381,6 +497,15 @@ int test_template_list()
             std::cerr << t.file_name << " is described as: " << t.description << '\n';
             return 1;
         }
+        // The 3D ones, which the viewer shows, say it in a few plain sentences:
+        // no milestone number, and short enough to read at a glance.
+        if (is_3d(t.type) &&
+            (t.description.size() > 220 || t.description.find("(M") != std::string::npos))
+        {
+            std::cerr << t.file_name << " has a long or coded description: " << t.description
+                      << '\n';
+            return 1;
+        }
         MALLOY_CHECK_TRUE(t.entities > 0 && t.steps > 0 && t.dt > 0);
         MALLOY_CHECK_TRUE(load_scenario_file(t.path).ok());
         if (i > 0)
@@ -392,10 +517,12 @@ int test_template_list()
         }
         if (t.file_name == "gyroscope.scn")
         {
-            MALLOY_CHECK_EQ(t.description,
-                            std::string{"A symmetric top under constant world torque."});
+            MALLOY_CHECK_EQ(t.description.find("A spinning top floats in empty space"),
+                            std::size_t{0});
+            MALLOY_CHECK_EQ(title(t.file_name), std::string{"Gyroscope"});
             MALLOY_CHECK_EQ(t.seed, std::string{"not used"});
             MALLOY_CHECK_EQ(t.steps, 12000);
+            MALLOY_CHECK_NEAR(t.duration, 12.0, 1e-12);
         }
     }
 
@@ -1048,10 +1175,10 @@ int test_history()
 
 int front_end_tests()
 {
-    return test_numbers() != 0 || test_units() != 0 || test_loading() != 0 ||
-                   test_descriptions() != 0 || test_template_list() != 0 || test_seed() != 0 ||
-                   test_readouts() != 0 || test_settings() != 0 || test_inspector() != 0 ||
-                   test_history() != 0
+    return test_numbers() != 0 || test_changes() != 0 || test_units() != 0 || test_loading() != 0 ||
+                   test_descriptions() != 0 || test_titles() != 0 || test_template_list() != 0 ||
+                   test_seed() != 0 || test_readouts() != 0 || test_settings() != 0 ||
+                   test_inspector() != 0 || test_history() != 0
                ? 1
                : 0;
 }

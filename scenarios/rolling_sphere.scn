@@ -1,9 +1,12 @@
-# MalloySim scenario: a sliding sphere that starts to roll.
+# MalloySim scenario: A ball slides across the floor without turning. Watch the
+# floor's grip (friction) slow it down and set it spinning, until it rolls and
+# keeps a steady speed.
 #
-# This is what M23 adds, and it is the first 3D contact that imparts spin. M22
-# bounced a sphere with a purely vertical impulse, which for a centred sphere
-# has no lever arm and so cannot turn it. Friction is tangential, it does have a
-# lever arm, and it is what makes a sliding ball start to spin.
+# This is what M23 adds, a sliding sphere that starts to roll, and it is the
+# first 3D contact that imparts spin. M22 bounced a sphere with a purely
+# vertical impulse, which for a centred sphere has no lever arm and so cannot
+# turn it. Friction is tangential, it does have a lever arm, and it is what
+# makes a sliding ball start to spin.
 #
 # The sphere below is dropped onto a floor moving sideways with no spin, like a
 # bowling ball thrown flat. Friction at the contact drags on the bottom of the

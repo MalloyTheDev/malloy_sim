@@ -1,9 +1,11 @@
-# MalloySim scenario: gravity in three dimensions.
+# MalloySim scenario: Two small bodies swing around a heavy one, each on its
+# own tilted path. Watch the trails: each path stays flat, and the two keep
+# their different tilts.
 #
-# This is what M19 adds, and it is the project's first step off the plane. The
-# physics is the same Newtonian gravity that shipped in M4, one component wider,
-# and the integrator is the same semi-implicit Euler. What changes is what can
-# be said about it.
+# This is what M19 adds, gravity in three dimensions, and it is the project's
+# first step off the plane. The physics is the same Newtonian gravity that
+# shipped in M4, one component wider, and the integrator is the same
+# semi-implicit Euler. What changes is what can be said about it.
 #
 # In two dimensions angular momentum is a scalar, and "the orbit stays in its
 # plane" is not a statement you can make, because there is only one plane. In

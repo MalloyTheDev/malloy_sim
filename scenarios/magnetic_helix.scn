@@ -1,11 +1,14 @@
-# MalloySim scenario: charged particles in a 3D magnetic field (M29).
+# MalloySim scenario: Two charged particles move in a magnetic field that
+# points straight up. Watch the trails: one winds upward like a corkscrew, the
+# other goes straight up, and neither speeds up or slows down.
 #
-# This is what M29 adds, and it is motion two dimensions cannot express. In 2D
-# a magnetic field was a scalar, out of the plane, and it turned a particle in a
-# flat circle. In 3D the field is a VECTOR with a direction, and q(v x B) turns
-# only the part of the velocity ACROSS the field while leaving the part ALONG it
-# untouched. So a particle circles across the field and drifts along it at the
-# same time: a helix. That combination has no 2D form.
+# This is what M29 adds, charged particles in a 3D magnetic field, and it is
+# motion two dimensions cannot express. In 2D a magnetic field was a scalar,
+# out of the plane, and it turned a particle in a flat circle. In 3D the field
+# is a VECTOR with a direction, and q(v x B) turns only the part of the
+# velocity ACROSS the field while leaving the part ALONG it untouched. So a
+# particle circles across the field and drifts along it at the same time: a
+# helix. That combination has no 2D form.
 #
 # As in 2D, a magnetic force does no work, so it cannot change speed. The turn
 # is integrated exactly, as a rotation about the field direction, so the |v|

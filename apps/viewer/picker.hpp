@@ -41,7 +41,8 @@ public:
     void refresh(); // reads the folder again and keeps the choice if it is still there
     bool found_any() const { return !templates_.empty(); }
 
-    // What is listed. Changing either one drops a choice it no longer shows.
+    // What is listed. A choice that is no longer shown gives way to the first
+    // entry that is, so there is one whenever there is anything to choose.
     const std::string& search() const { return search_; }
     void set_search(std::string search);
     bool show_2d() const { return show_2d_; }
@@ -50,7 +51,8 @@ public:
     // The rows of the list, in order: a heading above each group of entries.
     struct Row
     {
-        std::string text;
+        std::string text;   // the scenario's title, or the heading
+        std::string detail; // "2D" or "Error", for one the viewer cannot run
         std::optional<std::size_t> entry; // into templates(); none for a heading
     };
     const std::vector<Row>& rows() const { return rows_; }

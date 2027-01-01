@@ -26,8 +26,8 @@ struct Rect
 struct PanelSizes // logical pixels
 {
     float left{200.0F};
-    float right{320.0F};
-    float bottom{180.0F};
+    float right{372.0F}; // three numbers side by side
+    float bottom{200.0F};
 };
 
 struct LayoutInput
@@ -61,7 +61,9 @@ struct Layout
     Rect bottom_splitter;
     bool objects_in_right{false}; // the window is too narrow for a left panel
     bool bottom_open{false};
-    bool bottom_can_open{false}; // the window has room for its contents
+    bool bottom_can_open{false}; // the window has room for its contents; without it
+                                 // the whole panel is left out
+    bool bottom_split{false};    // readouts and plot side by side, and not as tabs
 };
 
 // The panels take their sizes, held to limits, and the 3D view takes the rest.
@@ -76,7 +78,7 @@ PanelSizes clamp_sizes(const PanelSizes& sizes);
 inline constexpr float splitter_size = 8.0F;     // logical pixels
 inline constexpr float narrow_width = 1000.0F;   // below it, no left panel
 inline constexpr float low_height = 600.0F;      // below it, the bottom starts closed
-inline constexpr float four_tabs_width = 372.0F; // the right panel with the objects in it
+inline constexpr float split_width = 1200.0F;    // from it, readouts beside the plot
 inline constexpr float min_view_width = 240.0F;
 inline constexpr float min_view_height = 160.0F;
 } // namespace viewer

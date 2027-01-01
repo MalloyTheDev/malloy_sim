@@ -1,12 +1,15 @@
-# MalloySim scenario: an oriented box colliding with a sphere in free space (M34).
+# MalloySim scenario: A box meets a ball half as heavy, head-on in empty space.
+# Watch the box stop and the ball go back the way it came. Neither starts to
+# spin.
 #
-# This is the last movable pair in 3D to gain a collision. M24 collided two
-# spheres, M33 collided two boxes; a box against a sphere was the one mix left,
-# and M34 fills it. It needs no separating-axis search: the nearest point of the
-# box to the sphere's centre (the centre clamped into the box's local frame)
-# decides everything, and the two overlap when that point lies within the
-# radius. The pair is then resolved through the SAME impulse core the other
-# pairs use (ADR 0008).
+# An oriented box collides with a sphere in free space (M34). This is the last
+# movable pair in 3D to gain a collision. M24 collided two spheres, M33
+# collided two boxes; a box against a sphere was the one mix left, and M34
+# fills it. It needs no separating-axis search: the nearest point of the box to
+# the sphere's centre (the centre clamped into the box's local frame) decides
+# everything, and the two overlap when that point lies within the radius. The
+# pair is then resolved through the SAME impulse core the other pairs use (ADR
+# 0008).
 #
 # A box (mass 2) on the left moving right meets a sphere (mass 1) on the right
 # moving left, head-on along x. Because both centres sit on the x axis, the

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -22,6 +23,7 @@
 #include "layout.hpp"
 #include "picker.hpp"
 #include "run.hpp"
+#include "stage.hpp"
 
 // The interface (issue #81, docs/11), built with Dear ImGui (ADR 0017): the run
 // bar, the panels and the dialogs around the 3D view. It is handed values to
@@ -29,6 +31,11 @@
 // nothing in it can change one, and this header names no toolkit type.
 namespace viewer
 {
+namespace widgets
+{
+class Flow;
+}
+
 // What there is to show of the current run. The pointers are good for the call
 // they are given to.
 struct RunView
@@ -50,12 +57,14 @@ struct RunView
 
     std::uint64_t values_tick{0}; // the tick the rows below were read at
     const std::vector<malloy::scenario::Quantity>* readouts{nullptr};
+    const std::vector<std::string>* changes{nullptr}; // of the readouts since tick 0
     const std::vector<malloy::scenario::Quantity>* walls{nullptr};
     const std::vector<malloy::scenario::Quantity>* selected{nullptr};
     const malloy::scenario::History* history{nullptr};
 
     bool leaves_trails{false};
     bool auto_fit{true};
+    bool following{false}; // the camera looks at the selected object
 };
 
 // What the person asked for in one frame.
@@ -68,6 +77,8 @@ struct Actions
     bool reset{false};
     bool refit{false};
     bool toggle_auto_fit{false};
+    bool toggle_follow{false};
+    std::optional<Angle> look_from;
     bool open_file{false}; // show the system's open dialog, or ask_path()
     std::optional<int> speed_exponent;
     // Start again at tick 0 with this scenario, which has been checked: the
@@ -158,27 +169,41 @@ private:
     void note_focus(Panel panel);
     void move_focus(int direction);
     void run_bar(const RunView* run, Actions& actions);
-    void run_messages(const RunView& run);
+    void scenario_row(const RunView* run, Actions& actions, widgets::Flow& flow);
+    void run_row(const RunView* run, Actions& actions, widgets::Flow& flow);
+    void run_progress(const RunView& run, widgets::Flow& flow);
+    void run_messages(const RunView& run, widgets::Flow& flow);
     void view_menu();
     void view_area(const RunView* run, Actions& actions);
+    void view_controls(const RunView& run, Actions& actions);
+    void look_menu(Actions& actions);
+    void start_cue(const RunView& run);
     void camera_keys(const RunView& run, Actions& actions);
+    std::vector<const char*> legend(const RunView& run);
     void status_bar(const RunView* run, double fps);
     void splitters();
     void set_ui_percent(int percent);
 
     // gui_panels.cpp
-    void objects(const RunView* run);
+    void objects(const RunView* run, bool named);
     void right_panel(const RunView* run, Actions& actions);
-    void inspector(const RunView* run);
+    void inspector(const RunView* run, Actions& actions);
     void scenario_tab(const RunView* run, Actions& actions);
     void settings_form(const RunView& run, Actions& actions);
     void setting_field(const malloy::scenario::Setting& used,
                        const malloy::scenario::Setting& file, std::size_t which);
+    bool setting_values(const malloy::scenario::Setting& used,
+                        const malloy::scenario::Setting& file, std::size_t which, bool refused);
     void apply_settings(const RunView& run, Actions& actions);
     bool settings_changed(const RunView& run) const;
     // Whether loading another scenario would lose something a person did.
     bool discards() const { return discards_progress_ || discards_settings_; }
     void bottom_panel(const RunView* run);
+    void bottom_halves(const RunView* run);
+    void bottom_tabs(const RunView* run);
+    void plot_head(const std::function<void(float)>& choice);
+    void fold(bool open);
+    void hold_fold_focus();
     void readouts(const RunView& run);
     void plots(const RunView& run);
 
@@ -224,7 +249,7 @@ private:
     std::optional<Panel> focus_request_;
     Panel focused_panel_{Panel::RunBar};
     bool focus_play_{false};
-    bool focus_pause_{false};
+    int focus_fold_{0}; // frames until the moved fold control takes the focus
     bool was_busy_{false}; // a field was being edited or a popup was open
     bool discards_progress_{false};
     std::uint64_t dialog_tick_{0};
@@ -240,6 +265,16 @@ private:
     std::string form_error_; // what the last Apply came to, until the next one
     std::optional<std::size_t> focus_setting_;
     int runs_{0}; // how many scenarios there have been
+
+    bool played_{false};          // whether a run has been started by now
+    bool form_drawn_{false};      // the settings were on show in this frame
+    bool form_shown_{false};      // and in the one before
+    bool modified_shown_{false};  // the scenario's row had room to say so
+    bool pending_shown_{false};   // and that edited settings are not applied
+    float view_controls_width_{0.0F}; // window pixels, from the view's left edge
+    float view_controls_height_{0.0F};
+    // Whether a body of this scenario has no collision shape, found once a run.
+    std::optional<bool> shapeless_;
 
     bool dragging_{false}; // a press in the 3D view that has moved 4 pixels
 };

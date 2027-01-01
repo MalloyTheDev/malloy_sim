@@ -1,10 +1,13 @@
-# MalloySim scenario: one sphere striking another.
+# MalloySim scenario: A moving ball hits an identical ball that is standing
+# still. Watch the first one stop dead and the second one leave at the speed
+# the first one had.
 #
-# This is what M24 adds: a contact between two MOVABLE bodies. M22 and M23
-# bounced a sphere off an immovable plane, which quietly absorbs whatever
-# momentum it must. With two real bodies there is nowhere for momentum to hide,
-# so the sharp fact is conservation: whatever one sphere gains, the other loses,
-# because the contact impulse is equal and opposite.
+# This is what M24 adds, one sphere striking another: a contact between two
+# MOVABLE bodies. M22 and M23 bounced a sphere off an immovable plane, which
+# quietly absorbs whatever momentum it must. With two real bodies there is
+# nowhere for momentum to hide, so the sharp fact is conservation: whatever one
+# sphere gains, the other loses, because the contact impulse is equal and
+# opposite.
 #
 # The setup is the simplest that shows it: a moving sphere strikes an identical
 # one at rest, head-on and perfectly elastic. The result is the one a Newton's

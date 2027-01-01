@@ -1,11 +1,13 @@
-# MalloySim scenario: a constant applied force, the translational half of a
-# wrench (M28), set from a scenario with the `force` key.
+# MalloySim scenario: The same steady push acts on a spinning cube and on a
+# ball four times as heavy. Watch the cube pull ahead: it gains speed four
+# times as fast, and its spin never changes.
 #
-# A force is not an acceleration. Gravity gives every body the same
-# acceleration whatever its mass; a force F gives a body of mass m the
-# acceleration F/m, so a heavier body speeds up less. What every body gains at
-# the same rate is MOMENTUM: under a constant force each body's momentum grows
-# along the straight line
+# This is a constant applied force, the translational half of a wrench (M28),
+# set from a scenario with the `force` key. A force is not an acceleration.
+# Gravity gives every body the same acceleration whatever its mass; a force F
+# gives a body of mass m the acceleration F/m, so a heavier body speeds up
+# less. What every body gains at the same rate is MOMENTUM: under a constant
+# force each body's momentum grows along the straight line
 #
 #   p(t) = p(0) + F t,
 #

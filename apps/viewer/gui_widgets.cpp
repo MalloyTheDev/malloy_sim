@@ -15,10 +15,17 @@ namespace viewer::widgets
 {
 namespace
 {
-constexpr float text_size = 16.0F;
 constexpr float row_height = 26.0F;
+constexpr float column_gap = 8.0F; // between the parts of a vector
+constexpr float after_letter = 5.0F;
+constexpr const char* note_mark = " (?)";
+constexpr const char* longest_number = "-1.00000e-10";
 
 float current_scale = 1.0F;
+
+// A button that the keyboard is on and that cannot be used now; see button().
+ImGuiID resting = 0;
+ImGuiID reading = 0; // the name of a row of numbers that had the focus last
 
 int grow_string(ImGuiInputTextCallbackData* data)
 {
@@ -46,33 +53,88 @@ float width_of(std::string_view s)
     return ImGui::CalcTextSize(begin_of(s), end_of(s)).x;
 }
 
-std::string with_unit(const std::string& number, const std::string& unit)
+// The icons, which the font has none of: 12 logical pixels high, in a square of
+// 14, with its corner at `at`.
+void draw_icon(ImDrawList& list, Icon icon, const ImVec2& at, ImU32 ink)
 {
-    return unit == "dimensionless" ? number : number + ' ' + unit;
-}
-
-void quantity_row(const malloy::scenario::Quantity& q, int index)
-{
-    const std::string unit = malloy::scenario::unit_label(q.dimension);
-    if (!q.has_value())
+    const auto p = [&at](float x, float y) { return ImVec2(at.x + px(x), at.y + px(y)); };
+    switch (icon)
     {
-        note_label(q.label, q.note, index);
-        ImGui::Indent(px(12.0F));
-        wrapped(q.text, palette::text);
-        ImGui::Unindent(px(12.0F));
+    case Icon::Play:
+        list.AddTriangleFilled(p(1, 1), p(1, 13), p(12, 7), ink);
+        return;
+    case Icon::Pause:
+        list.AddRectFilled(p(1, 1), p(5, 13), ink);
+        list.AddRectFilled(p(8, 1), p(12, 13), ink);
+        return;
+    case Icon::Step:
+        list.AddTriangleFilled(p(1, 1), p(1, 13), p(9, 7), ink);
+        list.AddRectFilled(p(10, 1), p(13, 13), ink);
+        return;
+    case Icon::Reset:
+        // Most of a circle, and the head of an arrow where it begins.
+        list.PathArcTo(p(7, 7.5F), px(5.0F), -2.3F, 2.9F);
+        list.PathStroke(ink, ImDrawFlags_None, px(2.0F));
+        list.AddTriangleFilled(p(0, 4), p(6, 5), p(2, 0), ink);
+        return;
+    case Icon::None:
         return;
     }
-    note_label(q.label, q.note, index);
-    ImGui::Indent(px(12.0F));
-    for (const malloy::scenario::Component& c : q.components)
-    {
-        const std::string number = malloy::scenario::format_number(c.value);
-        std::string line = *c.axis != '\0' ? std::string{c.axis} + "  " : std::string{};
-        line += with_unit(number, unit);
-        wrapped(line, std::isfinite(c.value) ? palette::text : palette::warning);
-    }
-    ImGui::Unindent(px(12.0F));
 }
+constexpr float icon_room = 20.0F; // the square and the space to the words
+
+// A number that starts at `x`, where its minus sign has a place of its own, so
+// that the digits stay where they are when the sign comes and goes.
+void signed_number(const std::string& number, float x, float y, const Rgb& ink)
+{
+    const float sign = number.starts_with('-') ? 0.0F : width_of("-");
+    place(x + sign, y);
+    text(number, ink);
+}
+
+// What one part of a vector needs, by the longest number there can be, so that
+// nothing moves while the numbers change.
+float part_width(float size)
+{
+    return text_width("X", small_size) + px(after_letter) + text_width("-1.000e-10", size);
+}
+
+// How many parts go side by side: all three of a vector, two of a quaternion,
+// and in a panel too narrow for that one under the other.
+int part_columns(std::size_t parts, float width, float size)
+{
+    const int most = parts == 4 ? 2 : 3;
+    const auto n = static_cast<float>(most);
+    return n * part_width(size) + (n - 1.0F) * px(column_gap) <= width ? most : 1;
+}
+
+// The parts of a vector, each in a column of its own, after its letter. More
+// digits than fit are in the words under the pointer.
+void components(const malloy::scenario::Quantity& q, float left, float width, int columns,
+                float size)
+{
+    const float gap = px(column_gap);
+    const float cell = (width - gap * static_cast<float>(columns - 1)) /
+                       static_cast<float>(columns);
+    const float top = ImGui::GetCursorScreenPos().y;
+    const float line = px(size) + px(4.0F);
+    for (std::size_t i = 0; i < q.components.size(); ++i)
+    {
+        const malloy::scenario::Component& c = q.components[i];
+        const auto column = static_cast<float>(i % static_cast<std::size_t>(columns));
+        const auto row = static_cast<float>(i / static_cast<std::size_t>(columns));
+        const float x = left + column * (cell + gap);
+        const float y = top + row * line;
+        ImGui::SetCursorScreenPos(ImVec2(x, y + px(size - small_size)));
+        small(c.axis);
+        const Sized sized(size);
+        const std::string number = malloy::scenario::format_number(c.value, 4);
+        signed_number(number, x + text_width("X", small_size) + px(after_letter), y,
+                      std::isfinite(c.value) ? palette::text : palette::warning);
+        tip(malloy::scenario::format_number(c.value).c_str());
+    }
+}
+
 } // namespace
 
 void set_style(float scale)
@@ -81,12 +143,12 @@ void set_style(float scale)
     ImGuiStyle style;
     style.FontSizeBase = text_size;
     style.DisabledAlpha = 1.0F; // a disabled control keeps its contrast
-    style.WindowPadding = ImVec2(10.0F, 8.0F);
+    style.WindowPadding = ImVec2(12.0F, 8.0F);
     style.FramePadding = ImVec2(10.0F, 8.0F); // with the text, 32 high
     style.ItemSpacing = ImVec2(8.0F, 6.0F);
     style.ItemInnerSpacing = ImVec2(8.0F, 4.0F);
     style.CellPadding = ImVec2(6.0F, 3.0F);
-    style.ScrollbarSize = 16.0F;
+    style.ScrollbarSize = 12.0F;
     style.GrabMinSize = 24.0F;
     style.FrameBorderSize = 1.0F;
     style.ChildBorderSize = 1.0F;
@@ -96,7 +158,9 @@ void set_style(float scale)
     style.ChildRounding = 0.0F;
     style.FrameRounding = 4.0F;
     style.TabRounding = 4.0F;
-    style.TabBorderSize = 1.0F;
+    style.TabBorderSize = 0.0F;
+    style.TabBarBorderSize = 1.0F;
+    style.HoverStationaryDelay = 0.1F;
     style.TabBarOverlineSize = 3.0F;
     style.ScaleAllSizes(current_scale);
     style.FontScaleDpi = current_scale;
@@ -110,7 +174,7 @@ void set_style(float scale)
     set(ImGuiCol_WindowBg, palette::panel);
     set(ImGuiCol_ChildBg, palette::panel);
     set(ImGuiCol_PopupBg, palette::panel);
-    set(ImGuiCol_Border, palette::edge);
+    set(ImGuiCol_Border, palette::edge); // what can be used
     style.Colors[ImGuiCol_BorderShadow] = clear;
     set(ImGuiCol_FrameBg, palette::control);
     set(ImGuiCol_FrameBgHovered, palette::hovered);
@@ -126,16 +190,16 @@ void set_style(float scale)
     set(ImGuiCol_Header, palette::selected);
     set(ImGuiCol_HeaderHovered, palette::hovered);
     set(ImGuiCol_HeaderActive, palette::pressed);
-    set(ImGuiCol_Separator, palette::edge);
+    set(ImGuiCol_Separator, palette::line);
     set(ImGuiCol_InputTextCursor, palette::text);
     set(ImGuiCol_TabHovered, palette::hovered);
-    set(ImGuiCol_Tab, palette::control);
+    set(ImGuiCol_Tab, palette::panel);
     set(ImGuiCol_TabSelected, palette::selected);
     set(ImGuiCol_TabSelectedOverline, palette::focus);
-    set(ImGuiCol_TabDimmed, palette::control);
+    set(ImGuiCol_TabDimmed, palette::panel);
     set(ImGuiCol_TabDimmedSelected, palette::selected);
     set(ImGuiCol_TabDimmedSelectedOverline, palette::focus);
-    set(ImGuiCol_TableBorderStrong, palette::edge);
+    set(ImGuiCol_TableBorderStrong, palette::line);
     set(ImGuiCol_TableBorderLight, palette::control);
     set(ImGuiCol_TextSelectedBg, palette::primary);
     style.Colors[ImGuiCol_NavCursor] = clear; // draw_focus_mark() draws it
@@ -180,6 +244,18 @@ void wrapped(std::string_view s, const Rgb& c)
     ImGui::PopTextWrapPos();
 }
 
+float text_width(std::string_view s, float size)
+{
+    const Sized sized(size);
+    return width_of(s);
+}
+
+void small(std::string_view s, const Rgb& c)
+{
+    const Sized sized(small_size);
+    text(s, c);
+}
+
 void draw_bold(ImDrawList& list, const ImVec2& at, ImU32 c, std::string_view s)
 {
     list.AddText(at, c, begin_of(s), end_of(s));
@@ -189,11 +265,133 @@ void draw_bold(ImDrawList& list, const ImVec2& at, ImU32 c, std::string_view s)
 void heading(std::string_view s)
 {
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    draw_bold(*ImGui::GetWindowDrawList(), at, color(palette::text), s);
-    ImGui::Dummy(ImVec2(width_of(s) + px(1.0F), ImGui::GetTextLineHeight()));
+    text(s);
+    // The second pass, which makes it bold; the first is what a log reads.
+    ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + px(0.7F), at.y), color(palette::text),
+                                        begin_of(s), end_of(s));
 }
 
-bool button(const char* label, bool enabled, ButtonKind kind)
+void title(std::string_view s)
+{
+    const Sized sized(title_size);
+    wrapped(s, palette::text);
+}
+
+std::string elided(const std::string& s, float width, float size)
+{
+    const Sized sized(size);
+    if (width_of(s) <= width)
+    {
+        return s;
+    }
+    const float dots = width_of("...");
+    const char* end = nullptr;
+    ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), std::max(width - dots, 0.0F), 0.0F,
+                                    s.data(), s.data() + s.size(), &end);
+    return s.substr(0, static_cast<std::size_t>(end - s.data())) + "...";
+}
+
+void group_gap()
+{
+    ImGui::Dummy(ImVec2(0.0F, px(16.0F) - 2.0F * ImGui::GetStyle().ItemSpacing.y));
+}
+
+void divider()
+{
+    ImGui::Separator();
+}
+
+void panel_edge(const Rect& panel, bool upper)
+{
+    const float thin = std::max(std::floor(px(1.0F)), 1.0F);
+    const float y = upper ? panel.y : panel.y + panel.h - thin;
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    list.PushClipRect(ImVec2(panel.x, panel.y), ImVec2(panel.x + panel.w, panel.y + panel.h));
+    list.AddRectFilled(ImVec2(panel.x, y), ImVec2(panel.x + panel.w, y + thin),
+                       color(palette::line));
+    list.PopClipRect();
+}
+
+void tip(const char* words)
+{
+    ImGui::SetItemTooltip("%s", words);
+}
+
+void place(float x, float y)
+{
+    ImGui::SetCursorScreenPos(ImVec2(x, y));
+}
+
+Flow::Flow(float height, float gap)
+    : left_{ImGui::GetCursorScreenPos().x},
+      right_{left_ + ImGui::GetContentRegionAvail().x},
+      x_{left_},
+      y_{ImGui::GetCursorScreenPos().y},
+      height_{height},
+      gap_{gap}
+{
+}
+
+void Flow::next(float width, float height)
+{
+    const float before = x_ > left_ ? gap_ + extra_ : 0.0F;
+    extra_ = 0.0F;
+    // Half a pixel of rounding is no reason to begin a row.
+    if (x_ > left_ && x_ + before + width > right_ + 0.5F)
+    {
+        new_row();
+        x_ = left_;
+    }
+    else
+    {
+        x_ += before;
+    }
+    const float down = height > 0.0F ? (height_ - height) * 0.5F : 0.0F;
+    ImGui::SetCursorScreenPos(ImVec2(x_, y_ + down));
+    x_ += width;
+}
+
+void Flow::skip(float width)
+{
+    extra_ += width;
+}
+
+void Flow::words(std::string_view s, float size, const Rgb& c, float width)
+{
+    next(width > 0.0F ? width : text_width(s, size));
+    const float line = y_ + (height_ - ImGui::GetTextLineHeight()) * 0.5F +
+                       ImGui::GetFontBaked()->Ascent;
+    const Sized sized(size);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    place(at.x, line - ImGui::GetFontBaked()->Ascent);
+    text(s, c);
+}
+
+void Flow::paragraph(std::string_view s, float size, const Rgb& c)
+{
+    if (x_ > left_)
+    {
+        new_row();
+    }
+    place(x_, y_);
+    const Sized sized(size);
+    wrapped(s, c);
+    y_ = ImGui::GetItemRectMax().y - height_; // the next row begins under it
+    x_ = right_;
+}
+
+float Flow::room() const
+{
+    return right_ - x_ - (x_ > left_ ? gap_ + extra_ : 0.0F);
+}
+
+void Flow::new_row()
+{
+    x_ = left_;
+    y_ += height_ + gap_;
+}
+
+bool button(const char* label, bool enabled, ButtonKind kind, Icon icon, float width)
 {
     const bool primary = kind == ButtonKind::Primary && enabled;
     if (primary)
@@ -207,17 +405,67 @@ bool button(const char* label, bool enabled, ButtonKind kind)
     {
         ImGui::PushStyleColor(ImGuiCol_Text, color_vector(palette::disabled));
         ImGui::PushStyleColor(ImGuiCol_Button, color_vector(palette::panel));
+        ImGui::PushStyleColor(ImGuiCol_Border, color_vector(palette::line));
     }
-    ImGui::BeginDisabled(!enabled);
-    const bool clicked = ImGui::Button(label);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float wide = width > 0.0F ? width : button_width(label, icon);
+    const float words = ImGui::CalcTextSize(label, nullptr, true).x;
+    const float room = icon == Icon::None ? 0.0F : px(icon_room);
+    if (icon != Icon::None)
+    {
+        // The words make way for the icon, and both stand in the middle.
+        const float free = wide - words - 2.0F * style.FramePadding.x;
+        ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign,
+                            ImVec2(free > 0.0F ? 0.5F + 0.5F * room / free : 0.5F, 0.5F));
+    }
+    // The toolkit loses its way when the item with the focus is disabled, and the
+    // Tab key goes nowhere. So that one button stays in the order of the keys and
+    // does nothing when it is used.
+    const ImGuiID id = ImGui::GetID(label);
+    const bool kept = !enabled && ImGui::GetCurrentContext()->NavId == id;
+    if (kept)
+    {
+        resting = id;
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, color_vector(palette::panel));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, color_vector(palette::panel));
+    }
+    else if (resting == id)
+    {
+        resting = 0;
+    }
+    ImGui::BeginDisabled(!enabled && !kept);
+    const bool clicked = ImGui::Button(label, ImVec2(wide, 0.0F)) && enabled;
     ImGui::EndDisabled();
-    ImGui::PopStyleColor(primary ? 4 : (enabled ? 0 : 2));
+    if (kept)
+    {
+        ImGui::PopStyleColor(2);
+    }
+    if (icon != Icon::None)
+    {
+        ImGui::PopStyleVar();
+        draw_icon(*ImGui::GetWindowDrawList(), icon,
+                  ImVec2(at.x + (wide - words - room) * 0.5F,
+                         at.y + (ImGui::GetItemRectSize().y - px(14.0F)) * 0.5F),
+                  color(!enabled ? palette::disabled
+                        : primary ? palette::primary_text
+                                  : palette::text));
+    }
+    ImGui::PopStyleColor(primary ? 4 : (enabled ? 0 : 3));
     return clicked;
 }
 
-float button_width(const char* label)
+bool focus_rests()
 {
-    return ImGui::CalcTextSize(label, nullptr, true).x + 2.0F * ImGui::GetStyle().FramePadding.x;
+    const ImGuiID with_focus = ImGui::GetCurrentContext()->NavId;
+    return with_focus != 0 && (with_focus == resting || with_focus == reading);
+}
+
+float button_width(const char* label, Icon icon)
+{
+    return ImGui::CalcTextSize(label, nullptr, true).x +
+           2.0F * ImGui::GetStyle().FramePadding.x +
+           (icon == Icon::None ? 0.0F : px(icon_room));
 }
 
 bool checkbox(const char* label, bool& value)
@@ -246,17 +494,22 @@ bool text_field(const char* id, const char* hint, std::string& value, float widt
     return value != before;
 }
 
-void beside_field(std::string_view label, std::string_view value, const Rgb& c)
+bool form_field(const char* id, std::string& value, float width, FieldState state)
 {
-    ImGui::SameLine();
-    // From the top of the field, where a text beside it would start lower to
-    // stand on the same line as the text in it.
-    ImGui::GetCurrentWindow()->DC.CurrLineTextBaseOffset = 0.0F;
-    ImGui::BeginGroup();
-    text(label, palette::secondary);
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y);
-    wrapped(value, c);
-    ImGui::EndGroup();
+    if (state != FieldState::Plain)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Border,
+                              color_vector(state == FieldState::Edited ? palette::warning
+                                                                       : palette::error));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, px(2.0F));
+    }
+    const bool edited = text_field(id, "", value, width);
+    if (state != FieldState::Plain)
+    {
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
+    }
+    return edited;
 }
 
 bool same_line_if_fits(float width)
@@ -294,6 +547,34 @@ bool focused_item_owns(std::initializer_list<ImGuiKey> keys)
     return true;
 }
 
+void end_text_area()
+{
+    ImGuiWindow* const area = ImGui::GetCurrentWindow();
+    ImGui::EndChild();
+    // Enter would put the focus inside, where there is nothing to go on to.
+    if (!focused_item_owns({ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_PageUp,
+                            ImGuiKey_PageDown, ImGuiKey_Home, ImGuiKey_End, ImGuiKey_Enter,
+                            ImGuiKey_KeypadEnter, ImGuiKey_Space}))
+    {
+        return;
+    }
+    const float by = scroll_asked(area->Size.y, area->ScrollMax.y);
+    if (by != 0.0F)
+    {
+        ImGui::SetScrollY(area, std::clamp(area->Scroll.y + by, 0.0F, area->ScrollMax.y));
+    }
+}
+
+float scroll_asked(float page, float all)
+{
+    const auto pressed = [](ImGuiKey down, ImGuiKey up) {
+        return (ImGui::IsKeyPressed(down) ? 1.0F : 0.0F) - (ImGui::IsKeyPressed(up) ? 1.0F : 0.0F);
+    };
+    return pressed(ImGuiKey_DownArrow, ImGuiKey_UpArrow) * px(48.0F) +
+           pressed(ImGuiKey_PageDown, ImGuiKey_PageUp) * page * 0.9F +
+           pressed(ImGuiKey_End, ImGuiKey_Home) * all;
+}
+
 ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
                     std::optional<std::size_t> current,
                     const std::function<ListItem(std::size_t)>& row_at, ListState& state)
@@ -301,7 +582,7 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
     ListResult result;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
     const bool visible = ImGui::BeginChild(
-        id, size, ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened);
+        id, size, ImGuiChildFlags_NavFlattened);
     ImGui::PopStyleVar();
     if (!visible || rows == 0)
     {
@@ -432,17 +713,18 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
                                color(is_marked ? palette::selected : palette::hovered));
         }
         float x = corner.x + px(8.0F);
+        const float quiet_y = y + (row - px(small_size)) * 0.5F;
         if (item.heading)
         {
-            list.AddText(ImVec2(x, y + baseline), color(palette::secondary),
+            list.AddText(nullptr, px(small_size), ImVec2(x, quiet_y), color(palette::secondary),
                          begin_of(item.text), end_of(item.text));
             continue;
         }
-        if (is_marked)
+        if (is_marked) // a bar at its start, and bold: not the background alone
         {
-            list.AddText(ImVec2(x, y + baseline), color(palette::text), ">");
+            list.AddRectFilled(from, ImVec2(from.x + px(3.0F), to.y), color(palette::focus));
         }
-        x += px(16.0F);
+        x += px(12.0F);
         if (is_marked)
         {
             draw_bold(list, ImVec2(x, y + baseline), color(palette::text), item.text);
@@ -453,24 +735,35 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
                          end_of(item.text));
         }
         x += width_of(item.text) + px(12.0F);
-        list.AddText(ImVec2(x, y + baseline), color(palette::secondary), begin_of(item.detail),
-                     end_of(item.detail));
+        list.AddText(nullptr, px(small_size), ImVec2(x, quiet_y), color(palette::secondary),
+                     begin_of(item.detail), end_of(item.detail));
     }
     ImGui::EndChild();
     return result;
 }
 
-void note_label(const std::string& label, const std::string& note, int index)
+void note_label(const std::string& label, const std::string& note, int index, float width)
 {
-    if (note.empty())
+    row_label(label, note, index, width, !note.empty());
+}
+
+bool row_label(const std::string& label, const std::string& note, int index, float width,
+               bool stop)
+{
+    const Sized sized(small_size);
+    const float room = std::max(width > 0.0F ? width : ImGui::GetContentRegionAvail().x, 1.0F);
+    const auto words = [room](const std::string& s) {
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + room);
+        text(s, palette::secondary);
+        ImGui::PopTextWrapPos();
+    };
+    if (!stop)
     {
-        wrapped(label, palette::secondary);
-        return;
+        words(label);
+        return false;
     }
-    const float width = ImGui::GetContentRegionAvail().x;
-    const std::string shown = label + " (?)";
-    const ImVec2 size =
-        ImGui::CalcTextSize(begin_of(shown), end_of(shown), false, std::max(width, 1.0F));
+    const std::string shown = note.empty() ? label : label + note_mark;
+    const ImVec2 size = ImGui::CalcTextSize(begin_of(shown), end_of(shown), false, room);
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::PushID(index);
     ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, true);
@@ -478,48 +771,215 @@ void note_label(const std::string& label, const std::string& note, int index)
                            ImGuiButtonFlags_EnableNav);
     ImGui::PopItemFlag();
     ImGui::PopID();
+    const bool focused = ImGui::IsItemFocused();
+    if (focused)
+    {
+        reading = ImGui::GetItemID();
+    }
+    const bool arrived =
+        focused && ImGui::GetCurrentContext()->NavJustMovedToId == ImGui::GetItemID();
     const bool asked =
-        ImGui::IsItemHovered() || (ImGui::IsItemFocused() && ImGui::GetIO().NavVisible);
+        !note.empty() &&
+        (ImGui::IsItemHovered() || (focused && ImGui::GetIO().NavVisible));
     ImGui::SetCursorScreenPos(at); // the words go over their own item
-    wrapped(shown, palette::secondary);
+    words(shown);
     if (asked && ImGui::BeginTooltip())
     {
-        ImGui::PushTextWrapPos(px(360.0F));
-        text(note);
-        ImGui::PopTextWrapPos();
+        {
+            const Sized readable(text_size);
+            ImGui::PushTextWrapPos(px(360.0F));
+            text(note);
+            ImGui::PopTextWrapPos();
+        }
         ImGui::EndTooltip();
     }
+    return arrived;
 }
+
+namespace
+{
+// Scrolls so that the whole of a row is in sight, and not only the label that
+// the keys have just reached.
+void reveal_row(bool arrived, float top, float bottom)
+{
+    if (arrived)
+    {
+        const float x = ImGui::GetWindowPos().x;
+        ImGui::ScrollToRect(ImGui::GetCurrentWindow(),
+                            ImRect(ImVec2(x, top),
+                                   ImVec2(x + 1.0F, bottom + ImGui::GetStyle().WindowPadding.y)),
+                            ImGuiScrollFlags_KeepVisibleEdgeY);
+    }
+}
+
+std::string unit_of(const malloy::scenario::Quantity& q)
+{
+    const std::string unit = malloy::scenario::unit_label(q.dimension);
+    return q.has_value() && unit != "dimensionless" ? unit : std::string{};
+}
+
+// The value of a row that is not a vector, and its color.
+std::string value_of(const malloy::scenario::Quantity& q)
+{
+    return q.has_value() ? malloy::scenario::format_number(q.components[0].value) : q.text;
+}
+const Rgb& ink_of(const malloy::scenario::Quantity& q)
+{
+    return q.has_value() && !std::isfinite(q.components[0].value) ? palette::warning
+                                                                  : palette::text;
+}
+
+// Leaves the cursor at the start of a line, `y` down, with an item there, as
+// the toolkit wants of a region that has grown.
+void finish_at(float x, float y)
+{
+    place(x, y - ImGui::GetStyle().ItemSpacing.y);
+    ImGui::Dummy(ImVec2(0.0F, 0.0F));
+}
+} // namespace
 
 void quantity_rows(std::span<const malloy::scenario::Quantity> rows)
 {
+    const float left = ImGui::GetCursorScreenPos().x;
+    const float width = ImGui::GetContentRegionAvail().x;
+    const float right = left + width;
+    const float space = px(8.0F);
+    float y = ImGui::GetCursorScreenPos().y;
     int index = 0;
     for (const malloy::scenario::Quantity& q : rows)
     {
-        quantity_row(q, index++);
+        const std::string unit = unit_of(q);
+        const float unit_width = text_width(unit, small_size);
+        if (q.components.size() > 1)
+        {
+            const float top = y;
+            place(left, y);
+            const bool arrived =
+                row_label(q.label, q.note, index++, width - unit_width - space, true);
+            const float below = ImGui::GetItemRectMax().y + px(2.0F);
+            place(right - unit_width, y);
+            small(unit);
+            place(left, below);
+            components(q, left, width, part_columns(q.components.size(), width, text_size),
+                       text_size);
+            y = ImGui::GetItemRectMax().y + space;
+            reveal_row(arrived, top, y);
+            continue;
+        }
+        // Beside the label when the longest number there can be fits, so that it
+        // never moves to another line while it changes.
+        const std::string value = value_of(q);
+        const float value_width = text_width(value);
+        const float tail = unit.empty() ? 0.0F : unit_width + px(6.0F);
+        const float reserved =
+            (q.has_value() ? std::max(text_width(longest_number), value_width) : value_width) + tail;
+        const float label_width =
+            text_width(q.note.empty() ? q.label : q.label + note_mark, small_size);
+        const bool beside = label_width + space + reserved <= width;
+        const float top = y;
+        place(left, y + (beside ? px(text_size - small_size) : 0.0F));
+        const bool arrived =
+            row_label(q.label, q.note, index++, beside ? label_width + 1.0F : width, true);
+        const float at = beside ? y : ImGui::GetItemRectMax().y + px(2.0F);
+        if (value_width + tail > width)
+        {
+            place(left, at);
+            wrapped(value, ink_of(q));
+            y = ImGui::GetItemRectMax().y + space;
+            reveal_row(arrived, top, y);
+            continue;
+        }
+        place(right - tail - value_width, at);
+        text(value, ink_of(q));
+        y = ImGui::GetItemRectMax().y + space;
+        if (!unit.empty())
+        {
+            place(right - unit_width, at + px(text_size - small_size));
+            small(unit);
+        }
+        reveal_row(arrived, top, y);
     }
+    finish_at(left, y);
 }
 
-void quantity_grid(const char* id, std::span<const malloy::scenario::Quantity> rows)
+void readout_rows(std::span<const malloy::scenario::Quantity> rows,
+                  std::span<const std::string> changes)
 {
-    if (rows.empty())
-    {
-        return;
-    }
-    const float width = ImGui::GetContentRegionAvail().x;
-    const int fit = std::max(static_cast<int>(width / px(250.0F)), 1);
-    const int columns = std::min({fit, static_cast<int>(rows.size()), 8});
-    if (!ImGui::BeginTable(id, columns, ImGuiTableFlags_BordersInnerV))
-    {
-        return;
-    }
+    const float gap = px(column_gap);
+    const float wanted = 3.0F * part_width(small_size) + 2.0F * gap;
+    const float change = changes.empty() ? 0.0F : text_width("+1.00e-10 %", small_size) + px(12.0F);
+    const float left = ImGui::GetCursorScreenPos().x;
+    // No wider than it takes to keep a number near its label.
+    const float width = std::min(ImGui::GetContentRegionAvail().x,
+                                 px(330.0F) + gap + wanted + change);
+    const float right = left + width;
+    // The label stands beside the numbers where it has room to be read.
+    const bool beside = width - wanted - change - gap >= px(150.0F);
+    const float values = beside ? wanted : std::max(width - change, px(1.0F));
+    const float label = beside ? width - values - change - gap : width;
+    const float numbers_end = right - change;
+    const float line = ImGui::GetTextLineHeight() + px(4.0F);
+    float y = ImGui::GetCursorScreenPos().y;
     int index = 0;
-    for (const malloy::scenario::Quantity& q : rows)
+    if (!changes.empty())
     {
-        ImGui::TableNextColumn();
-        quantity_row(q, index++);
+        const std::string name = "Change";
+        place(right - text_width(name + note_mark, small_size), y);
+        note_label(name,
+                   "From the start of the run to now. A percentage of the first value, or the "
+                   "size of the difference where the first value was 0 or the quantity has a "
+                   "direction. Friction, walls and outside fields can change energy and "
+                   "momentum, so a change is not always an error.",
+                   index++);
+        y = ImGui::GetItemRectMax().y + px(4.0F);
     }
-    ImGui::EndTable();
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    for (std::size_t r = 0; r < rows.size(); ++r)
+    {
+        const malloy::scenario::Quantity& q = rows[r];
+        const std::string unit = unit_of(q);
+        const float top = y;
+        list.AddLine(ImVec2(left, y), ImVec2(right, y), color(palette::line));
+        y += px(4.0F);
+        place(left, y + (beside ? px(1.0F) : 0.0F));
+        // The unit under its label, or after it where the label has the line to
+        // itself.
+        const bool under = beside && !unit.empty();
+        const bool arrived = row_label(unit.empty() || under ? q.label : q.label + ", " + unit,
+                                       q.note, index++, label, true);
+        float bottom = ImGui::GetItemRectMax().y;
+        if (under)
+        {
+            place(left, bottom + px(2.0F));
+            small(unit);
+            bottom = ImGui::GetItemRectMax().y;
+        }
+        const float at = beside ? y : bottom + px(2.0F);
+        if (q.components.size() > 1)
+        {
+            place(left, at);
+            components(q, numbers_end - values, values,
+                       part_columns(q.components.size(), values, small_size), small_size);
+            bottom = std::max(bottom, ImGui::GetItemRectMax().y);
+        }
+        else
+        {
+            const std::string value = value_of(q);
+            const float from = numbers_end - values;
+            const float size = q.has_value() ? text_size : small_size;
+            const Sized sized(size);
+            signed_number(value, from + text_width("X", small_size) + px(after_letter), at, ink_of(q));
+        }
+        bottom = std::max(bottom, at + line);
+        if (r < changes.size() && !changes[r].empty())
+        {
+            place(right - text_width(changes[r], small_size), at + px(1.0F));
+            small(changes[r], palette::text);
+        }
+        y = bottom + px(2.0F);
+        reveal_row(arrived, top, y);
+    }
+    finish_at(left, y);
 }
 
 void draw_focus_mark()

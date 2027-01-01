@@ -1,9 +1,12 @@
-# A symmetric top under constant world torque.
+# MalloySim scenario: A spinning top floats in empty space while a steady twist
+# tries to tip it over. Watch it lean slowly to one side instead, at right
+# angles to the way the twist would tip it at rest.
 #
-# Follow two distinct directions. Angular momentum L in the world frame
-# follows a straight line, dL/dt = torque. The body's symmetry axis turns
-# as the body spins. The first law alone cannot tell us where that axis
-# points. The final spin_z check also probes the relative alignment.
+# This is a symmetric top under constant world torque. Follow two distinct
+# directions. Angular momentum L in the world frame follows a straight line,
+# dL/dt = torque. The body's symmetry axis turns as the body spins. The first
+# law alone cannot tell us where that axis points. The final spin_z check also
+# probes the relative alignment.
 
 type rigid3d
 

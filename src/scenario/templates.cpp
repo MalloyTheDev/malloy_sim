@@ -71,6 +71,15 @@ char lower(char c)
     return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
 }
 
+// ASCII only, so a byte of a UTF-8 character is never changed.
+void capitalize(std::string& text)
+{
+    if (!text.empty() && text.front() >= 'a' && text.front() <= 'z')
+    {
+        text.front() = static_cast<char>(text.front() - 'a' + 'A');
+    }
+}
+
 // The path in UTF-8, which is what the parser opens: the front ends' manifest
 // makes UTF-8 the narrow code page on Windows (issue #33).
 std::string utf8(const std::filesystem::path& path)
@@ -89,6 +98,51 @@ std::string file_name(const std::string& path)
 {
     const std::size_t slash = path.find_last_of("/\\");
     return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+std::string title(const std::string& name)
+{
+    constexpr std::string_view extension = ".scn";
+    std::string_view stem{name};
+    if (stem.ends_with(extension))
+    {
+        stem.remove_suffix(extension.size());
+    }
+
+    std::string text;
+    for (const char c : stem)
+    {
+        if (c != '_' && c != ' ')
+        {
+            text.push_back(c);
+        }
+        else if (!text.empty() && text.back() != ' ')
+        {
+            text.push_back(' ');
+        }
+    }
+    if (!text.empty() && text.back() == ' ')
+    {
+        text.pop_back();
+    }
+    if (text.empty())
+    {
+        return name;
+    }
+
+    // "12d" is a word with a number in it, not the second dimension.
+    const std::size_t n = text.size();
+    if (n >= 2 && (text[n - 2] == '2' || text[n - 2] == '3') && lower(text[n - 1]) == 'd' &&
+        (n == 2 || text[n - 3] < '0' || text[n - 3] > '9'))
+    {
+        text[n - 1] = 'D';
+        if (n > 2 && text[n - 3] != ' ')
+        {
+            text.insert(n - 2, 1, ' ');
+        }
+    }
+    capitalize(text);
+    return text;
 }
 
 std::string describe(std::istream& input)
@@ -137,7 +191,9 @@ std::string describe(std::istream& input)
         }
         append_words(text, line);
     }
-    return std::string{trimmed(text)};
+    std::string description{trimmed(text)};
+    capitalize(description);
+    return description;
 }
 
 TemplateInfo read_template(const std::string& path)
@@ -162,6 +218,7 @@ TemplateInfo read_template(const std::string& path)
     info.type = s.type;
     info.dt = s.simulation.dt;
     info.steps = s.steps;
+    info.duration = s.simulation.dt * static_cast<math::Real>(s.steps);
     info.entities = entity_count(s);
     info.seed = seed_text(s);
     return info;
@@ -220,6 +277,7 @@ bool matches(const TemplateInfo& info, const std::string& search)
                std::search(text.begin(), text.end(), search.begin(), search.end(),
                            [](char a, char b) { return lower(a) == lower(b); }) != text.end();
     };
-    return contains(info.file_name) || contains(info.description);
+    return contains(info.file_name) || contains(title(info.file_name)) ||
+           contains(info.description);
 }
 } // namespace malloy::scenario

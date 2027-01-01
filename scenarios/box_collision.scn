@@ -1,13 +1,16 @@
-# MalloySim scenario: two oriented boxes colliding in free space (M33).
+# MalloySim scenario: Two boxes of the same size, one twice as heavy, meet
+# head-on in empty space. Watch the heavy one stop and the light one go back
+# the way it came. Neither starts to spin.
 #
-# This is the first 3D body-against-body collision that is not two spheres.
-# Until M33, a box could rest and tumble on a ground plane (M30) but passed
-# straight through another box; the only movable-pair collision in 3D was
-# sphere against sphere (M24). M33 adds the separating-axis test (SAT) for two
-# oriented boxes: of the fifteen candidate axes (three faces per box and the
-# nine edge cross products), the one of least overlap is the contact normal and
-# its overlap is the penetration. The pair is then resolved through the SAME
-# impulse core the spheres and the ground use (ADR 0008).
+# Two oriented boxes collide in free space (M33). This is the first 3D
+# body-against-body collision that is not two spheres. Until M33, a box could
+# rest and tumble on a ground plane (M30) but passed straight through another
+# box; the only movable-pair collision in 3D was sphere against sphere (M24).
+# M33 adds the separating-axis test (SAT) for two oriented boxes: of the
+# fifteen candidate axes (three faces per box and the nine edge cross
+# products), the one of least overlap is the contact normal and its overlap is
+# the penetration. The pair is then resolved through the SAME impulse core the
+# spheres and the ground use (ADR 0008).
 #
 # The face-on-face touch is a whole quad of contact, clipped to the overlap.
 # Since M40 every point of it is a contact of its own, solved by sequential

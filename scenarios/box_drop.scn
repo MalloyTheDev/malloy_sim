@@ -1,9 +1,11 @@
-# MalloySim scenario: an oriented box dropped onto a ground plane (M30).
+# MalloySim scenario: A cube falls flat onto the floor. Watch it bounce lower
+# each time, never tipping or turning, until it lies still.
 #
-# This is the first non-sphere collision in the project. Until M30 a 3D body
-# only ever collided as a sphere, even though M25 to M27 could compute the
-# inertia of a box or an arbitrary mesh. M30 gives a rigid body a box collider
-# and resolves it against a plane.
+# An oriented box is dropped onto a ground plane (M30). This is the first
+# non-sphere collision in the project. Until M30 a 3D body only ever collided
+# as a sphere, even though M25 to M27 could compute the inertia of a box or an
+# arbitrary mesh. M30 gives a rigid body a box collider and resolves it against
+# a plane.
 #
 # A box against a plane needs no separating-axis search: a plane has one
 # normal, so the box is inside the solid exactly where its corners are, and the

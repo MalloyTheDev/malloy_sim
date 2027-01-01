@@ -212,11 +212,52 @@ bool shows(const std::string& text)
     return fake.text.find(text) != std::string::npos;
 }
 
-std::uint64_t shown_tick()
+// The place after "Step 12 of 3000" in the run bar; npos when it does not say.
+std::size_t progress(std::uint64_t* step = nullptr)
 {
-    const std::size_t at = fake.text.rfind("Tick "); // the status bar is the last to say it
-    return at == std::string::npos ? ~std::uint64_t{0}
-                                   : std::stoull(fake.text.substr(at + 5));
+    const std::string& s = fake.text;
+    for (std::size_t at = s.find("Step "); at != std::string::npos; at = s.find("Step ", at + 1))
+    {
+        const std::size_t number = at + 5;
+        const std::size_t end = s.find_first_not_of("0123456789", number);
+        if (end == std::string::npos || end == number || s.compare(end, 4, " of ") != 0)
+        {
+            continue;
+        }
+        if (step != nullptr)
+        {
+            *step = std::stoull(s.substr(number, end - number));
+        }
+        return s.find_first_not_of("0123456789", end + 4);
+    }
+    return std::string::npos;
+}
+
+std::uint64_t shown_step()
+{
+    std::uint64_t step = ~std::uint64_t{0};
+    progress(&step);
+    return step;
+}
+
+// Whether the run bar says that the run is in this state.
+bool state_is(const std::string& state)
+{
+    std::size_t at = progress();
+    if (at == std::string::npos)
+    {
+        return false;
+    }
+    at = fake.text.find_first_not_of(" \n", at);
+    return at != std::string::npos && fake.text.compare(at, state.size(), state) == 0;
+}
+
+// The playback speed: the last word before the button that raises it.
+std::string shown_speed()
+{
+    const std::size_t end = fake.text.find(" [ + ]");
+    const std::size_t from = end == std::string::npos ? end : fake.text.rfind(' ', end - 1);
+    return from == std::string::npos ? "" : fake.text.substr(from + 1, end - from - 1);
 }
 
 viewer::Interface& ui()
@@ -379,6 +420,11 @@ void present(const CameraSetup& camera, const DrawList& scene, const Viewport& v
     g.LogBuffer.clear(); // so that finishing the log leaves the clipboard alone
     ImGui::LogFinish();
     ImGui::Render();
+    if (g.DebugDrawIdConflictsId != 0)
+    {
+        fake.failed = true;
+        std::cerr << "two controls share a name\n";
+    }
     for (ImTextureData* texture : ImGui::GetPlatformIO().Textures)
     {
         if (texture->Status == ImTextureStatus_WantDestroy)
@@ -474,12 +520,20 @@ bool run(const char* name, Script script, viewer::Options options = {},
     {
         ImGui::EndFrame();
     }
+    // What the toolkit has to say about how it was used: a font that was never
+    // taken back, a group that was not ended.
+    const bool clean = std::strstr(ImGui::GetCurrentContext()->DebugLogBuf.c_str(),
+                                   "imgui-error") == nullptr;
+    if (!clean)
+    {
+        std::cerr << ImGui::GetCurrentContext()->DebugLogBuf.c_str();
+    }
     ImGui::DestroyContext();
     if (printed != nullptr)
     {
         *printed = out.str();
     }
-    const bool good = !fake.failed && script.done() != quits;
+    const bool good = clean && !fake.failed && script.done() != quits;
     if (!good)
     {
         std::cerr << "interface script failed: " << name << " (exit code " << code << ")\n"
@@ -504,8 +558,14 @@ Script from_picker_by_keyboard()
     co_await settle();
     EXPECT(ui().picker_open());
     EXPECT(shows("No scenario loaded"));
-    EXPECT(shows("Search"));
-    EXPECT(ui().picker().chosen() == nullptr);
+    EXPECT(shows("{ Search by name or description }"));
+    // The first scenario is chosen from the start, with what it shows beside it.
+    EXPECT(ui().picker().chosen() != nullptr);
+    EXPECT(ui().picker().chosen()->file_name == "inclined_orbits.scn");
+    EXPECT(shows("Kind Gravity, 3D"));
+    EXPECT(shows("Objects 3 bodies"));
+    EXPECT(shows("Length 12000 steps, 12 T"));
+    EXPECT(!shows("Seed"));
     // The search field has the focus.
     type("gyro");
     co_await settle();
@@ -517,41 +577,41 @@ Script from_picker_by_keyboard()
     co_await settle();
     EXPECT(ui().picker().chosen() != nullptr);
     EXPECT(ui().picker().chosen()->file_name == "gyroscope.scn");
-    EXPECT(shows("Type: rigid3d"));
+    EXPECT(shows("Kind Rigid bodies, 3D"));
     key(ImGuiKey_Enter);
     co_await frames(6);
 
-    // Loaded: ready, at tick 0 and paused, with the focus on Play.
+    // Loaded: ready, at step 0 and paused, with the focus on Play.
     EXPECT(!ui().picker_open());
-    EXPECT(shows("gyroscope.scn (rigid3d)"));
-    EXPECT(shows("Status: Ready"));
-    EXPECT(shown_tick() == 0);
+    EXPECT(shows("Gyroscope Rigid bodies gyroscope.scn"));
+    EXPECT(state_is("Ready"));
+    EXPECT(shown_step() == 0);
     EXPECT(focused() == "Play");
-    EXPECT(fake.title == "MalloySim - gyroscope.scn");
+    EXPECT(fake.title == "MalloySim - Gyroscope");
     co_await frames(20);
-    EXPECT(shown_tick() == 0);
+    EXPECT(shown_step() == 0);
 
     // Space plays and pauses, though the button it was on is now disabled.
     key(ImGuiKey_Space);
     co_await frames(10);
-    EXPECT(shows("Status: Running"));
-    EXPECT(shown_tick() > 0);
+    EXPECT(state_is("Running"));
+    EXPECT(shown_step() > 0);
     EXPECT(focused() == "Pause");
     key(ImGuiKey_Space);
     co_await settle();
-    EXPECT(shows("Status: Paused"));
-    const std::uint64_t at = shown_tick();
+    EXPECT(state_is("Paused"));
+    const std::uint64_t at = shown_step();
     co_await frames(10);
-    EXPECT(shown_tick() == at);
+    EXPECT(shown_step() == at);
     EXPECT(focused() == "Play");
     key(ImGuiKey_N);
     co_await settle();
-    EXPECT(shown_tick() == at + 1);
-    EXPECT(shows("Values at tick " + std::to_string(at + 1)));
+    EXPECT(shown_step() == at + 1);
+    EXPECT(shows("at step " + std::to_string(at + 1)));
     key(ImGuiKey_R);
     co_await settle();
-    EXPECT(shows("Status: Ready"));
-    EXPECT(shown_tick() == 0);
+    EXPECT(state_is("Ready"));
+    EXPECT(shown_step() == 0);
 }
 
 // Every button of the run bar with the mouse.
@@ -559,26 +619,28 @@ Script run_bar_by_mouse()
 {
     co_await settle();
     EXPECT(!ui().picker_open());
-    EXPECT(shows("Status: Ready"));
-    EXPECT(shows("Tick 0 / 12000"));
+    EXPECT(state_is("Ready"));
+    EXPECT(shows("Step 0 of 12000"));
     EXPECT(shows("Fixed timestep 0.001 T"));
-    EXPECT(shows("Seed: not used"));
-    EXPECT(shows("Units: normalized (default)"));
+    EXPECT(shows("Time 0.000 T")); // as many digits as the timestep has
+    EXPECT(!shows("Seed"));
+    EXPECT(shows("Units: normalized"));
+    EXPECT(shows("Press Play, or Space, to start"));
     click("Step");
     co_await settle();
-    EXPECT(shown_tick() == 1);
-    EXPECT(shows("Status: Paused"));
-    click("Pause"); // disabled
-    co_await settle();
-    EXPECT(shown_tick() == 1);
+    EXPECT(shown_step() == 1);
+    EXPECT(state_is("Paused"));
+    EXPECT(shows("Time 0.001 T"));
+    EXPECT(!shows("to start"));
+    EXPECT(!find("Pause")); // one button plays and pauses
     click("Play");
     co_await frames(30);
-    EXPECT(shows("Status: Running"));
-    EXPECT(shown_tick() > 300);
+    EXPECT(state_is("Running"));
+    EXPECT(shown_step() > 300);
     click("Step"); // disabled while it runs
     click("Pause");
     co_await settle();
-    EXPECT(shows("Status: Paused"));
+    EXPECT(state_is("Paused"));
 
     // Speed: powers of two to either end, where the button stops.
     for (int i = 0; i < 8; ++i)
@@ -586,54 +648,232 @@ Script run_bar_by_mouse()
         click("-");
     }
     co_await settle();
-    EXPECT(shows("Speed 1/64x min"));
+    EXPECT((shown_speed() == "1/64x"));
     for (int i = 0; i < 7; ++i)
     {
         click("+");
     }
     co_await settle();
-    EXPECT(shows("Speed 2x"));
+    EXPECT((shown_speed() == "2x"));
     key(ImGuiKey_RightBracket);
     co_await settle();
-    EXPECT(shows("Speed 4x"));
+    EXPECT((shown_speed() == "4x"));
     key(ImGuiKey_LeftBracket);
     key(ImGuiKey_LeftBracket);
     co_await settle();
-    EXPECT(shows("Speed 1x"));
+    EXPECT((shown_speed() == "1x"));
 
-    // Reset while it runs: paused at tick 0, and the speed is kept.
+    // Reset while it runs: paused at step 0, and the speed is kept.
     key(ImGuiKey_RightBracket);
     click("Play");
     co_await frames(5);
     click("Reset");
     co_await frames(10);
-    EXPECT(shows("Status: Ready"));
-    EXPECT(shown_tick() == 0);
-    EXPECT(shows("Speed 2x"));
+    EXPECT(state_is("Ready"));
+    EXPECT(shown_step() == 0);
+    EXPECT((shown_speed() == "2x"));
 }
 
 // A file on the command line plays at once; the end of a run says so.
 Script command_line_plays()
 {
     co_await frames(5);
-    EXPECT(shows("Status: Running"));
-    EXPECT(shown_tick() > 0);
+    EXPECT(state_is("Running"));
+    EXPECT(shown_step() > 0);
     co_await frames(30);
-    EXPECT(shows("Status: Finished"));
-    EXPECT(shows("The run has ended. Reset starts it again."));
-    EXPECT(shown_tick() == 200);
-    EXPECT(shows("Values at tick 200"));
+    EXPECT(state_is("Finished"));
+    EXPECT(shows("Reset starts it again."));
+    EXPECT(shown_step() == 200);
+    EXPECT(shows("at step 200"));
     key(ImGuiKey_Space);
     key(ImGuiKey_N);
     co_await settle();
-    EXPECT(shown_tick() == 200);
+    EXPECT(shown_step() == 200);
     // Nothing is lost by loading another one now, so nothing is asked.
     key(ImGuiMod_Ctrl | ImGuiKey_T);
     co_await settle();
     ui().request(scenario_dir + "/box_stack.scn");
     co_await frames(5);
-    EXPECT(shows("box_stack.scn (rigid3d)"));
-    EXPECT(shows("Status: Ready"));
+    EXPECT(shows("Box stack Rigid bodies box_stack.scn"));
+    EXPECT(state_is("Ready"));
+}
+
+// The run ends under the button that the keyboard is on. It can be used no more,
+// and the Tab key still leads from it to the one that can.
+Script ending_under_the_focus()
+{
+    co_await settle();
+    EXPECT(focused() == "Play");
+    key(ImGuiKey_Space);
+    co_await frames(30);
+    EXPECT(state_is("Finished"));
+    EXPECT(focused() == "Play");
+    key(ImGuiKey_Space);
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(state_is("Finished"));
+    key(ImGuiKey_Tab);
+    co_await settle();
+    EXPECT(focused() == "Reset"); // past Step, which cannot be used either
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(state_is("Ready"));
+    key(ImGuiMod_Shift | ImGuiKey_Tab);
+    key(ImGuiMod_Shift | ImGuiKey_Tab);
+    co_await settle();
+    EXPECT(focused() == "Play");
+
+    // A button that cannot be used has no claim to the space bar.
+    for (int i = 0; i < 5; ++i)
+    {
+        key(ImGuiKey_LeftBracket);
+    }
+    for (int i = 0; i < 40 && focused() != "-"; ++i)
+    {
+        key(ImGuiKey_Tab);
+        co_await settle();
+    }
+    EXPECT(focused() == "-");
+    key(ImGuiKey_Enter); // to the slowest
+    co_await settle();
+    EXPECT((shown_speed() == "1/64x"));
+    EXPECT(focused() == "-");
+    key(ImGuiKey_Space);
+    co_await settle();
+    EXPECT(state_is("Running"));
+}
+
+// How far down a panel that scrolls is, from 0 to 1; -1 when it is not there or
+// has nothing to scroll.
+float scrolled(const std::string& name)
+{
+    for (const ImGuiWindow* w : ImGui::GetCurrentContext()->Windows)
+    {
+        if (w->WasActive && std::string{w->Name}.find(name) != std::string::npos &&
+            w->ScrollMax.y > 0.0F)
+        {
+            return w->Scroll.y / w->ScrollMax.y;
+        }
+    }
+    return -1.0F;
+}
+
+// Every row of numbers can be brought into sight with the arrow keys.
+Script rows_by_keyboard()
+{
+    co_await settle();
+    key(ImGuiMod_Shift | ImGuiKey_F6);
+    key(ImGuiMod_Shift | ImGuiKey_F6);
+    co_await settle();
+    for (int i = 0; i < 60 && focused() != "Copy"; ++i)
+    {
+        key(ImGuiKey_Tab);
+        co_await settle();
+    }
+    EXPECT(focused() == "Copy");
+    EXPECT(scrolled("readout rows") == 0.0F);
+    for (int i = 0; i < 30 && scrolled("readout rows") < 0.999F; ++i)
+    {
+        key(ImGuiKey_DownArrow);
+        co_await settle();
+    }
+    EXPECT(scrolled("readout rows") > 0.999F);
+    // A row name has no use for the space bar, which still plays.
+    key(ImGuiKey_Space);
+    co_await settle();
+    EXPECT(state_is("Running"));
+    key(ImGuiKey_Space);
+    co_await settle();
+}
+
+// The same in the smallest window, where the parts of a vector stand under each
+// other: the last of them comes into sight, and not its label alone.
+Script narrow_rows_by_keyboard()
+{
+    fake.width = 480.0F;
+    fake.height = 360.0F;
+    co_await settle();
+    ui().select(Entity{EntityKind::Body, 0});
+    click("Inspector");
+    co_await settle();
+    for (int i = 0; i < 80 && scrolled("Right panel") < 0.999F; ++i)
+    {
+        key(ImGuiKey_DownArrow);
+        co_await settle();
+    }
+    EXPECT(scrolled("Right panel") > 0.999F);
+}
+
+// What a low window cuts off in the picker and in Help is reached with the keys.
+Script reading_by_keyboard()
+{
+    fake.width = 480.0F;
+    fake.height = 360.0F;
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_T);
+    co_await settle();
+    EXPECT(scrolled("details") == 0.0F);
+    EXPECT(focused() == "##search");
+    for (int i = 0; i < 3; ++i) // the checkbox, the list, the details
+    {
+        key(ImGuiKey_Tab);
+        co_await settle();
+    }
+    key(ImGuiKey_DownArrow);
+    co_await settle();
+    EXPECT(scrolled("details") > 0.0F);
+    key(ImGuiKey_End);
+    co_await settle();
+    EXPECT(scrolled("details") > 0.999F);
+    key(ImGuiKey_Enter); // the text has nothing in it to go into
+    co_await settle();
+    key(ImGuiKey_Tab);
+    co_await settle();
+    EXPECT(focused() == "Open file...");
+    key(ImGuiKey_Escape);
+    co_await settle();
+    key(ImGuiKey_F1);
+    co_await settle();
+    EXPECT(focused() == "Close");
+    key(ImGuiKey_DownArrow);
+    co_await settle();
+    EXPECT(focused() == "Close");
+    EXPECT(scrolled("help text") > 0.0F);
+    key(ImGuiKey_Tab);
+    co_await settle();
+    EXPECT(focused() == "Single-key shortcuts (the ones above)");
+    key(ImGuiKey_End);
+    co_await settle();
+    EXPECT(scrolled("help text") > 0.999F);
+    key(ImGuiKey_Tab);
+    co_await settle();
+    EXPECT(focused() == "Close");
+}
+
+// The bottom panel folds and unfolds with nothing loaded too, and a scenario
+// that is loaded after that has the focus where it belongs.
+Script folding_an_empty_panel()
+{
+    fake.height = 590.0F;
+    co_await settle();
+    key(ImGuiKey_Escape);
+    co_await settle();
+    key(ImGuiKey_Tab); // nothing had the focus before the picker, nor has it now
+    co_await settle();
+    EXPECT(focused() == "Scenarios");
+    for (int i = 0; i < 40 && focused() != "Expand"; ++i)
+    {
+        key(ImGuiKey_Tab);
+        co_await settle();
+    }
+    EXPECT(focused() == "Expand");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(ui().layout().bottom_open);
+    EXPECT(focused() == "Collapse");
+    ui().request(scenario_dir + "/box_stack.scn");
+    co_await frames(6);
+    EXPECT(focused() == "Play");
 }
 
 // Selecting: with a click in the view, in the list, and with the arrows; what
@@ -641,8 +881,7 @@ Script command_line_plays()
 Script selection()
 {
     co_await settle();
-    EXPECT(shows("Select an object in the view or in the Objects list."));
-    EXPECT(shows("Filter by index"));
+    EXPECT(shows("Click an object in the view, or choose one in the Objects list, to see its numbers."));
     const viewer::Rect view = ui().view();
     // The middle box of the stack is in the middle of the fitted view.
     click_at(view.x + view.w * 0.5F, view.y + view.h * 0.5F);
@@ -653,12 +892,12 @@ Script selection()
     EXPECT(shows("Collision shape"));
     const Entity first = *ui().selection();
 
-    // It outlives steps and a reset, and the rows are of the current tick.
+    // It outlives steps and a reset, and the rows are of the current step.
     key(ImGuiKey_N);
     key(ImGuiKey_N);
     co_await settle();
     EXPECT(ui().selection() == std::optional<Entity>{first});
-    EXPECT(shows("Values at tick 2"));
+    EXPECT(shows("at step 2"));
     key(ImGuiKey_R);
     co_await settle();
     EXPECT(ui().selection() == std::optional<Entity>{first});
@@ -685,9 +924,11 @@ Script selection()
     co_await settle();
     EXPECT(!ui().selection());
 
-    // The list: its heading is no object, the rows are, and the arrows move.
+    // The list: its heading is no object, the rows are, and the arrows move. A
+    // list that is all in sight has nothing to search it with.
+    EXPECT(!find("##index"));
     const viewer::Rect left = ui().layout().left;
-    const float list_top = left.y + 8 + 16 + 6 + 32 + 6; // label and field above it
+    const float list_top = left.y + 8 + 16 + 6; // the name of the panel above it
     click_at(left.x + 60, list_top + 13);
     co_await settle();
     EXPECT(!ui().selection());
@@ -710,25 +951,93 @@ Script selection()
     co_await settle();
     EXPECT(ui().selection() == (std::optional<Entity>{Entity{EntityKind::Plane, 0}}));
 
-    // By index, and Enter takes it.
-    click_at(left.x + 60, left.y + 8 + 16 + 6 + 16);
+    // The copied text is complete: a name, the step and full precision.
+    click("Copy"); // the last one made, which is the readouts'
+    co_await settle();
+    EXPECT(clipboard.find("Step 0\n") == 0);
+    EXPECT(clipboard.find("Total energy") != std::string::npos);
+}
+
+// A long list is searched by number, and Enter takes what was found.
+Script finding_an_object()
+{
+    co_await settle();
+    click("##index");
     type("1");
     key(ImGuiKey_Enter);
     co_await settle();
     EXPECT(ui().selection() == (std::optional<Entity>{Entity{EntityKind::Body, 1}}));
-    type("7");
-    co_await settle();
-    click_at(left.x + 60, left.y + 8 + 16 + 6 + 16);
+    click("##index");
     key(ImGuiKey_End);
-    type("7");
+    type("77");
     co_await settle();
-    EXPECT(shows("No object has index 17."));
+    EXPECT(shows("Warning: no object has the number 177."));
+}
 
-    // The copied text is complete: a name, the tick and full precision.
-    click("Copy values"); // the last one made, which is the readouts'
+// The camera on an object that moves: it stays on it until something else is
+// asked for, and Auto-fit and following give way to each other.
+Script following()
+{
     co_await settle();
-    EXPECT(clipboard.find("Tick 0\n") == 0);
-    EXPECT(clipboard.find("Total energy") != std::string::npos);
+    EXPECT(!find("Follow"));
+    ui().select(Entity{EntityKind::Body, 0});
+    co_await settle();
+    EXPECT(shows("[x] Auto-fit"));
+    click("Follow");
+    co_await settle();
+    EXPECT(shows("[x] Follow"));
+    EXPECT(shows("[ ] Auto-fit"));
+    click("Play");
+    co_await frames(200);
+    click("Pause");
+    co_await settle();
+    // In the middle of the view is the body: a click there finds it again.
+    ui().select(std::nullopt);
+    const viewer::Rect view = ui().view();
+    click_at(view.x + view.w * 0.5F, view.y + view.h * 0.5F);
+    co_await settle();
+    EXPECT(ui().selection() == (std::optional<Entity>{Entity{EntityKind::Body, 0}}));
+    EXPECT(shows("[ ] Follow")); // letting go of the object ended it
+    click("Follow");
+    co_await settle();
+    click("Auto-fit");
+    co_await settle();
+    EXPECT(shows("[x] Auto-fit"));
+    EXPECT(shows("[ ] Follow"));
+    click("Follow");
+    co_await settle();
+    click("Fit");
+    co_await settle();
+    EXPECT(shows("[ ] Follow"));
+    EXPECT(shows("[ ] Auto-fit"));
+}
+
+// The standard views, from the menu and by key.
+Script looking_from()
+{
+    co_await settle();
+    click("Look from");
+    co_await settle();
+    click("Top");
+    co_await settle();
+    const auto across = [] {
+        return std::hypot(fake.camera.position[0],
+                          fake.camera.position[1]);
+    };
+    const auto above = [] { return fake.camera.position[2]; };
+    EXPECT(across() < 0.05F * above());
+    key(ImGuiKey_2);
+    co_await settle();
+    EXPECT(std::abs(above()) < 1e-3F * across());
+    EXPECT(fake.camera.position[1] < 0.0F); // in front, x to the right
+    key(ImGuiKey_3);
+    co_await settle();
+    EXPECT(fake.camera.position[0] > 0.0F);
+    EXPECT(std::abs(fake.camera.position[1]) < 1e-3F * across());
+    key(ImGuiKey_4);
+    co_await settle();
+    EXPECT(above() > 0.2F * across());
+    EXPECT(shows("[x] Auto-fit")); // the side it is seen from is not the fit
 }
 
 // A step is asked for 60 times a second while the camera and the panels are
@@ -746,10 +1055,8 @@ Script busy_hands()
         switch (random() % 8)
         {
         case 0:
-            click("Play");
-            break;
         case 1:
-            click("Pause");
+            click(find("Play") ? "Play" : "Pause");
             break;
         case 2:
             click("Step");
@@ -758,7 +1065,7 @@ Script busy_hands()
             click_at(pick(view.x, view.x + view.w), pick(view.y + 50, view.y + view.h - 60));
             break;
         case 4:
-            click(random() % 2 == 0 ? "Plots" : "Readouts");
+            click(find("Collapse") ? "Collapse" : "Expand");
             break;
         case 5:
             click(random() % 2 == 0 ? "Scenario" : "Inspector");
@@ -772,12 +1079,15 @@ Script busy_hands()
         }
         co_await settle();
     }
-    click("Play");
+    if (!state_is("Running"))
+    {
+        click("Play");
+    }
     co_await frames(3);
-    while (!shows("Status: Finished"))
+    while (!state_is("Finished"))
     {
         EXPECT(fake.program->frames < 60000);
-        if (shows("Status: Paused") || shows("Status: Ready"))
+        if (state_is("Paused") || state_is("Ready"))
         {
             click("Play");
         }
@@ -793,17 +1103,17 @@ Script replacing_a_run()
     co_await settle();
     click("Play");
     co_await frames(10);
-    EXPECT(shows("Status: Running"));
+    EXPECT(state_is("Running"));
     key(ImGuiMod_Ctrl | ImGuiKey_T);
     co_await settle();
     EXPECT(ui().picker_open());
-    EXPECT(shows("Status: Paused")); // opening it pauses
-    const std::uint64_t at = shown_tick();
+    EXPECT(state_is("Paused")); // opening it pauses
+    const std::uint64_t at = shown_step();
     click("Cancel");
     co_await frames(10);
     EXPECT(!ui().picker_open());
-    EXPECT(shows("Status: Paused")); // and closing it does not play
-    EXPECT(shown_tick() == at);
+    EXPECT(state_is("Paused")); // and closing it does not play
+    EXPECT(shown_step() == at);
 
     // A bad file: the reason is in the picker, and the run is as it was.
     ui().request("no/such/file.scn");
@@ -819,12 +1129,12 @@ Script replacing_a_run()
     key(ImGuiKey_Escape);
     co_await settle();
     EXPECT(!ui().picker_open());
-    EXPECT(shown_tick() == at);
-    EXPECT(shows("inclined_orbits.scn (nbody3d)"));
+    EXPECT(shown_step() == at);
+    EXPECT(shows("Inclined orbits Gravity inclined_orbits.scn"));
 
     // A good one asks first, and the safe answer has the focus.
     const std::string question =
-        "Load box_stack.scn and discard the current run at tick " + std::to_string(at) + "?";
+        "Load Box stack and discard the current run at step " + std::to_string(at) + "?";
     ui().request(scenario_dir + "/box_stack.scn");
     co_await settle();
     EXPECT(shows(question));
@@ -832,21 +1142,21 @@ Script replacing_a_run()
     key(ImGuiKey_Enter);
     co_await settle();
     EXPECT(!shows(question));
-    EXPECT(shown_tick() == at);
+    EXPECT(shown_step() == at);
     ui().request(scenario_dir + "/box_stack.scn");
     co_await settle();
     key(ImGuiKey_Escape);
     co_await settle();
     EXPECT(!shows(question));
-    EXPECT(shows("inclined_orbits.scn (nbody3d)"));
+    EXPECT(shows("Inclined orbits Gravity inclined_orbits.scn"));
     ui().select(Entity{EntityKind::Body, 2});
     ui().request(scenario_dir + "/box_stack.scn");
     co_await settle();
     click("Load scenario");
     co_await frames(6);
-    EXPECT(shows("box_stack.scn (rigid3d)"));
-    EXPECT(shows("Status: Ready"));
-    EXPECT(shows("Speed 1x"));
+    EXPECT(shows("Box stack Rigid bodies box_stack.scn"));
+    EXPECT(state_is("Ready"));
+    EXPECT((shown_speed() == "1x"));
     EXPECT(!ui().selection());
     EXPECT(focused() == "Play");
 
@@ -855,14 +1165,10 @@ Script replacing_a_run()
     click("Scenarios");
     co_await settle();
     EXPECT(ui().picker_open());
-    type("helix");
-    co_await settle();
-    key(ImGuiKey_Tab);
-    key(ImGuiKey_Tab);
-    key(ImGuiKey_DownArrow);
+    type("helix"); // the first that fits is chosen, and Enter loads it at once
     key(ImGuiKey_Enter);
     co_await settle();
-    EXPECT(shows("Load magnetic_helix.scn and discard the current run at tick 1?"));
+    EXPECT(shows("Load Magnetic helix and discard the current run at step 1?"));
     EXPECT(focused() == "Cancel");
     key(ImGuiKey_Escape); // only the question
     co_await settle();
@@ -873,7 +1179,7 @@ Script replacing_a_run()
     EXPECT(ui().picker().waiting() != nullptr);
     click("Load scenario"); // the question's own, which is on top
     co_await frames(6);
-    EXPECT(shows("magnetic_helix.scn (charges3d)"));
+    EXPECT(shows("Magnetic helix Charges magnetic_helix.scn"));
 }
 
 // Files from outside: the system's dialog, the path field, and the mouse.
@@ -887,10 +1193,10 @@ Script opening_files()
     EXPECT(ui().picker_open() == false);
     fake.dialog = viewer::FileDialogResult::Chosen;
     fake.dialog_path = scenario_dir + "/spring_tetrahedron.scn";
-    click("Open file...");
+    click("Open...");
     co_await frames(6);
     EXPECT(fake.dialogs == 2);
-    EXPECT(shows("spring_tetrahedron.scn (springs3d)"));
+    EXPECT(shows("Spring tetrahedron Springs spring_tetrahedron.scn"));
 
     fake.dialog = viewer::FileDialogResult::Unavailable;
     key(ImGuiMod_Ctrl | ImGuiKey_O);
@@ -902,7 +1208,7 @@ Script opening_files()
     key(ImGuiKey_N);
     key(ImGuiKey_Space);
     co_await settle();
-    EXPECT(shown_tick() == 0);
+    EXPECT(shown_step() == 0);
     key(ImGuiKey_Escape); // from inside the field
     co_await settle();
     EXPECT(!ui().path_open());
@@ -912,18 +1218,18 @@ Script opening_files()
     type("\"" + scenario_dir + "/magnetic_helix.scn\" ");
     key(ImGuiKey_Enter);
     co_await frames(6);
-    EXPECT(shows("magnetic_helix.scn (charges3d)"));
+    EXPECT(shows("Magnetic helix Charges magnetic_helix.scn"));
 
     fake.dropped = {scenario_dir + "/box_stack.scn", scenario_dir + "/two_body.scn"};
     co_await settle();
     EXPECT(shows("Drop one scenario file at a time."));
-    EXPECT(shows("magnetic_helix.scn (charges3d)"));
+    EXPECT(shows("Magnetic helix Charges magnetic_helix.scn"));
     fake.dropped = {scenario_dir + "/two_body.scn"};
     co_await settle();
     EXPECT(shows("This is a 2D scenario (type nbody)."));
     fake.dropped = {scenario_dir + "/box_stack.scn"};
     co_await frames(6);
-    EXPECT(shows("box_stack.scn (rigid3d)"));
+    EXPECT(shows("Box stack Rigid bodies box_stack.scn"));
     EXPECT(!ui().picker_open());
 }
 
@@ -934,7 +1240,7 @@ Script nothing_to_offer()
     co_await settle();
     EXPECT(ui().picker_open());
     EXPECT(shows("Error: missing.scn could not be loaded"));
-    EXPECT(shows("No scenario templates were found in "));
+    EXPECT(shows("No scenario files were found in "));
     EXPECT(shows("No scenario loaded. Choose a scenario to begin."));
     key(ImGuiKey_Escape);
     co_await settle();
@@ -972,11 +1278,10 @@ Script keyboard_everywhere()
         return std::find(seen.begin(), seen.end(), label) - seen.begin();
     };
     const auto last = static_cast<std::ptrdiff_t>(seen.size());
-    const std::vector<std::string> order{"Scenarios", "Open file...", "View",      "Help",
-                                         "Play",      "Step",         "Reset",     "-",
-                                         "+",         "Refit",        "Auto-fit",  "Trails",
-                                         "Inspector", "Scenario",     "Checks",    "Readouts",
-                                         "Plots",     "Collapse"};
+    const std::vector<std::string> order{
+        "Scenarios", "Open...",   "View", "Help",      "Play",     "Step",      "Reset",
+        "-",         "+",         "Fit",  "Look from", "Auto-fit", "Trails",    "Inspector",
+        "Scenario",  "Copy",      "plot", "Collapse"};
     // Play has the focus after a load, so the walk starts behind it.
     for (const std::string& label : order)
     {
@@ -986,9 +1291,10 @@ Script keyboard_everywhere()
         }
         EXPECT(place(label) != last);
     }
-    EXPECT(place("Refit") < place("Inspector"));
-    EXPECT(place("Inspector") < place("Readouts"));
-    EXPECT(shown_tick() == 0); // walking around presses nothing
+    EXPECT(place("Fit") < place("Inspector"));
+    EXPECT(place("Inspector") < place("Copy"));
+    EXPECT(place("Copy") < place("plot"));
+    EXPECT(shown_step() == 0); // walking around presses nothing
 
     // F6 goes round the panels and back.
     click("Scenarios");
@@ -1002,7 +1308,7 @@ Script keyboard_everywhere()
     // In the 3D view: the arrows step and move the camera, not the focus.
     key(ImGuiKey_RightArrow);
     co_await settle();
-    EXPECT(shown_tick() == 1);
+    EXPECT(shown_step() == 1);
     const double near = eye_distance();
     key(ImGuiKey_PageDown);
     co_await settle();
@@ -1012,7 +1318,7 @@ Script keyboard_everywhere()
     const viewer::CameraSetup before = fake.camera;
     key(ImGuiMod_Ctrl | ImGuiKey_LeftArrow);
     co_await settle();
-    EXPECT(shown_tick() == 1);
+    EXPECT(shown_step() == 1);
     EXPECT(std::abs(before.position[2] - fake.camera.position[2]) < 1e-4);
     const float* a = before.position;
     const float* b = fake.camera.position;
@@ -1023,16 +1329,16 @@ Script keyboard_everywhere()
     EXPECT(std::abs(turned - 5.0) < 0.01);
     key(ImGuiKey_Space);
     co_await settle();
-    EXPECT(shows("Status: Running"));
+    EXPECT(state_is("Running"));
     key(ImGuiKey_Space);
     co_await settle();
-    EXPECT(shows("Status: Paused"));
+    EXPECT(state_is("Paused"));
     key(ImGuiKey_F6);
     co_await settle();
     EXPECT(focused() == "Inspector");
     key(ImGuiKey_F6);
     co_await settle();
-    EXPECT(focused() == "Readouts");
+    EXPECT(focused() == "Copy");
     key(ImGuiKey_F6);
     co_await settle();
     EXPECT(focused() == "Scenarios");
@@ -1042,23 +1348,20 @@ Script keyboard_everywhere()
     EXPECT(focused() == "Scenarios");
     key(ImGuiMod_Shift | ImGuiKey_Tab);
     co_await settle();
-    EXPECT(focused() != "Scenarios" && focused() != "Open file...");
+    EXPECT(focused() != "Scenarios" && focused() != "Open...");
     key(ImGuiKey_Tab);
     co_await settle();
     EXPECT(focused() == "Scenarios");
     key(ImGuiMod_Shift | ImGuiKey_F6);
     co_await settle();
-    EXPECT(focused() == "Readouts");
-    // Arrows move between tabs.
-    key(ImGuiKey_RightArrow);
-    co_await settle();
-    EXPECT(focused() == "Plots");
-    key(ImGuiKey_Enter);
-    co_await settle();
-    EXPECT(shows("Latest: "));
-    // Folding the panel away and back keeps the focus on the control.
-    key(ImGuiKey_RightArrow);
-    co_await settle();
+    EXPECT(focused() == "Copy");
+    // Folding the panel away and back keeps the focus on the control, though it
+    // stands in another place each time.
+    for (int i = 0; i < 20 && focused() != "Collapse"; ++i)
+    {
+        key(ImGuiKey_Tab);
+        co_await settle();
+    }
     EXPECT(focused() == "Collapse");
     key(ImGuiKey_Enter);
     co_await settle();
@@ -1068,9 +1371,26 @@ Script keyboard_everywhere()
     co_await settle();
     EXPECT(ui().layout().bottom_open);
     EXPECT(focused() == "Collapse");
+    // Where the readouts and the plot have no room beside each other they are
+    // tabs, and the arrows move between those.
+    fake.width = 1100.0F;
+    co_await settle();
+    key(ImGuiMod_Shift | ImGuiKey_F6);
+    key(ImGuiKey_F6);
+    co_await settle();
+    EXPECT(focused() == "Readouts");
+    key(ImGuiKey_RightArrow);
+    co_await settle();
+    EXPECT(focused() == "Plot");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(shows("Latest: "));
+    key(ImGuiKey_RightArrow);
+    co_await settle();
+    EXPECT(focused() == "Collapse");
     key(ImGuiKey_LeftArrow);
     co_await settle();
-    EXPECT(focused() == "Plots");
+    EXPECT(focused() == "Plot");
     EXPECT(ui().trails());
     key(ImGuiKey_T);
     co_await settle();
@@ -1081,15 +1401,26 @@ Script keyboard_everywhere()
     key(ImGuiKey_F1);
     co_await settle();
     EXPECT(ui().help_open());
-    EXPECT(shows("Double and halve the playback speed"));
-    const std::uint64_t at = shown_tick();
+    EXPECT(shows("Half and twice the playback speed"));
+    const std::uint64_t at = shown_step();
+    EXPECT(scrolled("help text") == 0.0F); // the keys move the text
+    key(ImGuiKey_DownArrow);
+    co_await settle();
+    const float one = scrolled("help text");
+    EXPECT(one > 0.0F);
+    key(ImGuiKey_PageDown);
+    co_await settle();
+    EXPECT(scrolled("help text") > 2.0F * one);
+    key(ImGuiKey_End);
+    co_await settle();
+    EXPECT(scrolled("help text") == 1.0F);
     key(ImGuiKey_N); // not while a dialog is open
     co_await settle();
-    EXPECT(shown_tick() == at);
+    EXPECT(shown_step() == at);
     key(ImGuiKey_Escape);
     co_await settle();
     EXPECT(!ui().help_open());
-    EXPECT(focused() == "Plots");
+    EXPECT(focused() == "Plot");
 }
 
 // The direction from what the camera looks at to the camera, in degrees.
@@ -1147,7 +1478,7 @@ Script camera_by_mouse()
     EXPECT(!ui().selection());
 
     // Refit brings it back; Auto-fit is a switch.
-    click("Refit");
+    click("Fit");
     co_await settle();
     EXPECT(std::hypot(fake.drawn[0] - before[0], fake.drawn[1] - before[1]) < 1e-4 * far);
     const bool fitting = shows("[x] Auto-fit");
@@ -1172,20 +1503,21 @@ Script space_on_a_control()
     key(ImGuiKey_Space);
     co_await frames(5);
     EXPECT(!ui().trails());
-    EXPECT(shows("Status: Ready"));
-    EXPECT(shown_tick() == 0);
+    EXPECT(state_is("Ready"));
+    EXPECT(shown_step() == 0);
     // Keys that are text in a field are nothing else.
-    const viewer::Rect left = ui().layout().left;
-    click_at(left.x + 60, left.y + 8 + 16 + 6 + 16);
+    click("Scenario");
+    co_await settle();
+    click("##Fixed timestep ");
     for (const ImGuiKey k : {ImGuiKey_N, ImGuiKey_T, ImGuiKey_RightBracket})
     {
         key(k);
     }
     type("2");
     co_await settle();
-    EXPECT(shown_tick() == 0);
+    EXPECT(shown_step() == 0);
     EXPECT(!ui().trails());
-    EXPECT(shows("Speed 1x"));
+    EXPECT((shown_speed() == "1x"));
 }
 
 // A file that arrives while a dialog is open or the run plays: one dialog at a
@@ -1200,10 +1532,10 @@ Script arriving_files()
     fake.dropped = {scenario_dir + "/box_stack.scn"};
     co_await settle();
     EXPECT(!ui().help_open());
-    EXPECT(shows("discard the current run at tick 1?"));
+    EXPECT(shows("discard the current run at step 1?"));
     click("Load scenario");
     co_await frames(6);
-    EXPECT(shows("box_stack.scn (rigid3d)"));
+    EXPECT(shows("Box stack Rigid bodies box_stack.scn"));
 
     // Over the path field.
     click("Step");
@@ -1215,38 +1547,38 @@ Script arriving_files()
     EXPECT(!ui().path_open());
     click("Load scenario");
     co_await frames(6);
-    EXPECT(shows("inclined_orbits.scn (nbody3d)"));
+    EXPECT(shows("Inclined orbits Gravity inclined_orbits.scn"));
 
-    // While it plays: the question names a tick that stands still.
+    // While it plays: the question names a step that stands still.
     click("Play");
     co_await frames(10);
     fake.dropped = {scenario_dir + "/box_stack.scn"};
     co_await settle();
-    EXPECT(shows("Status: Paused"));
+    EXPECT(state_is("Paused"));
     const std::string question =
-        "discard the current run at tick " + std::to_string(shown_tick()) + "?";
+        "discard the current run at step " + std::to_string(shown_step()) + "?";
     co_await frames(5);
     EXPECT(shows(question));
     click("Cancel");
     co_await settle();
     click("Play");
     co_await frames(10);
-    EXPECT(shows("Status: Running"));
+    EXPECT(state_is("Running"));
     // Several at once are refused, and that pauses it too.
     fake.dropped = {scenario_dir + "/box_stack.scn", scenario_dir + "/box_drop.scn"};
     co_await settle();
     EXPECT(shows("Drop one scenario file at a time."));
-    EXPECT(shows("Status: Paused"));
+    EXPECT(state_is("Paused"));
     key(ImGuiKey_Escape);
     co_await settle();
     click("Play");
     co_await frames(10);
-    EXPECT(shows("Status: Running"));
+    EXPECT(state_is("Running"));
     // And one that cannot be loaded opens the picker over a paused run.
     fake.dropped = {scenario_dir + "/two_body.scn"};
     co_await settle();
     EXPECT(ui().picker_open());
-    EXPECT(shows("Status: Paused"));
+    EXPECT(state_is("Paused"));
     key(ImGuiKey_Escape);
     co_await settle();
 
@@ -1284,12 +1616,11 @@ Script reading_a_plot()
     {
         key(ImGuiKey_N);
     }
-    click("Plots");
     co_await settle();
     EXPECT(shows("{ Total energy }"));
-    EXPECT(shows("at tick 4"));
+    EXPECT(shows("at step 4"));
     const ImRect first = *find("plot"); // the choice of the quantity is right above it
-    click_at(first.Min.x + 150.0F, first.Min.y - 20.0F);
+    click_at(first.Min.x + 150.0F, first.Min.y - 36.0F);
     co_await settle();
     click("Kinetic energy");
     co_await settle();
@@ -1303,27 +1634,34 @@ Script reading_a_plot()
         co_await settle();
     }
     EXPECT(focused() == "plot");
-    EXPECT(shows("Tick 4, time 0.04: "));
+    EXPECT(shows("Step 4, time 0.04: "));
     key(ImGuiKey_LeftArrow);
     co_await settle();
-    EXPECT(shows("Tick 3, time 0.03: "));
-    EXPECT(shown_tick() == 4);
+    EXPECT(shows("Step 3, time 0.03: "));
+    EXPECT(shown_step() == 4);
     key(ImGuiKey_Home);
     key(ImGuiKey_LeftArrow); // the first
     co_await settle();
-    EXPECT(shows("Tick 0, time 0: "));
+    EXPECT(shows("Step 0, time 0: "));
     key(ImGuiKey_RightArrow);
     co_await settle();
-    EXPECT(shows("Tick 1, time 0.01: "));
+    EXPECT(shows("Step 1, time 0.01: "));
     key(ImGuiKey_End);
     co_await settle();
-    EXPECT(shows("Tick 4, time 0.04: "));
+    EXPECT(shows("Step 4, time 0.04: "));
 
     // The words are inside the window, at the last sample too.
     EXPECT(tooltip_inside());
     fake.width = 500.0F;
     co_await settle();
-    EXPECT(shows("Tick 4, time 0.04: "));
+    click("Plot");
+    co_await settle();
+    for (int i = 0; i < 40 && focused() != "plot"; ++i)
+    {
+        key(ImGuiKey_Tab);
+        co_await settle();
+    }
+    EXPECT(shows("Step 4, time 0.04: "));
     EXPECT(tooltip_inside());
     fake.width = 1280.0F;
     co_await settle();
@@ -1333,13 +1671,13 @@ Script reading_a_plot()
     const ImRect plot = *find("plot");
     click_at(plot.GetCenter().x, plot.GetCenter().y);
     co_await settle();
-    EXPECT(shows("Tick 2, time 0.02: "));
+    EXPECT(shows("Step 2, time 0.02: "));
     mouse_to(plot.Min.x + 90.0F, plot.GetCenter().y);
     co_await settle();
-    EXPECT(shows("Tick 0, time 0: "));
+    EXPECT(shows("Step 0, time 0: "));
     key(ImGuiKey_LeftArrow);
     co_await settle();
-    EXPECT(shows("Tick 3, time 0.03: "));
+    EXPECT(shows("Step 3, time 0.03: "));
 
     // Another scenario starts at its own latest sample.
     ui().request(scenario_dir + "/magnetic_helix.scn");
@@ -1356,23 +1694,23 @@ Script reading_a_plot()
         key(ImGuiKey_Tab);
         co_await settle();
     }
-    EXPECT(shows("Tick 9, time "));
+    EXPECT(shows("Step 9, time "));
     key(ImGuiKey_N); // and stays on the latest, until an arrow key leaves it
     co_await settle();
-    EXPECT(shows("Tick 10, time "));
+    EXPECT(shows("Step 10, time "));
     key(ImGuiKey_LeftArrow);
     key(ImGuiKey_N);
     co_await settle();
-    EXPECT(shows("Tick 9, time "));
+    EXPECT(shows("Step 9, time "));
     // The setting for single keys stands in the help as well.
     key(ImGuiKey_F1);
     co_await settle();
-    click("Single-key shortcuts (Space, N, R, ], [, F, A, T)");
+    click("Single-key shortcuts (the ones above)");
     co_await settle();
     EXPECT(!ui().single_keys());
 }
 
-// What the inspector copies: the object, the tick and its values.
+// What the inspector copies: the object, the step and its values.
 Script copying_an_object()
 {
     co_await settle();
@@ -1381,9 +1719,9 @@ Script copying_an_object()
     co_await settle();
     click("Collapse"); // leaves the inspector's button as the only one
     co_await settle();
-    click("Copy values");
+    click("Copy");
     co_await settle();
-    EXPECT(clipboard.find("Body 1, tick 1\n") == 0);
+    EXPECT(clipboard.find("Body 1, step 1\n") == 0);
     EXPECT(clipboard.find("Position (world)") != std::string::npos);
     EXPECT(clipboard.find("Total energy") == std::string::npos);
 }
@@ -1393,11 +1731,11 @@ Script warnings()
 {
     co_await settle();
     EXPECT(shows("Warning: "));
-    EXPECT(shows(" drawing items left out, because their values are not finite"));
-    EXPECT(!shows("Behind"));
+    EXPECT(shows(" drawing items are left out, because their values are not finite"));
+    EXPECT(!shows("Running behind"));
     click("Play");
     co_await frames(3);
-    EXPECT(shows("Behind: playback is slower than requested"));
+    EXPECT(state_is("Running behind"));
 }
 
 // Turning the single keys off leaves every function, and only the keys go.
@@ -1417,9 +1755,9 @@ Script without_single_keys()
         key(k);
     }
     co_await settle();
-    EXPECT(shown_tick() == 0);
-    EXPECT(shows("Status: Ready"));
-    EXPECT(shows("Speed 1x"));
+    EXPECT(shown_step() == 0);
+    EXPECT(state_is("Ready"));
+    EXPECT((shown_speed() == "1x"));
     EXPECT(ui().trails());
     key(ImGuiMod_Ctrl | ImGuiKey_Equal);
     co_await settle();
@@ -1466,7 +1804,7 @@ Script scaling()
     // Every control is big enough to hit.
     for (const Item& item : fake.items)
     {
-        if (item.label == "Play" || item.label == "Auto-fit" || item.label == "Plots" ||
+        if (item.label == "Play" || item.label == "Auto-fit" || item.label == "Collapse" ||
             item.label == "-")
         {
             EXPECT(item.rect.GetHeight() >= 32.0F && item.rect.GetWidth() >= 24.0F);
@@ -1482,10 +1820,14 @@ Script small_windows()
     co_await settle();
     EXPECT(ui().layout().objects_in_right);
     EXPECT(!ui().layout().bottom_open);
-    EXPECT(!shows("Values at tick"));
+    EXPECT(!shows("at step"));
     click("Objects");
     co_await settle();
-    EXPECT(shows("Filter by index"));
+    EXPECT(ui().layout().left.empty());
+    const viewer::Rect panel = ui().layout().right;
+    click_at(panel.x + 60.0F, panel.y + 8 + 32 + 6 + 26 + 13); // tabs, heading, first row
+    co_await settle();
+    EXPECT(ui().selection() == (std::optional<Entity>{Entity{EntityKind::Body, 0}}));
     // No room at all to open the panel in: no control that would do nothing.
     fake.height = 200.0F;
     co_await settle();
@@ -1495,15 +1837,15 @@ Script small_windows()
     click("Expand");
     co_await settle();
     EXPECT(ui().layout().bottom_open);
-    EXPECT(shows("Values at tick 0"));
+    EXPECT(shows("at step 0"));
     // The run bar wraps, so every control of it is inside the window.
     const std::array widths{1280.0F, 800.0F, 640.0F, 480.0F, 360.0F};
     for (const float width : widths)
     {
         fake.width = width;
         co_await frames(4);
-        for (const char* label : {"Scenarios", "Open file...", "View", "Help", "Play", "Pause",
-                                  "Step", "Reset", "-", "+"})
+        for (const char* label :
+             {"Scenarios", "Open...", "View", "Help", "Play", "Step", "Reset", "-", "+"})
         {
             const std::optional<ImRect> rect = find(label);
             EXPECT(rect.has_value());
@@ -1519,7 +1861,7 @@ Script small_windows()
         fake.height = h;
         co_await frames(4);
     }
-    EXPECT(shows("Status: Ready"));
+    EXPECT(state_is("Ready"));
     // Panels can be hidden, and dragged to another size.
     click("View");
     co_await settle();
@@ -1560,19 +1902,20 @@ Script failing_step()
     ui().select(Entity{EntityKind::Body, 1});
     co_await settle();
     click("Play");
-    for (int i = 0; i < 400 && !shows("Status: Failed"); ++i)
+    for (int i = 0; i < 400 && !state_is("Failed"); ++i)
     {
         co_await settle();
     }
-    EXPECT(shows("Status: Failed"));
-    const std::string tick = std::to_string(shown_tick());
-    EXPECT(shows("Step " + std::to_string(shown_tick() + 1) + " failed: Invalid state. "
-                 "Showing the last successful state at tick " + tick + "."));
-    EXPECT(shows("Values at tick " + tick));
+    EXPECT(state_is("Failed"));
+    const std::string step = std::to_string(shown_step());
+    EXPECT(shows("Error: step " + std::to_string(shown_step() + 1) +
+                 " failed: Invalid state. The view shows step " + step +
+                 ", the last one that succeeded. Reset starts again."));
+    EXPECT(shows("at step " + step));
     EXPECT(ui().selection()->index == 1);
     click("Reset");
     co_await settle();
-    EXPECT(shows("Status: Ready"));
+    EXPECT(state_is("Ready"));
 }
 
 // Values can be read and copied, and a file can be read again.
@@ -1587,12 +1930,11 @@ Script scenario_tab()
     click("Copy run details");
     co_await settle();
     EXPECT(clipboard.find("hard_sphere_gas.scn") != std::string::npos);
-    click("Checks");
-    co_await settle();
-    EXPECT(shows("Scenario checks are not evaluated by the viewer. Template checks run in the "
-                 "scenario tests."));
+    // A range is a minimum and a maximum beside each other.
+    EXPECT(find("##Box min_x")->Min.y == find("##Box max_x")->Min.y);
+    EXPECT(find("##Box min_y")->Min.y > find("##Box min_x")->Max.y);
+    EXPECT(shows("min X"));
     EXPECT(shows("Not available before the first step"));
-    EXPECT(shows("min_x"));
     click("Step");
     co_await settle();
     EXPECT(!shows("Not available before the first step"));
@@ -1600,10 +1942,10 @@ Script scenario_tab()
     co_await settle();
     click("Reload file");
     co_await settle();
-    EXPECT(shows("discard the current run at tick 1?"));
+    EXPECT(shows("discard the current run at step 1?"));
     click("Load scenario");
     co_await frames(6);
-    EXPECT(shown_tick() == 0);
+    EXPECT(shown_step() == 0);
 }
 
 // Empties a field and types into it.
@@ -1620,22 +1962,23 @@ void fill_in(const std::string& id, const std::string& text)
 Script editing_settings()
 {
     co_await settle();
-    const std::string title = "magnetic_helix.scn (charges3d)";
-    const std::string end = "Tick 0 / 2000";
+    const std::string title = "Magnetic helix Charges magnetic_helix.scn";
+    const std::string changed = "Magnetic helix Modified from file Charges magnetic_helix.scn";
+    const std::string end = "Step 0 of 2000";
     fake.width = 1280.0F;
     fake.height = 1400.0F; // the whole form fits
     ui().select(Entity{EntityKind::Body, 0});
     key(ImGuiKey_RightBracket);
     click("Scenario");
     co_await settle();
-    EXPECT(shows("These are the values of the file."));
-    EXPECT(shows("Coulomb constant, M L^3 / (Q^2 T^2)"));
+    EXPECT(shows("As in the file"));
+    EXPECT(shows("Coulomb constant M L^3 / (Q^2 T^2)"));
     EXPECT(!shows("Modified from file"));
     click("Step");
     click("Apply and restart"); // nothing to apply
     click("Revert to file");
     co_await settle();
-    EXPECT(shows("Tick 1 / 2000"));
+    EXPECT(shows("Step 1 of 2000"));
     click("Reset");
     co_await settle();
     EXPECT(shows(end));
@@ -1648,12 +1991,13 @@ Script editing_settings()
     fill_in("##Steps ", "50");
     co_await settle();
     EXPECT(find("##Magnetic field (world) Z")->Min.y == place); // typing moves nothing
-    EXPECT(shows("Status: Running"));
-    EXPECT(shows("Not applied yet."));
-    EXPECT(shows("In this run:\n2000"));
-    EXPECT(shows(" / 2000"));
+    EXPECT(state_is("Running"));
+    EXPECT(shows("1 change, not applied"));
+    EXPECT(shows("In this run: 2000"));
+    EXPECT(shows(" of 2000"));
     fill_in("##Magnetic field (world) Z", "0.5");
     co_await settle();
+    EXPECT(shows("2 changes, not applied"));
     key(ImGuiKey_F6); // from the form to the 3D view
     key(ImGuiKey_F6);
     key(ImGuiKey_F6);
@@ -1663,15 +2007,14 @@ Script editing_settings()
     const double turned = azimuth();
     click("Apply and restart");
     co_await frames(4);
-    EXPECT(shows("Tick 0 / 50"));
-    EXPECT(shows("Status: Ready"));
-    EXPECT(shows(title + " - Modified from file"));
-    EXPECT(shows("|  Modified from file"));
-    EXPECT(shows("This run has other values than the file."));
-    EXPECT(shows("In the file:\n2000"));
+    EXPECT(shows("Step 0 of 50"));
+    EXPECT(state_is("Ready"));
+    EXPECT(shows(changed));
+    EXPECT(shows("Changed from the file"));
+    EXPECT(shows("In the file: 2000"));
     EXPECT(!shows("In this run"));
     EXPECT(focused() == "Play");
-    EXPECT(shows("Speed 2x")); // all of the view is as it was
+    EXPECT((shown_speed() == "2x")); // all of the view is as it was
     EXPECT(ui().selection() == (std::optional<Entity>{Entity{EntityKind::Body, 0}}));
     EXPECT(std::abs(azimuth() - turned) < 1e-3);
     click("Copy run details");
@@ -1683,11 +2026,11 @@ Script editing_settings()
     // A reset starts the applied run again, not the file's.
     key(ImGuiKey_Space);
     co_await frames(20);
-    EXPECT(shown_tick() == 50);
+    EXPECT(shown_step() == 50);
     click("Reset");
     co_await settle();
-    EXPECT(shows("Tick 0 / 50"));
-    EXPECT(shows(title + " - Modified from file"));
+    EXPECT(shows("Step 0 of 50"));
+    EXPECT(shows(changed));
 
     // Refused: the run is not touched, and the field at fault has the focus.
     click("Step");
@@ -1699,7 +2042,7 @@ Script editing_settings()
     EXPECT(shows("Error: Fixed timestep must be more than 0."));
     EXPECT(shows("Error: Softening length must be 0 or more, and below about 1.3e154."));
     EXPECT(focused() == "##Fixed timestep ");
-    EXPECT(shows("Tick 1 / 50"));
+    EXPECT(shows("Step 1 of 50"));
     const float at = find("##Fixed timestep ")->Min.y;
     key(ImGuiMod_Ctrl | ImGuiKey_A);
     type("0.01");
@@ -1715,18 +2058,18 @@ Script editing_settings()
     co_await settle();
     EXPECT(shows("Error: not applied. scenario would print more than 100000 reports (raise "
                  "output_every)."));
-    EXPECT(shows("Tick 1 / 50"));
+    EXPECT(shows("Step 1 of 50"));
 
-    // Another scenario would lose the changes, also at tick 0, and says so.
+    // Another scenario would lose the changes, also at step 0, and says so.
     click("Reload file");
     co_await settle();
-    EXPECT(shows("Load magnetic_helix.scn and discard the current run at tick 1 and the changed "
+    EXPECT(shows("Load Magnetic helix and discard the current run at step 1 and the changed "
                  "settings?"));
     click("Cancel");
     click("Reset");
     click("Reload file");
     co_await settle();
-    EXPECT(shows("Load magnetic_helix.scn and discard the changed settings?"));
+    EXPECT(shows("Load Magnetic helix and discard the changed settings?"));
     click("Cancel");
     co_await settle();
 
@@ -1738,20 +2081,16 @@ Script editing_settings()
     fill_in("##Electric field (world) X", "2");
     co_await settle();
     EXPECT(shows("17 M L^2 / T^2"));
-    click("Apply and restart"); // at tick 0, from tick 0
+    click("Apply and restart"); // at step 0, from step 0
     co_await frames(4);
-    EXPECT(shows("Tick 0 / 60"));
+    EXPECT(shows("Step 0 of 60"));
     EXPECT(shows("11 M L^2 / T^2")); // less 2 for each L along X: the values are new
     click("Scenarios");
     co_await settle();
     type("orbits");
-    co_await settle();
-    key(ImGuiKey_Tab);
-    key(ImGuiKey_Tab);
-    key(ImGuiKey_DownArrow);
     key(ImGuiKey_Enter);
     co_await settle();
-    EXPECT(shows("Load inclined_orbits.scn and discard the changed settings?"));
+    EXPECT(shows("Load Inclined orbits and discard the changed settings?"));
     key(ImGuiKey_Escape);
     key(ImGuiKey_Escape);
     co_await settle();
@@ -1761,13 +2100,13 @@ Script editing_settings()
     click("Revert to file");
     co_await settle();
     EXPECT(!shows("Error"));
-    EXPECT(shows("In this run:\n60"));
-    EXPECT(shows(title + " - Modified from file"));
+    EXPECT(shows("In this run: 60"));
+    EXPECT(shows(changed));
     click("Apply and restart");
     co_await frames(4);
     EXPECT(shows(end));
     EXPECT(!shows("Modified from file"));
-    EXPECT(shows("These are the values of the file."));
+    EXPECT(shows("As in the file"));
     // With nothing changed nothing is asked.
     click("Reload file");
     co_await frames(6);
@@ -1782,9 +2121,9 @@ Script editing_settings()
     EXPECT(shows("and discard the changed settings?"));
     click("Load scenario");
     co_await frames(6);
-    EXPECT(shows("inclined_orbits.scn (nbody3d)"));
-    EXPECT(shows("Tick 0 / 12000"));
-    EXPECT(shows("These are the values of the file."));
+    EXPECT(shows("Inclined orbits Gravity inclined_orbits.scn"));
+    EXPECT(shows("Step 0 of 12000"));
+    EXPECT(shows("As in the file"));
 
     // Nor is the text of a field that was being edited.
     click("##Steps ");
@@ -1793,7 +2132,7 @@ Script editing_settings()
     co_await frames(6);
     EXPECT(shows(title));
     EXPECT(shows("{ 2000 }"));
-    EXPECT(shows("These are the values of the file."));
+    EXPECT(shows("As in the file"));
 }
 
 // In a narrow panel the note goes below its field, and a limit on the command
@@ -1813,8 +2152,24 @@ Script narrow_settings()
     EXPECT(ui().layout().right.w == 240.0F);
     fill_in("##Gravity (world) X", "0.25");
     co_await settle();
-    EXPECT(shows("In this run: 0\n"));
+    EXPECT(shows("In this run: 0, 0, 0"));
     EXPECT(find("##Gravity (world) X")->Max.x <= 1280.0F);
+    // An edit that is out of sight is still named, and the numbers of an object
+    // stand under each other where three do not fit on a line.
+    EXPECT(!shows("Settings not applied"));
+    ui().select(Entity{EntityKind::Body, 0});
+    click("Inspector");
+    co_await settle();
+    EXPECT(shows("Settings not applied"));
+    EXPECT(shows("X -3\nY -3\nZ "));
+    for (const float width : std::array{800.0F, 640.0F, 480.0F, 1280.0F})
+    {
+        fake.width = width;
+        co_await frames(4);
+        EXPECT(shows("Settings not applied"));
+    }
+    click("Scenario");
+    co_await settle();
     click("##Seed ");
     key(ImGuiMod_Ctrl | ImGuiKey_A);
     type("18446744073709551615");
@@ -1822,7 +2177,7 @@ Script narrow_settings()
     click("Apply and restart");
     co_await frames(4);
     EXPECT(shows("Modified from file"));
-    EXPECT(shows("Tick 0 / 7"));
+    EXPECT(shows("Step 0 of 7"));
     click("##Seed ");
     key(ImGuiMod_Ctrl | ImGuiKey_A);
     type("3");
@@ -1865,7 +2220,7 @@ Script a_changed_run()
     EXPECT(shows("Seed: 18446744073709551615"));
     EXPECT(focused() == "Play");
     key(ImGuiKey_Space);
-    while (!shows("Status: Finished"))
+    while (!state_is("Finished"))
     {
         EXPECT(fake.program->frames < 5000);
         co_await settle();
@@ -1896,7 +2251,22 @@ int main()
     viewer::Options short_run = with_file("inclined_orbits.scn", false);
     short_run.stop_at = 200;
     good = run("command_line_plays", command_line_plays(), short_run) && good;
+    good = run("ending_under_the_focus", ending_under_the_focus(),
+               [] {
+                   viewer::Options options = with_file("inclined_orbits.scn");
+                   options.stop_at = 200;
+                   return options;
+               }()) &&
+           good;
+    good = run("rows_by_keyboard", rows_by_keyboard(), with_file("hard_sphere_gas.scn")) && good;
+    good = run("narrow_rows_by_keyboard", narrow_rows_by_keyboard(),
+               with_file("box_stack.scn")) && good;
+    good = run("reading_by_keyboard", reading_by_keyboard(), with_file("box_stack.scn")) && good;
+    good = run("folding_an_empty_panel", folding_an_empty_panel()) && good;
     good = run("selection", selection(), with_file("box_stack.scn")) && good;
+    good = run("finding_an_object", finding_an_object(), with_file("hard_sphere_gas.scn")) && good;
+    good = run("following", following(), with_file("box_drop.scn")) && good;
+    good = run("looking_from", looking_from(), with_file("box_stack.scn")) && good;
     good = run("replacing_a_run", replacing_a_run(), with_file("inclined_orbits.scn")) && good;
     good = run("opening_files", opening_files(), with_file("box_stack.scn")) && good;
     good = run("keyboard_everywhere", keyboard_everywhere(), with_file("inclined_orbits.scn")) &&

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -45,6 +46,12 @@ public:
         tick_ = run.tick();
         read_at_ = now;
         readouts_ = malloy::scenario::quantities(run.readout());
+        if (tick_ == 0)
+        {
+            start_ = readouts_;
+        }
+        changes_ = start_.empty() ? std::vector<std::string>{}
+                                  : malloy::scenario::changes(start_, readouts_);
         if constexpr (std::is_same_v<World, malloy::particles::ParticleWorld3D>)
         {
             walls_ = malloy::scenario::wall_impulses(run.world());
@@ -55,6 +62,9 @@ public:
 
     std::uint64_t tick() const { return tick_; }
     const Rows& readouts() const { return readouts_; }
+    // How far each readout is from its value at tick 0, in words; empty when
+    // tick 0 was never read.
+    const std::vector<std::string>& changes() const { return changes_; }
     const Rows& walls() const { return walls_; } // particles3d only
     const Rows& selected() const { return selected_; }
 
@@ -64,7 +74,9 @@ private:
     std::optional<Entity> selection_;
     std::uint64_t tick_{0};
     double read_at_{0.0};
+    Rows start_; // the readouts at tick 0
     Rows readouts_;
+    std::vector<std::string> changes_;
     Rows walls_;
     Rows selected_;
 };

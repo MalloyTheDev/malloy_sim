@@ -843,6 +843,10 @@ int test_bad_input()
         MALLOY_CHECK_FALSE(outline(broken, good, PickKind::Spring, 1).has_value());
         broken.spheres.push_back(Sphere{Vec3{0.0, 10.0, 0.0}, 2.0, 5, Role::Body});
         MALLOY_CHECK_TRUE(is(pick(broken, good, 0.0, 0.0), PickKind::Body, 5));
+        // Nor is a place that is not a number one to look at.
+        MALLOY_CHECK_EQ(body_center(broken, 0).has_value(), std::isfinite(bad));
+        MALLOY_CHECK_EQ(body_center(broken, 4).has_value(), std::isfinite(bad));
+        MALLOY_CHECK_TRUE(body_center(broken, 5).has_value());
     }
 
     // Finite, but off the end of the number line once projected: there is no
@@ -1133,6 +1137,27 @@ int test_labels()
 
 // --- 13. The axis marker ---------------------------------------------------------
 
+// The place of a body in each of the three ways a frame draws one, by its source
+// and not by its place in the list.
+int test_body_centers()
+{
+    Frame frame;
+    MALLOY_CHECK_FALSE(body_center(frame, 0).has_value());
+    frame.spheres.push_back(Sphere{Vec3{1, 2, 3}, 1.0, 7, Role::Body});
+    frame.boxes.push_back(make_box(Vec3{4, 5, 6}, Quat{}, Vec3{1, 1, 1}, 2));
+    frame.points.push_back(Point{Vec3{7, 8, 9}, 1.0, 4, Role::Mass});
+    frame.segments.push_back(Segment{Vec3{}, Vec3{1, 0, 0}, 0.0, 0, Role::Spring});
+    const auto at = [&frame](std::size_t source, const Vec3& place) {
+        const std::optional<Vec3> center = body_center(frame, source);
+        return center && malloy::math::distance(*center, place) == 0.0;
+    };
+    MALLOY_CHECK_TRUE(at(7, Vec3{1, 2, 3}));
+    MALLOY_CHECK_TRUE(at(2, Vec3{4, 5, 6}));
+    MALLOY_CHECK_TRUE(at(4, Vec3{7, 8, 9}));
+    MALLOY_CHECK_FALSE(body_center(frame, 0).has_value()); // a spring is no body
+    return 0;
+}
+
 int test_view_axes()
 {
     // Looking along +y: x is right, y goes away from the viewer, z is up.
@@ -1293,6 +1318,7 @@ int test_picking()
         {"outlines", test_outlines},
         {"clipped outlines", test_clipped_outlines},
         {"labels", test_labels},
+        {"body centers", test_body_centers},
         {"view axes", test_view_axes},
         {"templates", test_templates},
     };

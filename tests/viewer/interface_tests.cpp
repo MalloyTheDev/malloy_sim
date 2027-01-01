@@ -70,14 +70,14 @@ int run_layout()
     MALLOY_CHECK_FALSE(full.objects_in_right);
     MALLOY_CHECK_TRUE(full.bottom_open);
     MALLOY_CHECK_EQ(full.left.w, 200.0F);
-    MALLOY_CHECK_EQ(full.right.w, 320.0F);
-    MALLOY_CHECK_EQ(full.right.x, 960.0F);
-    MALLOY_CHECK_EQ(full.bottom.h, 180.0F);
-    MALLOY_CHECK_EQ(full.bottom.y, 508.0F); // 720 - 32 - 180
+    MALLOY_CHECK_EQ(full.right.w, 372.0F);
+    MALLOY_CHECK_EQ(full.right.x, 908.0F);
+    MALLOY_CHECK_EQ(full.bottom.h, 200.0F);
+    MALLOY_CHECK_EQ(full.bottom.y, 488.0F); // 720 - 32 - 200
     MALLOY_CHECK_EQ(full.view.x, 208.0F);
-    MALLOY_CHECK_EQ(full.view.w, 744.0F); // 1280 - 200 - 320 and two gaps of 8
+    MALLOY_CHECK_EQ(full.view.w, 692.0F); // 1280 - 200 - 372 and two gaps of 8
     MALLOY_CHECK_EQ(full.view.y, 86.0F);
-    MALLOY_CHECK_EQ(full.view.h, 414.0F); // 508 - 8 - 86
+    MALLOY_CHECK_EQ(full.view.h, 394.0F); // 488 - 8 - 86
     MALLOY_CHECK_EQ(full.status.y, 688.0F);
 
     // At twice the scale a window of twice the size has the same layout.
@@ -97,11 +97,25 @@ int run_layout()
     MALLOY_CHECK_FALSE(viewer::make_layout(window(2000, 1440, 2)).objects_in_right);
     MALLOY_CHECK_FALSE(viewer::make_layout(window(2560, 1199, 2)).bottom_open);
     MALLOY_CHECK_TRUE(viewer::make_layout(window(2560, 1200, 2)).bottom_open);
-    // With four tabs the right panel has room for them, or for what is asked.
+    // Readouts beside the plot: in a wide window, while the panel is open.
+    MALLOY_CHECK_TRUE(full.bottom_split);
+    MALLOY_CHECK_TRUE(viewer::make_layout(window(1200, 720, 1)).bottom_split);
+    MALLOY_CHECK_FALSE(viewer::make_layout(window(1199, 720, 1)).bottom_split);
+    MALLOY_CHECK_FALSE(viewer::make_layout(window(2399, 1440, 2)).bottom_split);
+    MALLOY_CHECK_FALSE(viewer::make_layout(window(1280, 599, 1)).bottom_split);
+    // The right panel keeps its width when the objects move into it, or has the
+    // one that is asked for.
     MALLOY_CHECK_EQ(viewer::make_layout(window(999, 720, 1)).right.w, 372.0F);
     LayoutInput wide = window(999, 720, 1);
     wide.sizes.right = 450.0F;
     MALLOY_CHECK_EQ(viewer::make_layout(wide).right.w, 450.0F);
+
+    // A window too low to open the bottom panel in does without it, so that the
+    // view has the room.
+    const Layout low = viewer::make_layout(window(1280, 300, 1));
+    MALLOY_CHECK_FALSE(low.bottom_can_open);
+    MALLOY_CHECK_TRUE(low.bottom.empty());
+    MALLOY_CHECK_EQ(low.view.h, 182.0F); // 300 - 86 - 32
 
     // What the person said wins over the height, where there is room.
     LayoutInput asked = window(1280, 560, 1);
@@ -210,6 +224,16 @@ int run_palette()
         MALLOY_CHECK_TRUE(p::contrast(p::edge, back) >= 3.0);
         MALLOY_CHECK_TRUE(p::contrast(p::focus, back) >= 3.0);
     }
+    // What is only ever written on a panel, and the edges that say the same
+    // around a field.
+    for (const viewer::Rgb& ink : {p::disabled, p::warning, p::error})
+    {
+        MALLOY_CHECK_TRUE(p::contrast(ink, p::panel) >= 4.5);
+    }
+    MALLOY_CHECK_TRUE(p::contrast(p::warning, p::control) >= 3.0);
+    MALLOY_CHECK_TRUE(p::contrast(p::error, p::control) >= 3.0);
+    // The bar that shows how far a run is, on what is left of it.
+    MALLOY_CHECK_TRUE(p::contrast(p::focus, p::line) >= 3.0);
     for (const viewer::Rgb& back : {p::primary, p::primary_hovered, p::primary_pressed})
     {
         MALLOY_CHECK_TRUE(p::contrast(p::primary_text, back) >= 4.5);
@@ -341,7 +365,7 @@ std::vector<std::string> texts(const viewer::Picker& picker)
     std::vector<std::string> out;
     for (const viewer::Picker::Row& r : picker.rows())
     {
-        out.push_back((r.entry ? "" : "#") + r.text);
+        out.push_back((r.entry ? "" : "#") + r.text + (r.detail.empty() ? "" : " | " + r.detail));
     }
     return out;
 }
@@ -362,19 +386,19 @@ int run_picker()
     picker.refresh();
     MALLOY_CHECK_TRUE(picker.found_any());
     using Texts = std::vector<std::string>;
-    MALLOY_CHECK_TRUE(texts(picker) == (Texts{"#Gravity", "orbit.scn", "#Rigid bodies", "spin.scn",
-                                              "#Files with an error", "wrong.scn  Error"}));
+    MALLOY_CHECK_TRUE(texts(picker) == (Texts{"#Gravity", "Orbit", "#Rigid bodies", "Spin",
+                                              "#Files with an error", "Wrong | Error"}));
     picker.set_show_2d(true);
     MALLOY_CHECK_TRUE(texts(picker) ==
-                      (Texts{"#Gravity", "flat.scn  2D", "orbit.scn", "#Rigid bodies", "spin.scn",
-                             "#Files with an error", "wrong.scn  Error"}));
+                      (Texts{"#Gravity", "Flat | 2D", "Orbit", "#Rigid bodies", "Spin",
+                             "#Files with an error", "Wrong | Error"}));
 
-    // Choosing: a heading and a row past the end are not choices.
-    MALLOY_CHECK_TRUE(picker.chosen() == nullptr);
-    MALLOY_CHECK_EQ(picker.refusal(), std::string{"Choose a scenario to load."});
+    // One is chosen from the start, and stays so when more are shown. A heading
+    // and a row past the end are not choices.
+    MALLOY_CHECK_EQ(picker.chosen()->file_name, std::string{"orbit.scn"});
     picker.choose_row(0);
     picker.choose_row(99);
-    MALLOY_CHECK_TRUE(picker.chosen() == nullptr);
+    MALLOY_CHECK_EQ(picker.chosen()->file_name, std::string{"orbit.scn"});
     picker.choose_row(1);
     MALLOY_CHECK_EQ(picker.refusal(), std::string{"2D: run with malloy_nbody_terminal"});
     picker.choose_row(6);
@@ -385,22 +409,28 @@ int run_picker()
     MALLOY_CHECK_EQ(picker.refusal(), std::string{});
 
     // A choice survives a search and a refresh that still list it, and only
-    // those: what is loaded is always something on show.
+    // those: what is loaded is always something on show. The first one on show
+    // takes the place of one that is not.
     picker.set_search("QUIET");
-    MALLOY_CHECK_TRUE(texts(picker) == (Texts{"#Gravity", "orbit.scn"}));
+    MALLOY_CHECK_TRUE(texts(picker) == (Texts{"#Gravity", "Orbit"}));
     MALLOY_CHECK_TRUE(picker.chosen_row() == std::optional<std::size_t>{1});
     folder.add("another.scn", "# quiet too\ntype nbody3d\n" + body);
     picker.refresh();
     MALLOY_CHECK_TRUE(picker.chosen_row() == std::optional<std::size_t>{2});
     picker.set_search("nothing like it");
     MALLOY_CHECK_TRUE(picker.rows().empty());
-    picker.set_search("");
     MALLOY_CHECK_TRUE(picker.chosen() == nullptr);
+    MALLOY_CHECK_EQ(picker.refusal(), std::string{"Choose a scenario to load."});
+    picker.set_search("");
+    MALLOY_CHECK_TRUE(picker.chosen_row() == std::optional<std::size_t>{1});
+    picker.set_search("top");
+    MALLOY_CHECK_EQ(picker.chosen()->file_name, std::string{"spin.scn"});
+    picker.set_search("");
     picker.choose_row(3);
     MALLOY_CHECK_EQ(picker.chosen()->file_name, std::string{"orbit.scn"});
     folder.remove("orbit.scn");
     picker.refresh();
-    MALLOY_CHECK_TRUE(picker.chosen() == nullptr);
+    MALLOY_CHECK_EQ(picker.chosen()->file_name, std::string{"another.scn"});
 
     // Loading over a run that has nothing to lose: no question.
     folder.add("orbit.scn", "type nbody3d\nsteps 7\n" + body);
@@ -526,6 +556,58 @@ int run_stage()
     stage.refit(two_points(1), size);
     MALLOY_CHECK_NEAR(eye_distance(stage.look_at(two_points(1), size)), eye_distance(start), 1e-12);
 
+    // Following: the camera looks at the body, from the same side and as near,
+    // and only one of it and auto-fit decides where the camera looks.
+    viewer::Stage follower;
+    follower.start(two_points(1), size);
+    const viewer::Look wide = follower.look_at(two_points(1), size);
+    follower.toggle_follow();
+    MALLOY_CHECK_TRUE(follower.following());
+    MALLOY_CHECK_FALSE(follower.auto_fit());
+    for (const double away : {1.0, 2.0, 40.0})
+    {
+        const viewer::Look on = follower.look_at(two_points(away), size, 1);
+        MALLOY_CHECK_NEAR(malloy::math::distance(on.camera.target, view3d::Vec3{-away, 0, 0}), 0.0,
+                          1e-12);
+        MALLOY_CHECK_NEAR(eye_distance(on), eye_distance(wide), 1e-9);
+    }
+    const view3d::Vec3 held = follower.look_at(two_points(40), size, 1).camera.target;
+    const viewer::Look let_go = follower.look_at(two_points(3), size); // nothing to follow
+    MALLOY_CHECK_FALSE(follower.following());
+    MALLOY_CHECK_NEAR(malloy::math::distance(let_go.camera.target, held), 0.0, 1e-12);
+    follower.toggle_follow();
+    follower.look_at(two_points(3), size, 7); // a body that is not there
+    MALLOY_CHECK_FALSE(follower.following());
+    follower.toggle_follow();
+    follower.toggle_auto_fit();
+    MALLOY_CHECK_TRUE(follower.auto_fit() && !follower.following());
+    follower.toggle_follow();
+    follower.pan(5, 0, size);
+    MALLOY_CHECK_FALSE(follower.following());
+    follower.toggle_follow();
+    follower.orbit(5, 0);
+    follower.zoom(1);
+    MALLOY_CHECK_TRUE(follower.following()); // the side and the distance are free
+    follower.refit(two_points(1), size);
+    MALLOY_CHECK_FALSE(follower.following() || follower.auto_fit());
+
+    // The standard views: where the eye is, from what it looks at.
+    viewer::Stage angled;
+    angled.start(two_points(1), size);
+    const auto eye_from = [&](viewer::Angle angle) {
+        angled.look_from(angle);
+        const viewer::Look look = angled.look_at(two_points(1), size);
+        return malloy::math::normalize(look.camera.position - look.camera.target);
+    };
+    MALLOY_CHECK_TRUE(eye_from(viewer::Angle::Top).z > 0.999);
+    MALLOY_CHECK_NEAR(eye_from(viewer::Angle::Front).y, -1.0, 1e-12);
+    MALLOY_CHECK_NEAR(eye_from(viewer::Angle::Side).x, 1.0, 1e-12);
+    const view3d::Vec3 standard =
+        malloy::math::normalize(start.camera.position - start.camera.target);
+    MALLOY_CHECK_NEAR(malloy::math::distance(eye_from(viewer::Angle::Angled), standard), 0.0,
+                      1e-12);
+    MALLOY_CHECK_TRUE(angled.auto_fit());
+
     // A drag of one logical pixel is 0.005 radians, whatever the scale.
     viewer::Stage by_drag;
     viewer::Stage by_angle;
@@ -582,8 +664,11 @@ int run_shown()
     MALLOY_CHECK_FALSE(shown.refresh(run, none, 5.0)); // nothing changed
     MALLOY_CHECK_EQ(shown.walls().size(), std::size_t{6});
     MALLOY_CHECK_TRUE(shown.selected().empty());
+    MALLOY_CHECK_EQ(shown.changes().size(), shown.readouts().size());
+    MALLOY_CHECK_EQ(shown.changes()[0], std::string{"0 %"});
 
     // Running: ten times a second and no more, all rows from one tick.
+    const std::vector<scenario::Quantity> start = shown.readouts();
     run.play(5.0);
     MALLOY_CHECK_TRUE(shown.refresh(run, none, 5.0)); // the state changed
     int reads = 0;
@@ -596,6 +681,7 @@ int run_shown()
             ++reads;
             MALLOY_CHECK_EQ(shown.tick(), run.tick());
             MALLOY_CHECK_EQ(shown.readouts()[0].components[0].value, run.readout().energy);
+            MALLOY_CHECK_TRUE(shown.changes() == scenario::changes(start, shown.readouts()));
         }
         MALLOY_CHECK_TRUE(run.tick() - shown.tick() <= 11);
     }
@@ -624,6 +710,12 @@ int run_shown()
     MALLOY_CHECK_EQ(shown.tick(), std::uint64_t{0});
     MALLOY_CHECK_TRUE(shown.refresh(run, none, 6.03));
     MALLOY_CHECK_TRUE(shown.selected().empty());
+
+    // Without a reading at tick 0 there is no change to tell.
+    viewer::Shown<World> late;
+    run.step();
+    late.refresh(run, none, 7.0);
+    MALLOY_CHECK_TRUE(late.changes().empty());
 
     // The last tick is shown however soon it comes after the last reading.
     loaded = scenario::load_scenario_file(scenario_dir + "/hard_sphere_gas.scn");

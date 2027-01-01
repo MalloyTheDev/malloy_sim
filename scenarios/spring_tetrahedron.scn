@@ -1,9 +1,12 @@
-# MalloySim scenario: a spring tetrahedron breathing in three dimensions (M31).
+# MalloySim scenario: Four equal weights, joined by six stretched springs into
+# a pyramid, are let go. Watch the pyramid shrink and swell again and again,
+# always keeping its shape.
 #
-# This is what M31 adds: spring networks off the plane. The `spring` key is the
-# same one the 2D domain uses (springs carry only a rest length, stiffness and
-# damping, which have no dimension); only the body gains a third component. So a
-# 3D structure is built exactly like a 2D one.
+# This is what M31 adds: spring networks off the plane, here a spring
+# tetrahedron breathing in three dimensions. The `spring` key is the same one
+# the 2D domain uses (springs carry only a rest length, stiffness and damping,
+# which have no dimension); only the body gains a third component. So a 3D
+# structure is built exactly like a 2D one.
 #
 # Four equal masses sit at the corners of a regular tetrahedron, connected by
 # all six edges as identical springs. The tetrahedron is larger than the

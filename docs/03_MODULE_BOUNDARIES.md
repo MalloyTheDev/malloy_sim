@@ -73,7 +73,7 @@ Since M41 it also holds the RUN LAYER (`include/malloy/scenario/run.hpp`): a `ma
 Since the GUI milestone ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)) the run layer also has what a front end that stays open needs, as plain functions and values with no window and no toolkit:
 
 - `load.hpp`: `load_scenario_file()` parses a file, refuses an empty one, and builds and validates the world it declares before any caller replaces a run with it; the names of the types and domains.
-- `templates.hpp`: finds the `*.scn` files in a folder and describes each from its opening comment, which the parser skips.
+- `templates.hpp`: finds the `*.scn` files in a folder and describes each from its opening comment, which the parser skips; and turns a file name into a title a person reads (`title()`).
 - `quantity.hpp`: readouts as labelled rows, with the one place a unit is spelled (`unit_label()`), the number format for reading and the exact one for copying.
 - `settings.hpp`: the settings of a whole 3D scenario as text, and a checked copy of the scenario with changed ones (`with_settings()`). It reads numbers by the parser's rules and asks the parser's own `limit_error()` and then the world; it writes no file.
 - `inspect.hpp`: the rows of one object of a 3D world, named by kind and index, never by a pointer, since a step swaps the world's buffers; and `summary()`, the few words that tell one object from the next in a list.

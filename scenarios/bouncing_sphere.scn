@@ -1,9 +1,11 @@
-# MalloySim scenario: a sphere bouncing on a 3D ground plane.
+# MalloySim scenario: A ball drops onto a flat floor while drifting sideways.
+# Watch each bounce rise about half as high as the one before, while the
+# sideways drift never slows.
 #
-# This is what M22 adds, and it is the project's first collision in three
-# dimensions. M20 gave a rigid body free rotation and M21 gave it a torque, but
-# nothing it could hit. Here a sphere falls under gravity, strikes an immovable
-# floor, and bounces.
+# This is what M22 adds, a sphere bouncing on a 3D ground plane, and it is the
+# project's first collision in three dimensions. M20 gave a rigid body free
+# rotation and M21 gave it a torque, but nothing it could hit. Here a sphere
+# falls under gravity, strikes an immovable floor, and bounces.
 #
 # The response is a pure normal impulse. A sphere's contact point is on the line
 # from its centre straight down to the floor, and its centre is its centre of

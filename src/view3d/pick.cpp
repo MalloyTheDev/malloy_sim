@@ -606,6 +606,24 @@ std::optional<Pick> pick(const Frame& frame, const PickView& view, Real ndc_x, R
     return speck.best() ? speck.best() : ground.best();
 }
 
+std::optional<Vec3> body_center(const Frame& frame, std::size_t source)
+{
+    std::optional<Vec3> center;
+    if (const Sphere* sphere = find(frame.spheres, source))
+    {
+        center = sphere->center;
+    }
+    else if (const Box* box = find(frame.boxes, source))
+    {
+        center = box->center;
+    }
+    else if (const Point* point = find(frame.points, source))
+    {
+        center = point->position;
+    }
+    return center && math::is_finite(*center) ? center : std::nullopt;
+}
+
 std::optional<Outline> outline(const Frame& frame, const PickView& view, PickKind kind,
                                std::size_t source)
 {

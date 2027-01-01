@@ -112,6 +112,38 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- Issue #81: the viewer's screens are redesigned, to one set of rules
+  (`docs/12_GUI_DESIGN_RULES.md`, new). What the viewer computes is unchanged.
+  - **The run bar.** Two rows: the scenario by its name ("Box stack", with its file
+    beside it) and the program's own buttons, then the run. One button plays and
+    pauses. The time, a bar, "Step 2 of 5000" and the state stand beside it. When
+    a run ends or fails, Reset is the button that stands out.
+  - **Numbers.** Readouts and plot are side by side in a window at least 1200
+    pixels wide. Each readout says how far it is from its start. X, Y and Z are on
+    one line, in columns that do not move.
+  - **The 3D view.** **Look from** shows the scene from the top, the front, the side
+    or at an angle (keys 1 to 4). **Follow** keeps the camera on an object.
+  - **Settings.** The parts of a vector are side by side, and what a value replaces
+    or why it is refused stands under it.
+  - **Choosing a scenario.** The list shows names, one is chosen from the start, and
+    Enter in the search field loads it. The 15 3D templates say in plain words
+    what happens and what to watch; nothing but their comments changed.
+  - **Words.** The screens say "step" for a tick, buttons name their key, and the
+    help begins with how to start. The **Checks** tab is gone until #64 gives it
+    something to show.
+  - **Keyboard.** Tab works after the first list is closed without a choice and
+    after a run has ended, every row of numbers can be scrolled to, and the help
+    scrolls.
+  - **Small windows.** An inspector too narrow for three numbers on a line puts them
+    under each other, and a window too low for the bottom panel gives its room to
+    the 3D view.
+  - **Libraries.** The run layer has `title()` for a file's name, `changes()` for how
+    far readouts are from their start, a `digits` argument for `format_number()`,
+    and the simulated length of a run in `TemplateInfo`. The render model has
+    `body_center()`.
+  - **Tests.** The interface's test also fails when the toolkit reports misuse.
+    Terminal and headless output is byte for byte what it was for all 33
+    templates.
 - Issue #81: the settings of a scenario can be changed in the viewer. The owner
   decided this on 2027-01-01; the first version showed them read-only.
   - **The form.** The **Scenario** tab has a field for every setting of the whole
@@ -124,8 +156,7 @@ All notable changes to MalloySim are recorded here. The format follows
   - **What is checked.** A changed scenario has to meet the parser's limits and
     the world's own rules before anything is built. Every refused setting is named
     with what it must be, and the current run goes on untouched.
-  - **Saying so.** A changed run reads "Modified from file" in the top bar and the
-    status bar. **Copy run details** lists each change with the file's value, and
+  - **Saying so.** A changed run reads "Modified from file" in the top bar. **Copy run details** lists each change with the file's value, and
     the changes are printed above the report lines. Loading another scenario asks
     before changed settings are lost.
   - **Run layer.** `settings.hpp` is new: `settings()`, `with_settings()` and

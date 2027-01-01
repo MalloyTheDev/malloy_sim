@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 
 #include <imgui.h>
 
+#include <malloy/scenario/inspect.hpp>
 #include <malloy/scenario/load.hpp>
 #include <malloy/scenario/quantity.hpp>
 #include <malloy/scenario/templates.hpp>
@@ -103,64 +105,87 @@ void Interface::picker_dialog(Actions& actions)
     {
         return;
     }
-    const float line = ImGui::GetFrameHeightWithSpacing();
-    widgets::heading("Choose a scenario");
-    ImGui::AlignTextToFramePadding();
-    widgets::text("Search", palette::secondary);
-    ImGui::SameLine();
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float frame = ImGui::GetFrameHeight();
+    const float whole = ImGui::GetContentRegionAvail().x;
+    widgets::title("Choose a scenario");
     std::string search = picker_.search();
     if (ImGui::IsWindowAppearing())
     {
         ImGui::SetKeyboardFocusHere();
     }
-    if (widgets::text_field("##search", "Name or description", search,
-                            std::min(px(280.0F), ImGui::GetContentRegionAvail().x)))
+    bool load = false;
+    const float box =
+        frame + style.ItemInnerSpacing.x + ImGui::CalcTextSize("Show 2D scenarios").x + px(16.0F);
+    const char* const hint = "Search by name or description";
+    const float field = std::clamp(whole - box, std::min(px(180.0F), whole), px(360.0F));
+    const bool fits = ImGui::CalcTextSize(hint).x + 2.0F * style.FramePadding.x <= field;
+    if (widgets::text_field("##search", fits ? hint : "Search", search, field, &load))
     {
         picker_.set_search(search);
         reveal_choice_ = true;
     }
     bool show_2d = picker_.show_2d();
-    widgets::same_line_if_fits(px(200.0F));
+    if (widgets::same_line_if_fits(box - px(8.0F)))
+    {
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + px(8.0F));
+    }
     if (widgets::checkbox("Show 2D scenarios", show_2d))
     {
         picker_.set_show_2d(show_2d);
         reveal_choice_ = true;
     }
+    widgets::divider();
 
-    // The list and the details share what the error and the buttons leave.
-    bool load = false;
-    const float problem_height = picker_.problem() ? px(150.0F) : 0.0F;
-    const float buttons = 2.0F * line;
-    const float middle = std::max(
-        ImGui::GetContentRegionAvail().y - buttons - problem_height, px(120.0F));
+    // The list and the details share what the error and the buttons leave. Why
+    // the choice cannot be loaded stands between the buttons, or on a line that
+    // is always there for it, so that choosing moves nothing.
+    const auto buttons_with = [&style](const char* last) {
+        return widgets::button_width("Open file...") + widgets::button_width("Cancel") +
+               widgets::button_width(last) + 4.0F * style.ItemSpacing.x;
+    };
+    const char* const load_label =
+        buttons_with("Load scenario") <= whole ? "Load scenario###load" : "Load###load";
+    const float buttons = buttons_with(load_label);
+    const float longest = widgets::text_width("This file has an error and cannot be loaded.",
+                                              widgets::small_size);
+    const bool between = buttons + longest <= whole;
+    const float problem_height = picker_.problem() ? px(118.0F) : 0.0F;
+    const float below = frame + 3.0F * style.ItemSpacing.y + problem_height +
+                        (between ? 0.0F : px(widgets::small_size) + style.ItemSpacing.y);
+    const float middle = std::max(ImGui::GetContentRegionAvail().y - below, px(96.0F));
     if (!picker_.found_any())
     {
-        ImGui::BeginChild("no templates", ImVec2(0.0F, middle), ImGuiChildFlags_Borders);
-        widgets::wrapped("No scenario templates were found in " + picker_.directory() +
+        ImGui::BeginChild("no templates", ImVec2(0.0F, middle));
+        widgets::wrapped("No scenario files were found in " + picker_.directory() +
                              ". Open a scenario file instead.",
                          palette::text);
         ImGui::EndChild();
+        load = false;
     }
     else if (picker_.rows().empty())
     {
-        ImGui::BeginChild("no matches", ImVec2(0.0F, middle),
-                          ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened);
-        widgets::wrapped("No templates match \"" + picker_.search() + "\".", palette::text);
+        ImGui::BeginChild("no matches", ImVec2(0.0F, middle), ImGuiChildFlags_NavFlattened);
+        widgets::wrapped("No scenario matches \"" + picker_.search() + "\".", palette::text);
         if (widgets::button("Clear search"))
         {
             picker_.set_search({});
         }
         ImGui::EndChild();
+        load = false;
     }
     else
     {
-        const float width = ImGui::GetContentRegionAvail().x;
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float list = std::floor(std::max(whole * 0.4F, std::min(px(230.0F), whole * 0.5F)));
+        const float apart = px(25.0F);
         const std::vector<Picker::Row>& rows = picker_.rows();
         widgets::ListState state{reveal_choice_};
         const widgets::ListResult picked = widgets::list_box(
-            "##templates", ImVec2(width * 0.42F, middle), rows.size(), picker_.chosen_row(),
+            "##templates", ImVec2(list, middle), rows.size(), picker_.chosen_row(),
             [&rows](std::size_t r) {
-                return widgets::ListItem{rows[r].text, {}, !rows[r].entry.has_value()};
+                return widgets::ListItem{rows[r].text, rows[r].detail,
+                                         !rows[r].entry.has_value()};
             },
             state);
         reveal_choice_ = false;
@@ -168,33 +193,47 @@ void Interface::picker_dialog(Actions& actions)
         {
             picker_.choose_row(*picked.chosen);
         }
-        load = picked.activated;
-        ImGui::SameLine();
-        if (ImGui::BeginChild("details", ImVec2(0.0F, middle),
-                              ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened))
+        load = load || picked.activated;
+        const float line = at.x + list + apart * 0.5F;
+        ImGui::GetWindowDrawList()->AddRectFilled(
+            ImVec2(line - px(0.5F), at.y), ImVec2(line + px(0.5F), at.y + middle),
+            widgets::color(palette::line));
+        widgets::place(at.x + list + apart, at.y);
+        if (ImGui::BeginChild("details", ImVec2(0.0F, middle)))
         {
             picker_details();
         }
-        ImGui::EndChild();
+        widgets::end_text_area();
     }
     problem_area();
+    widgets::divider();
 
     const std::string refusal = picker_.refusal();
-    widgets::wrapped(refusal.empty() ? " " : refusal, palette::secondary);
+    if (!between)
+    {
+        widgets::small(refusal.empty() ? " " : refusal, palette::warning);
+    }
     if (widgets::button("Open file..."))
     {
         actions.open_file = true;
     }
-    const float spacing = ImGui::GetStyle().ItemSpacing.x;
     ImGui::SameLine();
-    push_right(widgets::button_width("Cancel") + spacing +
-               widgets::button_width("Load scenario"));
+    if (between && !refusal.empty())
+    {
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        widgets::place(at.x, at.y + (frame - px(widgets::small_size)) * 0.5F);
+        widgets::small(refusal, palette::warning);
+        ImGui::SameLine();
+        widgets::place(ImGui::GetCursorScreenPos().x, at.y);
+    }
+    push_right(widgets::button_width("Cancel") + style.ItemSpacing.x +
+               widgets::button_width(load_label));
     if (widgets::button("Cancel"))
     {
         picker_open_ = false;
     }
     ImGui::SameLine();
-    load = widgets::button("Load scenario", refusal.empty(), widgets::ButtonKind::Primary) || load;
+    load = widgets::button(load_label, refusal.empty(), widgets::ButtonKind::Primary) || load;
     if (load && refusal.empty() && picker_.chosen() != nullptr)
     {
         picker_.request(picker_.chosen()->path, discards());
@@ -211,34 +250,48 @@ void Interface::picker_details()
     const run_layer::TemplateInfo* info = picker_.chosen();
     if (info == nullptr)
     {
-        widgets::wrapped("Choose a scenario in the list to read what it shows.",
-                         palette::secondary);
-        return;
+        return; // the list is empty, and says so
     }
-    widgets::heading(info->file_name);
+    widgets::title(run_layer::title(info->file_name));
+    widgets::small(info->file_name);
+    ImGui::Spacing();
     if (!info->error.empty())
     {
-        widgets::wrapped("Error", palette::error);
+        widgets::wrapped("Error: this file cannot be read.", palette::error);
         widgets::wrapped(info->error, palette::text);
         return;
     }
-    const auto fact = [](const char* label, const std::string& value) {
-        widgets::wrapped(std::string{label} + ": " + value, palette::text);
-    };
-    fact("Type", run_layer::type_name(info->type));
-    fact("Fixed timestep",
-         run_layer::format_number(info->dt) + ' ' +
-             run_layer::unit_label(run_layer::dimension::time));
-    fact("Steps", std::to_string(info->steps));
-    fact(run_layer::is_3d(info->type)
-             ? run_layer::plural(info->type, run_layer::EntityKind::Body)
-             : "Bodies",
-         std::to_string(info->entities));
-    fact("Seed", info->seed);
     if (!info->description.empty())
     {
-        ImGui::Spacing();
         widgets::wrapped(info->description, palette::text);
+        ImGui::Spacing();
+    }
+    widgets::divider();
+    ImGui::Spacing();
+    const auto fact = [](const char* label, const std::string& value) {
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        widgets::place(at.x, at.y + px(1.5F));
+        widgets::small(label);
+        widgets::place(at.x + px(84.0F), at.y);
+        ImGui::PushTextWrapPos(0.0F);
+        widgets::text(value);
+        ImGui::PopTextWrapPos();
+    };
+    const bool is_3d = run_layer::is_3d(info->type);
+    std::string noun = info->entities == 1 ? run_layer::body_noun(info->type)
+                       : is_3d ? run_layer::plural(info->type, run_layer::EntityKind::Body)
+                               : "bodies";
+    noun[0] = static_cast<char>(noun[0] >= 'A' && noun[0] <= 'Z' ? noun[0] - 'A' + 'a' : noun[0]);
+    fact("Kind", std::string{run_layer::domain_name(run_layer::domain_of(info->type))} +
+                     (is_3d ? ", 3D" : ", 2D"));
+    fact("Objects", std::to_string(info->entities) + ' ' + noun);
+    fact("Length", std::to_string(info->steps) + (info->steps == 1 ? " step, " : " steps, ") +
+                       run_layer::format_number(info->duration) + ' ' +
+                       run_layer::unit_label(run_layer::dimension::time));
+    if (info->type == run_layer::ScenarioType::Particles3D ||
+        info->type == run_layer::ScenarioType::Particles)
+    {
+        fact("Seed", info->seed);
     }
 }
 
@@ -249,9 +302,10 @@ void Interface::problem_area()
         return;
     }
     const Problem problem = *picker_.problem();
-    if (ImGui::BeginChild("problem", ImVec2(0.0F, px(142.0F)),
-                          ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened))
+    if (ImGui::BeginChild("problem", ImVec2(0.0F, px(110.0F)),
+                          ImGuiChildFlags_NavFlattened))
     {
+        widgets::divider();
         widgets::wrapped("Error: " + problem.title, palette::error);
         widgets::wrapped(problem.message, palette::text);
         if (widgets::button("Copy error"))
@@ -281,8 +335,8 @@ void Interface::path_dialog()
     {
         return;
     }
-    widgets::heading("Open a scenario file");
-    widgets::text("Type or paste the path of the file", palette::secondary);
+    widgets::title("Open a scenario file");
+    widgets::small("Type or paste the path of the file");
     if (path_just_opened_)
     {
         ImGui::SetKeyboardFocusHere();
@@ -317,17 +371,19 @@ void Interface::confirm_dialog()
         confirm_shown_ = false;
         return;
     }
-    // The run can have ended since the question came up; its tick is then what is
+    // The run can have ended since the question came up; its step is then what is
     // left to name.
     std::string lost = discards_progress_ || !discards_settings_
-                           ? "the current run at tick " + std::to_string(dialog_tick_)
+                           ? "the current run at step " + std::to_string(dialog_tick_)
                            : std::string{};
     if (discards_settings_)
     {
         lost += lost.empty() ? "the changed settings" : " and the changed settings";
     }
-    widgets::wrapped("Load " + run_layer::file_name(waiting->path) + " and discard " + lost + "?",
+    widgets::wrapped("Load " + run_layer::title(run_layer::file_name(waiting->path)) +
+                         " and discard " + lost + "?",
                      palette::text);
+    ImGui::Spacing();
     push_right(widgets::button_width("Load scenario") + ImGui::GetStyle().ItemSpacing.x +
                widgets::button_width("Cancel"));
     const bool load = widgets::button("Load scenario");
@@ -361,87 +417,127 @@ void Interface::help_dialog()
         const char* keys;
         const char* action;
     };
-    constexpr std::array keys{
+    constexpr std::array run_keys{
         Key{"Space", "Play or pause"},
-        Key{"N, or Right in the 3D view", "One step, while paused"},
-        Key{"R", "Reset to tick 0"},
-        Key{"] and [", "Double and halve the playback speed"},
-        Key{"F", "Refit the camera"},
+        Key{"N", "One step, while paused"},
+        Key{"R", "Back to step 0"},
+        Key{"[  ]", "Half and twice the playback speed"},
+    };
+    constexpr std::array view_keys{
+        Key{"F", "Show everything"},
+        Key{"1  2  3  4", "Look from the top, front, side or at an angle"},
         Key{"A", "Auto-fit on or off"},
-        Key{"T", "Trails on or off (point masses and charges)"},
-        Key{"Ctrl+O", "Open a file"},
-        Key{"Ctrl+T", "Choose a scenario"},
-        Key{"F1", "This help"},
-        Key{"F6, Shift+F6", "Next and previous panel"},
-        Key{"Tab, Shift+Tab", "Next and previous control"},
-        Key{"Arrow keys", "Move inside a list or a plot, or between tabs"},
-        Key{"Home, End", "First and last in a list or a plot"},
-        Key{"Enter or Space", "Use the focused control"},
-        Key{"Esc", "Close a dialog, or clear the selection"},
-        Key{"Ctrl+Plus, Ctrl+Minus, Ctrl+0", "Larger, smaller and standard size"},
-        Key{"Ctrl+Q", "Quit"},
+        Key{"T", "Trails on or off (bodies under gravity and charges)"},
     };
     constexpr std::array mouse{
         Key{"Click", "Select an object, or clear the selection"},
-        Key{"Left drag", "Orbit"},
-        Key{"Right drag, or Shift and left drag", "Pan"},
+        Key{"Left drag", "Turn the view"},
+        Key{"Right drag", "Move the view (also Shift and left drag)"},
         Key{"Wheel", "Zoom"},
-        Key{"Ctrl and arrow keys", "Orbit by 5 degrees"},
-        Key{"Shift and arrow keys", "Pan"},
-        Key{"Page Up, Page Down", "Zoom"},
     };
-    const float footer = ImGui::GetFrameHeightWithSpacing();
+    constexpr std::array camera_keys{
+        Key{"Right arrow", "One step"},
+        Key{"Ctrl+arrows", "Turn the view by 5 degrees"},
+        Key{"Shift+arrows", "Move the view"},
+        Key{"Page Up/Down", "Zoom"},
+    };
+    constexpr std::array program_keys{
+        Key{"Ctrl+T", "Choose a scenario"},
+        Key{"Ctrl+O", "Open a file"},
+        Key{"Ctrl+Plus", "Larger text and controls (Ctrl+Minus: smaller, Ctrl+0: standard)"},
+        Key{"F1", "This help"},
+        Key{"Ctrl+Q", "Quit"},
+    };
+    constexpr std::array moving_keys{
+        Key{"Tab", "Next control (Shift+Tab: the one before)"},
+        Key{"F6", "Next panel (Shift+F6: the one before)"},
+        Key{"Arrows", "Move inside a list or a plot, or between tabs"},
+        Key{"Home, End", "First and last in a list or a plot"},
+        Key{"Enter, Space", "Use the control that has the focus"},
+        Key{"Esc", "Close a dialog, or clear the selection"},
+    };
+    widgets::title("Help");
+    const float footer = ImGui::GetFrameHeight() + 3.0F * ImGui::GetStyle().ItemSpacing.y;
+    // The text moves with the keys whichever of its two controls has the focus.
+    const auto keep_keys = [] {
+        widgets::focused_item_owns({ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_PageUp,
+                                    ImGuiKey_PageDown, ImGuiKey_Home, ImGuiKey_End});
+    };
     if (ImGui::BeginChild("help text",
                           ImVec2(0.0F, std::max(ImGui::GetContentRegionAvail().y - footer,
-                                                px(80.0F)))))
+                                                px(80.0F))),
+                          ImGuiChildFlags_NavFlattened))
     {
-        const auto table = [](const char* id, const auto& entries) {
-            if (ImGui::BeginTable(id, 2, ImGuiTableFlags_RowBg))
+        const auto keys = [](const char* name, const auto& entries) {
+            widgets::small(name);
+            for (const Key& k : entries)
             {
-                for (const Key& k : entries)
-                {
-                    ImGui::TableNextColumn();
-                    widgets::wrapped(k.keys, palette::text);
-                    ImGui::TableNextColumn();
-                    widgets::wrapped(k.action, palette::secondary);
-                }
-                ImGui::EndTable();
+                const float left = ImGui::GetCursorScreenPos().x;
+                const float top = ImGui::GetCursorScreenPos().y;
+                widgets::text(k.keys);
+                widgets::place(left + px(140.0F), top);
+                widgets::wrapped(k.action, palette::secondary);
             }
+            widgets::group_gap();
         };
-        widgets::heading("Keys");
-        table("keys", keys);
-        widgets::checkbox("Single-key shortcuts (Space, N, R, ], [, F, A, T)", single_keys_);
-        widgets::heading("In the 3D view");
-        table("mouse", mouse);
-        widgets::heading("Repeating a run");
-        widgets::wrapped(
-            "The same binary, platform, initial state, fixed timestep, update order and seed "
-            "repeat a run. Pausing, stepping and changing playback speed do not change the "
-            "result at a given tick: speed changes how often a step is taken, and never the "
-            "fixed timestep. Identical results across different platforms are not "
-            "guaranteed.",
-            palette::text);
+        widgets::heading("Getting started");
+        widgets::wrapped("1. Press Scenarios and choose one. Each says what to watch for.",
+                         palette::text);
+        widgets::wrapped("2. Press Play. Step takes one step at a time, and Reset starts again.",
+                         palette::text);
+        widgets::wrapped("3. Click an object in the view to see its numbers. The Scenario tab "
+                         "has the settings, which you can change and run again.",
+                         palette::text);
+        widgets::group_gap();
+        widgets::heading("Keys and mouse");
+        keys("The run", run_keys);
+        keys("The view", view_keys);
+        widgets::checkbox("Single-key shortcuts (the ones above)", single_keys_);
+        keep_keys();
+        widgets::group_gap();
+        keys("The mouse in the view", mouse);
+        keys("The keyboard in the view, once it has the focus", camera_keys);
+        keys("The program", program_keys);
+        keys("Moving around with the keyboard", moving_keys);
         widgets::heading("Units");
         widgets::wrapped(
             "Scenarios use normalized units unless they say otherwise. L, M, T and Q stand for "
             "the world's own units of length, mass, time and electric charge, so a velocity "
             "reads L / T. Nothing is converted.",
             palette::text);
+        widgets::group_gap();
+        widgets::heading("Repeating a run");
+        widgets::wrapped(
+            "The same binary, platform, initial state, fixed timestep, update order and seed "
+            "repeat a run. Pausing, stepping and changing playback speed do not change the "
+            "result at a given step: speed changes how often a step is taken, and never the "
+            "fixed timestep. Identical results across different platforms are not "
+            "guaranteed.",
+            palette::text);
+        widgets::group_gap();
         widgets::heading("Made with");
         widgets::wrapped("raylib (zlib licence), Dear ImGui (MIT licence) and rlImGui (zlib "
                          "licence).",
                          palette::secondary);
+        const float by =
+            widgets::scroll_asked(ImGui::GetWindowHeight(), ImGui::GetScrollMaxY());
+        if (by != 0.0F)
+        {
+            ImGui::SetScrollY(std::clamp(ImGui::GetScrollY() + by, 0.0F, ImGui::GetScrollMaxY()));
+        }
     }
     ImGui::EndChild();
     if (ImGui::IsWindowAppearing())
     {
         ImGui::SetKeyboardFocusHere();
     }
+    widgets::divider();
     push_right(widgets::button_width("Close"));
     if (widgets::button("Close", true, widgets::ButtonKind::Primary))
     {
         help_open_ = false;
     }
+    keep_keys();
     ImGui::EndPopup();
 }
 } // namespace viewer

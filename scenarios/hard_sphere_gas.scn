@@ -1,6 +1,9 @@
-# MalloySim scenario: a hard-sphere gas, its temperature and its pressure (M38).
+# MalloySim scenario: A closed box holds 144 balls, starting in a neat grid and
+# all at the same speed. Watch the grid break up as they collide, until some
+# balls are fast and some are slow.
 #
-# The 3D sibling of hard_disk_gas.scn, which derives each quantity in full; only
+# This is a hard-sphere gas, its temperature and its pressure (M38). It is the
+# 3D sibling of hard_disk_gas.scn, which derives each quantity in full; only
 # the constants change with the dimension.
 #
 # 144 spheres of mass 1 and radius 0.25 start on a 6 by 6 by 4 grid (spacing

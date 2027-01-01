@@ -1,7 +1,10 @@
-# MalloySim scenario: the intermediate axis theorem.
+# MalloySim scenario: Two bodies spin in empty space, each around a different
+# one of its own axes, after the same tiny nudge. Watch one of them flip over
+# by itself while the other keeps spinning steadily.
 #
-# This is what M20 adds, and it is the one piece of three-dimensional physics
-# that cannot be reached from the 2D code by widening a type.
+# This is the intermediate axis theorem. It is what M20 adds, and it is the one
+# piece of three-dimensional physics that cannot be reached from the 2D code by
+# widening a type.
 #
 # In two dimensions a rigid body's inertia is a single number and its angular
 # velocity lies along a fixed axis, so a body with no torque on it spins at a

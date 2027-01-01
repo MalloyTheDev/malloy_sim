@@ -53,6 +53,10 @@ Layout make_layout(const LayoutInput& in)
             out.bottom_splitter = Rect{0.0F, out.bottom.y - gap, width, gap};
             middle -= h + gap;
         }
+        else if (!out.bottom_can_open)
+        {
+            out.bottom_open = false; // tabs that cannot open would only take room
+        }
         else
         {
             out.bottom_open = false;
@@ -60,6 +64,8 @@ Layout make_layout(const LayoutInput& in)
             middle -= tabs;
         }
     }
+
+    out.bottom_split = out.bottom_open && width >= split_width * scale;
 
     // The side panels. The right one gives way before the view does, and the
     // left one is a tab of the right one in a narrow window.
@@ -69,10 +75,7 @@ Layout make_layout(const LayoutInput& in)
     float spare = std::max(width - min_view_width * scale, 0.0F);
     if (in.show_right || out.objects_in_right)
     {
-        // With the objects in it, it has four tabs to name.
-        const float wanted =
-            out.objects_in_right ? std::max(sizes.right, four_tabs_width) : sizes.right;
-        right = std::min(wanted * scale, std::max(spare - gap, 0.0F));
+        right = std::min(sizes.right * scale, std::max(spare - gap, 0.0F));
         spare -= right > 0.0F ? right + gap : 0.0F;
     }
     if (in.show_left && !out.objects_in_right)

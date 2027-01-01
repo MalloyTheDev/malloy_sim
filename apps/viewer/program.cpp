@@ -162,7 +162,7 @@ int run_interactive(Program& program)
                 return 0;
             }
         }
-        set_window_title("MalloySim - " + run::file_name(next->path));
+        set_window_title("MalloySim - " + run::title(run::file_name(next->path)));
         std::cout << "scenario: " << next->path << '\n';
         program.gui.run_replaced();
         Ending ending =

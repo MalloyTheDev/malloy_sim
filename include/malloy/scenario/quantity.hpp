@@ -64,8 +64,10 @@ std::string unit_label(const Dimension& dimension);
 // to 1,000,000 with trailing zeros dropped, and in scientific notation with five
 // digits after the point outside that range. The range is judged after rounding,
 // so 999999.7 reads 1.00000e+06. Zero of either sign reads 0; an infinity or a
-// NaN reads "Non-finite". The same in every locale.
-std::string format_number(math::Real value);
+// NaN reads "Non-finite". The same in every locale. Where there is less room,
+// `digits` asks for fewer (1 to 6); the notation follows the same range, and the
+// digits before the point are all kept, so 123456 stays 123456.
+std::string format_number(math::Real value, int digits = 6);
 
 // A value for copying: the shortest text that reads back as the same double.
 std::string format_exact(math::Real value);
@@ -108,6 +110,15 @@ std::vector<Quantity> quantities(const Charge3DReadout& r);
 
 // The impulse each of the six walls has delivered since the start.
 std::vector<Quantity> wall_impulses(const particles::ParticleWorld3D& world);
+
+// How far each readout is from where it started, as text for a person, one for
+// each row of `now`, in its order. A single value that did not start at 0 gives
+// the difference as a percentage of the first value ("-0.0054 %"); any other
+// gives the size of the difference in the row's own unit, for a vector the
+// length of it. "0 %" or "0" when nothing changed. Empty for a row without a value now
+// or at the start; `start` must be rows of the same world. Whether a value
+// should have stayed the same is not said: friction or a wall may change it.
+std::vector<std::string> changes(std::span<const Quantity> start, std::span<const Quantity> now);
 
 // The seed as an exact integer, with the reason when nothing draws from it:
 // "42", "42 (not used: no thermal walls)", or "not used" for a type that has

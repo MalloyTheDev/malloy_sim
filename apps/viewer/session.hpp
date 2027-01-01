@@ -178,6 +178,7 @@ private:
         run_ = start_run(std::move(scenario), now);
         run_.set_speed_exponent(speed, now);
         shown_ = Shown<World>{}; // a new world at tick 0 is not the old one there
+        shown_.refresh(run_, std::nullopt, now);
         const std::string changes = malloy::scenario::changed_settings(run_.scenario(), file_);
         modified_ = !changes.empty();
         std::cout << (modified_ ? "settings changed from the file:\n" + changes
@@ -229,11 +230,13 @@ private:
         view.dropped = frame_.dropped;
         view.values_tick = shown_.tick();
         view.readouts = &shown_.readouts();
+        view.changes = &shown_.changes();
         view.walls = shown_.walls().empty() ? nullptr : &shown_.walls();
         view.selected = &shown_.selected();
         view.history = &run_.history();
         view.leaves_trails = Run<World>::leaves_trails;
         view.auto_fit = stage_.auto_fit();
+        view.following = stage_.following();
         return view;
     }
 
@@ -277,6 +280,14 @@ private:
         {
             stage_.toggle_auto_fit();
         }
+        if (actions.toggle_follow)
+        {
+            stage_.toggle_follow();
+        }
+        if (actions.look_from)
+        {
+            stage_.look_from(*actions.look_from);
+        }
         if (actions.refit)
         {
             stage_.refit(malloy::view3d::build_frame(run_.world(), stage_.bounds()), size);
@@ -304,11 +315,16 @@ private:
     {
         const ViewSize size = view_size(gui);
         frame_ = malloy::view3d::build_frame(run_.world(), stage_.bounds());
-        look_ = stage_.look_at(frame_, size);
+        // Only what moves can be followed: a body, and not a spring or a plane.
+        const std::optional<Entity>& chosen = gui.selection();
+        look_ = stage_.look_at(frame_, size,
+                               chosen && chosen->kind == EntityKind::Body
+                                   ? std::optional<std::size_t>{chosen->index}
+                                   : std::nullopt);
         painter_.paint(frame_, look_, gui.trails() ? &run_.trails() : nullptr, false, list_);
         Overlay overlay;
         overlay.axes = malloy::view3d::view_axes(look_.camera);
-        if (const std::optional<Entity>& chosen = gui.selection())
+        if (chosen)
         {
             overlay.outline = malloy::view3d::outline(frame_, pick_view(look_, size),
                                                       pick_kind(chosen->kind), chosen->index);

@@ -9,6 +9,7 @@ namespace view3d = malloy::view3d;
 namespace
 {
 constexpr double radians_per_pixel = 0.005;
+constexpr double quarter_turn = 1.5707963267948966;
 
 // The bounding sphere of what a frame draws but does not frame (ground,
 // walls, field arrows), so the clip planes never cut the context off. It goes
@@ -62,14 +63,23 @@ void Stage::start(const view3d::Frame& first, const ViewSize& size)
     bounds_ = view3d::fit_bounds(first);
     view_ = view3d::OrbitView{};
     view_ = view3d::fit_view(bounds_, angles(size));
+    following_ = false;
 }
 
-Look Stage::look_at(const view3d::Frame& frame, const ViewSize& size)
+Look Stage::look_at(const view3d::Frame& frame, const ViewSize& size,
+                    std::optional<std::size_t> followed)
 {
     bounds_ = view3d::merge(bounds_, view3d::fit_bounds(frame));
     if (auto_fit_)
     {
         view_ = view3d::fit_view(bounds_, angles(size));
+    }
+    if (following_)
+    {
+        const std::optional<view3d::Vec3> centre =
+            followed ? view3d::body_center(frame, *followed) : std::nullopt;
+        following_ = centre.has_value();
+        view_.target = centre.value_or(view_.target);
     }
     view3d::Bounds scene = bounds_;
     if (const auto context = context_bounds(frame))
@@ -86,8 +96,45 @@ Look Stage::look_at(const view3d::Frame& frame, const ViewSize& size)
 
 void Stage::refit(const view3d::Frame& frame, const ViewSize& size)
 {
+    following_ = false;
     bounds_ = view3d::fit_bounds(frame);
     view_ = view3d::fit_view(bounds_, angles(size));
+}
+
+void Stage::toggle_auto_fit()
+{
+    auto_fit_ = !auto_fit_;
+    following_ = following_ && !auto_fit_;
+}
+
+void Stage::toggle_follow()
+{
+    following_ = !following_;
+    auto_fit_ = auto_fit_ && !following_;
+}
+
+void Stage::look_from(Angle angle)
+{
+    const view3d::OrbitView standard;
+    switch (angle)
+    {
+    case Angle::Top: // y up on the screen
+        view_.yaw = -quarter_turn;
+        view_.pitch = view3d::pitch_limit;
+        return;
+    case Angle::Front: // along y, with x to the right
+        view_.yaw = -quarter_turn;
+        view_.pitch = 0.0;
+        return;
+    case Angle::Side: // along x, with y to the right
+        view_.yaw = 0.0;
+        view_.pitch = 0.0;
+        return;
+    case Angle::Angled:
+        view_.yaw = standard.yaw;
+        view_.pitch = standard.pitch;
+        return;
+    }
 }
 
 void Stage::orbit(double yaw_pixels, double pitch_pixels)
@@ -103,6 +150,7 @@ void Stage::orbit_by(double yaw, double pitch)
 void Stage::pan(double dx, double dy, const ViewSize& size)
 {
     auto_fit_ = false;
+    following_ = false;
     view3d::pan(view_, dx, dy, size.height / size.scale);
 }
 

@@ -114,6 +114,10 @@ struct Outline
 std::optional<Outline> outline(const Frame& frame, const PickView& view, PickKind kind,
                                std::size_t source);
 
+// Where the frame draws the centre of a body, for a camera that follows it.
+// Nothing when the frame holds no such body, or not at a finite place.
+std::optional<Vec3> body_center(const Frame& frame, std::size_t source);
+
 // Where the world's x, y and z axes point as the camera sees them: unit vectors
 // with x right, y up and z toward the viewer, for a corner axis marker. All
 // zero for a camera without a view direction.

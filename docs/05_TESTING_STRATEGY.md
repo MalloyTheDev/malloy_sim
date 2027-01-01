@@ -161,10 +161,15 @@ other than the code under test:
   - changing the settings: nothing happens before they are applied, a refused
     edit leaves the run alone, reverting, and a gas changed by typing whose
     report lines are those of a file with the same values;
-  - the keyboard alone: every control is reached with Tab, and panels with F6;
+  - the keyboard alone: every control is reached with Tab, panels with F6, and
+    every row of numbers with the arrow keys; the focus stays useful when a run
+    ends under it or a panel folds;
+  - following an object with the camera, and the standard views;
   - small windows, and scaling with the scale the display reports;
   - a run during which 120 random things are pressed, whose report lines must be
     those of an untouched run;
+  - that the toolkit reports no misuse, such as a font that is not taken back,
+    or two controls with one name under the pointer;
   - that no `imgui.ini` or `imgui_log.txt` is written.
 
 Not covered by any test, and checked by hand: how it looks and behaves on a real
