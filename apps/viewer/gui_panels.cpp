@@ -534,14 +534,14 @@ void Interface::plots(const RunView& run)
         // Kept as a tick and not as a place, which thinning moves.
         const auto found = plot_tick_ ? std::lower_bound(ticks.begin(), ticks.end(), *plot_tick_)
                                       : ticks.end();
-        const std::size_t latest = ticks.size() - 1;
+        const std::size_t newest = ticks.size() - 1;
         std::size_t i =
-            found == ticks.end() ? latest : static_cast<std::size_t>(found - ticks.begin());
+            found == ticks.end() ? newest : static_cast<std::size_t>(found - ticks.begin());
         if (back && i > 0)
         {
             --i;
         }
-        if (on && i < latest)
+        if (on && i < newest)
         {
             ++i;
         }
@@ -551,9 +551,9 @@ void Interface::plots(const RunView& run)
         }
         if (last)
         {
-            i = latest;
+            i = newest;
         }
-        plot_tick_ = i == latest ? std::nullopt : std::optional<std::uint64_t>{ticks[i]};
+        plot_tick_ = i == newest ? std::nullopt : std::optional<std::uint64_t>{ticks[i]};
         told = i;
     }
     else if (hovered && mouse.x >= left && mouse.x <= right)
