@@ -1,0 +1,160 @@
+#pragma once
+
+#include <cstdint>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <malloy/scenario/draft.hpp>
+#include <malloy/scenario/quantity.hpp>
+#include <malloy/scenario/scenario.hpp>
+
+// What somebody made: a road, a planet, a bench with one spring (ADR 0022). Plain
+// data. Nothing here steps and nothing here is a world: the worlds of a run are
+// built from a scene (worlds.hpp), and a Timeline runs, changes and rewinds them
+// (timeline.hpp).
+//
+// A scene holds one science for now, one of the five 3D types. It sits above the
+// scenario layer and every domain, and none of them knows it exists.
+namespace malloy::scene
+{
+using math::Real;
+using scenario::Units;
+
+// The lasting number of an object or a science. It is given once and never used again,
+// also after the object is gone, so a selection, a trail, a name or a change can hold
+// it. A world knows its objects by their place in a list, which shifts when one is
+// removed; worlds.hpp keeps the two together.
+//
+// At most max_id, so that one fits a Real exactly: a spring's `a` and `b` hold the
+// Ids of the objects it joins.
+using Id = std::uint64_t;
+inline constexpr Id no_id = 0;
+inline constexpr Id max_id = (Id{1} << 53) - 1;
+
+// One object. Its values are those of a line of a scenario file, by the names and in
+// the order of scenario::fields(), except that a Field marked `index` holds an Id
+// where the file has a place in a list.
+struct Thing
+{
+    Id id{no_id};
+    std::string name; // UTF-8 on one line, and may be empty
+    scenario::Object object;
+
+    bool operator==(const Thing&) const = default;
+};
+
+// "Moon", or for an object without a name its kind and number: "Box 12".
+std::string label(const Thing& thing);
+
+// The names of the objects and sciences that have one.
+using Names = std::map<Id, std::string>;
+
+// Why a name cannot be given, or nothing when it can: at most 200 bytes of valid
+// UTF-8 without control characters.
+std::string name_error(const std::string& name);
+
+// Why a scene, or a change to a run, is refused.
+struct Problem
+{
+    Id id{no_id};      // the object or the science it is about, or no_id for the scene
+    std::string who;   // its label, or empty
+    std::string field; // the value to mend, as in scenario::Problem, or empty
+    std::string reason;
+
+    bool operator==(const Problem&) const = default;
+};
+
+// "Moon: mass must be above 0", or the reason alone for the whole scene.
+std::string describe(const Problem& problem);
+
+// A science of a scene. It has a number and a name of its own, by which a change of a
+// setting finds it, so that a scene can one day hold two of one kind.
+struct Science
+{
+    Id id{no_id};
+    std::string name; // as an object's, and may be empty
+
+    // Its type, its timestep and its settings. The lists of bodies, springs and planes
+    // stay empty, as in a Draft. `steps` and `output_every` are kept for a scenario
+    // file, and a run of a scene does not stop at them.
+    scenario::Scenario settings;
+};
+
+// Its name, or "Gravity", "Rigid bodies".
+std::string label(const Science& science);
+
+struct Scene
+{
+    std::string name;  // one line
+    std::string notes; // any number of lines
+    Units units{Units::SI};
+
+    Science science;
+    std::vector<Thing> things;
+
+    // The highest Id ever given, those of objects that are gone included. A run
+    // raises it as it gives new ones (timeline.hpp).
+    Id last_id{no_id};
+};
+
+// The object with this Id, or null.
+const Thing* find(const Scene& scene, Id id);
+Thing* find(Scene& scene, Id id);
+
+// Puts an object at the end of the scene under the next Id, and returns that. When the
+// numbers have run out it adds nothing and returns no_id.
+Id add(Scene& scene, scenario::Object object, std::string name = {});
+
+// --- Where a scene starts ---
+
+// An empty scene, as blank_draft() makes one: a rigid scene has a floor and gravity.
+// In SI its constants are the measured ones (constants()), and without units they
+// are 1. The type must be a 3D one.
+Scene blank_scene(scenario::ScenarioType type, Units units = Units::SI);
+
+// A draft or a scenario as a scene, with new Ids from 1 in the order of the file:
+// bodies, planes, springs, and then the science. A scenario file does not say what its
+// numbers are in, so that is for the caller to say, and a file nobody has vouched for
+// has no units.
+Scene open_draft(const scenario::Draft& draft, Units units = Units::None);
+
+// --- Back to a scenario ---
+
+// The draft a scene is checked and run as, with the Id of each of its objects. Also
+// how a scene is saved as a scenario file, which has no room for names or units.
+struct SceneDraft
+{
+    scenario::Draft draft;
+    std::vector<Id> bodies; // in the order of draft.bodies
+    std::vector<Id> springs;
+    std::vector<Id> planes;
+    // What a draft cannot hold: a 2D type, an Id that is missing, too large or used
+    // twice, a name that is none, or a spring that joins something other than two
+    // objects of the scene.
+    std::vector<Problem> problems;
+};
+SceneDraft to_draft(const Scene& scene);
+
+// Every reason the scene cannot run, and none when it can. An empty scene can: it is
+// where somebody starts to build. The values are judged by the parser and the world,
+// as those of a scenario file are (ADR 0018). At most 100 are listed.
+std::vector<Problem> problems(const Scene& scene);
+
+// What can run but is probably a mistake: scenario::warnings(), and in an SI scene a
+// constant that is not the measured one. The scene must have no problems.
+std::vector<Problem> warnings(const Scene& scene);
+
+// --- Units (ADR 0016) ---
+
+// A constant of nature a science has as a setting, by that setting's name, with the
+// value CODATA recommended in 2022, in SI.
+struct Constant
+{
+    const char* setting; // "g", "coulomb"
+    const char* name;    // "gravitational constant"
+    Real value;
+};
+std::vector<Constant> constants(scenario::ScenarioType type);
+} // namespace malloy::scene

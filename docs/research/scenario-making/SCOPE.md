@@ -42,7 +42,8 @@ documents ruled out an editor and scripting. ADR 0018 records the decision.
 
 - A writer: any scenario of the ten types as the text of a `.scn` file.
 - Drafts: the values of a scenario file as plain data that can be added to,
-  changed, copied and removed from, with undo.
+  changed, copied and removed from, with undo. (Since the scene, the undo is the
+  scene's: `docs/research/scene/SCOPE.md`.)
 - Where a draft can start: blank, from a scenario, or from a 3D run as it is now.
 - Errors that name the object and the reason, and for a file the line (#71).
 - Warnings about starts that a 3D world accepts but that are probably mistakes.
@@ -63,7 +64,7 @@ goes into a library of its own.
 | Changing a simulation while it runs | The owner approved it later on 2027-01-01, as work of its own. The worlds had no calls for it at `ab29218`. It has its own scope report (`docs/research/live-changes/SCOPE.md`) and ADR 0020. |
 | A screen for 2D scenarios | The viewer draws 3D only (ADR 0012). The writer, drafts and errors cover both dimensions. |
 | Immovable 3D bodies | #74. A draft holds what the format can hold. |
-| Constants and laws | #107 and ADR 0016. Once the format has them, a draft and a script can set them. The laws stay a built-in list. |
+| Constants and laws | #107. Once the format has them, a draft and a script can set them. The laws stay a built-in list. |
 | Dragging objects in the 3D view | The fields come first. It can follow part two, and in a draft only. |
 | Editing a template's `# check` lines | They state the results of one scenario. A changed one would not keep to them, so a draft leaves them out. |
 

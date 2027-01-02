@@ -156,6 +156,43 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **A scene with one science** (ADR 0022, ADR 0016, `docs/research/scene/SCOPE.md`).
+  This is the first part of step 2 in the order of work. `malloy_scene` is a new library
+  above every domain and the scenario layer. No front end uses it yet, and it is not in
+  the package.
+  - **A scene** is plain data: a name, notes, units, one of the five 3D sciences with its
+    settings, and objects. Every object and the science has a name, if somebody gave it
+    one, and a number that is never used again.
+  - **Changes.** A run is changed in six ways: add, remove, set a field, set a name, set a
+    setting, push. Each is checked as a line of a scenario file is, and a refused one
+    leaves every bit as it was and says which object, which field and why.
+  - **Going back.** `Timeline` records every change with its step. It goes to any step in
+    either direction, and the same record gives the same run to the last bit.
+  - **Undo and redo.** Changes made together are undone together, and so is a drag.
+    Undoing one of the 16 newest changes takes no steps when their copies fit in 256 MB,
+    and one of the newest four never does.
+  - **Units** (ADR 0016). A new scene is in SI, with the measured gravitational and
+    Coulomb constants of CODATA 2022. A scenario file opens without units. Nothing is
+    converted. `unit_label()` gives SI names as well, and a torque has a unit of its own,
+    N m, so that it does not read as an energy.
+  - **Removed:** `DraftHistory`, the undo of drafts, which nothing used. The undo of a
+    scene replaces it.
+  - `read_object()` reads one object as the parser reads its line. A value that overflows
+    once it is used, such as the radius of a ball of 1e200, is now explained in plain
+    words when a draft is checked, and no longer in the parser's.
+  - **Cost.** Measured in Release with GCC: adding 1,000 objects as one change takes
+    about 8 ms, starting a run of 50,000 particles 0.13 s, and changing one of them 1 ms.
+    20,000 steps of a small rigid scene take the same time with the record as without.
+  - **Tests.** `malloy_scene_tests` is new, the 18th executable, and CTest runs 53 tests.
+    Beside it, 30,617 random runs of up to 150 acts each were compared with a plain
+    replay after every act, 2.8 million comparisons of the whole state, without a
+    difference. The program that did it is not part of the repository.
+  - **Mutations.** 854 deliberate defects that compile were put into the library one at a
+    time. The tests caught 685 at first, and the gaps they showed were closed with new
+    tests. Of the 53 that no test catches, each was looked at: they change nothing a
+    caller can see, such as the first for the last of a list of one, a copy kept one tick
+    earlier, or one of two guards against the same mistake.
+  - No physics, report line, template result or file format changes.
 - Issue #90: a warning when fast objects pass through each other. Contacts are
   looked for only at step boundaries, so a pair that moves too far in one step can
   miss its collision while the step still returns Ok. That is now stated, counted
@@ -237,8 +274,7 @@ All notable changes to MalloySim are recorded here. The format follows
   - **Drafts.** A `Draft` is the values of a scenario file: its settings, a name,
     notes, and the numbers of each object's line. Objects can be added, copied,
     changed and removed, and a box of gas added as a grid. It starts blank, from a
-    scenario, or from a 3D run as it is now (`moment()`). `DraftHistory` is its
-    undo and redo.
+    scenario, or from a 3D run as it is now (`moment()`).
   - **Running one.** `check()` writes the draft, reads it back with the parser and
     asks its world to validate, as loading a file does. What can run is exactly
     what the text it returns holds.

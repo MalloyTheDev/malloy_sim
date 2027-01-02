@@ -63,8 +63,7 @@ alternative to them. See
 13. `docs/11_GUI_SPEC.md`
 14. `docs/12_GUI_DESIGN_RULES.md`
 15. `docs/13_USING_THE_LIBRARIES.md`
-16. `docs/decisions/` (ADRs 0001-0021; 0014, 0015 and 0016 are reserved by open issues #101, #109 and #107 and have no
-    file)
+16. `docs/decisions/` (ADRs 0001-0022; 0014 and 0015 are reserved by open issues #101 and #109 and have no file)
 
 `CHANGELOG.md` is the record of what each milestone actually shipped, and the
 open GitHub issues are the record of known defects and milestone candidates.
@@ -77,10 +76,10 @@ cmake --build --preset windows-msvc-debug
 ctest --preset windows-msvc-debug
 ```
 
-All 16 test executables should pass, and the 17th that comes with the viewer
+All 17 test executables should pass, and the 18th that comes with the viewer
 (`malloy_viewer_gui_tests`), and
 `out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe` should run to
-completion. CTest runs 52 tests in all: the executables, eighteen checks that
+completion. CTest runs 53 tests in all: the executables, eighteen checks that
 run the terminal app, sixteen of the viewer and one of the installed libraries. CI runs the Debug and
 Release builds with every test, a Linux clang build with every test and the
 viewer's pixel self-test, a Linux GCC build in Debug and Release, every test of
@@ -126,7 +125,7 @@ and the design is `docs/11_GUI_SPEC.md`, with the rules for how screens look in
 Making scenarios in the app is under way beside it. The owner approved the design
 on 2027-01-01 (ADR 0018): fields to edit, with Save, and then scripts that build a
 starting scenario. The library part is in the repository: it writes scenario
-files, holds a draft with undo, and names the object and the reason when a
+files, holds a draft, and names the object and the reason when a
 scenario is refused. The screen and the scripts are not built yet. The scope
 report is `docs/research/scenario-making/SCOPE.md`.
 
@@ -136,13 +135,16 @@ release waits for the owner.
 
 Changing a world while it runs was approved the same day (ADR 0020). Every world
 has the calls: add, remove, replace, new settings, and a push. The app does not use
-them yet, and a record of the changes, to repeat a run or go back in it, belongs to
-the scene (`docs/research/live-changes/SCOPE.md`).
+them yet (`docs/research/live-changes/SCOPE.md`).
 
-**One scene for every science is next.** The owner approved it on 2027-01-01, with
-one order of work (`docs/07_POST_M5_ROADMAP.md`, "The order of
-work") and ADR 0013 accepted with changes. A scene holds objects of several
-sciences in one set of units, with one undo and one file. It is not built yet.
+**One scene for every science is under way.** The owner approved it on 2027-01-01, with
+one order of work (`docs/07_POST_M5_ROADMAP.md`, "The
+order of work") and ADR 0013 accepted with changes. A scene holds objects of several
+sciences in one set of units, with one undo and one file. The library `malloy_scene`
+holds one science so far (ADR 0022): objects with lasting numbers and names, units (ADR
+0016), a record of every change, going back in a run, and undo. The scene file is next,
+and no front end uses the library yet. The scope report is
+`docs/research/scene/SCOPE.md`.
 
 The aim is every science, not only physics (ADR 0021, the same day). Sciences that
 share one kind of math will share one solver library, and each is then a pack of text

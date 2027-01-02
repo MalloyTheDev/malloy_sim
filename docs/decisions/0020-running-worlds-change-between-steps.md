@@ -7,7 +7,7 @@ and changed while a simulation runs, with a way back to the start. ADR 0018 had
 left that out on purpose.
 
 This record covers the worlds. How an app records the changes, goes back in time
-and undoes one is part of the design for the whole app, and gets its own record.
+and undoes one is ADR 0022.
 
 The scope report is `docs/research/live-changes/SCOPE.md`.
 

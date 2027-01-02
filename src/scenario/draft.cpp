@@ -352,6 +352,65 @@ std::string without_line(const ScenarioParseResult& parsed)
     return parsed.error.starts_with(prefix) ? parsed.error.substr(prefix.size()) : parsed.error;
 }
 
+// What a file cannot say, or says in other words: an object with too few or too many
+// numbers, a number that is not one, and the radius a ball's computed moments of
+// inertia come from.
+std::optional<Problem> bad_values(const Object& object, const Entity& entity)
+{
+    const std::vector<Real>& values = object.values;
+    const std::size_t needed = value_count(object.kind);
+    if (values.size() != needed)
+    {
+        return Problem{entity,
+                       "has " + std::to_string(values.size()) + " values where its kind has " +
+                           std::to_string(needed),
+                       {}};
+    }
+    const auto bad =
+        std::find_if(values.begin(), values.end(), [](Real v) { return !math::is_finite(v); });
+    if (bad != values.end())
+    {
+        return Problem{entity, "every value must be a finite number",
+                       name_at(object.kind, static_cast<std::size_t>(bad - values.begin()))};
+    }
+    if (object.kind == ObjectKind::Sphere3 && vector_of(object, "radius").x == Real{0})
+    {
+        return Problem{entity, "radius must be above 0", "radius"};
+    }
+    if (object.kind == ObjectKind::Spring)
+    {
+        // The parser takes -1 for the largest number there is, and stops at the
+        // point of 0.5.
+        for (const char* const end : {"a", "b"})
+        {
+            const Real node = vector_of(object, end).x;
+            if (node < Real{0} || node != std::floor(node))
+            {
+                return Problem{entity, "the number of a node must be a whole number from 0", end};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+// What the parser says about an object's line, naming the value where it can be told.
+Problem parser_problem(const ScenarioParseResult& parsed, const Object& object,
+                       const Entity& entity)
+{
+    Problem problem{entity, without_line(parsed), {}};
+    if (entity.kind == EntityKind::Plane && !(math::length(vector_of(object, "nx")) > Real{0}))
+    {
+        problem.field = "nx";
+    }
+    else if (problem.reason.find(" requires: ") != std::string::npos)
+    {
+        // The line has all its numbers, and they are numbers, so one that is worked out
+        // from them, such as a ball's moment of inertia, has left the range of a double.
+        problem.reason = "its values are too large or too small to work with";
+    }
+    return problem;
+}
+
 // The setting a line of a written draft sets, by the name a Problem uses, or empty
 // when there is no such line.
 std::string setting_on_line(std::string_view text, std::size_t line)
@@ -1030,59 +1089,49 @@ std::string add_gas(Draft& draft, int nx, int ny, int nz, math::Real mass_value,
     return {};
 }
 
-DraftCheck check(const Draft& draft)
+std::vector<Problem> read_object(const Scenario& settings, const Object& object,
+                                 const Entity& entity, Scenario& out)
+{
+    const std::vector<ObjectKind> known = kinds(settings.type);
+    if (std::find(known.begin(), known.end(), object.kind) == known.end())
+    {
+        return {Problem{entity, std::string{"a scenario of type "} + type_name(settings.type) +
+                                    " has no " + key(object.kind),
+                        {}}};
+    }
+    if (std::optional<Problem> problem = bad_values(object, entity))
+    {
+        return {std::move(*problem)};
+    }
+    Draft draft;
+    draft.settings = settings;
+    add(draft, object);
+    std::istringstream text(write_draft(draft));
+    ScenarioParseResult parsed = parse_scenario(text);
+    if (!parsed.ok)
+    {
+        return {parser_problem(parsed, object, entity)};
+    }
+    out = std::move(parsed.scenario);
+    return {};
+}
+
+DraftCheck check(const Draft& draft, bool may_be_empty)
 {
     DraftCheck result;
     SourceLines lines;
     result.text = write_draft(draft, &lines);
 
-    // What a file cannot say, or says in other words: an object with too few or too
-    // many numbers, a number that is not one, and the radius a ball's computed
-    // moments of inertia come from. At most as many as problems() lists.
+    // At most as many as problems() lists.
     constexpr std::size_t max_listed = 100;
     for (const EntityKind kind : {EntityKind::Body, EntityKind::Plane, EntityKind::Spring})
     {
         const std::vector<Object>& list = objects(draft, kind);
         for (std::size_t i = 0; i < list.size() && result.problems.size() < max_listed; ++i)
         {
-            const std::size_t needed = value_count(list[i].kind);
-            if (list[i].values.size() != needed)
+            if (std::optional<Problem> problem = bad_values(list[i], Entity{kind, i}))
             {
-                result.problems.push_back({Entity{kind, i},
-                                           "has " + std::to_string(list[i].values.size()) +
-                                               " values where its kind has " +
-                                               std::to_string(needed),
-                                           {}});
-                continue;
-            }
-            const auto bad = std::find_if(list[i].values.begin(), list[i].values.end(),
-                                          [](Real v) { return !math::is_finite(v); });
-            if (bad != list[i].values.end())
-            {
-                result.problems.push_back(
-                    {Entity{kind, i}, "every value must be a finite number",
-                     name_at(list[i].kind, static_cast<std::size_t>(bad - list[i].values.begin()))});
-            }
-            else if (list[i].kind == ObjectKind::Sphere3 &&
-                     vector_of(list[i], "radius").x == Real{0})
-            {
-                result.problems.push_back({Entity{kind, i}, "radius must be above 0", "radius"});
-            }
-            else if (list[i].kind == ObjectKind::Spring)
-            {
-                // The parser takes -1 for the largest number there is, and stops
-                // at the point of 0.5.
-                for (const char* const end : {"a", "b"})
-                {
-                    const Real node = vector_of(list[i], end).x;
-                    if (node < Real{0} || node != std::floor(node))
-                    {
-                        result.problems.push_back(
-                            {Entity{kind, i},
-                             "the number of a node must be a whole number from 0", end});
-                        break;
-                    }
-                }
+                result.problems.push_back(std::move(*problem));
             }
         }
     }
@@ -1106,19 +1155,18 @@ DraftCheck check(const Draft& draft)
         look_in(lines.bodies, EntityKind::Body);
         look_in(lines.springs, EntityKind::Spring);
         look_in(lines.planes, EntityKind::Plane);
-        if (!problem.entity)
+        if (problem.entity)
+        {
+            problem = parser_problem(parsed, *find(draft, *problem.entity), *problem.entity);
+        }
+        else
         {
             problem.field = setting_on_line(result.text, parsed.error_line);
-        }
-        else if (problem.entity->kind == EntityKind::Plane &&
-                 !(math::length(vector_of(draft.planes[problem.entity->index], "nx")) > Real{0}))
-        {
-            problem.field = "nx";
         }
         result.problems.push_back(std::move(problem));
         return result;
     }
-    if (entity_count(parsed.scenario) == 0)
+    if (!may_be_empty && entity_count(parsed.scenario) == 0)
     {
         result.problems.push_back({std::nullopt, "there is nothing to simulate yet", {}});
         return result;
@@ -1130,64 +1178,5 @@ DraftCheck check(const Draft& draft)
         result.scenario = std::move(parsed.scenario);
     }
     return result;
-}
-
-// --- Undo ---
-
-DraftHistory::DraftHistory(Draft draft) : now_{std::move(draft), 0} {}
-
-void DraftHistory::change(Draft next, const std::string& field)
-{
-    if (field.empty() || field != field_)
-    {
-        before_.push_back(std::move(now_));
-        trim();
-    }
-    now_ = Version{std::move(next), ++last_id_};
-    after_.clear();
-    field_ = field;
-}
-
-void DraftHistory::undo()
-{
-    if (can_undo())
-    {
-        after_.push_back(std::move(now_));
-        now_ = std::move(before_.back());
-        before_.pop_back();
-        field_.clear();
-    }
-}
-
-void DraftHistory::redo()
-{
-    if (can_redo())
-    {
-        before_.push_back(std::move(now_));
-        now_ = std::move(after_.back());
-        after_.pop_back();
-        field_.clear();
-    }
-}
-
-// Keeps 200 steps, and fewer of a large draft: a million objects in all, which
-// is about 200 MB. The latest step is always kept.
-void DraftHistory::trim()
-{
-    constexpr std::size_t max_steps = 200;
-    constexpr std::size_t max_objects = 1000000;
-    std::size_t total = 0;
-    std::size_t kept = 0;
-    for (auto version = before_.rbegin(); version != before_.rend(); ++version)
-    {
-        total += version->draft.bodies.size() + version->draft.springs.size() +
-                 version->draft.planes.size();
-        if (kept == max_steps || (kept > 0 && total > max_objects))
-        {
-            break;
-        }
-        ++kept;
-    }
-    before_.erase(before_.begin(), before_.end() - static_cast<std::ptrdiff_t>(kept));
 }
 } // namespace malloy::scenario

@@ -11,13 +11,15 @@
 > (`docs/decisions/0006-multi-domain-dispatch.md`). `malloy_layering_tests`
 > enforces this from the build files and the sources (`docs/05`).
 
-The module graph at M41 (an arrow means "links"):
+The module graph (an arrow means "links"):
 
 ```text
 malloy_nbody_terminal (app)
   -> malloy_scenario, malloy_ascii, malloy_nbody, malloy_charges
 malloy_viewer (app, built only with MALLOY_BUILD_VIEWER)
   -> malloy_scenario, malloy_view3d, raylib, Dear ImGui and rlImGui (#81)
+malloy_scene (no front end links it yet)
+  -> malloy_scenario, every domain, malloy_sim_core, malloy_math
 malloy_scenario
   -> every domain, malloy_collide, malloy_sim_core, malloy_math
 malloy_view3d
@@ -30,15 +32,13 @@ malloy_collide, malloy_ascii, malloy_time, malloy_sim_core
   -> malloy_math
 ```
 
-**Approved on 2027-01-01 and not built** (ADR 0013, section 3): a scene layer,
-`malloy_scene`, above the domains and `malloy_scenario`. It may link all of them. No
-domain may link it, and neither may `malloy_scenario`. A library for Lua scripts will be the
-only one that links Lua (ADR 0018). Solver libraries such as rates will sit with the
-domains, under the same rules (ADR 0021). `malloy_layering_tests` gets each layer in the
-commit that adds the library.
+`malloy_scene` is the top layer (ADR 0022). It may link every library under it, and no
+library may link it. A library for Lua scripts will be the only one that links Lua (ADR
+0018). Solver libraries such as rates will sit with the domains, under the same rules (ADR
+0021). `malloy_layering_tests` gets each layer in the commit that adds the library.
 
 Nine of these libraries are also the CMake package `malloy`, for use in other
-projects (#82, ADR 0019): all but `malloy_scenario`, `malloy_ascii` and
+projects (#82, ADR 0019): all but `malloy_scenario`, `malloy_scene`, `malloy_ascii` and
 `malloy_view3d`, which serve the apps. The graph is the same there, and
 `tests/package` checks it on the installed copy.
 
@@ -91,14 +91,27 @@ Since the GUI milestone ([#81](https://github.com/MalloyTheDev/malloy_sim/issues
 
 - `load.hpp`: `load_scenario_file()` parses a file, refuses an empty one, and builds and validates the world it declares before any caller replaces a run with it; when the world refuses it, the reasons with their lines; the names of the types and domains.
 - `templates.hpp`: finds the `*.scn` files in a folder and describes each from its opening comment, which the parser skips; and turns a file name into a title a person reads (`title()`).
-- `quantity.hpp`: readouts as labelled rows, with the one place a unit is spelled (`unit_label()`), the number format for reading and the exact one for copying.
+- `quantity.hpp`: readouts as labelled rows, with the one place a unit is spelled (`unit_label()`, in base units or in SI, ADR 0016), the number format for reading and the exact one for copying.
 - `settings.hpp`: the settings of a whole 3D scenario as text, and a checked copy of the scenario with changed ones (`with_settings()`). It reads numbers by the parser's rules and asks the parser's own `limit_error()` and then the world; it writes no file.
 - `problems.hpp` (ADR 0018, [#71](https://github.com/MalloyTheDev/malloy_sim/issues/71)): why a scenario's world refuses it, naming the object and the reason (`problems()`), and starts that a 3D world accepts but that are probably mistakes (`warnings()`). It holds no limit of its own: it asks each domain's `is_valid()` about one value at a time.
-- `draft.hpp` (ADR 0018): making a scenario. A `Draft` is the values of a scenario file as plain data, with functions to start, change, undo and check one, and the writer of scenario files (`write_draft()`, `write_scenario()`). A draft runs only by being written and read back by the parser. `save_text()` is the one function of the libraries that writes a file. No front end uses a draft yet.
+- `draft.hpp` (ADR 0018): making a scenario. A `Draft` is the values of a scenario file as plain data, with functions to start, change and check one, and the writer of scenario files (`write_draft()`, `write_scenario()`). A draft runs only by being written and read back by the parser. `save_text()` is the one function of the libraries that writes a file. No front end uses a draft yet.
 - `inspect.hpp`: the rows of one object of a 3D world, named by kind and index, never by a pointer, since a step swaps the world's buffers; and `summary()`, the few words that tell one object from the next in a list.
 - `history.hpp`: a run's readouts over time for a plot, at most 4096 samples. It is handed values and never sees a world.
 
 Not responsible for layout, colour, input, or which object is selected.
+
+## `malloy_scene`
+
+Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types), objects with lasting numbers and names, and units (ADR 0016); the six changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In four files, each over the one before:
+
+- `scene.hpp`: `Scene`, `Science`, `Thing`, the lasting number (`Id`), where a scene starts (blank, or from a draft), why it cannot run (`problems()`) and what is probably a mistake (`warnings()`), and the constants of nature. `to_draft()` is how a scene is checked and how it is saved as a `.scn` file.
+- `change.hpp`: add, remove, set a field, set a name, set a setting, push. Plain values that can be listed, compared and saved.
+- `worlds.hpp`: `Worlds`, a struct of concrete worlds of which one is there. It keeps which object sits at which index, steps by a function written by hand, and `apply()` is the one function that alters a run.
+- `timeline.hpp`: `Timeline`, the record of a run. Every change of a run goes through it: `change()`, `add()`, `remove()`, `undo()`, `redo()`, and `go_to()` to rewind.
+
+A front end keeps an `Id` and asks for the rest. It never holds an index, and never changes what `Timeline::worlds()` shows it.
+
+Not responsible for physics, a second set of limits (the parser and the worlds judge, ADR 0018), drawing, windows, input, or what is selected.
 
 ## `malloy_view3d`
 

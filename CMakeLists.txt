@@ -182,6 +182,32 @@ target_link_libraries(malloy_ascii
         malloy::project_warnings
 )
 
+# malloy_scene (ADR 0022): what somebody made, and the run of it: objects with lasting
+# numbers, one list of changes, one undo. The top library layer: it links the scenario
+# layer and every domain, and no library links it. Not packaged.
+add_library(malloy_scene STATIC
+    src/scene/scene.cpp
+    src/scene/change.cpp
+    src/scene/worlds.cpp
+    src/scene/timeline.cpp
+)
+add_library(malloy::scene ALIAS malloy_scene)
+target_include_directories(malloy_scene PUBLIC include)
+target_link_libraries(malloy_scene
+    PUBLIC
+        malloy::scenario
+        malloy::nbody
+        malloy::particles
+        malloy::rigid
+        malloy::springs
+        malloy::charges
+        malloy::sim_core
+        malloy::math
+        malloy::project_options
+    PRIVATE
+        malloy::project_warnings
+)
+
 # malloy_view3d (M41): the 3D render model, the sibling of malloy_ascii. It
 # turns a 3D world's state into final world-space primitives and triangle
 # meshes, and frames them with a camera, so the viewer computes no geometry of
@@ -487,6 +513,27 @@ if(MALLOY_BUILD_TESTS)
     )
 
     add_test(NAME malloy_scenario_tests COMMAND malloy_scenario_tests)
+
+    add_executable(malloy_scene_tests
+        tests/scene/scene_tests.cpp
+        tests/scene/worlds_tests.cpp
+        tests/scene/timeline_tests.cpp
+    )
+    target_include_directories(malloy_scene_tests
+        PRIVATE
+            tests
+    )
+    target_link_libraries(malloy_scene_tests
+        PRIVATE
+            malloy::scene
+            malloy::project_options
+            malloy::project_warnings
+    )
+    target_compile_definitions(malloy_scene_tests
+        PRIVATE
+            MALLOY_SCENARIO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenarios"
+    )
+    add_test(NAME malloy_scene_tests COMMAND malloy_scene_tests)
 
     add_executable(malloy_ascii_tests
         tests/ascii/grid_tests.cpp

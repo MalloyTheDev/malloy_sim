@@ -1,8 +1,6 @@
 #pragma once
 
 #include <cstddef>
-#include <cstdint>
-#include <deque>
 #include <iosfwd>
 #include <optional>
 #include <span>
@@ -226,56 +224,14 @@ struct DraftCheck
     bool can_run() const { return scenario.has_value(); }
 };
 
-// Writes the draft, reads it back and asks its world, as loading a file does.
-DraftCheck check(const Draft& draft);
+// Writes the draft, reads it back and asks its world, as loading a file does. A file
+// with nothing in it to simulate is refused there; a caller that can start with an
+// empty world sets `may_be_empty`.
+DraftCheck check(const Draft& draft, bool may_be_empty = false);
 
-// --- Undo ---
-
-// A draft and the ones before and after it.
-class DraftHistory
-{
-public:
-    explicit DraftHistory(Draft draft);
-
-    const Draft& draft() const { return now_.draft; }
-
-    // Makes `next` the draft. Changes in a row that name the same `field` are
-    // undone together, so typing 12.5 is one step back and not four. An empty
-    // `field` is always a step of its own.
-    void change(Draft next, const std::string& field = {});
-
-    // The next change is a new step even if it names the same field: the user
-    // has left it.
-    void end_field() { field_.clear(); }
-
-    bool can_undo() const { return !before_.empty(); }
-    bool can_redo() const { return !after_.empty(); }
-    void undo();
-    void redo();
-
-    // Whether the draft differs from the last one saved, or from the first.
-    // Undoing back to that one makes it saved again, so the next change is a new
-    // step even if it names the same field.
-    bool unsaved() const { return now_.id != saved_; }
-    void mark_saved()
-    {
-        saved_ = now_.id;
-        end_field();
-    }
-
-private:
-    struct Version
-    {
-        Draft draft;
-        std::uint64_t id{0};
-    };
-    void trim();
-
-    Version now_;
-    std::deque<Version> before_;
-    std::vector<Version> after_;
-    std::string field_;
-    std::uint64_t last_id_{0};
-    std::uint64_t saved_{0};
-};
+// One object read as parse_scenario() reads its line: `out` becomes the settings with
+// that object alone. Returns what the file format refuses about it, as being about
+// `entity`. Whether a world takes it is for problems() to say.
+std::vector<Problem> read_object(const Scenario& settings, const Object& object,
+                                 const Entity& entity, Scenario& out);
 } // namespace malloy::scenario

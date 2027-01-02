@@ -26,7 +26,7 @@ Not built:
 - making scenarios in the window, with fields or with a script. The owner approved
   both on 2027-01-01. ADR 0018 and `docs/research/scenario-making/SCOPE.md` say
   what they are; the library part is in, the screens are not;
-- declaring units in a scenario, planned under #107 and ADR 0016 (section 6.1);
+- declaring units in a scenario, planned under #107 (section 6.1);
 - the optional details in sections 6.4 and 6.5, each marked there.
 
 Everything else is described as it works now. How it looks, where things go and
@@ -68,8 +68,8 @@ them.
   types; 2D scenarios remain available in the terminal app.
 - Interpolated rendering between steps, and saving or restoring arbitrary states.
 - Going back, and running past the scenario's `steps`, for a single scenario.
-  They belong to the scene, which the owner approved on 2027-01-01 and which is
-  not built (`docs/07`, step 2). A run's current moment can be copied into a draft, which starts again at tick 0
+  They belong to the scene (ADR 0022): the library can, and no screen uses it yet. A
+  run's current moment can be copied into a draft, which starts again at tick 0
   (ADR 0018; the library can, the window cannot yet).
 - Converting values between unit systems.
 
@@ -140,10 +140,11 @@ science needs more than a frame, that one thread may be a thread of its own
 | 0008 | Springs connect body centers and have their own force computation. |
 | 0010 | Only particle worlds with thermal walls draw random numbers, from a seed. |
 | 0011 | Contacts are solved per point. Warm-start records are not a full contact report. |
-| 0013 | The GUI needed its own authorization, given on 2027-01-01. One scene will hold every science. It is approved and not built. |
+| 0013 | The GUI needed its own authorization, given on 2027-01-01. One scene will hold every science. |
 | 0017 | The toolkit is Dear ImGui through rlImGui, in `malloy_viewer` only. |
 | 0018 | Scenarios are made as drafts, which run only by being written and read back. A script only builds a draft. No draft edits a running world. |
-| 0020 | A running world can be changed between steps through its own calls. The GUI does not use them yet. |
+| 0016 | A scene is in SI or has no units. Nothing is converted. |
+| 0020, 0022 | A running world can be changed between steps, and a scene records the changes, goes back and undoes them. The GUI does not use either yet. |
 
 ## 3. Information architecture and layout
 
@@ -459,15 +460,16 @@ still correct; only the wall-clock playback is slower.
 
 ## 6. Live readouts
 
-### 6.1 Units (dependency: #107 and ADR 0016)
+### 6.1 Units (dependency: #107)
 
-A `.scn` file has no units unless it says so, and a new scene will be in SI
-(`docs/04_NUMERIC_AND_PHYSICS_CONVENTIONS.md`; #96 is closed). Scenes are not
-built, and a file has no way to declare units yet. That declaration is planned
-under #107 and ADR 0016. Until it lands, eight existing templates use SI-like
+A `.scn` file has no units unless it says so, and a new scene is in SI
+(`docs/04_NUMERIC_AND_PHYSICS_CONVENTIONS.md`, ADR 0016; #96 is closed). No screen
+shows a scene yet, and a scenario file has no way to declare units. That declaration
+is planned under #107. Until it lands, eight existing templates use SI-like
 gravity and keep their current numbers; they will declare units once the
 mechanism lands (`docs/04`). Values are plain `double` numbers. Neither
-`Scenario` nor any world records a unit system, and there is no SI conversion.
+`Scenario` nor any world records a unit system (a scene does), and there is no SI
+conversion.
 
 In every table below:
 
@@ -475,21 +477,20 @@ In every table below:
   **Q** is the world's base unit of electric charge, used only for charges3d.
 - **Dimension** is the quantity expressed in those base units.
 - **SI example** shows only what the label would read for a scenario that
-  declares SI units, once the unit declaration planned under #107 and
-  ADR 0016 exists. It is not the current label. In the SI example column, the magnetic field unit is
+  declares SI units, once the declaration planned under #107 exists, and for a scene
+  in SI. It is not the current label of a scenario. In the SI example column, the magnetic field unit is
   written as "T (tesla)" to distinguish it from the time unit T.
 - The GUI derives every displayed unit label through one presentation
-  function, `unit_label()`, from the quantity's dimension. When a scenario can
-  declare its units, that function reads the declaration. No panel writes a
+  function, `unit_label()`, from the quantity's dimension and the units, which it is
+  handed. For a scenario those are none. No panel writes a
   unit symbol of its own.
-- **Gap:** no unit setting or unit declaration exists yet, in either the
-  scenario format or the libraries. Until the declaration planned under #107
-  and ADR 0016 lands, the status bar reads **Units: normalized**,
+- **Gap:** the scenario format has no unit declaration. Until the one planned under
+  #107 lands, the status bar reads **Units: normalized**,
   and labels show the dimensional symbols (for example `L / T`). The help
   dialog, and a tooltip on that text, explain L, M, T and Q.
 - The GUI never infers units from the values in a file, such as a gravity of
   -9.81, and never converts values. The syntax of the unit declaration is a
-  separate file-format decision under #107 and ADR 0016.
+  separate file-format decision under #107.
 
 Boltzmann's constant is 1 in the particle domain. Its temperature is the mean
 kinetic energy per degree of freedom, so it has the dimension of energy.
@@ -1058,13 +1059,13 @@ Cancellation during parsing is not available.
 If `Frame::dropped` is greater than zero, show a warning that some objects
 could not be drawn because their values were not finite.
 
-## 12. Universe builder (planned, pending ADR 0016)
+## 12. Universe builder (planned, pending #107)
 
 This section describes a later addition for custom-universe mode (#107). #107
 lists showing the active constants in the viewer and GUI as a later step, after
 the constants and scenario format work. This does not authorize that work.
-ADR 0016, which #107 reserves for where constants live, is not yet in
-`docs/decisions/`. The scenario format change goes to Brendan before it lands.
+In a scene a constant of nature is a setting of its science (ADR 0016). The
+scenario format change goes to Brendan before it lands.
 Behavior below that #107 does not specify is a proposed GUI design; decisions
 that #107 leaves open are listed at the end of this section.
 
@@ -1170,9 +1171,9 @@ starts a new run.
 
 ### 12.6 Units
 
-#107 and ADR 0016 plan a constants block plus a units declaration. Per
-`docs/04`, a `.scn` file has no units unless it says so, and a new scene will be
-in SI. No unit declaration exists yet.
+#107 plans a constants block plus a units declaration. Per `docs/04`, a `.scn`
+file has no units unless it says so, and a new scene is in SI. No unit
+declaration exists yet.
 Derive the form's unit labels with the same function as
 section 6.1, from the universe's L, M, T and Q. For example, G has dimension
 L^3 / (M T^2) (SI example: m^3 / (kg s^2)), c has dimension L / T (SI example:
@@ -1184,8 +1185,8 @@ defines conversion.
 ### 12.7 Open questions
 
 1. Where do constants live, and what is the syntax of the constants block and
-   units declaration? ADR 0016 is to decide this, and the format change goes
-   to Brendan.
+   units declaration in a scenario file? #107 is to decide this, and the format
+   change goes to Brendan.
 2. What is the complete list of constants, which domains use each one, and
    what are their real-physics defaults and valid ranges?
 3. How do a constants block and the existing `g` and `coulomb` keys interact?
@@ -1199,7 +1200,7 @@ defines conversion.
 7. Can the user save a custom universe to a scenario file? The run layer can
    write every scenario the format holds (`write_scenario()`, ADR 0018), so this
    waits for the constants block to be in the format.
-8. Which unit systems can a scenario declare under #107 and ADR 0016, and what
+8. Which unit systems can a scenario declare under #107, and what
    happens to a custom universe that omits the declaration? Per `docs/04`, a
    `.scn` file that says nothing has no units.
 
@@ -1284,13 +1285,13 @@ the window.
 | Detailed validation errors | Error messages | #71 | In the run layer: `LoadResult::reasons` has the line, the object and the reason. Open in the window: the picker shows "Invalid settings" or "Invalid state" |
 | Detailed step errors | Error messages | #71 | Open: a failed step is "Invalid settings" or "Invalid state" |
 | Making scenarios: the draft screen, and scripts | Making scenarios in the app | ADR 0018 | Open: the library part is in, and no screen uses it |
-| No unit setting or unit declaration exists yet | Unit labels | #107, ADR 0016 | Open: every label is in normalized base units |
+| A scenario file cannot declare units | Unit labels | #107 | Open: every label is in normalized base units. A scene has units (ADR 0016), and no screen shows one |
 | Contact geometry and solver statistics | Contacts tab | #101, proposed ADR 0014 | Open |
 | Validation of edited settings against the parser's limits | Settings | #81 | Closed: `limit_error()` and `with_settings()` |
 | Reliable spring force values | Per-node spring force, deferred | #52 | Open |
 | 3D template with a thermal wall | Demonstrating seed and wall heat | #70 | Open |
 | Long Windows paths | Opening files | #62 | Open |
-| Custom-universe constants, laws, invariants and mode marking | Universe builder | #107, ADR 0016 | Open |
+| Custom-universe constants, laws, invariants and mode marking | Universe builder | #107 | Open |
 
 ## 15. Verification
 

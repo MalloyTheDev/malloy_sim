@@ -25,8 +25,8 @@ Before doing anything, read:
 - docs/06_CMAKE_AND_VSCODE_WORKFLOW.md
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
-- docs/decisions/ (ADRs 0001-0021; 0014, 0015 and 0016 are reserved by open issues
-  #101, #109 and #107 and have no file)
+- docs/decisions/ (ADRs 0001-0022; 0014 and 0015 are reserved by open issues
+  #101 and #109 and have no file)
 
 Current status:
 
@@ -70,20 +70,22 @@ bodies cannot, and the GUI writes no file.
 Making scenarios in the app was approved on 2027-01-01 (ADR 0018,
 docs/research/scenario-making/SCOPE.md). A draft is the values of a scenario file
 and runs only by being written and read back. The library part is in
-malloy_scenario: the writer, drafts, undo, errors that name the object and the
+malloy_scenario: the writer, drafts, errors that name the object and the
 reason, and warnings. The draft screen and the Lua scripts are approved and not
 built.
 
 Changing a simulation while it runs was approved later that day (ADR 0020,
 docs/research/live-changes/SCOPE.md). Every world has calls to add, remove, replace
 and push an object and to replace its settings, between steps. No front end uses
-them, and recording the changes, going back and undo are not built.
+them yet.
 
-One scene for every science was approved the same day and is not built (ADR 0013,
-section 3). It is a library above the domains, malloy_scene, that holds objects of
-several sciences in one set of units, with one list of changes, one undo and one
-file. Its step is one function written by hand. It is not a base for anything, and no
-domain may link it or know that it is linked to another.
+One scene for every science was approved the same day (ADR 0013, section 3, and ADR
+0022, docs/research/scene/SCOPE.md). It is a library above the domains, malloy_scene.
+It holds one science so far: objects with lasting numbers and names, units, one list of
+changes, going back and one undo. Several sciences in one scene, the scene file and the
+screens are not built. Its step is one function written by hand. It is not a base for
+anything, and no domain may link it or know that it is linked to another. Every way of
+changing a run goes through its Timeline, so there is never a second undo.
 
 The aim is every science (ADR 0021, not built). A science whose math is already here
 is a pack: text files with no code, run by a shared solver library, with a known
@@ -125,10 +127,9 @@ the app, in boxes or with a script, is part of the simulator. Neither computes
 physics. A data-driven custom-universe builder, with user-defined constants
 and laws that still run as a deterministic simulation, is planned as a future
 milestone candidate (#107). It is not shipped. A scenario file
-has no units unless it says so, and a new scene will be in SI.
-A template may use SI-like magnitudes once it declares its units.
-That declaration is planned under #107 and ADR 0016 and is not implemented
-yet. Rendering landed in
+has no units unless it says so, and a new scene is in SI (ADR 0016). Nothing is
+converted. A template may use SI-like magnitudes once it declares its units.
+That declaration is planned under #107 and is not implemented yet. Rendering landed in
 M41 (ADR 0012): raylib, the window and the input live only in malloy_viewer,
 and the pure render model and camera calculations in malloy_view3d, which has
 no graphics dependency. The GUI's toolkit (#81) lives only in malloy_viewer and

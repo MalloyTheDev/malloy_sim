@@ -18,7 +18,8 @@ namespace malloy::scenario
 {
 // A dimension as powers of the world's base units of mass (M), length (L),
 // charge (Q) and time (T). `radian` marks an angular velocity, whose unit is
-// written rad / T although a radian is dimensionless.
+// written rad / T although a radian is dimensionless, and `torque` a torque, which
+// has the dimension of an energy but is never written in joules.
 struct Dimension
 {
     int mass{0};
@@ -26,6 +27,7 @@ struct Dimension
     int charge{0};
     int time{0};
     bool radian{false};
+    bool torque{false};
 
     bool operator==(const Dimension&) const = default;
 };
@@ -44,7 +46,8 @@ inline constexpr Dimension momentum{1, 1, 0, -1}; // and impulse
 inline constexpr Dimension angular_momentum{1, 2, 0, -1};
 inline constexpr Dimension inertia{1, 2, 0, 0};
 inline constexpr Dimension force{1, 1, 0, -2};
-inline constexpr Dimension energy{1, 2, 0, -2}; // torque, heat, and temperature (k_B = 1)
+inline constexpr Dimension energy{1, 2, 0, -2}; // heat, and temperature (k_B = 1)
+inline constexpr Dimension torque{1, 2, 0, -2, false, true};
 inline constexpr Dimension pressure{1, -1, 0, -2};
 inline constexpr Dimension stiffness{1, 0, 0, -2};
 inline constexpr Dimension damping{1, 0, 0, -1};
@@ -54,11 +57,17 @@ inline constexpr Dimension electric_field{1, 1, -1, -2};
 inline constexpr Dimension magnetic_field{1, 0, -1, -1};
 } // namespace dimension
 
-// The one place a unit is spelled. No scenario declares its units yet, so every
-// label is in the base-unit symbols of a normalized world ("M L^2 / T^2"); when
-// a declaration exists (issue #107) this function is what reads it. A quantity
-// with no dimension reads "dimensionless".
-std::string unit_label(const Dimension& dimension);
+// What the numbers of a run are in (ADR 0016). A scenario file does not say, so it
+// has none. A scene does (malloy/scene/scene.hpp).
+enum class Units
+{
+    None, // plain numbers, labeled by the base units of their world: "M L^2 / T^2"
+    SI,   // kilograms, meters, seconds and coulombs, and what is made of them: "J"
+};
+
+// The one place a unit is spelled. Nothing is ever converted: the units say how a
+// number is read. A quantity with no dimension reads "dimensionless".
+std::string unit_label(const Dimension& dimension, Units units = Units::None);
 
 // A value for reading: six significant digits, in fixed notation from 0.001 up
 // to 1,000,000 with trailing zeros dropped, and in scientific notation with five
@@ -128,5 +137,5 @@ std::string seed_text(const Scenario& scenario);
 
 // Rows as text for the clipboard, one value a line, in full precision with its
 // unit: "Position (world) X: 0.1 L".
-std::string copy_text(std::span<const Quantity> rows);
+std::string copy_text(std::span<const Quantity> rows, Units units = Units::None);
 } // namespace malloy::scenario

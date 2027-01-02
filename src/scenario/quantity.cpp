@@ -56,6 +56,24 @@ void append_factor(std::string& out, int& factors, const char* symbol, int power
     }
 }
 
+// The units of SI with a name of their own, or that are made of one.
+struct NamedUnit
+{
+    Dimension dimension;
+    const char* name;
+};
+constexpr std::array named_units{
+    NamedUnit{dimension::torque, "N m"},
+    NamedUnit{dimension::force, "N"},
+    NamedUnit{dimension::energy, "J"},
+    NamedUnit{dimension::pressure, "Pa"},
+    NamedUnit{dimension::stiffness, "N/m"},
+    NamedUnit{dimension::damping, "N s/m"},
+    NamedUnit{dimension::coulomb_constant, "N m^2/C^2"},
+    NamedUnit{dimension::electric_field, "N/C"},
+    NamedUnit{dimension::magnetic_field, "T"},
+};
+
 constexpr const char* origin_note = "Taken about the world origin.";
 
 void add_heat(std::vector<Quantity>& rows, const char* wall,
@@ -87,22 +105,33 @@ void add_missed(std::vector<Quantity>& rows, const MissedPairs& missed)
 }
 } // namespace
 
-std::string unit_label(const Dimension& d)
+std::string unit_label(const Dimension& d, Units units)
 {
+    const bool si = units == Units::SI;
+    if (si)
+    {
+        for (const NamedUnit& unit : named_units)
+        {
+            if (d == unit.dimension)
+            {
+                return unit.name;
+            }
+        }
+    }
+    const std::array<const char*, 4> symbols =
+        si ? std::array{"kg", "m", "C", "s"} : std::array{"M", "L", "Q", "T"};
+
     std::string top;
     int above = 0;
     append_factor(top, above, "rad", d.radian ? 1 : 0);
-    append_factor(top, above, "M", d.mass);
-    append_factor(top, above, "L", d.length);
-    append_factor(top, above, "Q", d.charge);
-    append_factor(top, above, "T", d.time);
-
     std::string bottom;
     int below = 0;
-    append_factor(bottom, below, "M", -d.mass);
-    append_factor(bottom, below, "L", -d.length);
-    append_factor(bottom, below, "Q", -d.charge);
-    append_factor(bottom, below, "T", -d.time);
+    const std::array<int, 4> powers{d.mass, d.length, d.charge, d.time};
+    for (std::size_t i = 0; i < symbols.size(); ++i)
+    {
+        append_factor(top, above, symbols[i], powers[i]);
+        append_factor(bottom, below, symbols[i], -powers[i]);
+    }
 
     if (above == 0 && below == 0)
     {
@@ -112,8 +141,15 @@ std::string unit_label(const Dimension& d)
     {
         return top;
     }
-    return (above == 0 ? std::string{"1"} : top) + " / " +
-           (below > 1 ? "(" + bottom + ")" : bottom);
+    if (above == 0)
+    {
+        top = "1";
+    }
+    if (below > 1)
+    {
+        return top + " / (" + bottom + ")";
+    }
+    return top + (si ? "/" : " / ") + bottom; // "m/s^2", as SI is written
 }
 
 std::string format_number(math::Real value, int digits)
@@ -312,7 +348,7 @@ std::string seed_text(const Scenario& s)
     return "not used";
 }
 
-std::string copy_text(std::span<const Quantity> rows)
+std::string copy_text(std::span<const Quantity> rows, Units units)
 {
     std::string out;
     for (const Quantity& row : rows)
@@ -322,7 +358,7 @@ std::string copy_text(std::span<const Quantity> rows)
             out += row.label + ": " + row.text + '\n';
             continue;
         }
-        const std::string unit = unit_label(row.dimension);
+        const std::string unit = unit_label(row.dimension, units);
         for (const Component& c : row.components)
         {
             out += row.label;

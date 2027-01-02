@@ -1,0 +1,239 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include <malloy/scenario/quantity.hpp>
+#include <malloy/scene/change.hpp>
+#include <malloy/scene/scene.hpp>
+#include <malloy/scene/worlds.hpp>
+#include <malloy/sim_core/sim_core.hpp>
+
+namespace malloy::scene
+{
+// A run written down: what it started from and what was changed on the way, in the
+// order of the ticks. Running a record gives the same numbers every time, to the last
+// bit, on the same program and platform (docs/04). This is what is saved.
+struct Record
+{
+    Scene start; // its last_id counts the objects added since as well
+    std::vector<TimedChange> changes;
+};
+
+// How much a timeline may keep for going back: of the copies at even distances, and of
+// those at the newest changes, which are at most 16, as many bytes again. Two of the
+// first and four of the second are kept however large a run is.
+struct Keep
+{
+    std::size_t copies{64};
+    std::size_t bytes{std::size_t{256} << 20U};
+};
+
+// A run that can be changed while it goes, and taken back to any earlier moment (ADR
+// 0022). Every way of changing a scene goes through one of these, so there is one
+// list of changes and one undo.
+//
+// The state at a tick is what the start and the changes give, so going back is
+// computing it again, from the start or from a copy kept on the way. Nothing here runs
+// backward. Copies are kept at even distances, and on arrival at the ticks of the
+// newest changes, so undoing one of those costs no steps.
+//
+// The name, notes and units of the scene, its timestep and its seed belong to the start.
+// They are not changes, and no undo covers them: another one is another run, begun with
+// now() or start().
+//
+// Undo and rewind are two things. Undo takes the last change out of the run and goes
+// back to just before it. Rewind (go_to) moves the clock and leaves the list alone.
+class Timeline
+{
+public:
+    struct Begun;
+
+    // Starts a run at tick 0, or says why it cannot be started. A saved run begins the
+    // same way, with its changes, which are made again as their ticks are reached.
+    static Begun begin(Record record, Keep keep = {});
+    static Begun begin(Scene scene);
+
+    // --- Reading ---
+
+    const Worlds& worlds() const { return worlds_; }
+    std::uint64_t tick() const { return worlds_.tick_count(); }
+
+    // The names at this moment, those of objects that have been removed included, and
+    // the label of anything that the start or the list of
+    // changes speaks of, also when it is not there at this tick.
+    const Names& names() const { return names_; }
+    std::string label(Id id) const;
+
+    std::vector<scenario::Quantity> inspect(Id id) const { return worlds_.inspect(id, names_); }
+    std::vector<scenario::Quantity> readouts() const { return worlds_.readouts(names_); }
+
+    // The scene this run started from, and the list of its changes. The first done()
+    // of them have been made on the way to this tick, and the rest will be made again
+    // at theirs.
+    const Scene& start() const { return start_; }
+    const std::vector<TimedChange>& changes() const { return changes_; }
+    std::size_t done() const { return done_; }
+    Record record() const { return {start_, changes_}; }
+
+    // A change in words, for a list of them, with the names of this moment:
+    // "Moon: Mass 3 kg", "Remove Crate", "Friction coefficient 0.5".
+    std::string describe(const Change& change) const;
+
+    // The scene of this moment, for "make this the new start": begin() it. It continues
+    // very nearly and not exactly, as scenario::moment() says: resting contacts are
+    // found anew, and time and tallies start at 0.
+    Scene now() const;
+
+    // The last tick this run has been computed to: as far as going forward only
+    // repeats what was seen.
+    std::uint64_t reached() const { return reached_; }
+
+    // The first recorded change that was not taken when it was made again, as a place
+    // in changes(), and why. Nothing in a run made here. A file that is damaged, or
+    // from a version that computed differently, can have one.
+    struct Refused
+    {
+        std::size_t change{0};
+        Problem problem;
+    };
+    std::optional<Refused> refused() const;
+
+    // --- Running ---
+
+    // One step, and then the changes recorded for the tick it leads to. A step that
+    // fails leaves the run where it was.
+    sim_core::StepResult step();
+
+    // Goes to a tick in either direction, with the changes made there. Ok, or why the
+    // step that leads on failed: the run is then at the tick before it.
+    sim_core::StepStatus go_to(std::uint64_t tick);
+
+    // The part of going back that takes no steps: to the nearest copy at or before a
+    // tick. For a screen that shows the way from there, or that can be told to stop, one
+    // step() at a time. It does nothing for a tick that is ahead, and going near to
+    // where the run is forgets where undo_near() or redo_near() was leading.
+    void go_near(std::uint64_t tick);
+
+    // --- Changing ---
+
+    // The Id for an object about to be added. Each is given once, also when the object
+    // is then refused or undone.
+    Id new_id();
+
+    // Changes the run now: all of the group, undone together, or none of it and why. A
+    // change made after going back starts a new future: the later ones are dropped, and
+    // whoever wants to keep those keeps record() first.
+    //
+    // Changes in a row that name the same `field` are undone together, so a drag, or
+    // typing 12.5, is one step back. It names what the hand is on, the object included,
+    // such as "12 mass": two objects' masses are two steps back. At one tick a value
+    // that is set again takes the place of the one before it in the list. An empty
+    // `field` is always a step of its own.
+    std::vector<Problem> change(std::vector<Change> group, const std::string& field = {});
+    std::vector<Problem> change(Change one, const std::string& field = {});
+
+    // Adds one object, or says why not. `id` receives its Id.
+    std::vector<Problem> add(scenario::Object object, std::string name = {}, Id* id = nullptr);
+
+    // Removes an object with what has to go with it, as one group.
+    std::vector<Problem> remove(Id id);
+
+    // The next change is undone on its own even if it names the same field.
+    void end_field() { field_.clear(); }
+
+    // --- Undoing a change ---
+
+    bool can_undo() const { return !changes_.empty(); }
+    bool can_redo() const { return !undone_.empty(); }
+
+    // Takes the last group out of the run, and goes to the moment just before it was
+    // made. Nothing moves when it is still ahead, because the run was taken back, or
+    // when it only gave names.
+    //
+    // Ok, or why a step on the way failed, as go_to() says. That can only happen in a
+    // run that was opened and has not been there yet.
+    sim_core::StepStatus undo() { return arrive_at(undo_near()); }
+
+    // Puts it back, and goes to the moment after it was made, also when that is ahead.
+    // Nothing moves when it only gave names.
+    sim_core::StepStatus redo() { return arrive_at(redo_near()); }
+
+    // The same without the steps, as go_near() is: they return the tick to step() to.
+    // Both can be called again before it is reached, and so can everything else: a
+    // change first takes the steps that are left, and going somewhere forgets them.
+    std::uint64_t undo_near();
+    std::uint64_t redo_near();
+
+    // Whether the list of changes differs from the one last saved, or from the one the
+    // run began with. Moving the clock changes no list.
+    bool unsaved() const { return stamp() != saved_; }
+    void mark_saved();
+
+private:
+    // A change with the mark of the list that ends in it, for unsaved().
+    struct Undone
+    {
+        TimedChange change;
+        std::uint64_t stamp{0};
+    };
+
+    Timeline(Scene start, Worlds worlds, std::vector<TimedChange> changes, Keep keep);
+
+    std::uint64_t stamp() const { return stamps_.empty() ? 0 : stamps_.back(); }
+    sim_core::StepStatus arrive_at(std::uint64_t tick);
+    std::uint64_t head_for(std::uint64_t target, std::uint64_t changed);
+    std::size_t first_at(std::uint64_t tick) const;
+    void arrive();
+    void make_changes();
+    void make_change(std::size_t index);
+    void find_names();
+    void take_name(const Change& change);
+    void cut_to(std::size_t count);
+    const Worlds* marked() const;
+    void keep();
+    void mark();
+    void forget_after(std::uint64_t tick);
+    const Worlds& nearest(std::uint64_t tick) const;
+    void load(std::uint64_t tick);
+    std::vector<Problem> named(std::vector<Problem> problems,
+                               const std::vector<Change>& group) const;
+    const scenario::Object* object_of(Id id) const;
+
+    Scene start_;
+    Worlds worlds_;
+    Names names_;
+    Keep keep_;
+
+    std::vector<TimedChange> changes_; // in the order of their ticks
+    std::vector<std::uint64_t> stamps_; // one for each of them
+    std::size_t done_{0};
+    std::vector<std::vector<Undone>> undone_; // the last undone at the back
+    std::map<std::size_t, Problem> refused_; // by the place of the change
+
+    std::set<Id> given_; // by new_id(), and not used yet
+    std::uint64_t last_group_{0};
+    std::uint64_t last_stamp_{0};
+    std::uint64_t saved_{0};
+    std::string field_;
+    std::uint64_t reached_{0};
+    std::optional<std::uint64_t> heading_; // where undo_near() or redo_near() leads
+
+    // Copies of the run on arrival at a tick, before the changes made there, in the
+    // order of their ticks.
+    std::vector<Worlds> kept_;    // at even distances, tick 0 first
+    std::vector<Worlds> marks_;   // at the ticks of the newest changes
+    std::uint64_t spacing_{1};    // ticks between two of kept_
+};
+
+struct Timeline::Begun
+{
+    std::optional<Timeline> run;
+    std::vector<Problem> problems; // why there is none
+};
+} // namespace malloy::scene

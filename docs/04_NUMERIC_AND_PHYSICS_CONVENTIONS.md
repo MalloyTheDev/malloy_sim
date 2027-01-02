@@ -61,16 +61,19 @@ them changes results and is a deliberate act.
 
 ## Units
 
-A `.scn` file has no units unless it says so. A new scene is in SI. Boltzmann's
-constant is 1 in the particle library (M38). The owner approved the rule on scenes on 2027-01-01; scenes are
-not built, and the full rule goes in ADR 0016, which has a number and no file yet.
+A `.scn` file has no units unless it says so. A new scene is in SI, and says so (ADR
+0016). Its constants of nature then start at the measured values: G = 6.67430e-11
+m^3 / (kg s^2) and the Coulomb constant 8.9875517862e9 N m^2 / C^2 (CODATA 2022).
+Changing one is allowed and gives a warning. Nothing is ever converted or guessed from
+the numbers. Boltzmann's constant is 1 in the particle library (M38), in a scene too, so
+a gas temperature is an energy.
 
 ADR 0005 records the normalized values of the first N-body demo only. It is
 not a project-wide units policy.
 
 A template may use SI-like magnitudes once it declares its units. That
 declaration mechanism is planned under
-[#107](https://github.com/MalloyTheDev/malloy_sim/issues/107) and ADR 0016,
+[#107](https://github.com/MalloyTheDev/malloy_sim/issues/107),
 and it is not implemented yet. Until it lands, these eight templates already
 use SI-like gravity and keep their current numbers:
 
@@ -83,8 +86,8 @@ use SI-like gravity and keep their current numbers:
 - `rolling_and_slipping.scn`
 - `rolling_sphere.scn`
 
-They will declare units once that mechanism lands. The libraries still have
-no unit system and no SI conversion.
+They will declare units once that mechanism lands. The domain
+libraries have no unit system, and nothing converts to SI.
 
 ## Integration and contacts
 

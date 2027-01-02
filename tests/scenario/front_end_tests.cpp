@@ -240,12 +240,47 @@ int test_units()
         {d::coulomb_constant, "M L^3 / (Q^2 T^2)"},
         {d::electric_field, "M L / (Q T^2)"},
         {d::magnetic_field, "M / (Q T)"},
+        {d::torque, "M L^2 / T^2"},
         {Dimension{0, 0, 0, -1}, "1 / T"},
     };
     for (const Case& c : cases)
     {
         MALLOY_CHECK_EQ(unit_label(c.dimension), std::string{c.text});
+        MALLOY_CHECK_EQ(unit_label(c.dimension, Units::None), std::string{c.text});
     }
+
+    // The same in SI, as docs/11 section 6 lists them.
+    const std::vector<Case> si{
+        {d::none, "dimensionless"},
+        {d::mass, "kg"},
+        {d::length, "m"},
+        {d::charge, "C"},
+        {d::time, "s"},
+        {d::velocity, "m/s"},
+        {d::angular_velocity, "rad/s"},
+        {d::acceleration, "m/s^2"},
+        {d::momentum, "kg m/s"},
+        {d::angular_momentum, "kg m^2/s"},
+        {d::inertia, "kg m^2"},
+        {d::force, "N"},
+        {d::energy, "J"},
+        {d::torque, "N m"},
+        {d::pressure, "Pa"},
+        {d::stiffness, "N/m"},
+        {d::damping, "N s/m"},
+        {d::gravitational_constant, "m^3 / (kg s^2)"},
+        {d::coulomb_constant, "N m^2/C^2"},
+        {d::electric_field, "N/C"},
+        {d::magnetic_field, "T"},
+        {Dimension{0, 0, 0, -1}, "1/s"},
+    };
+    for (const Case& c : si)
+    {
+        MALLOY_CHECK_EQ(unit_label(c.dimension, Units::SI), std::string{c.text});
+    }
+    const std::vector<Quantity> row{scalar("Mass", d::mass, 2.5)};
+    MALLOY_CHECK_EQ(copy_text(row, Units::SI), std::string{"Mass: 2.5 kg\n"});
+    MALLOY_CHECK_EQ(copy_text(row), std::string{"Mass: 2.5 M\n"});
     return 0;
 }
 

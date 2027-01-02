@@ -109,7 +109,7 @@ fix or extraction still needs:
 | SPH | Deferred until neighbour-search needs are established |
 | FEM | Deferred; rotational objectivity must be validated for finite-rotation use |
 | GUI (#81) | Independently authorized application milestone |
-| Units | Triggered. The scene, materials and every new domain need them (ADR 0016, still to be written) (2027-01-01) |
+| Units | Triggered. The scene, materials and every new domain need them (ADR 0016) (2027-01-01) |
 | Numerics, linear algebra, fields, statistics, random streams | Not candidates until a consumer triggers them |
 | Population and agent models (ecology, epidemiology, planetary systems) | In this repository as packs on the shared solver libraries, each with its own check and trust label (ADR 0021) |
 | Quantum | Last of the physics, as its own library here, after an isolated prototype (rule 7) (2027-01-01) |
@@ -129,7 +129,7 @@ validation support, with no physics of its own.
 - **Shared testing and validation infrastructure:** #64, one `# check`
   evaluator for the scenario tests and the front ends. It is not a scientific
   application.
-- **Triggered on 2027-01-01:** units (ADR 0016, still to be written).
+- **Triggered on 2027-01-01:** units (ADR 0016).
 - **Waiting for a trigger:** numerics, linear algebra, fields, statistics and
   random streams.
 - **Waiting for a first science:** signals, optimization and graphs. Optimization has
@@ -170,7 +170,7 @@ needs its own scope report. This record used to call them potential sibling proj
 
 - **In this repository:** the viewer, the GUI and packaging.
 - **Separate repositories:** language bindings.
-- **The scene** (2027-01-01, approved and not built). Links between domains live in
+- **The scene** (2027-01-01; ADR 0022 says what is built). Links between domains live in
   one optional library, `malloy_scene`, above every domain.
   - Its step is one function, written by hand, that names each world and each
     link.

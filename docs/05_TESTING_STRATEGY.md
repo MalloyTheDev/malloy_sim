@@ -28,19 +28,19 @@ header without linking it) still compiles. Since issue #13,
 a module it does not link, if any physics domain links or includes another
 (ADR 0006), or if `malloy_sim_core` depends on anything but `malloy_math`.
 Since M41 it also places every library on a layer (math 0; time, sim_core,
-collide and ascii 1; the five domains 2; scenario and view3d 3) and fails if one
+collide and ascii 1; the five domains 2; scenario and view3d 3; scene 4) and fails if one
 links a library on its own layer or above, links anything but `malloy::`
 targets, includes a graphics or other third-party header, or if a domain links
-or includes the run layer or the render model. It does not check the test
+or includes the run layer, the render model or the scene. It does not check the test
 executables themselves.
 
 ## Test executable layout
 
-All seventeen exist and pass (one per module, the render model's
+All eighteen exist and pass (one per module, the render model's
 `malloy_view3d_tests` among them, plus `malloy_quat_tests` for the quaternion
 half of `malloy_math`, `malloy_viewer_tests` and `malloy_viewer_gui_tests` for
 the viewer's own code, and `malloy_layering_tests`, which checks the build graph
-against the module boundaries). Sixteen are in every build;
+against the module boundaries). Seventeen are in every build;
 `malloy_viewer_gui_tests` is built only with the viewer:
 
 ```text
@@ -52,6 +52,7 @@ malloy_time_tests
 malloy_sim_core_tests
 malloy_nbody_tests
 malloy_scenario_tests
+malloy_scene_tests
 malloy_ascii_tests
 malloy_collide_tests
 malloy_particles_tests
@@ -75,7 +76,7 @@ the GUI's toolkit, so it runs in every build, with the viewer or without it.
 ImGui, which is fetched only for the viewer, but no raylib, display or OpenGL.
 
 `CMakeLists.txt` counts the executables before it reaches the viewer, so the
-count that `malloy_scenario_tests` holds the README and docs/00 to is sixteen,
+count that `malloy_scenario_tests` holds the README and docs/00 to is seventeen,
 with or without the viewer.
 
 CTest also runs eighteen app checks, registered after the executables are
@@ -136,7 +137,7 @@ installed file may name a folder of the build, and nothing of the apps may be
 installed. A sanitizer build refuses to install, and there the test
 `malloy_package_refuses_instrumented` takes this one's place.
 
-That makes 52 CTest tests with the viewer built: 17 executables, eighteen app
+That makes 53 CTest tests with the viewer built: 18 executables, eighteen app
 checks, sixteen viewer checks and the package's.
 
 ## What the fast-pair count (#90) is tested against
@@ -258,14 +259,32 @@ and bit for bit, and -0 differs from 0.
 - **Saving.** The file is read back. A name that is taken, a folder that is not
   there and a folder in the file's place are refused, and nothing half written is
   left.
-- **Undo.** Typing in one field is one step, a saved version is found again in both
-  directions, and the limits on what is kept hold.
 - **Errors** (`problem_tests.cpp`, issue #71). Each value a file can get wrong has a
   file that is valid but for it, and the message is written by hand. Then bad
   values go into random scenarios of every type: the list must be empty exactly
   when `validate()` says Ok, and every refusal must be explained.
 - **Warnings.** Starts on both sides of touching, worked out by hand, and for
   random spheres the same number as asking every pair.
+
+## What a scene (ADR 0022) is tested against
+
+All of it is in `malloy_scene_tests`, for all five sciences wherever it applies. States
+are compared bit for bit.
+
+- **A scene** (`scene_tests.cpp`). Every 3D template becomes a scene and comes back as
+  the same draft, and its run gives the template's own. Every reason for a refusal has a
+  scene that is right but for it, and the number, the field and the words are written by
+  hand.
+- **Changes** (`worlds_tests.cpp`). Every field of every kind of object and every
+  setting is changed in a run: that one has the new value and the rest keep their bits. A
+  refusal leaves the whole state as it was. 400 random changes to each science are
+  followed by a check that each object is still the one it was.
+- **Going back** (`timeline_tests.cpp`). The judge is a plain replay: a world built from
+  the start, stepped, and handed the changes at their ticks. A run must give those
+  states whatever order its ticks are visited in, however few copies may be kept, and
+  when its record is run again. The same after undo, redo, and a new future.
+- **Cost.** How many copies are kept is counted by going back from copy to copy, and
+  the newest changes must be undone without a step.
 
 ## Test helpers
 

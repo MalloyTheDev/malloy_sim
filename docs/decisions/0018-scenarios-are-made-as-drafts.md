@@ -6,8 +6,7 @@ Accepted. The owner approved this design on 2027-01-01: editable fields with
 Save first, then Lua scripts, the `.scn` format unchanged, and new wording in
 the documents that had ruled out an editor and scripting.
 
-The library part is in the build: the writer, drafts, undo, named errors and
-warnings. The draft screen and the scripts are not built yet. The scope report is
+The library part is in the build: the writer, drafts, named errors and warnings. The draft screen and the scripts are not built yet. The scope report is
 `docs/research/scenario-making/SCOPE.md`.
 
 **Changing a simulation while it runs is not part of this decision.** It was
@@ -15,7 +14,8 @@ proposed as a third step. The owner approved it later the same day, and it has a
 scope report and a record of its own (ADR 0020).
 
 **Amended on 2027-01-01,** when the owner approved the scene (ADR 0013, section 3),
-in two places, both marked below: the file format, and who may change a world.
+in three places, each marked below: the file format, undo, and who may change a
+world.
 
 ## Context
 
@@ -49,9 +49,11 @@ text, that text goes through `parse_scenario()`, and the world is asked to
 `validate()`. So what runs is what Save writes, and a draft meets the limits a
 file meets, in the same code.
 
-**Where it lives.** The writer, drafts, undo, problems and warnings are in
+**Where it lives.** The writer, drafts, problems and warnings are in
 `malloy_scenario`, as plain functions with a switch over the type. They need no
-window. A front end shows the fields and passes on what was typed.
+window. A front end shows the fields and passes on what was typed. (Amended: drafts
+had an undo of their own here. A draft is changed as a scene, and the scene has the one
+undo, ADR 0022.)
 
 **The format is unchanged.** (Amended: a scene will have a file of its own. A `.scn`
 file stays what it is, the start of one science.) A saved scenario is an ordinary `.scn` file. A draft
@@ -79,8 +81,8 @@ interface. Its result is checked as any draft is.
 
 **No world is edited by a draft.** (Amended: this said that no world is edited at
 all.) A world is changed only through its own calls, between two steps (ADR 0020).
-In the app only the scene will make those calls, from its list of changes. Until the
-scene is built, no front end makes them, and the viewer only reads worlds between
+In the app only the scene makes those calls, from its list of changes (ADR 0022). No
+front end uses it yet, and the viewer only reads worlds between
 steps (ADR 0012).
 
 ## Rejected alternatives

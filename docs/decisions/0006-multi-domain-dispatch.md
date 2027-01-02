@@ -7,7 +7,7 @@ science whose math is already here is a pack of text files that a library runs. 
 decision is unchanged for libraries.
 
 Note, 2027-01-01: the owner approved a scene that holds several sciences (ADR 0013,
-section 3; not built). The `type` key stays what it is for a `.scn` file. A scene
+section 3; ADR 0022). The `type` key stays what it is for a `.scn` file. A scene
 file may hold several domains, each built by the same concrete code. The library
 above them, `malloy_scene`, may step several concrete worlds in one hand-written
 function. It has no base class, no registry and no scheduler, no domain may link it,

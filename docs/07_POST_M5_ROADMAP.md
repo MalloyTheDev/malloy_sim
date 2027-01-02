@@ -83,7 +83,7 @@ The steps are not milestone numbers: a milestone gets its number when it starts.
 | Step | What it brings | State |
 |---|---|---|
 | 1 | Change a running world: add, remove, replace and push things between steps (ADR 0020) | In the libraries, with no screen |
-| 2 | One scene: one set of units, materials, one undo and one file for every science (`malloy_scene`, ADR 0016 for units) | Next |
+| 2 | One scene: one set of units, materials, one undo and one file for every science (`malloy_scene`, ADR 0022; ADR 0016 for units) | Under way: one science, units, changes and undo are in the library. The scene file is next. Materials wait for friction and bounce per object in `malloy_rigid` |
 | 3 | A world view and a lab view of the same scene, with the error shown (#64 is a first part) | |
 | 4 | A car on a straight road | |
 | 5 | Everyday pressure: tanks, pipes, pumps | |
@@ -244,8 +244,8 @@ authorization, and the owner gave it on 2027-01-01 with the choice of toolkit
 
 - **Foundation:** reusable support with no physics of its own, extracted only
   when a second real consumer demonstrates the need.
-  - Units are triggered: the scene, materials and every new domain need them
-    (ADR 0016, still to be written).
+  - Units were triggered: the scene, materials and every new domain need them
+    (ADR 0016, in for scenes).
   - The trigger of the spatial index has not been met.
   - [#64](https://github.com/MalloyTheDev/malloy_sim/issues/64), the shared
     check evaluator, is testing and validation infrastructure.

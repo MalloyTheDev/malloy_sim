@@ -124,5 +124,6 @@ All 33 templates run as before.
 
 ## 8. State
 
-The calls are in the repository. Nothing in the viewer or the terminal app uses
-them yet. The record of changes is not started in the repository.
+The calls are in the repository. The record of changes, going back and undo are in
+`malloy_scene` (`docs/research/scene/SCOPE.md`, ADR 0022). Nothing in the viewer or the
+terminal app uses them yet.

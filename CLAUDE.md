@@ -45,7 +45,7 @@ should, holds determinism, and ships tested templates.
 - a render-first project (it WILL be rendered, but the rendering is built over
   a finished simulation, never the other way round)
 - a general-purpose editor (the app makes and changes scenes, and only what a
-  scene file can hold; until scenes are built, that means scenarios and scenario
+  scene file can hold; until that file is built, that means scenarios and scenario
   files)
 - a plugin framework
 - a scripting framework (a script builds a starting scenario and never computes
@@ -95,22 +95,24 @@ settings of a whole scenario can be changed in it, by the owner's decision of
 0018): a draft in editable fields, with Save, and then Lua scripts that only build
 a starting scenario. A draft is the values of a scenario file and runs only by
 being written and read back, so the parser and `validate()` stay the only judges.
-The library part is in `malloy_scenario`: the writer, drafts, undo, named errors
-and warnings. The draft screen and the scripts are NOT built
+The library part is in `malloy_scenario`: the writer, drafts, named errors and
+warnings. The draft screen and the scripts are NOT built
 (`docs/research/scenario-making/SCOPE.md`).
 **A running world can be changed between steps** (ADR 0020, approved 2027-01-01).
 Every world has its own calls to add, remove and replace an object, to replace its
 settings and to push an object. A refused call changes nothing, and the same
 changes at the same ticks give the same run. Push a body with an impulse, never by
-replacing it. No front end uses the calls, and the record of changes, going back
-and undo are NOT built: they belong to the scene, below
-(`docs/research/live-changes/SCOPE.md`).
+replacing it. No front end uses the calls yet (`docs/research/live-changes/SCOPE.md`).
 
 **One scene will hold every science.** The owner approved this on 2027-01-01 (ADR
 0013, section 3). A scene is plain data: objects with a lasting number, in one set
-of units, with one list of changes, one undo and one file. It will live in a library
-of its own, `malloy_scene`, above every domain. A world view and a lab view will show
-the same scene. At first a scene is one place with one clock. NONE of this is built.
+of units, with one list of changes, one undo and one file. It lives in a library of its
+own, `malloy_scene`, above every domain (ADR 0022,
+`docs/research/scene/SCOPE.md`). A world view and a lab view will show the same scene.
+At first a scene is one place with one clock. **Built:** a scene with ONE science, its
+units (ADR 0016), the list of changes, going back and undo. **NOT built:** the scene
+file, several sciences in one scene, links, materials and screens. A run is changed
+only through `scene::Timeline`. Do not add a second list of changes or a second undo.
 
 **Sciences that share a kind of math will be packs.** The owner approved this on
 2027-01-01 (ADR 0021). One solver library will serve many sciences, and each of those is
@@ -217,8 +219,8 @@ owner accepted with changes on 2027-01-01: publication, numerical
 correctness and library gates, in that order, and a classification of every
 capability (foundation, scientific domain, pack, application) before it is scheduled.
 The order of work has 24 numbered steps and a 6b, the last six as a direction only,
-listed in `docs/07_POST_M5_ROADMAP.md`. Step 1 is in (ADR 0020). Step 2 is the
-scene. The order is not authorization: each milestone or numerical fix still needs its own
+listed in `docs/07_POST_M5_ROADMAP.md`. Step 1 is in (ADR 0020). Step 2, the
+scene, is under way. The order is not authorization: each milestone or numerical fix still needs its own
 scope report. Milestones are planned by the project lead without per-milestone owner
 approval. These still escalate to the owner, unchanged: spending or paid compute,
 licensing, public releases and tags, force-push or history rewrites, disabling security
@@ -232,7 +234,8 @@ display. It has no number until it is complete.
 
 Making scenarios in the app (ADR 0018) is under way beside it, by the owner's
 approval of 2027-01-01, within its own scope report. Its library part is in. So are
-the calls that change a running world (ADR 0020).
+the calls that change a running world (ADR 0020), and a scene with one science that
+records the changes and undoes them (ADR 0022).
 
 Packaging the libraries (#82) was approved the same day and is in. The first
 release, 0.1.0, waits for the owner's word.
@@ -266,7 +269,7 @@ M5: terminal N-body demo               [done]
 11. Do not create speculative abstractions.
 12. Do not create `ISimulation`, `WorldBase`, `Engine`, `Scheduler`, `EventBus`, `ServiceLocator`, or plugin systems. All-in-one is reached with concrete worlds and a dispatch key, never with a base class. `malloy_scene` may step several concrete worlds in one hand-written function. It is not a base for anything.
 13. Keep `malloy_sim_core` tiny. Adding a domain must not grow it.
-14. Keep both front ends dumb (the terminal app and, since M41, the viewer). World building, readouts and the report line live in the run layer (`malloy_scenario`, `run.hpp`), with loading, units, number formats, the inspector's values and plot samples beside them (#81), and the scenario writer, drafts, problems and warnings (ADR 0018), and every piece of geometry, picking included, in `malloy_view3d`, so no value the GUI shows is computed in an app. What is the viewer's own (run controls, layout, picker, plot arithmetic, camera) is kept free of the window and the toolkit in `apps/viewer`, where `malloy_viewer_tests` covers it. A scene of several sciences, its change list, its undo and its file live in `malloy_scene` (approved, not built).
+14. Keep both front ends dumb (the terminal app and, since M41, the viewer). World building, readouts and the report line live in the run layer (`malloy_scenario`, `run.hpp`), with loading, units, number formats, the inspector's values and plot samples beside them (#81), and the scenario writer, drafts, problems and warnings (ADR 0018), and every piece of geometry, picking included, in `malloy_view3d`, so no value the GUI shows is computed in an app. What is the viewer's own (run controls, layout, picker, plot arithmetic, camera) is kept free of the window and the toolkit in `apps/viewer`, where `malloy_viewer_tests` covers it. A scene of several sciences, its change list, its undo and its file live in `malloy_scene` (ADR 0022; so far one science, without the file).
 15. Put reusable physics logic in libraries, not in `main.cpp`.
 16. A domain is not done until it has validation, an invariant checked by tests, malformed-input tests, and at least one scenario template. A pack (ADR 0021) is not done until it has a model its library accepts, a known answer written before the run, a test that fails when the model is broken, a trust label and its credits.
 17. `SpringWorld` is a local composition boundary, not the engine-wide force architecture (`docs/decisions/0008-spring-world-is-a-local-composition-boundary.md`). Do not generalise it into a shared force-provider API until several genuinely different force producers exist. If a third domain independently needs the same translational integration path, reassess extracting a shared integrator.

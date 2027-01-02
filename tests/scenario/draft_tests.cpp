@@ -1112,6 +1112,32 @@ int test_scenarios_no_file_can_hold()
     return 0;
 }
 
+// One object read by itself, with the settings around it.
+int test_reading_one_object()
+{
+    Draft draft = blank_draft(ScenarioType::Springs3D);
+    draft.settings.simulation.dt = 0.25;
+    add(draft, *new_object(ObjectKind::SpringNode3, draft));
+    add(draft, *new_object(ObjectKind::SpringNode3, draft));
+    Object spring = *new_object(ObjectKind::Spring, draft);
+    Scenario read;
+    const Entity there{EntityKind::Spring, 7};
+    MALLOY_CHECK_TRUE(read_object(draft.settings, spring, there, read).empty());
+    MALLOY_CHECK_TRUE(read.simulation.dt == 0.25 && read.spring_network3d.size() == 1);
+    for (const char* const end : {"a", "b"})
+    {
+        Object wrong = spring;
+        values_of(wrong, end)[0] = -1.0;
+        const std::vector<Problem> found = read_object(draft.settings, wrong, there, read);
+        MALLOY_CHECK_TRUE(found.size() == 1 && found[0].entity == there && found[0].field == end);
+    }
+    const std::vector<Problem> found =
+        read_object(draft.settings, *new_object(ObjectKind::Sphere3, draft), there, read);
+    MALLOY_CHECK_TRUE(found.size() == 1 && found[0].entity == there);
+    MALLOY_CHECK_TRUE(found[0].reason.starts_with("a scenario of type springs3d has no "));
+    return 0;
+}
+
 // An object whose values do not fit its kind, as a caller could build by hand, is
 // named and read no further, and nothing else trips over it.
 int test_misshapen_objects()
@@ -1317,120 +1343,6 @@ int test_check()
     MALLOY_CHECK_EQ(difference(*warned.scenario, parsed(warned.text)), std::string{});
     return 0;
 }
-
-// --- Undo ---
-
-int test_history()
-{
-    const auto named = [](const std::string& name) {
-        Draft draft;
-        draft.name = name;
-        return draft;
-    };
-    DraftHistory h{named("0")};
-    MALLOY_CHECK_FALSE(h.can_undo() || h.can_redo() || h.unsaved());
-    h.undo();
-    h.redo();
-    MALLOY_CHECK_EQ(h.draft().name, std::string{"0"});
-
-    // Typing in one field is one step, and leaving it ends the step.
-    h.change(named("1"), "mass");
-    h.change(named("12"), "mass");
-    h.change(named("12.5"), "mass");
-    h.change(named("other"), "radius");
-    h.end_field();
-    h.change(named("again"), "radius");
-    MALLOY_CHECK_TRUE(h.unsaved());
-    for (const char* name : {"other", "12.5", "0"})
-    {
-        MALLOY_CHECK_TRUE(h.can_undo());
-        h.undo();
-        MALLOY_CHECK_EQ(h.draft().name, std::string{name});
-    }
-    MALLOY_CHECK_FALSE(h.can_undo() || h.unsaved());
-    for (const char* name : {"12.5", "other", "again"})
-    {
-        MALLOY_CHECK_TRUE(h.can_redo());
-        h.redo();
-        MALLOY_CHECK_EQ(h.draft().name, std::string{name});
-        MALLOY_CHECK_TRUE(h.unsaved());
-    }
-    MALLOY_CHECK_FALSE(h.can_redo());
-
-    // A change after an undo, or after a redo, is a step of its own, even in the
-    // field of the step that was undone, and what was undone is gone.
-    h.undo();
-    h.change(named("new"), "radius");
-    MALLOY_CHECK_FALSE(h.can_redo());
-    h.undo();
-    MALLOY_CHECK_EQ(h.draft().name, std::string{"other"});
-    h.redo();
-    h.change(named("newer"), "radius");
-    h.undo();
-    MALLOY_CHECK_EQ(h.draft().name, std::string{"new"});
-    // No field at all is never the same field.
-    h.change(named("a"));
-    h.change(named("b"));
-    h.undo();
-    MALLOY_CHECK_EQ(h.draft().name, std::string{"a"});
-
-    // Saved is one version: it is left and found again in both directions, and a
-    // different one with the same text is not it. Typing on in the field that was
-    // saved begins a step, so that the saved version can be gone back to.
-    h.change(named("saved"), "mass");
-    h.mark_saved();
-    MALLOY_CHECK_FALSE(h.unsaved());
-    h.change(named("saved twice"), "mass");
-    MALLOY_CHECK_TRUE(h.unsaved());
-    h.undo();
-    MALLOY_CHECK_EQ(h.draft().name, std::string{"saved"});
-    MALLOY_CHECK_FALSE(h.unsaved());
-    h.undo();
-    MALLOY_CHECK_TRUE(h.unsaved());
-    h.redo();
-    MALLOY_CHECK_FALSE(h.unsaved());
-    h.undo();
-    h.change(named("saved"));
-    MALLOY_CHECK_TRUE(h.unsaved());
-
-    // The last 200 steps are kept.
-    DraftHistory longer{named("start")};
-    for (int i = 1; i <= 205; ++i)
-    {
-        longer.change(named(std::to_string(i)));
-    }
-    int steps = 0;
-    for (; longer.can_undo(); ++steps)
-    {
-        longer.undo();
-    }
-    MALLOY_CHECK_EQ(steps, 200);
-    MALLOY_CHECK_EQ(longer.draft().name, std::string{"5"});
-    MALLOY_CHECK_TRUE(longer.unsaved());
-
-    // And no more than a million objects in them, but always the last step.
-    const auto large = [](std::size_t objects) {
-        Draft draft;
-        draft.bodies.resize(objects / 2);
-        draft.springs.resize(objects / 4);
-        draft.planes.resize(objects / 4);
-        return draft;
-    };
-    DraftHistory heavy{large(400000)};
-    heavy.change(large(400000));
-    heavy.change(large(400000));
-    heavy.change(large(1200000)); // behind it are three, of which two fit
-    heavy.undo();
-    heavy.undo();
-    MALLOY_CHECK_FALSE(heavy.can_undo());
-    heavy.redo();
-    heavy.redo();
-    heavy.change(large(4));
-    heavy.undo();
-    MALLOY_CHECK_EQ(heavy.draft().bodies.size(), std::size_t{600000});
-    MALLOY_CHECK_FALSE(heavy.can_undo());
-    return 0;
-}
 } // namespace
 
 int draft_tests()
@@ -1443,10 +1355,9 @@ int draft_tests()
                    test_moments() != 0 || test_moment_of_a_changed_world() != 0 ||
                    test_kinds_and_fields() != 0 || test_new_objects_run_clean() != 0 ||
                    test_new_objects_find_room() != 0 || test_removing() != 0 || test_gas() != 0 ||
-                   test_problems_name_their_field() != 0 || test_misshapen_objects() != 0 ||
+                   test_problems_name_their_field() != 0 || test_misshapen_objects() != 0 || test_reading_one_object() != 0 ||
                    test_scenarios_no_file_can_hold() != 0 ||
-                   test_settings_have_the_names_of_problems() != 0 || test_check() != 0 ||
-                   test_history() != 0
+                   test_settings_have_the_names_of_problems() != 0 || test_check() != 0
                ? 1
                : 0;
 }

@@ -125,7 +125,7 @@ void for_each_setting(S& s, Visit&& visit)
         visit_vector(p.force, About{"force", "Applied force on every body (world)", dimension::force,
                                     finite_square, {}},
                      visit);
-        visit_vector(p.torque, About{"torque", "Applied torque on every body (world)", dimension::energy,
+        visit_vector(p.torque, About{"torque", "Applied torque on every body (world)", dimension::torque,
                                      finite_square, {}},
                      visit);
         visit_contact(p, visit);
