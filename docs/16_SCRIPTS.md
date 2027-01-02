@@ -59,7 +59,11 @@ Which ones there are depends on the science of the scene.
   long as its ends are apart.
 - **Places and directions** are three numbers in braces, `{x, y, z}`. For a car `at` and
   `velocity` are one number each, along its road, and the stretches make that road one after
-  the other (`docs/14_SCENE_FILE.md`).
+  the other (`docs/14_SCENE_FILE.md`, which says what each value means). A new stretch goes to the
+  end of the road. A car that already stands there keeps its distance, so its height can
+  change.
+- **A car drives** when it has a `drive_force`, a `power` and a `throttle` above 0. A
+  `speed_limit` of 0 is no limit.
 - **`size`** is the whole width, depth and height of a box. A scene file and the
   libraries keep half of each.
 - **`angle`** is in degrees, about `axis`. `spin` is in radians for a unit of time, about
@@ -84,7 +88,7 @@ Write `3.0` for one that need not be.
 
 | | |
 |---|---|
-| `scene` | What the script is for, to read: `scene.science`, `scene.units`, `scene.dt`, and the settings of its science by their names in a scenario file, such as `scene.g`, `scene.gravity[3]` or `scene.bounds.min_x` |
+| `scene` | What the script is for, to read: `scene.science`, `scene.units`, `scene.dt`, and the settings of its science by their names in a file, such as `scene.g`, `scene.gravity[3]` or `scene.bounds.min_x`. With cars `scene.gravity` is one number |
 | `random(7)` | A stream of random numbers: `local r = random(7)`, then `r()` from 0 to 1, or `r(low, high)`. The same number gives the same stream on every computer |
 | `print(...)` | Shows a line, for finding out what a script does |
 | `error("text")`, `assert(value, "text")` | Stop with a reason |

@@ -130,6 +130,25 @@ int test_objects()
     MALLOY_CHECK_TRUE(add_to(drive, road.made).ok());
     MALLOY_CHECK_TRUE(drive.go_to(100) == malloy::sim_core::StepStatus::Ok);
 
+    // More road and another car while it runs, taken back in one go. A refused one has its
+    // line, and nothing is added with it.
+    const auto cars = [&] { return drive.worlds().cars()->cars().size(); };
+    const auto stretches = [&] { return drive.worlds().cars()->road_settings().stretches.size(); };
+    const Result more = run_script("car{mass = 1, at = 120}\nstretch{length = 5, grade = -0.1}",
+                                   drive.now());
+    MALLOY_CHECK_TRUE(add_to(drive, more.made).ok() && cars() == 3 && stretches() == 3);
+    MALLOY_CHECK_TRUE(drive.undo() == malloy::sim_core::StepStatus::Ok && cars() == 2 &&
+                      stretches() == 2);
+    for (const char* const wrong :
+         {"car{mass = 0}", "car{mass = 1, brake = 2}", "stretch{length = 0}"})
+    {
+        const Result made =
+            run_script("car{mass = 1}\n" + std::string{wrong}, drive.now());
+        const malloy::script::Added added = add_to(drive, made.made);
+        MALLOY_CHECK_TRUE(!added.ok() && added.errors[0].line == 2);
+        MALLOY_CHECK_TRUE(cars() == 2 && stretches() == 2);
+    }
+
     // A spring takes what bead gives, and is as long as its ends are apart.
     const Result chain = run_script("local a = bead{mass = 1}\nlocal b = bead{mass = 2, at = {3, "
                                     "0, 4}}\nspring{a = a, b = b, stiffness = 7}\n"
@@ -243,6 +262,9 @@ int test_mistakes()
              {"box{1, size = {1, 2, 3}}",
               "line 1: box: every value needs its word, as in mass = 1"},
              {"box(1)", "line 1: box: its values go in braces, as in box{mass = 1}"},
+             {"plane(1)",
+              "line 1: plane: its values go in braces, as in plane{normal = {0, 0, 1}}"},
+             {"plane{1}", "line 1: plane: every value needs its word, as in normal = {0, 0, 1}"},
              {"box{mass = 1, size = {1, 1, 1}, name = 5}",
               "line 1: box: name must be text in quotes"},
              {"box{mass = 1, size = {1, 1, 1}, name = '\\n'}",

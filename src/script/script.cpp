@@ -69,6 +69,7 @@ struct Maker
     ScenarioType science;
     ObjectKind kind;
     std::vector<Word> words;
+    const char* example{"mass = 1"}; // what an error shows it with
 };
 
 const std::vector<Maker>& makers()
@@ -90,11 +91,13 @@ const std::vector<Maker>& makers()
         {"body", ScenarioType::Rigid3D, ObjectKind::RigidBody3,
          {mass, {"inertia"}, {"radius", As::Is, Left::Zero}, at, axis, angle, velocity, spin}},
         {"plane", ScenarioType::Rigid3D, ObjectKind::Plane3,
-         {{"normal"}, {"offset", As::Is, Left::Zero}}},
+         {{"normal"}, {"offset", As::Is, Left::Zero}},
+         "normal = {0, 0, 1}"},
         {"bead", ScenarioType::Springs3D, ObjectKind::SpringNode3, {mass, at, velocity}},
         {"spring", ScenarioType::Springs3D, ObjectKind::Spring,
          {{"a", As::Joined}, {"b", As::Joined}, {"length", As::Is, Left::Between}, {"stiffness"},
-          {"damping", As::Is, Left::Zero}}},
+          {"damping", As::Is, Left::Zero}},
+         "a = first, b = second"},
         {"charge", ScenarioType::Charges3D, ObjectKind::Charge3,
          {mass, {"charge"}, at, velocity}},
         {"car", ScenarioType::Cars, ObjectKind::Car,
@@ -104,7 +107,8 @@ const std::vector<Maker>& makers()
           {"speed_limit", As::Is, Left::Zero}, {"grip", As::Is, Left::One},
           {"throttle", As::Is, Left::Zero}, {"brake", As::Is, Left::Zero}, at, velocity}},
         {"stretch", ScenarioType::Cars, ObjectKind::Stretch,
-         {{"length"}, {"grade", As::Is, Left::Zero}}}};
+         {{"length"}, {"grade", As::Is, Left::Zero}},
+         "length = 10"}};
     return all;
 }
 
@@ -600,7 +604,7 @@ void only_words(lua_State* state, const Maker& maker)
     {
         if (key.type != LUA_TSTRING)
         {
-            fail(state, what + "every value needs its word, as in mass = 1");
+            fail(state, what + "every value needs its word, as in " + maker.example);
         }
         if (std::find(words.begin(), words.end(), key.text) == words.end())
         {
@@ -756,7 +760,8 @@ int make_object(lua_State* state)
     }
     if (lua_gettop(state) != 1 || lua_type(state, 1) != LUA_TTABLE)
     {
-        fail(state, called + ": its values go in braces, as in " + called + "{mass = 1}");
+        fail(state,
+             called + ": its values go in braces, as in " + called + '{' + maker->example + '}');
     }
     if (run.result.made.size() >= run.limits.objects)
     {
