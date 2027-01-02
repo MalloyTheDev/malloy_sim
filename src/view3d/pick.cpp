@@ -94,6 +94,76 @@ std::optional<Real> enter_box(const Ray& ray, const Box& box)
     return enter;
 }
 
+// The depth at which the ray enters a closed bar with ends of one width.
+std::optional<Real> enter_tube(const Ray& ray, const Tube& tube)
+{
+    const Vec3 whole = tube.b - tube.a;
+    const Real length = math::length(whole);
+    const Vec3 along = whole / length;
+    const Vec3 from = ray.origin - tube.a;
+    // Across the bar it is a circle, and along it there are two flat ends.
+    const Vec3 o = from - along * math::dot(from, along);
+    const Real forward = math::dot(ray.direction, along);
+    const Vec3 d = ray.direction - along * forward;
+    Real enter = -std::numeric_limits<Real>::infinity();
+    Real leave = std::numeric_limits<Real>::infinity();
+    const Real dd = math::length_squared(d);
+    const Real nearest = dd > Real{0} ? -math::dot(o, d) / dd : Real{0};
+    const Real inside =
+        tube.radius * tube.radius - math::length_squared(o + d * nearest);
+    if (!(inside >= Real{0}))
+    {
+        return std::nullopt;
+    }
+    if (dd > Real{0})
+    {
+        const Real half = std::sqrt(inside / dd);
+        enter = nearest - half;
+        leave = nearest + half;
+    }
+    const Real start = math::dot(from, along);
+    if (forward != Real{0})
+    {
+        const Real t0 = -start / forward;
+        const Real t1 = (length - start) / forward;
+        enter = std::max(enter, std::min(t0, t1));
+        leave = std::min(leave, std::max(t0, t1));
+    }
+    else if (!(start >= Real{0} && start <= length))
+    {
+        return std::nullopt;
+    }
+    return enter <= leave ? std::optional{enter} : std::nullopt;
+}
+
+// Whether a tube stands for an object, and which kind. What is in a tank, a mark in a pipe and
+// a leg stand for none.
+std::optional<PickKind> kind_of(const Tube& tube)
+{
+    switch (tube.role)
+    {
+    case Role::Tank:
+    case Role::Lake:
+    case Role::Mains:
+        return PickKind::Body;
+    case Role::Pipe:
+    case Role::Pump:
+    case Role::Motor:
+    case Role::Valve:
+        return PickKind::Spring;
+    default:
+        return std::nullopt;
+    }
+}
+
+const Tube* find_tube(const Frame& frame, PickKind kind, std::size_t source)
+{
+    const auto it = std::find_if(frame.tubes.begin(), frame.tubes.end(), [&](const Tube& t) {
+        return t.source == source && kind_of(t) == kind; // the pipe comes before what is on it
+    });
+    return it == frame.tubes.end() ? nullptr : &*it;
+}
+
 // The depth at which the ray crosses a patch, inside what is drawn of it only.
 std::optional<Real> cross_patch(const Ray& ray, const Patch& patch)
 {
@@ -355,6 +425,52 @@ std::optional<Outline> box_outline(const PickView& view, const Box& box)
     return out;
 }
 
+std::optional<Outline> tube_outline(const PickView& view, const Tube& tube)
+{
+    const Ray toward_middle{view.camera.position,
+                            (tube.a + tube.b) * Real{0.5} - view.camera.position};
+    const std::optional<Real> enter = enter_tube(toward_middle, tube);
+    if (enter && *enter < Real{0})
+    {
+        return std::nullopt; // the eye is in it
+    }
+    Vec3 u;
+    Vec3 v;
+    tangents(math::normalize(tube.b - tube.a), u, v);
+    std::vector<Vec2> points;
+    points.reserve(4 * circle_points);
+    const auto add = [&](const Vec3& a, const Vec3& b) {
+        if (const auto ends = project_clipped(view, a, b))
+        {
+            points.push_back(Vec2{(*ends)[0].x, (*ends)[0].y});
+            points.push_back(Vec2{(*ends)[1].x, (*ends)[1].y});
+        }
+    };
+    const auto side = [&](std::size_t i) {
+        const Vec2 c = on_circle(i);
+        return (u * c.x + v * c.y) * tube.radius;
+    };
+    for (std::size_t i = 0; i < circle_points; ++i)
+    {
+        add(tube.a + side(i), tube.b + side(i));
+        // The near plane can cut an end as well.
+        add(tube.a + side(i), tube.a + side(i + 1));
+        add(tube.b + side(i), tube.b + side(i + 1));
+    }
+    std::optional<Outline> out = hull_outline(std::move(points));
+    const Vec3 middle = project(view, (tube.a + tube.b) * Real{0.5});
+    const Vec2 scale = pixels_per_ndc(view);
+    const Real least = view.min_point_target_pixels * Real{0.5};
+    if (out && middle.z >= view.camera.near_plane &&
+        std::all_of(out->points.begin(), out->points.end(), [&](const Vec2& p) {
+            return std::hypot((p.x - middle.x) * scale.x, (p.y - middle.y) * scale.y) < least;
+        }))
+    {
+        return disc_outline(view, middle, least);
+    }
+    return out;
+}
+
 template <typename Primitive>
 const Primitive* find(const std::vector<Primitive>& list, std::size_t source)
 {
@@ -374,6 +490,10 @@ std::optional<Outline> body_outline(const Frame& frame, const PickView& view,
     if (const Box* box = find(frame.boxes, source))
     {
         return box_outline(view, *box);
+    }
+    if (const Tube* tube = find_tube(frame, PickKind::Body, source))
+    {
+        return tube_outline(view, *tube);
     }
     if (const Point* point = find(frame.points, source))
     {
@@ -398,6 +518,18 @@ std::optional<Outline> body_outline(const Frame& frame, const PickView& view,
 std::optional<Outline> spring_outline(const Frame& frame, const PickView& view,
                                       std::size_t source)
 {
+    if (const Tube* pipe = find_tube(frame, PickKind::Spring, source))
+    {
+        std::optional<Outline> around = tube_outline(view, *pipe);
+        // Its name goes to the middle of it: a slanted one is far below the top of its box.
+        const Vec3 middle = project(view, (pipe->a + pipe->b) * Real{0.5});
+        if (around && middle.z >= view.camera.near_plane && std::abs(middle.x) <= Real{1} &&
+            std::abs(middle.y) <= Real{1})
+        {
+            around->label = Vec2{middle.x, middle.y};
+        }
+        return around;
+    }
     for (const Segment& s : frame.segments)
     {
         if (s.role != Role::Spring || s.source != source)
@@ -467,6 +599,24 @@ std::optional<Pick> pick(const Frame& frame, const PickView& view, Real ndc_x, R
     };
     const Real least = view.min_point_target_pixels * Real{0.5};
     const Real disc = point_target_radius(view);
+    // The depth of a line where the pointer is near enough to it. Along a straight line
+    // seen in perspective it is 1 / depth, not depth, that varies evenly on screen. An end cut
+    // at the near plane may round to just short of it.
+    const auto near_line = [&](const std::array<Vec3, 2>& ends) -> std::optional<Real> {
+        const Vec2 a = from_pointer(ends[0]);
+        const Vec2 b = from_pointer(ends[1]);
+        const Real length_squared = math::length_squared(b - a);
+        // Seen end on, a line is a dot, and its nearer end is the one in view.
+        const Real along = length_squared > Real{0}
+                               ? std::clamp(-math::dot(a, b - a) / length_squared, Real{0},
+                                            Real{1})
+                               : (ends[0].z <= ends[1].z ? Real{0} : Real{1});
+        if (!(math::length(a + (b - a) * along) <= view.spring_target_pixels * Real{0.5}))
+        {
+            return std::nullopt;
+        }
+        return std::max(near, Real{1} / ((Real{1} - along) / ends[0].z + along / ends[1].z));
+    };
 
     Nearest hit{near};    // round 1: what the pointer is on
     Nearest speck{near};  // round 2: small bodies near it
@@ -498,6 +648,24 @@ std::optional<Pick> pick(const Frame& frame, const PickView& view, Real ndc_x, R
             speck.offer(PickKind::Body, b.source, center.z);
         }
     }
+    for (const Tube& t : frame.tubes)
+    {
+        const std::optional<PickKind> kind = kind_of(t);
+        if (!kind)
+        {
+            continue;
+        }
+        if (const std::optional<Real> depth = enter_tube(ray, t))
+        {
+            hit.offer(*kind, t.source, *depth);
+            continue;
+        }
+        const auto ends = project_clipped(view, t.a, t.b);
+        if (const std::optional<Real> depth = ends ? near_line(*ends) : std::nullopt)
+        {
+            speck.offer(*kind, t.source, *depth);
+        }
+    }
     for (const Point& p : frame.points)
     {
         const Vec3 center = project(view, p.position);
@@ -527,23 +695,12 @@ std::optional<Pick> pick(const Frame& frame, const PickView& view, Real ndc_x, R
         {
             continue;
         }
-        const auto& [pa, pb] = *ends;
-        const Vec2 a = from_pointer(pa);
-        const Vec2 b = from_pointer(pb);
-        const Real length_squared = math::length_squared(b - a);
-        // Seen end on, a line is a dot, and its nearer end is the one in view.
-        const Real along = length_squared > Real{0}
-                               ? std::clamp(-math::dot(a, b - a) / length_squared, Real{0},
-                                            Real{1})
-                               : (pa.z <= pb.z ? Real{0} : Real{1});
-        if (!(math::length(a + (b - a) * along) <= view.spring_target_pixels * Real{0.5}))
+        const std::optional<Real> on_line = near_line(*ends);
+        if (!on_line)
         {
             continue;
         }
-        // Along a straight line seen in perspective it is 1 / depth, not depth,
-        // that varies evenly on screen. An end cut at the near plane may round
-        // to just short of it.
-        Real depth = std::max(near, Real{1} / ((Real{1} - along) / pa.z + along / pb.z));
+        Real depth = *on_line;
         if (spring)
         {
             // Inside the disc of a node it ends at, no nearer than that node
@@ -587,6 +744,10 @@ std::optional<Vec3> body_center(const Frame& frame, std::size_t source)
     else if (const Point* point = find(frame.points, source))
     {
         center = point->position;
+    }
+    else if (const Tube* tube = find_tube(frame, PickKind::Body, source))
+    {
+        center = (tube->a + tube->b) * Real{0.5};
     }
     return center && math::is_finite(*center) ? center : std::nullopt;
 }
@@ -643,6 +804,13 @@ std::vector<std::size_t> bodies_in_view(const Frame& frame, const PickView& view
     for (const Point& p : frame.points)
     {
         look(p.position, p.source);
+    }
+    for (const Tube& t : frame.tubes)
+    {
+        if (kind_of(t) == PickKind::Body)
+        {
+            look((t.a + t.b) * Real{0.5}, t.source);
+        }
     }
     return out;
 }

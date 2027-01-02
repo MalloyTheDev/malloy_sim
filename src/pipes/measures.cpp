@@ -313,6 +313,37 @@ Real hammer_pressure(const PipeSettings& settings, Real speed, Real sound)
 
 // --- What is stored ---
 
+Real ground_height(const std::vector<Vessel>& vessels)
+{
+    constexpr Real far_up = 50.0; // m
+    Real lowest = std::numeric_limits<Real>::infinity();
+    for (const Vessel& vessel : vessels)
+    {
+        lowest = vessel.kind == VesselKind::Lake ? lowest : std::min(lowest, vessel.elevation);
+    }
+    return lowest > far_up && math::is_finite(lowest) ? lowest : Real{0};
+}
+
+Real mouth_depth(const std::vector<Vessel>& vessels, const std::vector<Pipe>& pipes,
+                 std::size_t lake)
+{
+    const Real surface = vessels[lake].elevation;
+    Real highest = -std::numeric_limits<Real>::infinity();
+    for (const Pipe& pipe : pipes)
+    {
+        highest = pipe.from.vessel == lake ? std::max(highest, pipe.from.height) : highest;
+        highest = pipe.to.vessel == lake ? std::max(highest, pipe.to.height) : highest;
+    }
+    return surface - (math::is_finite(highest) ? highest : ground_height(vessels));
+}
+
+bool is_main(const std::vector<Vessel>& vessels, const std::vector<Pipe>& pipes,
+             std::size_t vessel)
+{
+    return vessels[vessel].kind == VesselKind::Lake &&
+           mouth_depth(vessels, pipes, vessel) >= main_depth;
+}
+
 Real stored_volume(const std::vector<Vessel>& vessels)
 {
     Real volume = 0;

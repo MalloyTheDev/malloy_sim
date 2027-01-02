@@ -181,6 +181,25 @@ All notable changes to MalloySim are recorded here. The format follows
   its name, in the world and in the list. Its numbers say what is wrong. Nothing comes up by
   itself, and the run goes on. `bodies_in_view()` in `malloy_view3d` is new.
 
+- **Water in the window** (#81, ADR 0026). `malloy_viewer` opens the six water scenes and draws
+  them.
+  - **The world.** Clear tanks with the water as high as it stands, lakes, a town's main, pipes with
+    arrowheads that go at the speed of the water, pumps, valves, and the jets of taps and holes, in
+    both looks. Up to 60 of them have a live number after their name. The first line over the world
+    says what it is not for.
+  - **Changing it.** What a tank or a pipe was given can be set while it runs, widths in mm and
+    flows in L/s, with undo. Pressures are shown in bar. **Put a pump in** makes a pipe a pump.
+    Tanks can be moved over the ground and up, and nine things can be added from the shelf.
+  - **`malloy_view3d`** links `malloy_pipes`. New: `water.hpp`, the `Tube` of a frame with its
+    picking, outline and triangles, and `room_to_close_in()`.
+  - **`malloy_pipes`** says which lake stands for the main of a town, and where the ground is:
+    `is_main()`, `mouth_depth()`, `ground_height()`.
+  - **The run layer and `malloy_scene`** have `main_numbers()`, `in_daily_units()`, `daily_unit()`
+    and `with_pump()`. A pipe that is added to a town's main now starts at height 0, in the
+    ground, and no longer 40 m up.
+  - **Not yet:** pouring a bucket by hand, water on the start screen, its graphs in the lab, and
+    scripts.
+
 - **Tanks, pipes and pumps in a scene** (ADR 0026, ADR 0022, `docs/14`). This is the second part of
   step 5.
   - **Scene files** can hold them: `science 1 pipes "Water"`, with `tank`, `junction`, `lake` and
@@ -198,8 +217,7 @@ All notable changes to MalloySim are recorded here. The format follows
   - **A run that would never end is stopped.** A small network with a hopeless liquid can cost seconds
     a step, which no count of its pipes tells. `PipeWorld::last_work()` is new and counts what a
     step has cost, and the terminal app stops a run by the sum.
-  - **What is missing.** The viewer lists these files and cannot open them, since it has no picture
-    of water yet. Scripts make nothing of it.
+  - **What is missing.** Scripts make nothing of it.
   - No number, report line or file of another science changes.
   - **Tests.** `tests/scene/pipe_tests.cpp` is new, and two more checks run the terminal app, so CTest
     runs 65 tests with the viewer.

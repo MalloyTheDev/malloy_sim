@@ -156,6 +156,8 @@ struct Actions
 
 // With more bodies than this no names stand over the world: nobody could read them.
 inline constexpr std::size_t most_names = 60;
+// Whether there is room for the names of all of them. Those of pipes are shown too.
+bool names_fit(const malloy::scene::Worlds& worlds);
 
 // What is drawn over the picture, once the camera it was made with is known.
 struct Overlay
@@ -167,7 +169,9 @@ struct Overlay
         malloy::scene::Id id{malloy::scene::no_id};
         malloy::math::Vec2 at{}; // the top of the object, in NDC
         bool too_far{false};     // marked as too far out to be calculated well
+        std::string value{};     // the one number that says most about it, after its name
     };
+    std::string value; // the same of the selected object
     std::vector<Name> names;
     ToolMarks tool;
 };

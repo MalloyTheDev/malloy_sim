@@ -21,6 +21,7 @@
 int test_picking();
 int test_handles(); // pick_tests.cpp
 int test_roads();
+int test_water();
 
 namespace
 {
@@ -1667,6 +1668,7 @@ int main(int argc, char** argv)
         {"picking", test_picking},
         {"handles", test_handles},
         {"roads", test_roads},
+        {"water", test_water},
     };
     int failures = 0;
     for (const auto& [name, test] : groups)

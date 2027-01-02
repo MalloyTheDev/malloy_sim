@@ -71,6 +71,22 @@ math::Real jet_force(const PipeSettings& settings, math::Real flow, math::Real s
 math::Real hammer_pressure(const PipeSettings& settings, math::Real speed,
                            math::Real sound = 1480.0);
 
+// --- A lake that stands for the main of a town ---
+
+// Towns say how many bar they give, and here that is a lake so high over its mouths. Where they
+// are this deep or deeper its surface stands for a pressure, and for no water that one could see.
+inline constexpr math::Real main_depth = 10.0; // m
+
+// The height of the ground: 0, or that of the lowest tank or junction where all of them are more
+// than 50 m up, as they are when heights are counted from the sea.
+math::Real ground_height(const std::vector<Vessel>& vessels);
+// How deep the mouths in a lake are, the highest of them: for a main the height of water that
+// makes its pressure. Down to the ground where no pipe goes into it.
+math::Real mouth_depth(const std::vector<Vessel>& vessels, const std::vector<Pipe>& pipes,
+                       std::size_t lake);
+bool is_main(const std::vector<Vessel>& vessels, const std::vector<Pipe>& pipes,
+             std::size_t vessel);
+
 // --- What is stored, J and m3 ---
 
 math::Real stored_volume(const std::vector<Vessel>& vessels);

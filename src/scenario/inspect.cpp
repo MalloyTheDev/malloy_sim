@@ -66,6 +66,15 @@ Quantity pressure_row(const char* label, math::Real value, const pipes::VesselRe
     return scalar(label, dimension::pressure, value, gauge_note);
 }
 
+constexpr const char* main_note =
+    "Of the water that stands over its highest mouth, more than the air outside gives. This lake "
+    "stands for the main of a town.";
+math::Real main_pressure(const pipes::PipeWorld& world, std::size_t lake)
+{
+    return pipes::pressure_at_depth(world.pipe_settings(),
+                                    pipes::mouth_depth(world.vessels(), world.pipes(), lake));
+}
+
 std::vector<Quantity> inspect_vessel(const pipes::PipeWorld& world, std::size_t index,
                                      const std::optional<pipes::Reading>& reading)
 {
@@ -82,6 +91,10 @@ std::vector<Quantity> inspect_vessel(const pipes::PipeWorld& world, std::size_t 
     if (vessel.kind == VesselKind::Lake)
     {
         put("Height of the surface", dimension::length, vessel.elevation);
+        if (pipes::is_main(world.vessels(), world.pipes(), index))
+        {
+            put("Pressure it gives", dimension::pressure, main_pressure(world, index), main_note);
+        }
         put("Water it gave", dimension::volume, -tally.lake_volume,
             "Below 0 when it got more than it gave.");
         return rows;
@@ -544,5 +557,38 @@ std::vector<Quantity> inspect(const pipes::PipeWorld& world, const Entity& entit
     const std::optional<pipes::Reading> reading = world.reading();
     return vessel ? inspect_vessel(world, entity.index, reading)
                   : inspect_pipe(world, entity.index, reading);
+}
+
+std::vector<Quantity> main_numbers(const pipes::PipeWorld& world)
+{
+    const std::optional<pipes::Reading> reading = world.reading();
+    std::vector<Quantity> rows;
+    for (std::size_t i = 0; i < world.vessels().size(); ++i)
+    {
+        const pipes::Vessel& vessel = world.vessels()[i];
+        switch (vessel.kind)
+        {
+        case pipes::VesselKind::Tank:
+            rows.push_back(scalar("Water depth", dimension::length, vessel.level));
+            break;
+        case pipes::VesselKind::Junction:
+            rows.push_back(reading ? pressure_row("Pressure", reading->vessels[i].pressure,
+                                                  &reading->vessels[i])
+                                   : text("Pressure", no_step));
+            break;
+        case pipes::VesselKind::Lake:
+            rows.push_back(pipes::is_main(world.vessels(), world.pipes(), i)
+                               ? scalar("Pressure it gives", dimension::pressure,
+                                        main_pressure(world, i), main_note)
+                               : text("Lake", ""));
+            break;
+        }
+    }
+    for (std::size_t i = 0; i < world.pipes().size(); ++i)
+    {
+        rows.push_back(scalar("Flow", dimension::volume_flow,
+                              reading ? reading->pipes[i].flow : world.pipes()[i].flow));
+    }
+    return rows;
 }
 } // namespace malloy::scenario

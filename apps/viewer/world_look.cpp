@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <initializer_list>
 #include <iostream>
 #include <string>
 #include <utility>
@@ -209,6 +210,58 @@ Shape block_shape()
     return shape;
 }
 
+// A bar of radius 1 from -1 to 1 along z, or a cone with its point at 1, or only the side of
+// the bar.
+Shape bar_shape(float end, bool closed)
+{
+    constexpr int slices = 40;
+    Shape shape;
+    const auto corner = [&shape](float x, float y, float z, const Vector3& n) {
+        shape.places.insert(shape.places.end(), {x, y, z});
+        shape.normals.insert(shape.normals.end(), {n.x, n.y, n.z});
+    };
+    const auto face = [&shape](std::initializer_list<int> corners) {
+        for (const int k : corners)
+        {
+            shape.indices.push_back(static_cast<unsigned short>(k));
+        }
+    };
+    const auto round = [](int i) {
+        const float a = 2.0F * PI * static_cast<float>(i) / static_cast<float>(slices);
+        return Vector2{std::cos(a), std::sin(a)};
+    };
+    for (int i = 0; i <= slices; ++i)
+    {
+        const Vector2 c = round(i);
+        const Vector3 out = Vector3Normalize(Vector3{c.x, c.y, (1.0F - end) * 0.5F});
+        corner(c.x, c.y, -1.0F, out);
+        corner(c.x * end, c.y * end, 1.0F, out);
+        if (i < slices)
+        {
+            const int a = 2 * i;
+            face({a, a + 2, a + 3, a, a + 3, a + 1});
+        }
+    }
+    for (const float side : {-1.0F, 1.0F})
+    {
+        if (!closed || (side > 0.0F && end <= 0.0F))
+        {
+            continue;
+        }
+        const int first = static_cast<int>(shape.places.size() / 3);
+        for (int i = 0; i < slices; ++i)
+        {
+            const Vector2 c = round(i);
+            corner(c.x, c.y, side, Vector3{0.0F, 0.0F, side});
+            if (i >= 2)
+            {
+                face({first, first + (side > 0.0F ? i - 1 : i), first + (side > 0.0F ? i : i - 1)});
+            }
+        }
+    }
+    return shape;
+}
+
 // A square of half size 1 in x and z, facing y.
 Shape card_shape()
 {
@@ -295,6 +348,7 @@ struct WorldLook::State
     Shading room;
     Shading stars;
     Shading solid;
+    Shading clear;
     Shading faint_floor;
     Shading depth;
     Shading world;
@@ -316,9 +370,13 @@ struct WorldLook::State
     Mesh ball{};
     Mesh small_ball{};
     Mesh block{};
+    Mesh bar{};
+    Mesh cone{};
+    Mesh pane{}; // the side of a bar
     Mesh card{};
     Mesh star_mesh{};
-    std::vector<Mesh*> meshes{&ball, &small_ball, &block, &card, &star_mesh};
+    std::vector<Mesh*> meshes{&ball, &small_ball, &block, &bar,      &cone,
+                              &pane, &card,       &star_mesh};
     Material material{};
     bool has_material{false};
 
@@ -340,7 +398,7 @@ struct WorldLook::State
 
     void unload()
     {
-        for (Shading* p : {&space, &room, &stars, &solid, &faint_floor, &depth, &world, &air,
+        for (Shading* p : {&space, &room, &stars, &solid, &clear, &faint_floor, &depth, &world, &air,
                            &ring, &corona, &ribbon, &contact, &halve, &tone, &edge, &world_map})
         {
             p->unload();
@@ -412,6 +470,7 @@ struct WorldLook::State
                room.load(whole_stage, v + noise + shaders::room + room_fragment) &&
                stars.load(v + stars_vertex, v + stars_fragment) &&
                solid.load(mesh_stage, v + noise + shaders::room + solid_fragment) &&
+               clear.load(mesh_stage, v + noise + shaders::room + clear_fragment) &&
                faint_floor.load(mesh_stage, v + faint_floor_fragment) &&
                depth.load(v + depth_vertex, v + depth_fragment) &&
                world.load(mesh_stage, v + world_fragment) &&
@@ -500,6 +559,9 @@ struct WorldLook::State
         ball = uploaded(ball_shape(64, 96));
         small_ball = uploaded(ball_shape(12, 18));
         block = uploaded(block_shape());
+        bar = uploaded(bar_shape(1.0F, true));
+        cone = uploaded(bar_shape(0.0F, true));
+        pane = uploaded(bar_shape(1.0F, false));
         card = uploaded(card_shape());
         star_mesh = stars_mesh();
         many = ball_shape(8, 12);
@@ -604,6 +666,14 @@ struct WorldLook::State
     {
         return placed(vec(b.half), turn_of(b.turn), vec(b.at));
     }
+    static Matrix bar_place(const Bar& b)
+    {
+        return placed(Vector3{b.radius, b.radius, b.half}, turn_of(b.turn), vec(b.at));
+    }
+    static bool is_clear(const Bar& b)
+    {
+        return b.stuff == Bar::Stuff::Water || b.stuff == Bar::Stuff::Glass;
+    }
     const Mesh& ball_mesh(const Ball& b, const View& v) const
     {
         const float apart = std::max(Vector3Distance(v.eye, vec(b.at)), 1e-6F);
@@ -679,6 +749,13 @@ struct WorldLook::State
         for (const Block& b : picture.blocks)
         {
             draw_mesh(material, depth, block, block_place(b));
+        }
+        for (const Bar& b : picture.bars)
+        {
+            if (!is_clear(b))
+            {
+                draw_mesh(material, depth, b.stuff == Bar::Stuff::Cone ? cone : bar, bar_place(b));
+            }
         }
         return MatrixMultiply(view, projection);
     }
@@ -851,6 +928,16 @@ struct WorldLook::State
             solid.set("tint", color_of(b.color));
             draw_mesh(material, solid, block, block_place(b), {}, "shadow_map", shadow.depth);
         }
+        solid.set("surface", 0);
+        for (const Bar& b : picture.bars)
+        {
+            if (!is_clear(b))
+            {
+                solid.set("tint", color_of(b.color));
+                draw_mesh(material, solid, b.stuff == Bar::Stuff::Cone ? cone : bar, bar_place(b),
+                          {}, "shadow_map", shadow.depth);
+            }
+        }
     }
 
     // A floor is a card, far larger than the scene, that faces the side things are
@@ -940,6 +1027,30 @@ struct WorldLook::State
         rlEnd();
         rlDrawRenderBatchActive();
         EndShaderMode();
+    }
+
+    // Water and glass, which a picture has in the order that they are drawn in.
+    void draw_clear(const WorldPicture& picture, const View& v)
+    {
+        clear.set("eye", v.eye);
+        clear.set("to_light", vec(picture.to_light));
+        for (const Bar& b : picture.bars)
+        {
+            if (!is_clear(b))
+            {
+                continue;
+            }
+            const bool water = b.stuff == Bar::Stuff::Water;
+            clear.set("tint", color_of(b.color));
+            clear.set("hides", water ? 0.62F : 0.07F);
+            if (!water) // the far side is seen through the near one
+            {
+                rlSetCullFace(RL_CULL_FACE_FRONT);
+                draw_mesh(material, clear, pane, bar_place(b));
+                rlSetCullFace(RL_CULL_FACE_BACK);
+            }
+            draw_mesh(material, clear, water ? bar : pane, bar_place(b));
+        }
     }
 
     // Rings, air and the glow of a star, the farthest first.
@@ -1176,6 +1287,8 @@ struct WorldLook::State
         rlSetMatrixModelview(v.view);
         rlSetMatrixProjection(v.projection);
         draw_see_through(picture, v, all_at_once);
+        rlEnableBackfaceCulling();
+        draw_clear(picture, v);
         finish(picture, v, viewport);
 
         rlSetMatrixModelview(old_view);

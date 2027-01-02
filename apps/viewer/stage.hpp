@@ -93,10 +93,12 @@ public:
 
 private:
     malloy::view3d::ViewAngles angles(const ViewSize& size) const;
+    void fit(const malloy::view3d::Frame& frame, const ViewSize& size);
 
     malloy::view3d::Bounds bounds_{};
     malloy::view3d::OrbitView view_{};
     bool auto_fit_{true};
+    double nearer_{0.5}; // room_to_close_in(), which only ever grows while a run goes on
     bool following_{false};
     void choose_sizes(const malloy::view3d::Frame& frame,
                       const std::vector<malloy::scene::Id>& ids);

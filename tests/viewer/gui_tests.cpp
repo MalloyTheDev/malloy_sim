@@ -4042,6 +4042,131 @@ Script a_road()
     EXPECT(shows("Following"));
 }
 
+// Tanks and a pipe: their numbers, the tools that do something there, and things to add.
+Script tanks_and_pipes()
+{
+    using malloy::view3d::Handle;
+    using viewer::Tool;
+    const Id first = 2; // as the file has them
+    const Id pipe = 4;
+    co_await settle();
+    EXPECT(shows("Not for designing a real water supply, a dam or a pressure vessel"));
+    EXPECT(shows("First") && shows("2 m deep") && shows("0.4 m deep"));
+    key(ImGuiKey_Space);
+    co_await frames(60);
+    key(ImGuiKey_Space);
+    co_await settle();
+    EXPECT(shows(" L/s")); // beside the pipe
+
+    // A pipe has its width in mm, and no numbers of a pump while it has none.
+    ui().select(pipe);
+    fake.height = 1300.0F; // all of its numbers
+    co_await settle();
+    EXPECT(shows("Inside width 50\n"));
+    EXPECT(!shows("Most lift") && !shows("Pump speed") && !shows("Width of the jet"));
+    EXPECT(shows("Roughness (a guess)"));
+    EXPECT(shows("First") && shows("Second")); // what it joins
+    EXPECT(shows(" bar") && !shows("Follow"));
+    set_number("##diameter 0", "80");
+    co_await settle();
+    EXPECT(shows("50 mm at the start") && shows("Inside width 80 mm"));
+    click("Put a pump in");
+    co_await settle();
+    EXPECT(shows("Most lift (?) 26.7") && shows("Pump speed (?) 1") && shows("Most flow (?) 6\n"));
+    EXPECT(shows("Efficiency (a guess) (?) 0.6"));
+    EXPECT(!shows("Put a pump in"));
+    set_number("##pump_head 0", "0"); // and out again
+    co_await settle();
+    EXPECT(shows("Put a pump in") && !shows("Most lift (?)"));
+
+    // It can be moved over the ground and up, and not turned, thrown or made larger.
+    for (const ImGuiKey no : {ImGuiKey_7, ImGuiKey_8, ImGuiKey_9})
+    {
+        key(no);
+        co_await settle();
+        EXPECT(ui().tool() == Tool::Select);
+    }
+    key(ImGuiKey_6);
+    co_await settle();
+    EXPECT(shows("A pipe goes where its ends go"));
+    ui().select(first);
+    co_await settle();
+    EXPECT(ui().tool_marks().handles.size() == 4);
+    ImVec2 at = handle(Handle::Z, 1);
+    mouse_to(at.x, at.y);
+    mouse(ImGuiMouseButton_Left, true);
+    mouse_to(at.x, at.y - 40.0F);
+    co_await frames(4);
+    EXPECT(shows(" m up"));
+    mouse(ImGuiMouseButton_Left, false);
+    co_await settle();
+    EXPECT(shows("0 m at the start")); // the height of its floor
+    at = handle(Handle::Free, 0);
+    mouse_to(at.x - 5.0F, at.y);
+    mouse(ImGuiMouseButton_Left, true);
+    mouse_to(at.x + 50.0F, at.y + 30.0F);
+    co_await frames(4);
+    mouse(ImGuiMouseButton_Left, false);
+    co_await settle();
+    EXPECT(shows("Place on the ground 0.") && shows(" m up") == false);
+
+    // What there is to add. A tap goes to the selected tank.
+    key(ImGuiKey_5);
+    key(ImGuiMod_Shift | ImGuiKey_A);
+    co_await frames(18);
+    EXPECT(shows("Things for water"));
+    EXPECT(fake.stills.size() == 9);
+    click("Tap");
+    co_await settle();
+    EXPECT(ui().selection() == pipe + 1);
+    EXPECT(shows("First"));
+    EXPECT(shows("Width of the jet"));
+    // It goes up with its tank, also when the height is typed.
+    ui().select(first);
+    co_await settle();
+    set_number("##elevation 0", "3");
+    co_await settle();
+    ui().select(pipe + 1);
+    co_await settle();
+    EXPECT(shows("Height where it ends (?) 3\n"));
+    key(ImGuiKey_Delete);
+    co_await settle();
+
+    // The Script tab says that it cannot make any of it.
+    click("Script");
+    co_await frames(40);
+    EXPECT(shows("A script cannot make tanks and pipes yet"));
+}
+
+// A main gives a pressure, and the full look has glass, water and pipes.
+Script a_house_with_water()
+{
+    fake.full_look = true;
+    co_await settle();
+    EXPECT(shows("Main") && shows("4.01 bar"));
+    EXPECT(fake.world.has_value());
+    const auto count = [](viewer::Bar::Stuff stuff) {
+        return std::count_if(fake.world->bars.begin(), fake.world->bars.end(),
+                             [stuff](const viewer::Bar& b) { return b.stuff == stuff; });
+    };
+    EXPECT(count(viewer::Bar::Stuff::Solid) > 12);
+    EXPECT(count(viewer::Bar::Stuff::Cone) == 0); // nothing has moved yet
+    key(ImGuiKey_Space);
+    co_await frames(100);
+    key(ImGuiKey_Space);
+    co_await settle();
+    EXPECT(count(viewer::Bar::Stuff::Cone) > 3);
+    EXPECT(shows("To the kitchen") && shows("0 L/s"));
+    // The shower is hidden with its jet.
+    const auto before = fake.world->bars.size();
+    ui().select(Id{10});
+    co_await settle();
+    EXPECT(shows("Shower"));
+    key(ImGuiKey_H);
+    co_await settle();
+    EXPECT(fake.world->bars.size() < before - 9);
+}
+
 // The scenes are listed with the scenarios, by what they are about.
 Script scene_files()
 {
@@ -4830,10 +4955,15 @@ bool first_scripts_work()
     for (const fs::directory_entry& file : fs::directory_iterator{MALLOY_SCENE_DIR})
     {
         const auto start = malloy::scene::open_scene_file(file.path().string()).file.record.start;
-        if (viewer::has_picture(start.science.settings.type)) // the others have no script tab yet
+        if (start.science.settings.type == malloy::scenario::ScenarioType::Pipes)
         {
-            check(start, file.path().filename().string());
+            // No script makes any of it yet, and the one that is there says so and runs.
+            const malloy::script::Result result =
+                malloy::script::run_script(viewer::first_script(start), start);
+            good = good && result.ok() && result.made.empty() && result.output.size() == 1;
+            continue;
         }
+        check(start, file.path().filename().string());
     }
     return good;
 }
@@ -5019,6 +5149,12 @@ int main()
         road.paused = true;
         check("a_road", a_road(), road);
         check("adding_to_a_road", adding_to_a_road(), road);
+        viewer::Options water;
+        water.path = std::string{MALLOY_SCENE_DIR} + "/water_two_tanks.mscene";
+        water.paused = true;
+        check("tanks_and_pipes", tanks_and_pipes(), water);
+        water.path = std::string{MALLOY_SCENE_DIR} + "/water_house.mscene";
+        check("a_house_with_water", a_house_with_water(), water);
         good = run("beginning", beginning(), {}, scenario_dir, nullptr, false,
                    MALLOY_SCENE_DIR) && good;
         good = run("scene_files", scene_files(), {}, scenario_dir, nullptr, false,

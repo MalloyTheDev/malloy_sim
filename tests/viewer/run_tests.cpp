@@ -88,9 +88,20 @@ std::string state_of(const World& world)
     {
         bodies = bytes_of(world.particles());
     }
-    else
+    else if constexpr (requires { world.cars(); })
     {
         bodies = bytes_of(world.cars());
+    }
+    else
+    {
+        for (const auto& vessel : world.vessels())
+        {
+            bodies += run::format_exact(vessel.level) + ' ';
+        }
+        for (const auto& pipe : world.pipes())
+        {
+            bodies += run::format_exact(pipe.flow) + ' ';
+        }
     }
     return bodies + run::copy_text(run::quantities(run::readout(world)));
 }

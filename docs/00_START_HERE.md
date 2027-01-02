@@ -9,16 +9,15 @@ projects. It grows one finished science at a time, each shipping tested scenario
 templates, with no engine kernel and no simulation base class
 (`docs/decisions/0006-multi-domain-dispatch.md`).
 
-M1-M41 are complete: the math, time, sim-core, N-body, scenario, ASCII, view3d,
-collide, particles, rigid, springs and charges libraries are built, the terminal
-app runs all ten scenario types, and the viewer draws the five 3D ones and cars on a road. Gravity, colliding particles, rigid bodies,
-spring networks and charged particles are the finished domains, and all five of
-them run in three dimensions as well as two. Cars on a straight road are the sixth
-(`malloy_cars`, ADR 0024). They move along a line, run from scene files in the terminal app,
-and are drawn in the viewer. A seventh, tanks, pipes and pumps (`malloy_pipes`, ADR 0026), runs
-from scene files in the terminal app and has no picture in the viewer yet.
-Thirty-three templates in `scenarios/` cover all ten types, and six scenes each in `scenes/`
-cover the cars and the water. See `README.md`, `docs/15_USER_GUIDE.md` and `CHANGELOG.md`.
+M1-M41 are complete: the math, time, sim-core, N-body, scenario, ASCII, view3d, collide, particles,
+rigid, springs and charges libraries are built, the terminal app runs all ten scenario types, and
+the viewer draws the five 3D ones, cars on a road and water in pipes. Gravity, colliding particles,
+rigid bodies, spring networks and charged particles are the finished domains, and all five of them
+run in three dimensions as well as two. Cars on a straight road are the sixth (`malloy_cars`, ADR
+0024). They move along a line, run from scene files in the terminal app, and are drawn in the
+viewer. A seventh, tanks, pipes and pumps (`malloy_pipes`, ADR 0026), runs from scene files in both.
+Thirty-three templates in `scenarios/` cover all ten types, and six scenes each in `scenes/` cover
+the cars and the water. See `README.md`, `docs/15_USER_GUIDE.md` and `CHANGELOG.md`.
 
 ## Where this is going
 
@@ -177,8 +176,8 @@ and adds them.
 **The second is everyday pressure: tanks, pipes and pumps** (step 5). The owner approved its
 design on 2027-01-02 (ADR 0026, `docs/research/everyday-pressure/SCOPE.md`). The library
 `malloy_pipes` is in, tested against formulas, published measurements and its own books of
-water and energy. So are tanks and pipes in a scene, with changes, undo and six scene files. Its
-screens come next.
+water and energy. So are tanks and pipes in a scene, with changes, undo and six scene files, and
+the viewer draws and changes them. The lab, the start screen and scripts for water come next.
 
 **Nodes that make things for a scene are under way** (step 7). The owner approved them on
 2027-01-02 (ADR 0027, `docs/research/nodes/SCOPE.md`). The library part is in: typed formulas

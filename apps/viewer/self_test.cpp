@@ -35,6 +35,16 @@ std::vector<Subject> subjects_of(const view3d::Frame& frame, const Look& look)
         const Vec3& h = b.half_extents;
         out.push_back(Subject{b.center, malloy::math::length(h), std::min({h.x, h.y, h.z})});
     }
+    for (const view3d::Tube& t : frame.tubes)
+    {
+        const Real half = malloy::math::distance(t.a, t.b) * 0.5;
+        if (view3d::is_subject(t.role))
+        {
+            const Real wide = std::max(t.radius, t.end_radius);
+            out.push_back(Subject{(t.a + t.b) * 0.5, std::hypot(half, wide),
+                                  std::min({half, t.radius, t.end_radius})});
+        }
+    }
     for (const view3d::Point& p : frame.points)
     {
         const Real r = point_radius(look, p);

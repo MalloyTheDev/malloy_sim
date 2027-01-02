@@ -77,23 +77,21 @@ last checks of the GUI (#81, below), each its own milestone.
 Quantum is the last of the physics, as its own library here, and has not started
 (ADR 0013).
 
-**It is rendered.** Showing the simulation in 3D is the point of the 3D arc.
-M41 (issue #80, ADR 0012) added real-time rendering as a separate front end:
-`malloy_viewer` draws the five 3D types, and cars on a road, with raylib 6.0 (pinned by SHA-256),
-over two pure layers it shares with the terminal app, the run layer
-(`include/malloy/scenario/run.hpp`) and the render model (`malloy_view3d`). The
-GUI (issue #81) is built over the same layers. The owner authorized it on
-2027-01-01 and chose its toolkit, Dear ImGui through rlImGui, for
-`malloy_viewer` only (ADR 0017). The GUI is in: a start screen
-with the kinds of world, a list of scenes, run controls, a timeline that goes back to any step, the things in a scene with their numbers,
-a Build tab with a list of them and a tall timeline, and a lab
-with graphs, the readouts and what theory says (`scene/answers.hpp`). It runs on `scene::Timeline` (ADR 0022) and never holds an
-index into a world. Its checks on a Windows
-display are still to do, and the milestone is not complete until they are. The
-settings and the things of a running scene can be changed in it, with Undo, and things can
+**It is rendered.** Showing the simulation in 3D is the point of the 3D arc. M41 (issue #80, ADR
+0012) added real-time rendering as a separate front end: `malloy_viewer` draws the five 3D types,
+cars on a road, and water in tanks and pipes, with raylib 6.0 (pinned by SHA-256), over two pure
+layers it shares with the terminal app, the run layer (`include/malloy/scenario/run.hpp`) and the
+render model (`malloy_view3d`). The GUI (issue #81) is built over the same layers. The owner
+authorized it on 2027-01-01 and chose its toolkit, Dear ImGui through rlImGui, for `malloy_viewer`
+only (ADR 0017). The GUI is in: a start screen with the kinds of world, a list of scenes, run
+controls, a timeline that goes back to any step, the things in a scene with their numbers, a Build
+tab with a list of them and a tall timeline, and a lab with graphs, the readouts and what theory
+says (`scene/answers.hpp`). It runs on `scene::Timeline` (ADR 0022) and never holds an index into a
+world. Its checks on a Windows display are still to do, and the milestone is not complete until they
+are. The settings and the things of a running scene can be changed in it, with Undo, and things can
 be added, moved, turned, thrown and sized with the mouse, by the owner's decisions of 2027-01-01. It
-opens scene files and saves into them, and writes no scenario file
-(`docs/11_GUI_SPEC.md`, `docs/research/issue-81/SCOPE.md`).
+opens scene files and saves into them, and writes no scenario file (`docs/11_GUI_SPEC.md`,
+`docs/research/issue-81/SCOPE.md`).
 
 **Scenarios will be made in it.** The owner approved this on 2027-01-01 (ADR
 0018): a draft in editable fields, with Save, and then Lua scripts, which only make
@@ -153,7 +151,7 @@ fit for designing a real water supply, a dam or a pressure vessel. The network s
 (headers in `pipes/detail/`) stays there until a second science needs it. Tanks, junctions, lakes
 and pipes are objects of a scene (`ScenarioType::Pipes`, for the scene alone), with changes, undo
 and six scene files (`scenes/water_*.mscene`), which are its templates for rule 16. The viewer
-lists those files and cannot open them: it has no picture of water yet, and no script makes any.
+draws them (`view3d/water.hpp`). No script makes any yet.
 
 **Models will be made by hand in it.** The owner approved this on 2027-01-02 (ADR 0028,
 `docs/research/model/SCOPE.md`), as step 7b: a tab where a person shapes points, edges and
@@ -265,8 +263,8 @@ The order of work has 24 numbered steps, a 6b and a 7b, the last six as a direct
 listed in `docs/07_POST_M5_ROADMAP.md`. Step 1 is in (ADR 0020). Step 2, the
 scene, is under way. Step 4, the car on a straight road, has its library, its scene files and
 its place in the viewer, which draws, changes and adds cars and road (ADR 0024). Step 5,
-everyday pressure, has its library and its scene files (ADR 0026). Step 7 has its libraries
-for scripts and nodes (ADR 0025, ADR 0027).
+everyday pressure, has its library, its scene files and its place in the viewer (ADR 0026).
+Step 7 has its libraries for scripts and nodes (ADR 0025, ADR 0027).
 The order is not authorization: each milestone or numerical fix still needs its own
 scope report. Milestones are planned by the project lead without per-milestone owner
 approval. These still escalate to the owner, unchanged: spending or paid compute,

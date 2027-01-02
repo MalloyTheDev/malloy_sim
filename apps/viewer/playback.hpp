@@ -27,7 +27,7 @@
 namespace viewer
 {
 // Calls `f` with the one world that is there. A scene holds one science for now, and
-// one of the seven worlds with it. Water in pipes has no picture, so no run of it gets here.
+// one of the seven worlds with it.
 template <typename F>
 auto with_world(const malloy::scene::Worlds& worlds, F&& f)
 {
@@ -48,6 +48,10 @@ auto with_world(const malloy::scene::Worlds& worlds, F&& f)
         return f(*world);
     }
     if (const auto* world = worlds.cars())
+    {
+        return f(*world);
+    }
+    if (const auto* world = worlds.pipes())
     {
         return f(*world);
     }

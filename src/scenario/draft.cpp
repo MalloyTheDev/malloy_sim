@@ -925,6 +925,21 @@ EntityKind entity_kind(ObjectKind kind)
                : EntityKind::Body;
 }
 
+std::optional<DailyUnit> daily_unit(ObjectKind kind, const Field& field)
+{
+    const std::string_view name = first_name(field);
+    if (field.dimension == dimension::volume_flow)
+    {
+        return DailyUnit{"L/s", 1000};
+    }
+    if (kind == ObjectKind::Pipe &&
+        (name == "diameter" || name == "jet_diameter" || name == "roughness"))
+    {
+        return DailyUnit{"mm", 1000};
+    }
+    return std::nullopt;
+}
+
 std::array<const char*, 2> end_names(ObjectKind kind)
 {
     return kind == ObjectKind::Pipe ? std::array{"from", "to"} : std::array{"a", "b"};

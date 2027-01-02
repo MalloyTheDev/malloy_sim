@@ -81,9 +81,9 @@ name its file:
 ./out/linux/malloy_viewer scenarios/box_stack.scn
 ```
 
-The **Script** tab adds many things at once, such as a ring of dominoes, from a few lines of
-Lua whose numbers stand in boxes. Six more scenes have cars on a road. **Save**, at the top, keeps a scene with everything you
-changed on the way.
+The **Script** tab adds many things at once, such as a ring of dominoes, from a few lines of Lua
+whose numbers stand in boxes. Six more scenes have cars on a road, and six have water in tanks,
+pipes and pumps. **Save**, at the top, keeps a scene with everything you changed on the way.
 
 The window shows 3D scenes. The terminal app runs the 2D ones too, and prints the totals
 at each report with a small text picture:
@@ -174,13 +174,13 @@ find_package(malloy 0.1 CONFIG REQUIRED)
 target_link_libraries(my_game PRIVATE malloy::rigid)
 ```
 
-[docs/13](docs/13_USING_THE_LIBRARIES.md) shows how to install it and step a world from a
-game loop, and [`examples/inclined_orbits`](examples/inclined_orbits) is a complete
-project to start from. In your own program you can also change a world between steps: add,
-remove or push a body. `malloy::cars` drives and brakes cars on a straight road with hills,
-with eight real cars to start from. `malloy::pipes` works out the water in tanks, pipes and
-pumps. Scene files can hold them and the terminal app runs those, but the window cannot draw
-them yet. None of it is for designing a real water supply, a dam or a pressure vessel.
+[docs/13](docs/13_USING_THE_LIBRARIES.md) shows how to install it and step a world from a game loop,
+and [`examples/inclined_orbits`](examples/inclined_orbits) is a complete project to start from. In
+your own program you can also change a world between steps: add, remove or push a body.
+`malloy::cars` drives and brakes cars on a straight road with hills, with eight real cars to start
+from. `malloy::pipes` works out the water in tanks, pipes and pumps. Scene files can hold them, and
+the window and the terminal app run those. None of it is for designing a real water supply, a dam or
+a pressure vessel.
 
 ## Where it is going
 
@@ -193,7 +193,7 @@ The window can change things while a scene runs, with undo. **None of the follow
 in it yet.** The next pieces, roughly in order:
 
 1. Several sciences in one scene, with real materials.
-2. Water in tanks, pipes and pumps, which runs from scene files already, then heat.
+2. Graphs and scripts for water in tanks and pipes, then heat.
 3. Things that change each other over time, such as a heartbeat, a crop or an outbreak.
 4. Building with nodes, and importing 3D models, and then shaping models by hand. The
    libraries for nodes and for hand-made models are there already, and nothing in the window

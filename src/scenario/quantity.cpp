@@ -473,6 +473,21 @@ std::string seed_text(const Scenario& s)
     return "not used";
 }
 
+Quantity in_daily_units(Quantity row)
+{
+    const bool pressure = row.dimension == dimension::pressure;
+    if (!row.has_value() || (!pressure && row.dimension != dimension::volume_flow))
+    {
+        return row;
+    }
+    for (Component& part : row.components)
+    {
+        part.value = pressure ? part.value / math::Real{100000} : part.value * math::Real{1000};
+    }
+    row.unit = pressure ? "bar" : "L/s";
+    return row;
+}
+
 std::string copy_text(std::span<const Quantity> rows, Units units)
 {
     std::string out;
@@ -483,7 +498,8 @@ std::string copy_text(std::span<const Quantity> rows, Units units)
             out += row.label + ": " + row.text + '\n';
             continue;
         }
-        const std::string unit = unit_label(row.dimension, units);
+        const std::string unit =
+            row.unit.empty() ? unit_label(row.dimension, units) : row.unit;
         for (const Component& c : row.components)
         {
             out += row.label;

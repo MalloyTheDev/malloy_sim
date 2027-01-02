@@ -29,6 +29,10 @@ struct Ready
 // them worlds that are as heavy beside the heaviest body as ours are beside the Sun.
 std::vector<Ready> ready_things(const Timeline& run);
 
+// What puts a pump into a pipe that has none, as one group: one that lifts 20 m at 3 L/s, and the
+// rest of its curve is a guess. Empty for what is no pipe, or has one.
+std::vector<Change> with_pump(const Worlds& worlds, Id pipe);
+
 // Where somebody wants it.
 struct Spot
 {

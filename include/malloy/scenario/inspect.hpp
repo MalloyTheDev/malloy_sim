@@ -57,4 +57,9 @@ std::vector<Quantity> inspect(const charges::Charge3DWorld& world, const Entity&
 std::vector<Quantity> inspect(const cars::CarWorld& world, const Entity& entity);
 // Of a vessel or a pipe over the next step, which it solves for that: as dear as a step.
 std::vector<Quantity> inspect(const pipes::PipeWorld& world, const Entity& entity);
+
+// The one number of each vessel, and after them of each pipe, that says most about it: how deep the
+// water is in a tank, the pressure at a junction, and the flow in a pipe. A row without a value
+// where there is none to show, as of a lake. It solves the next step once.
+std::vector<Quantity> main_numbers(const pipes::PipeWorld& world);
 } // namespace malloy::scenario

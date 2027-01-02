@@ -323,6 +323,7 @@ add_library(malloy_view3d STATIC
     src/view3d/pick.cpp
     src/view3d/handles.cpp
     src/view3d/road.cpp
+    src/view3d/water.cpp
 )
 add_library(malloy::view3d ALIAS malloy_view3d)
 target_include_directories(malloy_view3d PUBLIC include)
@@ -333,6 +334,7 @@ target_link_libraries(malloy_view3d
         malloy::collide
         malloy::nbody
         malloy::particles
+        malloy::pipes
         malloy::rigid
         malloy::springs
         malloy::math
@@ -349,6 +351,7 @@ if(MALLOY_BUILD_TESTS)
         tests/view3d/pick_tests.cpp
         tests/view3d/handle_tests.cpp
         tests/view3d/road_tests.cpp
+        tests/view3d/water_tests.cpp
     )
 
     target_include_directories(malloy_view3d_tests

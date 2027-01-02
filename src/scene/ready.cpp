@@ -13,6 +13,7 @@
 #include <malloy/math/mat3.hpp>
 #include <malloy/math/quat.hpp>
 #include <malloy/nbody/orbit.hpp>
+#include <malloy/pipes/measures.hpp>
 #include <malloy/scene/forecast.hpp>
 
 namespace malloy::scene
@@ -119,6 +120,18 @@ Real plain(Real value, int digits = 3)
     Real rounded = value;
     std::from_chars(text.data(), written.ptr, rounded);
     return rounded;
+}
+
+// A pump with this on its nameplate, each value in an order in which it can be set by itself.
+std::vector<std::pair<const char*, Real>> pump_values()
+{
+    pipes::Pipe rated;
+    pipes::fit_pump(rated, 20.0, 0.003, 0.6); // m, m3/s
+    return {{"pump_flow", rated.pump_flow},
+            {"pump_best_flow", rated.pump_best_flow},
+            {"pump_exponent", rated.pump_exponent},
+            {"pump_efficiency", rated.pump_efficiency},
+            {"pump_head", plain(rated.pump_head)}};
 }
 Vec3 plain(const Vec3& v) { return Vec3{plain(v.x, 6), plain(v.y, 6), plain(v.z, 6)}; }
 // The same for a thing of that size, which may be far out: good to a hundredth of it.
@@ -900,7 +913,7 @@ struct Maker
             taken.push_back({other.x, other.y, 0.0});
         }
         const Vec3 free = clear_of(taken, {wanted.x, wanted.y, 0.0}, 3.0);
-        return {free.x, free.y, height};
+        return {free.x, free.y, pipes::ground_height(worlds().pipes()->vessels()) + height};
     }
 
     void plumbing(const pipes::PipeWorld& world, std::string_view id)
@@ -943,13 +956,27 @@ struct Maker
             Vec3 at{};
             bool lake{false};
         };
+        const Real above = pipes::ground_height(world.vessels()) + 1;
         const auto mouth_of = [&](std::size_t i) {
             const pipes::Vessel& v = world.vessels()[i];
             const Id here = worlds().ids(EntityKind::Body)[i];
-            return v.kind == VesselKind::Lake
-                       ? Mouth{here, v.elevation - 1, std::min(Real{1}, v.elevation - 1),
-                               place(here), true}
-                       : Mouth{here, 0.0, v.elevation, place(here)};
+            if (v.kind != VesselKind::Lake)
+            {
+                return Mouth{here, 0.0, v.elevation, place(here)};
+            }
+            // Where the others are in this lake, or 1 m under its surface. That of a town's main
+            // is in the ground.
+            const bool first = std::none_of(world.pipes().begin(), world.pipes().end(),
+                                            [i](const pipes::Pipe& pipe) {
+                                                return pipe.from.vessel == i || pipe.to.vessel == i;
+                                            });
+            const bool mains = pipes::is_main(world.vessels(), world.pipes(), i);
+            const Real mouth =
+                v.elevation - (first && !mains
+                                   ? Real{1}
+                                   : pipes::mouth_depth(world.vessels(), world.pipes(), i));
+            return Mouth{here, plain(mouth, 9), mains ? plain(mouth + 1, 9) : std::min(above, mouth),
+                         place(here), true};
         };
         const auto nearest = [&](const Vec3& to, Id but, bool tanks_only) {
             std::optional<Mouth> best;
@@ -1017,7 +1044,7 @@ struct Maker
         {
             // Beside it, and on the ground below a town's mains. A pump gets something to lift.
             const Real floor = pump         ? from->at.z + 10
-                               : from->lake ? std::min(from->at.z, Real{0})
+                               : from->lake ? std::min(from->at.z, above - 1)
                                             : from->at.z;
             to = new_tank({from->at.x + 3, from->at.y, floor});
         }
@@ -1027,13 +1054,10 @@ struct Maker
         set(pipe, "to_height", {to->height});
         if (pump)
         {
-            pipes::Pipe rated;
-            pipes::fit_pump(rated, 20.0, 0.003, 0.6);
-            set(pipe, "pump_head", {plain(rated.pump_head)});
-            set(pipe, "pump_flow", {rated.pump_flow});
-            set(pipe, "pump_exponent", {rated.pump_exponent});
-            set(pipe, "pump_efficiency", {rated.pump_efficiency});
-            set(pipe, "pump_best_flow", {rated.pump_best_flow});
+            for (const auto& [field, value] : pump_values())
+            {
+                set(pipe, field, {value});
+            }
         }
         out.first = add(std::move(pipe), pump ? "Pump" : "Pipe");
     }
@@ -1187,6 +1211,26 @@ Making make_ready(Timeline& run, std::string_view id, const Spot& spot)
         maker.plumbing(*water, id);
     }
     return std::move(maker.out);
+}
+
+std::vector<Change> with_pump(const Worlds& worlds, Id pipe)
+{
+    std::vector<Change> out;
+    const std::optional<Object> there = worlds.object(pipe);
+    if (there && there->kind == ObjectKind::Pipe &&
+        !(scenario::values_of(*there, "pump_head")[0] > Real{0}))
+    {
+        // Nothing runs back through a pump, so what does is stopped, as its valve would.
+        if (scenario::values_of(*there, "flow")[0] < Real{0})
+        {
+            out.emplace_back(Set{pipe, "flow", {Real{0}}});
+        }
+        for (const auto& [field, value] : pump_values())
+        {
+            out.emplace_back(Set{pipe, field, {value}});
+        }
+    }
+    return out;
 }
 
 Vec3 up_in(const Worlds& worlds)

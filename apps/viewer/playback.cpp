@@ -8,7 +8,9 @@
 #include <malloy/scenario/load.hpp>
 #include <malloy/scenario/settings.hpp>
 #include <malloy/scene/scene.hpp>
+#include <malloy/scene/forecast.hpp>
 #include <malloy/view3d/road.hpp>
+#include <malloy/view3d/water.hpp>
 
 namespace viewer
 {
@@ -19,8 +21,24 @@ using malloy::sim_core::StepStatus;
 
 view3d::Frame build_frame(const scene::Worlds& worlds, const view3d::Bounds& bounds)
 {
-    return with_world(worlds,
-                      [&](const auto& world) { return view3d::build_frame(world, bounds); });
+    return with_world(worlds, [&](const auto& world) {
+        if constexpr (requires { world.vessels(); })
+        {
+            // Where they are on the ground is for the picture, and the scene has it.
+            std::vector<malloy::math::Vec2> places;
+            for (const scene::Id id : worlds.ids(run_layer::EntityKind::Body))
+            {
+                const std::optional<scene::Motion> there = scene::motion_of(worlds, id);
+                places.push_back(there ? malloy::math::Vec2{there->position.x, there->position.y}
+                                       : malloy::math::Vec2{});
+            }
+            return view3d::build_frame(world, places, bounds);
+        }
+        else
+        {
+            return view3d::build_frame(world, bounds);
+        }
+    });
 }
 
 const char* state_text(RunState state)
@@ -751,6 +769,17 @@ std::string Playback::unit(const run_layer::Dimension& dimension) const
     return run_layer::unit_label(dimension, scene_.start().units);
 }
 
+namespace
+{
+void as_people_say(const scene::Worlds& worlds, std::vector<run_layer::Quantity>& rows)
+{
+    if (worlds.pipes() != nullptr)
+    {
+        std::transform(rows.begin(), rows.end(), rows.begin(), run_layer::in_daily_units);
+    }
+}
+} // namespace
+
 bool Shown::refresh(const Playback& run, scene::Id selection, double now)
 {
     const RunState state = run.state();
@@ -781,6 +810,7 @@ bool Shown::refresh(const Playback& run, scene::Id selection, double now)
         walls_ = run_layer::wall_impulses(*gas);
     }
     selected_ = run.worlds().has(selection) ? run.scene().inspect(selection) : Rows{};
+    as_people_say(run.worlds(), selected_);
     object_ = run.worlds().object(selection);
     look_far(run.worlds());
     return true;
@@ -789,6 +819,7 @@ bool Shown::refresh(const Playback& run, scene::Id selection, double now)
 void Shown::hold(const Playback& run, const scene::Worlds& worlds)
 {
     selected_ = worlds.has(selection_) ? worlds.inspect(selection_, run.scene().names()) : Rows{};
+    as_people_say(worlds, selected_);
     object_ = worlds.object(selection_);
     look_far(worlds);
     read_ = false;

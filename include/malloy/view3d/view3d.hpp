@@ -38,7 +38,7 @@ using math::Vec3;
 
 // What a primitive stands for, so a viewer can colour it without knowing which
 // domain made it. SUBJECT roles are what the camera frames; CONTEXT roles
-// (Ground, Wall, Electric, Magnetic, Road) are drawn but never enlarge the fit, so a
+// (Ground, Wall, Electric, Magnetic, Road, Jet, Stand) are drawn but never enlarge the fit, so a
 // particle box a hundred times wider than its particles does not shrink them
 // to dots.
 enum class Role : std::uint8_t
@@ -57,6 +57,20 @@ enum class Role : std::uint8_t
     Electric, // the uniform electric field direction         (context)
     Magnetic, // the uniform magnetic field direction         (context)
     Road,     // a piece of the road that cars are on (road.hpp) (context)
+    // Of tanks and pipes (water.hpp). A tank, a lake, a main and a junction are bodies, and
+    // a pipe with what sits on it stands where a spring does.
+    Tank,
+    Water, // in a tank
+    Lake,
+    Mains, // of a town
+    Junction,
+    Pipe,
+    Pump,
+    Motor, // that turns it
+    Valve,
+    Flow, // a mark that the water carries along
+    Jet,  // what runs out into the air                     (context)
+    Stand, // a leg, down to the floor                       (context)
 };
 
 bool is_subject(Role role);
@@ -102,6 +116,18 @@ struct Patch
     Real half_across{0.0}; // along v, where that is not half_size
 };
 
+// A round bar between two points, closed at both ends. Where its ends differ it is a part of a
+// cone.
+struct Tube
+{
+    Vec3 a{};
+    Vec3 b{};
+    Real radius{0.0};     // at `a`
+    Real end_radius{0.0}; // at `b`
+    std::size_t source{0};
+    Role role{Role::Pipe};
+};
+
 struct Segment
 {
     Vec3 a{};
@@ -136,6 +162,7 @@ struct Frame
 {
     std::vector<Sphere> spheres;
     std::vector<Box> boxes;
+    std::vector<Tube> tubes;
     std::vector<Patch> patches;
     std::vector<Segment> segments;
     std::vector<Point> points;
@@ -294,6 +321,11 @@ struct Camera
 // or out-of-range angles, aspect or margin are replaced by the defaults, and a
 // non-finite result by the fit of the default bounds.
 OrbitView fit_view(const Bounds& bounds, const ViewAngles& angles);
+
+// How much nearer than `view` the eye can go and still have every tube of the frame in the
+// picture, as a part of the distance: from 0.5 to 1. Pipes lie wide and low, and the sphere round
+// them is mostly empty. 1 for a frame without any.
+Real room_to_close_in(const Frame& frame, const OrbitView& view, Real aspect, Real covered = 0.0);
 
 // The drawing camera for an orbit view. The clip planes come from where the
 // scene sphere lies along the view direction, never from fixed constants:

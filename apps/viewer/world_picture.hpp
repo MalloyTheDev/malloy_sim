@@ -82,6 +82,24 @@ struct Block
     bool wood{true};
 };
 
+// A round bar, from -half to half along its own z axis.
+struct Bar
+{
+    enum class Stuff
+    {
+        Solid,
+        Cone,  // as wide as `radius` at the one end, and a point at the other
+        Water, // which one sees into
+        Glass, // open at both ends
+    };
+    Float3 at{};
+    float radius{0.0F};
+    float half{0.0F};
+    Float4 turn{};
+    Rgb color{};
+    Stuff stuff{Stuff::Solid};
+};
+
 // A plane that things rest on, seen from the side they are on. It ends where
 // another floor is above it, and at `reach` from the middle of the scene, or at
 // the horizon when that is zero.
@@ -132,6 +150,7 @@ struct WorldPicture
     std::vector<Floor> floors;
     std::vector<Ball> balls;
     std::vector<Block> blocks;
+    std::vector<Bar> bars; // what one can see through is at the end, in the order to draw it in
     std::vector<Ribbon> ribbons;
 
     // At a road only.

@@ -280,13 +280,12 @@ refuses a 2D type. The window opens the rest as a scene; `--headless` dispatches
 switch to the matching `make_<type>_world()`. The same caps on file content, entities, steps and work
 apply to every file.
 
-A **scene file** (`.mscene`, `docs/14`) holds a scene with its names, its units and every
-change of its run. `open_scene_file()` reads one and `save_scene()` writes it. `scenes/` has
-thirteen, six of them cars on a road and six of them water in tanks and pipes. Those six are
-listed under Water and cannot be opened until there is a picture of water (`has_picture()`), and the
-list says which program runs them. `load_file()` in `scenes.hpp` reads either kind
-(`is_scene_file()` tells them apart) into the one thing that a run begins from. `--headless` refuses a scene
-file and names the terminal app, which runs it.
+A **scene file** (`.mscene`, `docs/14`) holds a scene with its names, its units and every change of
+its run. `open_scene_file()` reads one and `save_scene()` writes it. `scenes/` has fourteen: six
+with cars on a road, six with water in tanks and pipes, one made with nodes and one of an orbit.
+`load_file()` in `scenes.hpp` reads either kind (`is_scene_file()` tells them apart) into the one
+thing that a run begins from. `--headless` refuses a scene file and names the terminal app, which
+runs it.
 
 `list_templates()` finds and describes the scenario files in a folder, and
 `list_scene_files()` the scene files. The
@@ -903,7 +902,14 @@ read.
 - **Name** is the name of the thing everywhere, and empty is its kind and number again.
 - **Delete** takes the thing out of the scene, and with a body the springs that hang on it.
   It asks nothing, because Undo brings them back.
-- The ends of a spring cannot be changed. Each has a button that goes to that body.
+- The ends of a spring or a pipe cannot be changed. Each has a button that goes to that one. An
+  end in the open air has none.
+- **Water** is given as people give it: the width of a pipe and its roughness in mm, a flow in L/s
+  and a pressure in bar (`daily_unit()`, `in_daily_units()` in the run layer). The run, and the lab,
+  count in SI. A pipe shows the values of a pump only when it has one. **Put a pump in** gives it
+  one (`scene::with_pump()`) and stops water that runs back through it, and a most lift of 0 takes
+  it out. What nobody knows without having measured it, such as the roughness, has "(a guess)" after
+  its name.
 
 On selection, show the values immediately.
 `inspect()` in the run layer returns these rows from the world for a kind and
@@ -937,6 +943,8 @@ leaves out those that it has a field for; a box's half-extents are its field **H
 | Spring | Damping | M / T | N s/m | `damping` | On load, and when changed |
 | Car | Position, velocity | L; L / T | m; m/s | Along the road, one number each | Live |
 | Car | What acts on it, where it is and what it has done | as listed | N, J, m, 1 | `forces()`, the road and the car's tally, as `inspect()` lists them | Live |
+| Tank, junction, lake | How deep, how high, what it holds and the pressure, and what runs over | as listed | m, m^3, bar, L/s | `inspect()` of the vessel over the next step | Live |
+| Pipe | Flow, speed, pressure at both ends, what is lost on the way, its jet and its pump, and a warning where real water would tear or a pipe has too little | as listed | L/s, m/s, bar, m, W, J | `inspect()` of the pipe over the next step | Live |
 | Ground plane | Normal (world) | dimensionless | dimensionless | `Rigid3DSettings::ground[i].normal` | On load, and when changed |
 | Ground plane | Plane offset | L | m | `Rigid3DSettings::ground[i].offset`; the plane is dot(normal, p) = offset | On load, and when changed |
 | Everything that moves | Lost to rounding | L | m | `Worlds::inspect()`, and not `inspect()`: the most that rounding can have taken from its moves since it was put there (#109, ADR 0029) | Live |
@@ -960,11 +968,14 @@ every refresh is not required for this design.
 ### 7.3 Moving, turning, throwing and sizing with the mouse
 
 Five tools stand in the middle of the bar: **Select**, **Move**, **Turn**, **Throw** and
-**Size**. All but the first put handles on the selected thing. Without one, a line over the bar
-says to click a thing. Only bodies have handles: a plane stays where it is, and a spring goes
-where its ends go. Turn is for solid bodies and Size for solid bodies and the balls of a gas.
-Each is disabled in a scene without them. A car keeps to its road: Move has one arrow, along x,
-and Throw sets how fast it goes along the slope.
+**Size**. All but the first put handles on the selected thing. Without one, a line over the bar says
+to click a thing. Only bodies have handles: a plane stays where it is, and a spring goes where its
+ends go. Turn is for solid bodies and Size for solid bodies and the balls of a gas. Each is disabled
+in a scene without them. A car keeps to its road: Move has one arrow, along x, and Throw sets how
+fast it goes along the slope. Tanks, junctions and lakes can be moved and no more: over the ground,
+which changes nothing but the picture, and up and down, which changes the pressure
+(`Worlds::lifting()`, which takes its taps along, as its height in the panel does). A town's main
+stays in the ground, and its height is a number.
 
 - **Move** has an arrow along each axis of the world, with its letter, and a ring in the
   middle, which goes where the pointer goes, in the plane that faces the eye. An axis that
@@ -1052,6 +1063,7 @@ its size, its weight and what about it is a guess.
 | Springs | Ball on a spring, Chain; Ball, Heavy ball | The spring holds on to the selected ball, or to the nearest |
 | Charges | Positive charge, Negative charge, Neutral particle | Free of the others |
 | Road | Ordinary car, and the eight real ones of `real_cars()`; Level road, Uphill, Downhill, Steep hill | 7 m from any other car, and at the end of the road |
+| Water | Tank, Water tower; Lake, Town mains; Pipe, Pump, Tap, Hole, Junction | On the ground, which is at height 0, or under the lowest of them where all are more than 50 m up. A pipe starts at the selected thing, or the nearest, and goes to the one nearest to that |
 
 In a scene with units a solid thing is a round number of meters large, and of wood or steel.
 Without units things are as large, as heavy and as strong as the middle one of those that the
@@ -1647,6 +1659,7 @@ the window.
 | Making things larger and smaller with the mouse, and hiding them | Build | ADR 0020, 0022 | Closed: `scene/sizes.hpp`, `handles.hpp`, `hands.hpp`; `Interface::hidden()` |
 | Opening and saving scene files | Scenes | ADR 0022 | Closed: `scenes.hpp`, `save_scene()` |
 | Cars on their road | World | ADR 0024 | Closed: `view3d/road.hpp`, `land`, `road_look` |
+| Tanks, pipes and pumps | World | ADR 0026 | Closed: `view3d/water.hpp`, and bars of water and glass in `world_picture`. Open: pouring a bucket by hand, a world of water on the start screen, graphs of it in the lab, and scripts that make it |
 | Adding things to the running scene | World | ADR 0020, 0022 | Closed: `scene/ready.hpp`, `shelf` |
 | Template discovery, names and descriptions | Scenes | #81 | Closed: `list_templates()`, `title()`, `describe()`, `matches()` |
 | Shipping templates with the viewer | Scenes | #81 | Closed for a build: copied beside the executable. The package of #82 holds the libraries only |

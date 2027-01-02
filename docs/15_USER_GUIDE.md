@@ -10,8 +10,8 @@ names and are run from the top folder of the repository.
 
 ## The window
 
-`malloy_viewer` runs the five 3D types and cars on a road. Started without a file, it asks
-what you want to work with. With a file it plays at once:
+`malloy_viewer` runs the five 3D types, cars on a road and water in pipes. Started without a file,
+it asks what you want to work with. With a file it plays at once:
 
 ```bash
 ./out/linux/malloy_viewer
@@ -280,8 +280,8 @@ they fail after such a change.
 Cars pass through each other, and the weight and drag of a real car are published while its
 grip, its push, its power at the road and the mass its turning parts add are guesses.
 
-**Water in tanks, pipes and pumps** runs only from scene files too, and for now only in the
-terminal app. The window lists them, and cannot draw water yet. Six are ready in `scenes/`:
+**Water in tanks, pipes and pumps** runs only from scene files too, in the window and in the
+terminal app. Six are ready in `scenes/`:
 
 | File | What happens |
 |---|---|
@@ -296,10 +296,14 @@ terminal app. The window lists them, and cannot draw water yet. Six are ready in
 ./out/linux/malloy_nbody_terminal scenes/water_house.mscene
 ```
 
-A picture there looks from the side: each star is a tank, a junction or a lake at its height. Pipes
-are not drawn. Under it are the water in the tanks, what has left them, the energy, the work of the
-pumps and the heat of friction. A hole, a tap, a valve and a pump are all values of a pipe, which
-docs/14 lists.
+In the window the tanks are clear, arrowheads run along with the water, and each thing has its
+number beside it. Click a pipe and turn its **Open share** down while it runs, or open **Add** and
+put a tap on the selected tank.
+
+A picture of the terminal app looks from the side: each star is a tank, a junction or a lake at its
+height. Pipes are not drawn. Under it are the water in the tanks, what has left them, the energy,
+the work of the pumps and the heat of friction. A hole, a tap, a valve and a pump are all values of
+a pipe, which docs/14 lists.
 
 **This is not for designing a real water supply, a dam or a pressure vessel.** Pipes are always
 full, pressure waves are left out, and how rough a pipe is and what its bends lose are guesses

@@ -64,6 +64,7 @@ private:
     std::optional<malloy::view3d::Outline> outline_of(const malloy::scenario::Entity& seat,
                                                       const ViewSize& size) const;
     Overlay overlay_of(const Interface& gui, const ViewSize& size) const;
+    void read_water();
     WorldPicture full_picture(const TrailList& trails, const ViewSize& size);
     void draw(const TrailList& trails, const ViewSize& size, Program& program,
               std::vector<std::uint8_t>* pixels);
@@ -97,6 +98,11 @@ private:
     malloy::view3d::Frame frame_; // the last picture, which a click is aimed at
     bool has_points_{false}; // in it, those that are hidden included
     Look look_;
+    std::map<malloy::scene::Id, std::string> water_words_; // read_water()
+    bool water_read_{false};
+    std::uint64_t water_version_{0};
+    std::uint64_t water_tick_{0};
+    double water_at_{0.0};
     std::optional<malloy::view3d::Outline> outline_;
     Detail drawn_{Detail::Simple}; // how the last picture was drawn
 };

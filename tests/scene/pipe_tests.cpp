@@ -777,6 +777,49 @@ int test_ready_things()
     // Out of the mains, 1 m over the ground: a little over 1 L/s, and into a new tank below.
     MALLOY_CHECK_TRUE(read(town, tap, "flow") > 0.001 && read(town, tap, "flow") < 0.0025);
     MALLOY_CHECK_TRUE(read(town, pipe, "flow") > 0.001);
+    const auto value = [](const Timeline& run, Id id, const char* field) {
+        return malloy::scenario::values_of(*run.worlds().object(id), field)[0];
+    };
+    MALLOY_CHECK_EQ(value(town, tap, "from_height"), 0.0); // in the ground
+    MALLOY_CHECK_EQ(value(town, tap, "to_height"), 1.0);
+
+    // A high tank beside it makes no lake of the main.
+    put(town, "tower", Spot{{9, 0, 15}, true, no_id}); // its floor is at 35 m
+    const Id another = put(town, "pipe", Spot{{}, false, mains});
+    MALLOY_CHECK_EQ(value(town, another, "from_height"), 0.0);
+
+    // In a town far above the sea everything is counted from its ground.
+    Timeline high = begun(blank_scene(ScenarioType::Pipes, Units::SI));
+    put(high, "tank", Spot{{0, 0, 100}, true, no_id});
+    const Id up_there = put(high, "mains", Spot{{5, 0, 0}, false, no_id});
+    MALLOY_CHECK_EQ(read(high, up_there, "height_of_the_surface"), 141.0);
+    MALLOY_CHECK_EQ(value(high, put(high, "pipe", Spot{{}, false, up_there}), "from_height"), 100.0);
+
+    // The first pipe goes in under the surface of a lake, and the next ones where that is.
+    Timeline hills = begun(blank_scene(ScenarioType::Pipes, Units::SI));
+    const Id tarn = put(hills, "lake", Spot{{0, 0, 5}, true, no_id});
+    put(hills, "tank", Spot{{9, 0, 0}, true, no_id});
+    const Id down = put(hills, "pipe", Spot{{}, false, tarn});
+    MALLOY_CHECK_EQ(value(hills, down, "from_height"), 4.0);
+    MALLOY_CHECK_TRUE(hills.change(Set{down, "from_height", {3}}).empty());
+    MALLOY_CHECK_EQ(value(hills, put(hills, "pipe", Spot{{}, false, tarn}), "from_height"), 3.0);
+
+    // A pump goes into a pipe that is there, once, and a most lift of 0 takes it out.
+    const std::vector<Change> put_in = malloy::scene::with_pump(hills.worlds(), down);
+    MALLOY_CHECK_EQ(put_in.size(), std::size_t{5});
+    MALLOY_CHECK_TRUE(hills.change(put_in).empty());
+    MALLOY_CHECK_NEAR(value(hills, down, "pump_head"), 26.7, 1e-12);
+    MALLOY_CHECK_TRUE(malloy::scene::with_pump(hills.worlds(), down).empty());
+    MALLOY_CHECK_TRUE(malloy::scene::with_pump(hills.worlds(), tarn).empty());
+    MALLOY_CHECK_TRUE(hills.change(Set{down, "pump_head", {0}}).empty());
+    MALLOY_CHECK_EQ(malloy::scene::with_pump(hills.worlds(), down).size(), std::size_t{5});
+    // Also into one that runs the wrong way, which is when somebody wants a pump.
+    MALLOY_CHECK_TRUE(hills.change(Set{down, "flow", {-0.002}}).empty());
+    MALLOY_CHECK_TRUE(hills.change(malloy::scene::with_pump(hills.worlds(), down)).empty());
+    MALLOY_CHECK_EQ(value(hills, down, "flow"), 0.0);
+    MALLOY_CHECK_TRUE(hills.change(Set{down, "diameter", {0.08}}).empty());
+    MALLOY_CHECK_EQ(hills.describe(hills.changes().back().change),
+                    hills.label(down) + ": Inside width 80 mm");
 
     Timeline farm = begun(blank_scene(ScenarioType::Pipes, Units::SI));
     const Id tower = put(farm, "tower", Spot{{0, 0, 3}, true, no_id});

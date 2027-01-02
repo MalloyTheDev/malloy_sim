@@ -1676,6 +1676,10 @@ void reveal_row(bool arrived, float top, float bottom)
 
 std::string unit_of(const malloy::scenario::Quantity& q, Units units)
 {
+    if (!q.unit.empty())
+    {
+        return q.unit;
+    }
     const std::string unit = malloy::scenario::unit_label(q.dimension, units);
     return q.has_value() && unit != "dimensionless" ? unit : std::string{};
 }

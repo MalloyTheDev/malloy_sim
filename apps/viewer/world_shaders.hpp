@@ -496,6 +496,30 @@ void main()
 }
 )glsl";
 
+// Water that is looked into, and glass.
+inline constexpr const char* clear_fragment = R"glsl(
+in vec3 world_place;
+in vec3 world_normal;
+out vec4 color;
+uniform vec3 eye;
+uniform vec3 to_light;
+uniform vec3 tint;
+uniform float hides; // how much of what is behind it, seen straight on
+void main()
+{
+    vec3 d = normalize(world_place - eye);
+    vec3 n = normalize(world_normal);
+    if (dot(n, d) > 0.0) n = -n;
+    vec3 s = normalize(to_light);
+    float grazing = pow(1.0 - clamp(dot(-d, n), 0.0, 1.0), 3.0);
+    float part = mix(hides, 1.0, 0.55 * grazing);
+    vec3 own = pow(tint, vec3(2.2)) * (0.75 + 1.1 * max(dot(n, s), 0.0));
+    vec3 shine = vec3(1.2, 1.14, 1.08) * 0.7 * pow(max(dot(n, normalize(s - d)), 0.0), 120.0);
+    float mirror = 0.04 + 0.6 * grazing;
+    color = vec4(own * part * (1.0 - mirror) + room(reflect(d, n)) * mirror + shine, part);
+}
+)glsl";
+
 // The lines under a scene that nothing holds up.
 inline constexpr const char* faint_floor_fragment = R"glsl(
 in vec3 world_place;

@@ -19,6 +19,28 @@ constexpr Real pi = 3.14159265358979323846;
 // The furthest a grid line may sit from the plane's anchor, in spacings,
 // before the spacing is lost to rounding (2^40, far below 2^53).
 constexpr Real grid_reach = 1099511627776.0;
+
+// Places round the two ends of a tube, `slices` at each, counter-clockwise seen from `b`.
+std::vector<std::array<Vec3, 2>> rings(const Tube& tube, int slices)
+{
+    std::vector<std::array<Vec3, 2>> out;
+    const Vec3 along = math::normalize(tube.b - tube.a);
+    if (!(math::length_squared(along) > Real{0}))
+    {
+        return out;
+    }
+    Vec3 u;
+    Vec3 v;
+    tangents(along, u, v);
+    out.reserve(static_cast<std::size_t>(slices));
+    for (int i = 0; i < slices; ++i)
+    {
+        const Real angle = Real{2} * pi * static_cast<Real>(i) / static_cast<Real>(slices);
+        const Vec3 side = u * std::cos(angle) + v * std::sin(angle);
+        out.push_back({tube.a + side * tube.radius, tube.b + side * tube.end_radius});
+    }
+    return out;
+}
 } // namespace
 
 std::array<Triangle, 12> box_triangles(const Box& box)
@@ -122,6 +144,46 @@ void place_sphere(const std::vector<Triangle>& unit, const Vec3& center, Real ra
         out.push_back(Triangle{center + t.a * radius, center + t.b * radius,
                                center + t.c * radius, t.normal});
     }
+}
+
+void place_tube(const Tube& tube, int slices, std::vector<Triangle>& out)
+{
+    const std::vector<std::array<Vec3, 2>> around = rings(tube, std::max(slices, 3));
+    const Vec3 along = math::normalize(tube.b - tube.a);
+    for (std::size_t i = 0; i < around.size(); ++i)
+    {
+        const auto& [a, b] = around[i];
+        const auto& [next_a, next_b] = around[(i + 1) % around.size()];
+        // Of the two sides of a face one can be a point.
+        const Vec3 normal = math::normalize(math::cross(next_a + next_b - a - b, b - a));
+        if (tube.radius > Real{0})
+        {
+            out.push_back(Triangle{a, next_a, next_b, normal});
+            out.push_back(Triangle{tube.a, next_a, a, -along});
+        }
+        if (tube.end_radius > Real{0})
+        {
+            out.push_back(Triangle{a, next_b, b, normal});
+            out.push_back(Triangle{tube.b, b, next_b, along});
+        }
+    }
+}
+
+std::vector<Segment> tube_lines(const Tube& tube, int slices)
+{
+    const std::vector<std::array<Vec3, 2>> around = rings(tube, std::max(slices, 8));
+    std::vector<Segment> lines;
+    for (std::size_t i = 0; i < around.size(); ++i)
+    {
+        const auto& next = around[(i + 1) % around.size()];
+        lines.push_back({around[i][0], next[0], 0.0, tube.source, tube.role});
+        lines.push_back({around[i][1], next[1], 0.0, tube.source, tube.role});
+        if (i * 8 / around.size() != (i + around.size() - 1) % around.size() * 8 / around.size())
+        {
+            lines.push_back({around[i][0], around[i][1], 0.0, tube.source, tube.role});
+        }
+    }
+    return lines;
 }
 
 std::array<Triangle, 2> patch_triangles(const Patch& patch)

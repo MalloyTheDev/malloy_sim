@@ -47,6 +47,7 @@ constexpr std::array<ToolName, 5> all_tools{
              "Drag a square to pull that side, or the ring for all of it. Its mass stays"},
 };
 constexpr const char* cannot_turn = "Only solid bodies can be turned";
+constexpr const char* stands_still = "Tanks and pipes stand still. They can be moved, and no more";
 constexpr const char* no_size = "Only solid bodies and the balls of a gas have a size";
 
 const ToolName& about(Tool tool)
@@ -151,6 +152,10 @@ bool Interface::can_use(Tool tool, const RunView* run) const
         return false;
     }
     const bool solid = run->run->type() == run_layer::ScenarioType::Rigid3D;
+    if (run->run->type() == run_layer::ScenarioType::Pipes)
+    {
+        return tool == Tool::Select || tool == Tool::Move; // what holds water stands still
+    }
     return tool == Tool::Turn   ? solid
            : tool == Tool::Size ? solid || run->run->type() == run_layer::ScenarioType::Particles3D
                                 : true;
@@ -224,7 +229,9 @@ void Interface::cue(const RunView& run)
                     ? std::string{single_keys_ ? "That is hidden. Show it first (H)"
                                                : "That is hidden. Show it first"}
                 : seat->kind == run_layer::EntityKind::Spring
-                    ? std::string{"A spring goes where its ends go. Click one of those"}
+                    ? std::string{run.run->worlds().pipes() != nullptr
+                                      ? "A pipe goes where its ends go. Click one of those"
+                                      : "A spring goes where its ends go. Click one of those"}
                 : seat->kind == run_layer::EntityKind::Plane
                     ? std::string{"That stays where it is. Click something else"}
                 : tool_ == Tool::Size && !malloy::scene::size_of(run.run->worlds(), selection_)
@@ -410,7 +417,9 @@ void Interface::tool_button(Tool which, const RunView* run)
     const ToolName& tool = about(which);
     const bool can = can_use(which, run);
     if (widgets::icon_button({tool.name, tool.icon, single_keys_ ? tool.key : nullptr,
-                              can                   ? tool.meaning
+                              can ? tool.meaning
+                              : run != nullptr && run->run->type() == run_layer::ScenarioType::Pipes
+                                  ? stands_still
                               : which == Tool::Size ? no_size
                                                     : cannot_turn, widgets::bar_button, can,
                               tool_ == which}))

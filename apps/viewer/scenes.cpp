@@ -147,11 +147,6 @@ std::optional<Start> start_of(scene::SceneFile file)
     return Start{std::move(*checked.scenario), std::move(file)};
 }
 
-bool has_picture(run_layer::ScenarioType type)
-{
-    return type != run_layer::ScenarioType::Pipes; // ADR 0026
-}
-
 LoadedFile load_file(const std::string& path)
 {
     LoadedFile out;
@@ -185,11 +180,6 @@ LoadedFile load_file(const std::string& path)
         return out;
     }
     out.type = opened.run->worlds().type();
-    if (!has_picture(out.type))
-    {
-        out.error = "tanks and pipes have no picture here yet. malloy_nbody_terminal runs them";
-        return out;
-    }
     out.start = start_of(std::move(opened.file));
     if (out.start)
     {

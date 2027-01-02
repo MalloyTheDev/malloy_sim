@@ -79,6 +79,16 @@ struct Field
 // The fields of a kind, in the order `Object::values` holds them.
 std::span<const Field> fields(ObjectKind kind);
 
+// Of a field that people give in another unit than that of its dimension: its name, and how many
+// of it there are in one of those. The width of a pipe is in mm and a flow in L/s. Nothing for
+// the rest.
+struct DailyUnit
+{
+    const char* name;
+    math::Real in_one;
+};
+std::optional<DailyUnit> daily_unit(ObjectKind kind, const Field& field);
+
 // The place in fields(kind) of the field a Problem names, or nothing when it
 // names none of them.
 std::optional<std::size_t> field_of(ObjectKind kind, std::string_view name);

@@ -225,6 +225,13 @@ other than the code under test:
   its floor where `RoadProfile` has the road, and the strips join. Every corner of the road
   that is drawn lies on the road of the run, no land and no tree lies on it, and the shapes
   are closed the right way round.
+- **Water in tanks and pipes** (`malloy_view3d_tests`, `water_tests.cpp`). The walls, the water and
+  the mouths are at the heights of the run, and the ground area is that of the tank. The marks in
+  a pipe go as far in a step as the water does. A jet lands where a thing that leaves at the
+  library's speed would. What is drawn can be picked and has an outline. A very long pipe, a
+  tank that is all but dry and a scene far above height 0 are drawn without trouble. In the window
+  (`malloy_viewer_gui_tests`, `tanks_and_pipes`, `a_house_with_water`): the numbers in mm, L/s and
+  bar, what the tools do there, and things to add.
 - **Ready-made things** (`malloy_scene_tests`, `ready_tests.cpp`). Every one goes into an empty
   scene, one in SI and a busy one, three ways, and one undo gives the same bits back. Then what
   each is for: a tower stands, a world keeps its distance for a year, a moon stays with its

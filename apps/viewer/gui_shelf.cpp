@@ -41,6 +41,8 @@ const char* title_of(run_layer::ScenarioType type)
         return "Things for springs";
     case run_layer::ScenarioType::Charges3D:
         return "Things for charges";
+    case run_layer::ScenarioType::Pipes:
+        return "Things for water";
     default:
         return "Things for a workshop";
     }

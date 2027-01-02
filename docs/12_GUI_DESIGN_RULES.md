@@ -148,10 +148,10 @@ message and in `docs/11`. A new control is added here first.
 | Bar, no buttons | | Timeline, Speed |
 | Drawers, by title | Close | Scenes, Things in this scene; the selected thing has its own name as the title |
 | Start screen | | The kinds of world, and what each begins with; Start with (the world), Back to (the scene), All scenes, Open a file, Help; the scenes to try, by name |
-| Scenes | | Show all; All, Space, Solids, Springs, Charges, Gas, Road, 2D; Open this scene, Open a file; after an error Copy error, Try again, Dismiss |
+| Scenes | | Show all; All, Space, Solids, Springs, Charges, Gas, Road, Water, 2D; Open this scene, Open a file; after an error Copy error, Try again, Dismiss |
 | Things in this scene | The eye of a row: Hide it, or Show it again | Open its numbers |
 | Build | The tools, as in the bar | In this scene, The whole scene, What you changed; on the timeline What you changed, Worked out |
-| The selected thing | | Follow (Following while it does), Copy, Hide (Show while it is hidden), Delete; Name, beside its field |
+| The selected thing | | Follow (Following while it does), Copy, Hide (Show while it is hidden), Put a pump in, Delete; Name, beside its field |
 | Menu | | New scene, Scenes, Open a file, Save, Save as a new file, Scene settings, Kept copies, Size of everything, Single-key shortcuts, Help, Quit |
 | Scene settings | | Start again with these, Put back, Open the file again |
 | Kept copies | | Go back to it |
@@ -323,6 +323,17 @@ A look must not say more than the simulation knows:
 - **Every car is the same plain car,** 4.5 m long, in one of eight paints, whatever its name.
   In a scene without units that length is 4.5 of its units. Its wheels turn as far as it
   goes, and never steer.
+- **Water has the depths and heights of the run.** A tank is as wide as its ground area
+  makes it and is clear, with the water in it as high as it stands. The arrowheads in a pipe
+  have come as far as the water has, so they move at its speed. Where it all but stands
+  there are none. What runs out into the air falls as a thing does that leaves at the speed
+  of the run. The rest is for show, and a line over the world says so: that pipes run
+  straight, where a tap points, how wide a thin pipe looks, the bed of a lake, the legs of a
+  tower, and a town's main in the ground where the run has a lake far up.
+- **Water always says what it is not for:** "Not for designing a real water supply, a dam or a
+  pressure vessel". That line is the first of them and the last to go.
+- **Each tank and each pipe has one number after its name:** how deep the water is, the pressure or
+  the flow. A lake has none, and where there are more than 60 things only the selected one has.
 - **The axes** of a body are drawn in the full look only when it is selected, since its
   surface already shows how it is turned. The simple look draws them for every body.
 - **Picking** follows the exact shapes. What the look leaves out, such as the axes of

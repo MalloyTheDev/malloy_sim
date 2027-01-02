@@ -236,6 +236,9 @@ std::string first_script(const malloy::scene::Scene& scene)
                        "    at = {far * math.cos(turn), far * math.sin(turn), 0},\n"
                        "  }\n"
                        "end\n";
+    case ScenarioType::Pipes: // nothing in malloy_script makes any of it
+        return "-- A script cannot make tanks and pipes yet. Add, in the bar below, has them.\n"
+               "print(\"nothing is made\")\n";
     case ScenarioType::Cars:
         return start + "local hills = param(\"Hills\", 3, 1, 20)\n"
                        "local climb = param(\"Climb\", 0.05, 0, 0.3)\n\n"

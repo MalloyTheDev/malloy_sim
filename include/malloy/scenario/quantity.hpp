@@ -121,6 +121,7 @@ struct Quantity
     std::vector<Component> components;
     std::string text;
     std::string note; // what the quantity includes, for a tooltip; may be empty
+    std::string unit{}; // what the numbers are in where it is not the unit of `dimension`
 
     bool has_value() const { return !components.empty(); }
 };
@@ -131,6 +132,10 @@ Quantity vector(std::string label, const Dimension& dimension, const math::Vec3&
                 std::string note = {});
 Quantity quaternion(std::string label, const math::Quat& value, std::string note = {});
 Quantity text(std::string label, std::string value, std::string note = {});
+
+// A row in SI as people say it where water runs in pipes: a pressure in bar and a flow in L/s. The
+// rest stays as it is.
+Quantity in_daily_units(Quantity row);
 
 // The system readouts of each type a scene can hold, in the order and wording of docs/11
 // section 6.4. A pressure or first speed that does not exist yet is a row that

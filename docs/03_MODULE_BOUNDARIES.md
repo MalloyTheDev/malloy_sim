@@ -42,7 +42,7 @@ malloy_collide, malloy_ascii, malloy_formula, malloy_time, malloy_sim_core
 ```
 
 "Every domain" is seven: the five with a scenario type of their own, cars, and pipes.
-`malloy_view3d` links all but `malloy_pipes`, which it cannot draw yet.
+`malloy_view3d` links all of them.
 
 `malloy_model` is over `malloy_rigid` for its mass properties, and no library links it yet (ADR
 0028).
@@ -155,11 +155,28 @@ Not responsible for keeping a graph or undoing an edit of it (`malloy_scene` doe
 
 ## `malloy_view3d`
 
-The 3D render model (M41), the sibling of `malloy_ascii`. Responsible for turning a 3D world's state into final world-space primitives (spheres, oriented boxes with their corners, plane patches, segments, points, arrows) and triangle meshes, and cars on their road into a box for each and a strip for each stretch (`road.hpp`, which also says which lane a car is drawn in), fitting a camera to a frame (grow-only, with context such as walls and ground never enlarging the fit), projecting points for tests, and pacing fixed steps against a wall clock. Since #81 it also answers which object of a frame is under the pointer (`pick()`), gives the outline that marks a selected one (`outline()`) and the directions of a corner axis marker (`view_axes()`), all in `pick.hpp`. `handles.hpp` has the handles a thing is moved, turned, thrown and sized with: where they are on screen, which one is under the pointer, and how far a drag goes in the world. Not responsible for any graphics library, window, input or drawing, and it never changes a world (a lock-step test pins that).
+The 3D render model (M41), the sibling of `malloy_ascii`. Responsible for turning a 3D world's state
+into final world-space primitives (spheres, oriented boxes with their corners, plane patches,
+segments, points, arrows) and triangle meshes, and cars on their road into a box for each and a
+strip for each stretch (`road.hpp`, which also says which lane a car is drawn in), and tanks and
+pipes into round bars (`water.hpp`, which is given where each tank stands on the ground, since its
+world does not know), fitting a camera to a frame (grow-only, with context such as walls and ground
+never enlarging the fit), projecting points for tests, and pacing fixed steps against a wall clock.
+Since #81 it also answers which object of a frame is under the pointer (`pick()`), gives the outline
+that marks a selected one (`outline()`) and the directions of a corner axis marker (`view_axes()`),
+all in `pick.hpp`. `handles.hpp` has the handles a thing is moved, turned, thrown and sized with:
+where they are on screen, which one is under the pointer, and how far a drag goes in the world. Not
+responsible for any graphics library, window, input or drawing, and it never changes a world (a
+lock-step test pins that).
 
 ## `malloy_viewer`
 
-The real-time 3D viewer (M41, ADR 0012), an executable and the only target that uses a graphics library (raylib, in `window.cpp`, `world_look.cpp`, `road_look.cpp` and `gl_parts` of `apps/viewer` alone). Draws the five 3D types and cars on a road, refuses 2D types, and runs a file as a scene (`malloy_scene`) that can go back to any step and be saved. `--headless` runs the scenario's own world instead, so that its lines stay the terminal app's. Not responsible for physics, geometry (that is `malloy_view3d`) or world building (the run layer).
+The real-time 3D viewer (M41, ADR 0012), an executable and the only target that uses a graphics
+library (raylib, in `window.cpp`, `world_look.cpp`, `road_look.cpp` and `gl_parts` of `apps/viewer`
+alone). Draws the five 3D types, cars on a road and water in tanks and pipes, refuses 2D types, and
+runs a file as a scene (`malloy_scene`) that can go back to any step and be saved. `--headless` runs
+the scenario's own world instead, so that its lines stay the terminal app's. Not responsible for
+physics, geometry (that is `malloy_view3d`) or world building (the run layer).
 
 Since #81 it has a GUI, in parts that each know as little as they can:
 

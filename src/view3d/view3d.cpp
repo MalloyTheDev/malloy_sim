@@ -146,7 +146,8 @@ void include(Vec3& lo, Vec3& hi, const Vec3& p)
 bool is_subject(Role role)
 {
     return role != Role::Ground && role != Role::Wall && role != Role::Electric &&
-           role != Role::Magnetic && role != Role::Road;
+           role != Role::Magnetic && role != Role::Road && role != Role::Stand &&
+           role != Role::Jet;
 }
 
 std::array<Vec3, 8> box_corners(const Vec3& center, const Quat& orientation,
@@ -402,6 +403,10 @@ bool is_finite(const Frame& f)
         return finite(b.center) && math::is_finite(b.orientation) && finite(b.half_extents) &&
                finite(b.corners);
     });
+    const bool tubes = std::all_of(f.tubes.begin(), f.tubes.end(), [](const Tube& t) {
+        return finite(t.a) && finite(t.b) && math::is_finite(t.radius) &&
+               math::is_finite(t.end_radius);
+    });
     const bool patches = std::all_of(f.patches.begin(), f.patches.end(), finite_patch);
     const bool segments = std::all_of(f.segments.begin(), f.segments.end(), finite_segment);
     const bool points = std::all_of(f.points.begin(), f.points.end(), [](const Point& p) {
@@ -411,7 +416,7 @@ bool is_finite(const Frame& f)
     const bool arrows = std::all_of(f.arrows.begin(), f.arrows.end(), [](const Arrow& a) {
         return finite(a.origin) && finite(a.tip);
     });
-    return spheres && boxes && patches && segments && points && arrows &&
+    return spheres && boxes && tubes && patches && segments && points && arrows &&
            math::is_finite(f.time);
 }
 
@@ -447,6 +452,25 @@ Bounds fit_bounds(const Frame& frame)
                 any = true;
             }
         }
+    }
+    for (const Tube& t : frame.tubes)
+    {
+        const Vec3 along = math::normalize(t.b - t.a);
+        // How far a disc across it reaches each way.
+        const Vec3 wide{std::sqrt(std::max(Real{1} - along.x * along.x, Real{0})),
+                        std::sqrt(std::max(Real{1} - along.y * along.y, Real{0})),
+                        std::sqrt(std::max(Real{1} - along.z * along.z, Real{0}))};
+        if (!is_subject(t.role) || !finite(t.a) || !finite(t.b) ||
+            !math::is_finite(t.radius) || !math::is_finite(t.end_radius))
+        {
+            continue;
+        }
+        for (const Real sign : {Real{-1}, Real{1}})
+        {
+            include(lo, hi, t.a + wide * (sign * t.radius));
+            include(lo, hi, t.b + wide * (sign * t.end_radius));
+        }
+        any = true;
     }
     for (const Segment& s : frame.segments)
     {
@@ -589,6 +613,42 @@ OrbitView fit_view(const Bounds& bounds_in, const ViewAngles& angles_in)
         return fit_view(Bounds{}, a);
     }
     return view;
+}
+
+Real room_to_close_in(const Frame& frame, const OrbitView& view, Real aspect, Real covered)
+{
+    constexpr Real inside = 0.8; // of the half width and height, so that a name has room too
+    if (frame.tubes.empty())
+    {
+        return 1;
+    }
+    for (Real part = 0.5; part < Real{1}; part += Real{0.05})
+    {
+        Camera camera;
+        camera.target = view.target;
+        camera.position =
+            view.target + eye_direction(view.yaw, view.pitch) * (view.distance * part);
+        camera.fovy = view.fovy;
+        const auto seen = [&](const Vec3& p) {
+            const Vec3 at = project(camera, aspect, p);
+            return at.z > Real{0} && std::abs(at.x) < inside &&
+                   std::abs(at.y) < inside * (Real{1} - covered);
+        };
+        const auto round = [&](const Vec3& middle, Real r) {
+            return seen(middle + Vec3{r, 0.0, 0.0}) && seen(middle - Vec3{r, 0.0, 0.0}) &&
+                   seen(middle + Vec3{0.0, r, 0.0}) && seen(middle - Vec3{0.0, r, 0.0});
+        };
+        const bool all = std::all_of(frame.tubes.begin(), frame.tubes.end(), [&](const Tube& t) {
+            const Real r = std::max(t.radius, t.end_radius);
+            return round(t.a, r) && round(t.b, r);
+        });
+        if (all && std::all_of(frame.spheres.begin(), frame.spheres.end(),
+                               [&](const Sphere& s) { return round(s.center, s.radius); }))
+        {
+            return part;
+        }
+    }
+    return 1;
 }
 
 Camera to_camera(const OrbitView& view_in, const Bounds& scene_in)

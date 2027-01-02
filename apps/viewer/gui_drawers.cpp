@@ -9,6 +9,7 @@
 
 #include <imgui.h>
 
+#include <malloy/pipes/measures.hpp>
 #include <malloy/scenario/draft.hpp>
 #include <malloy/scenario/load.hpp>
 #include <malloy/scenario/templates.hpp>
@@ -631,7 +632,7 @@ void Interface::thing(const RunView& run, Actions& actions)
     {
         return; // chosen in this frame: its rows come with the next one
     }
-    if (seat->kind == EntityKind::Body)
+    if (seat->kind == EntityKind::Body && now.worlds().pipes() == nullptr) // those stand still
     {
         if (widgets::choice(run.following ? "Following###follow" : "Follow###follow",
                             run.following, widgets::button_width("Following")))
@@ -661,6 +662,18 @@ void Interface::thing(const RunView& run, Actions& actions)
                       std::string(single_keys_ ? " (H)" : ""))
                          .c_str());
     }
+    if (std::vector<malloy::scene::Change> pump = malloy::scene::with_pump(now.worlds(), selection_);
+        !pump.empty())
+    {
+        widgets::same_line_if_fits(widgets::button_width("Put a pump in"));
+        if (widgets::button("Put a pump in"))
+        {
+            actions.ask_edit({std::move(pump), {}});
+            attempt_ = Attempt{selection_, "pump", 0, {}, {}};
+        }
+        widgets::tip("One that lifts 20 m at 3 L/s. The rest of its curve is a guess. A most lift of "
+                     "0 takes it out again.");
+    }
     widgets::same_line_if_fits(widgets::button_width("Delete"));
     if (widgets::button("Delete"))
     {
@@ -671,9 +684,13 @@ void Interface::thing(const RunView& run, Actions& actions)
     {
         // What it joins, each a way to that one.
         const std::optional<run_layer::Object> spring = now.worlds().object(selection_);
-        for (const char* end : {"a", "b"})
+        for (const char* end : run_layer::end_names(spring->kind))
         {
             const Id other = static_cast<Id>(run_layer::values_of(*spring, end)[0]);
+            if (other == malloy::scene::no_id)
+            {
+                continue; // the open air
+            }
             const std::string label = now.scene().label(other);
             widgets::same_line_if_fits(widgets::button_width(label.c_str()));
             if (widgets::button((label + "##" + end).c_str()))
@@ -681,6 +698,10 @@ void Interface::thing(const RunView& run, Actions& actions)
                 select(other);
             }
         }
+    }
+    if (attempt_.id == selection_ && attempt_.field == "pump" && !attempt_.reason.empty())
+    {
+        widgets::wrapped("Error: " + attempt_.reason + '.', palette::error);
     }
     ImGui::Spacing();
     widgets::small("At step " + grouped(shown.tick()));
@@ -785,6 +806,17 @@ void Interface::object_fields(const RunView& run, Actions& actions)
     const std::string key = std::to_string(selection_) + ' ';
     int index = 0;
     const auto hand_in = [&](const std::string& name, std::vector<double> values) {
+        // A tank goes up with its taps, as it does under a hand. The height of a main is its
+        // pressure, and its pipes stay in the ground.
+        if (const auto* const water = now.worlds().pipes(); name == "elevation" && water != nullptr)
+        {
+            const std::optional<run_layer::Entity> seat = now.worlds().seat(selection_);
+            if (seat && !malloy::pipes::is_main(water->vessels(), water->pipes(), seat->index))
+            {
+                actions.ask_edit({now.worlds().lifting(selection_, values[0]), key + name});
+                return;
+            }
+        }
         actions.ask_edit({{malloy::scene::Set{selection_, name, std::move(values)}}, key + name});
     };
     // The values on screen can be a tenth of a second old. What goes with a changed one is
@@ -808,10 +840,23 @@ void Interface::object_fields(const RunView& run, Actions& actions)
     // axis, and the turn waits for one.
     const bool no_axis = attempt_.id == selection_ && attempt_.field == "turn axis" &&
                          !attempt_.reason.empty() && axis_ == std::array{0.0, 0.0, 0.0};
-    // The pedals first, since those are what a driver has a foot on.
+    // The pedals first, since those are what a driver has a foot on, and of a pipe its valve.
     const auto pedal = [](const run_layer::Field& field) {
         const std::string_view name{field.names};
-        return name == "throttle" || name == "brake";
+        return name == "throttle" || name == "brake" || name == "opening";
+    };
+    // What a pipe has only with a pump in it, or only where it ends in the open air. And what
+    // nobody knows of a pipe without having measured it.
+    const bool pipe = object->kind == run_layer::ObjectKind::Pipe;
+    const auto idle = [&](std::string_view name) {
+        return pipe && ((name.starts_with("pump_") &&
+                         !(run_layer::values_of(*object, "pump_head")[0] > 0.0)) ||
+                        (name == "jet_diameter" &&
+                         run_layer::values_of(*object, "to")[0] != malloy::scene::no_id));
+    };
+    const auto guess = [&](std::string_view name) {
+        return pipe && (name == "roughness" || name == "loss" || name == "pump_exponent" ||
+                        name == "pump_efficiency" || name == "pump_best_flow");
     };
     const std::span<const run_layer::Field> in_file = run_layer::fields(object->kind);
     std::vector<run_layer::Field> ordered(in_file.begin(), in_file.end());
@@ -824,6 +869,10 @@ void Interface::object_fields(const RunView& run, Actions& actions)
         }
         const std::string names{field.names};
         const std::string name = names.substr(0, names.find(' '));
+        if (idle(name))
+        {
+            continue;
+        }
         const std::span<const double> values = run_layer::values_of(*object, name);
         Numbers row;
         row.id = selection_;
@@ -837,9 +886,24 @@ void Interface::object_fields(const RunView& run, Actions& actions)
         }
         const std::string unit = now.unit(field.dimension);
         row.unit = unit == "dimensionless" ? std::string{} : unit;
-        row.step = field.dimension == run_layer::dimension::length
+        // People give the width of a pipe in mm, whatever the run counts in.
+        const auto daily = run_layer::daily_unit(object->kind, field);
+        const double in_one = daily ? daily->in_one : 1.0;
+        if (daily)
+        {
+            row.unit = daily->name;
+            for (double& v : row.values)
+            {
+                v *= in_one;
+            }
+        }
+        if (guess(name))
+        {
+            row.label += " (a guess)";
+        }
+        row.step = field.dimension == run_layer::dimension::length && !daily
                        ? std::max(run.reach * 0.004, 1e-300)
-                       : step_for(values);
+                       : step_for(row.values);
 
         if (name == "axisx" || name == "angle")
         {
@@ -907,7 +971,7 @@ void Interface::object_fields(const RunView& run, Actions& actions)
 
         // What does not change by itself says what it was.
         const bool moves = name == "px" || name == "vx" || name == "wx" || name == "position" ||
-                           name == "velocity";
+                           name == "velocity" || name == "level" || name == "flow";
         if (begun != nullptr && !moves)
         {
             const std::span<const double> first = run_layer::values_of(begun->object, name);
@@ -915,7 +979,7 @@ void Interface::object_fields(const RunView& run, Actions& actions)
             {
                 for (const double v : first)
                 {
-                    row.start += (row.start.empty() ? "" : ", ") + run_layer::format_number(v);
+                    row.start += (row.start.empty() ? "" : ", ") + run_layer::format_number(v * in_one);
                 }
                 row.start += (row.unit.empty() ? "" : " " + row.unit) + " at the start";
             }
@@ -925,7 +989,7 @@ void Interface::object_fields(const RunView& run, Actions& actions)
         if (edit.part)
         {
             std::vector<double> wanted = current(name);
-            wanted[*edit.part] = edit.value;
+            wanted[*edit.part] = edit.value / in_one;
             hand_in(name, std::move(wanted));
         }
     }
@@ -1122,7 +1186,7 @@ void Interface::shown_card(const RunView& run)
         card_ = Card::None;
     }
     // Only what does something here: a switch that changed nothing would be a riddle.
-    if (run.run->worlds().count(EntityKind::Body) <= most_names)
+    if (names_fit(run.run->worlds()))
     {
         widgets::toggle("Names", names_);
     }
@@ -1190,7 +1254,7 @@ void Interface::camera_card(const RunView& run, Actions& actions)
     }
     widgets::tip(single_keys_ ? "Show all of it (F)" : "Show all of it");
     const std::optional<run_layer::Entity> seat = run.run->worlds().seat(selection_);
-    if (seat && seat->kind == EntityKind::Body)
+    if (seat && seat->kind == EntityKind::Body && run.run->worlds().pipes() == nullptr)
     {
         ImGui::SameLine();
         const float room = ImGui::GetContentRegionAvail().x;

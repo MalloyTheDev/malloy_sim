@@ -49,10 +49,6 @@ struct LoadedFile
 };
 LoadedFile load_file(const std::string& path);
 
-// Whether the viewer can draw a science yet. It lists the files of one that it cannot draw, and
-// says what runs them.
-bool has_picture(malloy::scenario::ScenarioType type);
-
 // The line of a list for each scene file of a folder, by name, as list_templates() has one
 // for each scenario file.
 std::vector<malloy::scenario::TemplateInfo> list_scene_files(const std::string& directory);

@@ -283,6 +283,12 @@ std::string Timeline::describe(const Change& change, bool exact) const
     }
     const bool an_id = field.index && set.values.size() == 1 && set.values[0] >= Real{1} &&
                        set.values[0] <= static_cast<Real>(max_id);
+    if (const std::optional<scenario::DailyUnit> daily = scenario::daily_unit(kind->second, field);
+        daily && !exact)
+    {
+        return who + ": " + field.label + ' ' +
+               scenario::format_number(set.values[0] * daily->in_one) + ' ' + daily->name;
+    }
     return who + ": " + field.label +
            (an_id ? ' ' + label(static_cast<Id>(set.values[0]))
                   : numbers(set.values, field.dimension));

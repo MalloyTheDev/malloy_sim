@@ -7,9 +7,11 @@
 #include <utility>
 #include <variant>
 
+#include <malloy/pipes/measures.hpp>
 #include <malloy/scenario/draft.hpp>
 #include <malloy/scenario/quantity.hpp>
 #include <malloy/view3d/road.hpp>
+#include <malloy/view3d/water.hpp>
 
 namespace viewer
 {
@@ -47,6 +49,11 @@ Real arrow_time(const Playback& run, const scene::Motion& now, const view3d::Pic
     return Real{run.speed()};
 }
 
+bool is_main(const malloy::pipes::PipeWorld& water, std::size_t vessel)
+{
+    return malloy::pipes::is_main(water.vessels(), water.pipes(), vessel);
+}
+
 std::optional<run_layer::AxisAngle> turn_of(const scene::Worlds& worlds, scene::Id id)
 {
     const std::optional<run_layer::Object> object = worlds.object(id);
@@ -69,7 +76,8 @@ Real rounded(Real moved_by, Real aim, Real value, Real step, Real before)
     return view3d::in_steps(moved_by, aim) == Real{0} ? before : view3d::in_steps(value, step);
 }
 
-// A car keeps to its road, and the picture has it in a lane and standing on its wheels.
+// A car keeps to its road, and the picture has it in a lane and standing on its wheels. A tank
+// is where its floor is, and the picture has all of it.
 const malloy::cars::CarWorld* road_of(const scene::Worlds& worlds)
 {
     return worlds.cars();
@@ -79,7 +87,25 @@ Vec3 beside(const scene::Worlds& worlds, scene::Id id, const scene::Motion& now)
 {
     const auto* const road = road_of(worlds);
     const std::optional<run_layer::Entity> seat = worlds.seat(id);
+    if (const auto* const water = worlds.pipes(); water != nullptr && seat)
+    {
+        return view3d::to_shown(*water, seat->index);
+    }
     return road != nullptr && seat ? view3d::car_center(*road, seat->index) - now.position : Vec3{};
+}
+
+// How far a pointer has gone over the ground, at the height of the hand.
+std::optional<Vec3> over_the_ground(const view3d::PickView& view, const Vec3& hand,
+                                    const Vec2& from, const Vec2& to)
+{
+    constexpr Vec3 up{0.0, 0.0, 1.0};
+    const std::optional<Vec3> began = view3d::place_on_level(view, from, hand, up);
+    const std::optional<Vec3> now = view3d::place_on_level(view, to, hand, up);
+    if (!began || !now)
+    {
+        return std::nullopt;
+    }
+    return Vec3{now->x - began->x, now->y - began->y, 0.0};
 }
 
 // The one number a change sets.
@@ -298,9 +324,12 @@ void Hands::move(const Grip& grip, const Playback& run, scene::Id id)
         const Vec3 began = throwing ? scene::straight_on(held.start, held.arrow_time)
                                     : held.start.position;
         const auto* const road = road_of(run.worlds());
+        const bool water = run.worlds().pipes() != nullptr;
         const std::optional<Vec3> by =
             same(grip.at, held.from)
                 ? std::optional{Vec3{}}
+            : water && held.part == Handle::Free
+                ? over_the_ground(held.view, began + held.beside, held.from, grip.at)
                 : view3d::moved(held.view, road != nullptr ? Handle::X : held.part,
                                 began + held.beside, held.from, grip.at);
         if (!by)
@@ -357,7 +386,14 @@ void Hands::move(const Grip& grip, const Playback& run, scene::Id id)
             {
                 place.*part = rounded((*by).*part, step, place.*part, step, began.*part);
             }
-            changes.push_back(scene::put_at(run.worlds(), id, place));
+            if (water && held.part == Handle::Z)
+            {
+                changes = run.worlds().lifting(id, place.z);
+            }
+            else
+            {
+                changes.push_back(scene::put_at(run.worlds(), id, place));
+            }
         }
         // Where it could not be seen it cannot be aimed at: toward the horizon a few pixels
         // are a very long way.
@@ -384,6 +420,14 @@ void Hands::move(const Grip& grip, const Playback& run, scene::Id id)
             return;
         }
     }
+    if (const std::optional<run_layer::Entity> seat = run.worlds().seat(id);
+        worlds.pipes() != nullptr && seat && !is_main(*run.worlds().pipes(), seat->index) &&
+        is_main(*worlds.pipes(), seat->index))
+    {
+        // It would go into the ground, out of the hand.
+        held.refusal = "A lake that is 10 m up stands for the main of a town. Type its height for that";
+        return;
+    }
     held.refusal.clear();
     held.changes = std::move(changes);
     held.worlds = std::move(worlds);
@@ -407,12 +451,14 @@ ToolMarks Hands::marks(Tool tool, const Playback& run, scene::Id id,
     if (tool == Tool::Move)
     {
         marks.handles = view3d::move_handles(view, at);
-        if (on_a_road) // the only way it can go
-        {
-            std::erase_if(marks.handles, [](const view3d::HandleShape& shape) {
-                return shape.part != Handle::X;
-            });
-        }
+        const auto* const water = run.worlds().pipes();
+        const std::optional<run_layer::Entity> seat = run.worlds().seat(id);
+        // The only way that a car can go. A town's main stays in the ground: its height stands for
+        // its pressure, which is a number of its own.
+        const bool mains = water != nullptr && seat && is_main(*water, seat->index);
+        std::erase_if(marks.handles, [&](const view3d::HandleShape& shape) {
+            return (on_a_road && shape.part != Handle::X) || (mains && shape.part == Handle::Z);
+        });
     }
     else if (tool == Tool::Turn)
     {
@@ -462,6 +508,8 @@ ToolMarks Hands::marks(Tool tool, const Playback& run, scene::Id id,
     case Tool::Move:
         marks.words =
             on_a_road ? length(held_->amount) + " along the road"
+            : run.worlds().pipes() != nullptr && held_->part == Handle::Z
+                ? length(held_->place.z) + " up"
             : held_->part == Handle::Free
                 ? run_layer::format_number(held_->place.x) + ", " +
                       run_layer::format_number(held_->place.y) + ", " + length(held_->place.z)

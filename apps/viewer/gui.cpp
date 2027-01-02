@@ -368,8 +368,9 @@ void Interface::run_replaced(const run_layer::Scenario& scenario, bool to_fill)
     discards_copies_ = false;
     // A few bodies in space are told apart by their names. Elsewhere they would only
     // stand in front of each other.
-    names_ = scenario.type == run_layer::ScenarioType::NBody3D &&
-             run_layer::count(scenario, EntityKind::Body) <= 12;
+    names_ = (scenario.type == run_layer::ScenarioType::NBody3D &&
+              run_layer::count(scenario, EntityKind::Body) <= 12) ||
+             scenario.type == run_layer::ScenarioType::Pipes; // they say how much flows
 }
 
 Actions Interface::update(const RunView* open, double fps)
@@ -1446,12 +1447,23 @@ void Interface::notices(const RunView& run)
     ImGui::EndChild();
 }
 
+bool names_fit(const malloy::scene::Worlds& worlds)
+{
+    return worlds.count(EntityKind::Body) +
+               (worlds.pipes() != nullptr ? worlds.count(EntityKind::Spring) : 0U) <=
+           most_names;
+}
+
 // What the colors and markers of this science stand for, where the world does not say
 // it by itself.
 std::vector<const char*> Interface::legend(const RunView& run)
 {
     const malloy::scene::Worlds& worlds = run.run->worlds();
     std::vector<const char*> lines;
+    if (worlds.pipes() != nullptr)
+    {
+        lines.push_back("Not for designing a real water supply, a dam or a pressure vessel");
+    }
     if (const auto gone = hidden_here(worlds); gone > 0)
     {
         hidden_words_ = gone == 1 ? "1 thing is hidden"
@@ -1497,7 +1509,8 @@ std::vector<const char*> Interface::legend(const RunView& run)
             lines.push_back("Cars do not meet: one passes through another");
         }
         break;
-    case run_layer::ScenarioType::Pipes: // cannot be opened here yet
+    case run_layer::ScenarioType::Pipes:
+        lines.push_back("The shapes are for show, and so is the width of a thin pipe");
         break;
     case run_layer::ScenarioType::Charges3D:
         lines.push_back("Charges: red positive, blue negative, gray neutral");
@@ -1534,10 +1547,15 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
     // Where names stand already. One that would be on top of another is left out until
     // there is room for it; the selected thing's name comes first.
     std::vector<ImVec4> taken;
-    const auto tag = [&](ImVec2 where, const std::string& name, const Rgb& ink, bool too_far) {
+    const auto tag = [&](ImVec2 where, const std::string& name, const Rgb& ink, bool too_far,
+                         const std::string& value = {}) {
         const float side = px(15.0F); // of the mark before the name
         const float mark = too_far ? side + px(4.0F) : 0.0F;
-        const float width = mark + widgets::text_width(name, widgets::small_size, Weight::Medium);
+        const float before =
+            mark + widgets::text_width(name, widgets::small_size, Weight::Medium) +
+            (value.empty() ? 0.0F : px(6.0F));
+        const float width =
+            before + widgets::text_width(value, widgets::small_size, Weight::SemiBold);
         const float high = widgets::line_height(widgets::small_size);
         where.x = std::clamp(where.x - width * 0.5F, r.x + px(4.0F),
                              std::max(r.x + r.w - width - px(4.0F), r.x + px(4.0F)));
@@ -1561,6 +1579,11 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
             if (!name.empty())
             {
                 widgets::world_text(list, ImVec2(where.x + mark, where.y), name, ink);
+            }
+            if (!value.empty())
+            {
+                widgets::world_text(list, ImVec2(where.x + before, where.y), value,
+                                    palette::focus, widgets::small_size, Weight::SemiBold);
             }
         }
     };
@@ -1587,7 +1610,8 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
         const ImVec2 over = at(overlay.outline->label);
         if (overlay.tool.handles.empty())
         {
-            tag(over, run.run->scene().label(selection_), palette::focus, too_far);
+            tag(over, run.run->scene().label(selection_), palette::focus, too_far,
+                overlay.value);
         }
         else if (too_far) // the handles stand where its name would be, and the mark beside them
         {
@@ -1598,8 +1622,8 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
     {
         if (name.id != selection_)
         {
-            tag(at(name.at), run.run->scene().label(name.id), palette::text,
-                name.too_far);
+            tag(at(name.at), run.run->scene().label(name.id), palette::text, name.too_far,
+                name.value);
         }
     }
 
@@ -1660,7 +1684,9 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
     };
     if (!fits())
     {
-        lines.resize(hidden_here(run.run->worlds()) > 0 ? 1 : 0);
+        // What must be said comes first.
+        lines.resize((hidden_here(run.run->worlds()) > 0 ? 1U : 0U) +
+                     (run.run->worlds().pipes() != nullptr ? 1U : 0U));
         if (!fits())
         {
             lines.clear();

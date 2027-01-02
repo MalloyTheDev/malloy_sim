@@ -60,6 +60,14 @@ std::vector<Triangle> sphere_triangles(const Vec3& center, Real radius,
 void place_sphere(const std::vector<Triangle>& unit, const Vec3& center, Real radius,
                   std::vector<Triangle>& out);
 
+// A bar or a cone, closed by a flat disc at each end that has a width, cut into `slices`
+// along. The triangles are added to `out`. Nothing is when its two ends are one place. The
+// normals are of the flat faces.
+void place_tube(const Tube& tube, int slices, std::vector<Triangle>& out);
+
+// The edges of a tube that is clear: its two ends, and eight lines along it.
+std::vector<Segment> tube_lines(const Tube& tube, int slices);
+
 // The two triangles of a ground patch, counter-clockwise from its free side.
 std::array<Triangle, 2> patch_triangles(const Patch& patch);
 

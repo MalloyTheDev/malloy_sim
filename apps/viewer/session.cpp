@@ -4,9 +4,12 @@
 #include <iostream>
 #include <utility>
 
+#include <malloy/pipes/measures.hpp>
+#include <malloy/scenario/inspect.hpp>
 #include <malloy/scenario/load.hpp>
 #include <malloy/scenario/settings.hpp>
 #include <malloy/scenario/templates.hpp>
+#include <malloy/view3d/water.hpp>
 
 #include "self_test.hpp"
 #include "window.hpp"
@@ -483,6 +486,10 @@ void Session::put(const Actions::Put& wanted, Interface& gui, const ViewSize& si
             const std::optional<Id> center = malloy::scene::held_by(worlds, through);
             through = malloy::scene::motion_of(worlds, *center)->position;
         }
+        if (worlds.pipes() != nullptr)
+        {
+            through.z = malloy::pipes::ground_height(worlds.pipes()->vessels());
+        }
         if (worlds.springs() != nullptr || worlds.charges() != nullptr)
         {
             up = view3d::Vec3{};
@@ -549,6 +556,7 @@ void Session::finish_frame(Program& program, std::vector<std::uint8_t>* pixels)
     {
         program.shelf.draw_next(side, program.still_detail(place_of(run_.worlds())));
     }
+    read_water();
     Overlay overlay = overlay_of(gui, size);
     gui.draw_overlay(overlay, run_view());
     outline_ = std::move(overlay.outline);
@@ -619,6 +627,38 @@ std::optional<view3d::Outline> Session::outline_of(const run_layer::Entity& seat
     return line;
 }
 
+// The number of each tank and each pipe that says most about it, in words. It takes as much as a
+// step to find them, so they are kept for as long as those of a panel.
+void Session::read_water()
+{
+    const auto* const water = run_.worlds().pipes();
+    if (water == nullptr || (water_read_ && water_version_ == run_.version() &&
+                             (water_tick_ == run_.tick() ||
+                              (run_.moving() && wall_seconds() - water_at_ < Shown::interval &&
+                               wall_seconds() >= water_at_))))
+    {
+        return;
+    }
+    water_read_ = true;
+    water_version_ = run_.version();
+    water_tick_ = run_.tick();
+    water_at_ = wall_seconds();
+    water_words_.clear();
+    std::vector<run_layer::Quantity> numbers = run_layer::main_numbers(*water);
+    const std::vector<Id>& vessels = run_.worlds().ids(EntityKind::Body);
+    const std::vector<Id>& pipes = run_.worlds().ids(EntityKind::Spring);
+    for (std::size_t i = 0; i < numbers.size(); ++i)
+    {
+        const run_layer::Quantity number = run_layer::in_daily_units(std::move(numbers[i]));
+        if (number.has_value())
+        {
+            water_words_[i < vessels.size() ? vessels[i] : pipes[i - vessels.size()]] =
+                run_layer::format_number(number.components[0].value, 3) + ' ' +
+                (number.unit.empty() ? "m deep" : number.unit);
+        }
+    }
+}
+
 Overlay Session::overlay_of(const Interface& gui, const ViewSize& size) const
 {
     Overlay overlay;
@@ -634,6 +674,35 @@ Overlay Session::overlay_of(const Interface& gui, const ViewSize& size) const
     const std::vector<Id>& bodies = run_.worlds().ids(EntityKind::Body);
     const auto& far = shown_.too_far_out();
     const view3d::PickView view = pick_view(look_, size);
+    if (run_.worlds().pipes() != nullptr)
+    {
+        const auto words = [this](Id id) {
+            const auto found = water_words_.find(id);
+            return found == water_words_.end() ? std::string{} : found->second;
+        };
+        // A name on a pipe would hide it, and goes a little over it.
+        const double over = 24.0 / view.viewport_height_pixels;
+        overlay.value = words(gui.selection());
+        if (const auto seat = run_.worlds().seat(gui.selection());
+            seat && seat->kind == EntityKind::Spring && overlay.outline)
+        {
+            overlay.outline->label.y += over;
+        }
+        for (const EntityKind kind : {EntityKind::Body, EntityKind::Spring})
+        {
+            const std::vector<Id>& ids = run_.worlds().ids(kind);
+            for (std::size_t i = 0; gui.names() && names_fit(run_.worlds()) && i < ids.size(); ++i)
+            {
+                if (const auto around = view3d::outline(frame_, view, pick_kind(kind), i))
+                {
+                    malloy::math::Vec2 at = around->label;
+                    at.y += kind == EntityKind::Spring ? over : 0.0;
+                    overlay.names.push_back({ids[i], at, false, words(ids[i])});
+                }
+            }
+        }
+        return overlay; // none of it has a place that moves, so none can be too far out
+    }
     const auto name = [&](std::size_t body, bool too_far) {
         // Over the top of it, where its outline would have its name.
         if (const auto around = view3d::outline(frame_, view, view3d::PickKind::Body, body))
@@ -701,14 +770,21 @@ void Session::leave_out(const std::set<Id>& hidden, view3d::Frame& frame, bool p
         return;
     }
     const auto left_out = [&gone](const auto& drawn) {
-        const EntityKind kind = drawn.role == view3d::Role::Spring   ? EntityKind::Spring
+        using view3d::Role;
+        constexpr std::array on_pipes{Role::Spring, Role::Pipe, Role::Pump, Role::Motor,
+                                      Role::Valve,  Role::Flow, Role::Jet};
+        const bool joins =
+            std::find(on_pipes.begin(), on_pipes.end(), drawn.role) != on_pipes.end();
+        const EntityKind kind = joins                                ? EntityKind::Spring
                                 : drawn.role == view3d::Role::Ground ? EntityKind::Plane
                                                                      : EntityKind::Body;
-        return (view3d::is_subject(drawn.role) || drawn.role == view3d::Role::Ground) &&
+        return (joins || view3d::is_subject(drawn.role) || drawn.role == view3d::Role::Ground ||
+                drawn.role == view3d::Role::Stand) &&
                gone[static_cast<std::size_t>(kind)].contains(drawn.source);
     };
     std::erase_if(frame.spheres, left_out);
     std::erase_if(frame.boxes, left_out);
+    std::erase_if(frame.tubes, left_out);
     std::erase_if(frame.patches, left_out);
     std::erase_if(frame.segments, left_out);
     std::erase_if(frame.points, left_out);
@@ -869,6 +945,7 @@ bool Session::checked_look()
     present(Shot{camera, list_, &picture}, whole, background_color, false, &with);
     picture.balls.clear();
     picture.blocks.clear();
+    picture.bars.clear();
     picture.cars.clear();
     picture.star.reset();
     present(Shot{camera, list_, &picture}, whole, background_color, false, &without);

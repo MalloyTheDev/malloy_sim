@@ -32,6 +32,15 @@ constexpr Rgb kAxisZ{82, 132, 240};
 constexpr Rgb kElectric{240, 208, 60};
 constexpr Rgb kMagnetic{70, 206, 232};
 constexpr Rgb kSpringRest{170, 172, 180};
+constexpr Rgb kWater{62, 132, 208};
+constexpr Rgb kPipe{58, 116, 176};
+constexpr Rgb kJet{150, 204, 240};
+constexpr Rgb kFlow{206, 232, 252};
+constexpr Rgb kPump{40, 186, 160};
+constexpr Rgb kMotor{200, 204, 212};
+constexpr Rgb kValve{214, 74, 56};
+constexpr Rgb kStand{120, 126, 138};
+constexpr Rgb kGlass{168, 184, 204};
 
 Rgb scaled(const Rgb& c, Real k)
 {
@@ -59,6 +68,30 @@ Rgb point_color(const view3d::Point& p)
         return kNode;
     default:
         return kMass;
+    }
+}
+
+Rgb tube_color(Role role)
+{
+    switch (role)
+    {
+    case Role::Water:
+    case Role::Lake:
+        return kWater;
+    case Role::Jet:
+        return kJet;
+    case Role::Flow:
+        return kFlow;
+    case Role::Pump:
+        return kPump;
+    case Role::Motor:
+        return kMotor;
+    case Role::Valve:
+        return kValve;
+    case Role::Stand:
+        return kStand;
+    default:
+        return kPipe;
     }
 }
 
@@ -234,9 +267,10 @@ void Painter::paint(const view3d::Frame& frame, const Look& look, const TrailLis
     {
         placed_.clear();
         view3d::place_sphere(unit, s.center, s.radius, placed_);
+        const Rgb& base = s.role == Role::Junction ? kPipe : kBody;
         for (const view3d::Triangle& t : placed_)
         {
-            sink.triangle(t.a, t.b, t.c, lit(kBody, t.normal));
+            sink.triangle(t.a, t.b, t.c, lit(base, t.normal));
         }
     }
 
@@ -274,6 +308,30 @@ void Painter::paint(const view3d::Frame& frame, const Look& look, const TrailLis
         for (const view3d::Triangle& t : placed_)
         {
             sink.triangle(t.a, t.b, t.c, lit(base, t.normal));
+        }
+    }
+
+    // Bars. A tank is clear, so only its edges are drawn, but where it is a subject alone.
+    const int slices = frame.tubes.size() <= 200 ? 24 : 10;
+    for (const view3d::Tube& t : frame.tubes)
+    {
+        if (subjects_only && !view3d::is_subject(t.role))
+        {
+            continue;
+        }
+        if (t.role == Role::Tank && !subjects_only)
+        {
+            for (const view3d::Segment& s : view3d::tube_lines(t, slices))
+            {
+                sink.line(s.a, s.b, kGlass);
+            }
+            continue;
+        }
+        placed_.clear();
+        view3d::place_tube(t, slices, placed_);
+        for (const view3d::Triangle& face : placed_)
+        {
+            sink.triangle(face.a, face.b, face.c, lit(tube_color(t.role), face.normal));
         }
     }
 

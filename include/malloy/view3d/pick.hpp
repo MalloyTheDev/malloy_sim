@@ -23,7 +23,8 @@ namespace malloy::view3d
 // and half-height differ by the aspect ratio.
 
 // A Body is whatever the world calls its bodies: a rigid body, a particle, an
-// N-body mass, a charge or a spring node. With `source`, the index in the
+// N-body mass, a charge, a spring node, or a tank, a lake or a junction. A Spring is what
+// joins two of them, a pipe too. With `source`, the index in the
 // world's own list, it names an object without pointing at it, so a selection
 // survives a step. The declared order is the order that breaks ties.
 enum class PickKind : std::uint8_t
@@ -60,10 +61,11 @@ struct PickView
 //      disc of a point (the larger of the two diameters above), the front of the
 //      ball a point is shown as, and lines within half of
 //      spring_target_pixels. A rigid body's axis line stands for its body and
-//      competes at the depth of the line.
+//      competes at the depth of the line. A tank counts as solid.
 //   2. The centre of a sphere or box within half of min_point_target_pixels, so
 //      one that is a speck, or a point particle with radius zero, can still be
 //      clicked. Nearest centre first.
+//      A pipe too thin to hit is there within half of spring_target_pixels of its middle.
 //   3. A ground plane, inside the square that is drawn, from either side.
 //
 // Equal depths go to the earlier PickKind, then to the lower source, so the
@@ -115,6 +117,7 @@ struct Outline
 //   point    a disc one pixel outside the mark, or the circle of its ball when that
 //            is larger
 //   spring   the line itself, open
+//   tank     and a lake, a main and a pipe: the convex hull of its two ends
 //   plane    its drawn square
 //
 // each cut at the near plane. A sphere or box smaller than the minimum target,

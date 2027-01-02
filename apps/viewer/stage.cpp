@@ -39,6 +39,14 @@ std::optional<view3d::Bounds> context_bounds(const view3d::Frame& frame)
             add(c);
         }
     }
+    for (const view3d::Tube& t : frame.tubes)
+    {
+        if (!view3d::is_subject(t.role))
+        {
+            add(t.a);
+            add(t.b);
+        }
+    }
     for (const view3d::Arrow& a : frame.arrows)
     {
         add(a.origin);
@@ -62,12 +70,20 @@ view3d::ViewAngles Stage::angles(const ViewSize& size) const
     return a;
 }
 
+void Stage::fit(const view3d::Frame& frame, const ViewSize& size)
+{
+    view_ = view3d::fit_view(bounds_, angles(size));
+    nearer_ = std::max(nearer_, view3d::room_to_close_in(frame, view_, size.aspect(), covered_));
+    view_.distance *= nearer_;
+}
+
 void Stage::start(const view3d::Frame& first, const ViewSize& size,
                   const std::vector<malloy::scene::Id>& ids)
 {
     bounds_ = view3d::fit_bounds(first);
     view_ = view3d::OrbitView{};
-    view_ = view3d::fit_view(bounds_, angles(size));
+    nearer_ = 0.5;
+    fit(first, size);
     following_ = false;
     choose_sizes(first, ids);
 }
@@ -164,7 +180,7 @@ Look Stage::look_at(const view3d::Frame& frame, const ViewSize& size,
     bounds_ = view3d::merge(bounds_, view3d::fit_bounds(frame));
     if (auto_fit_)
     {
-        view_ = view3d::fit_view(bounds_, angles(size));
+        fit(frame, size);
     }
     if (following_)
     {
@@ -192,7 +208,8 @@ void Stage::refit(const view3d::Frame& frame, const ViewSize& size,
 {
     following_ = false;
     bounds_ = view3d::fit_bounds(frame);
-    view_ = view3d::fit_view(bounds_, angles(size));
+    nearer_ = 0.5;
+    fit(frame, size);
     choose_sizes(frame, ids);
 }
 

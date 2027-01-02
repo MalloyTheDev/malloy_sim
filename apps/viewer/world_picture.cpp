@@ -184,6 +184,142 @@ void add_trails(const view3d::Frame& frame, const TrailList& trails,
     }
 }
 
+// --- Tanks and pipes ---
+
+constexpr Rgb pipe_blue{34, 128, 214};
+constexpr Rgb main_blue{30, 84, 150};
+constexpr Rgb water_blue{44, 140, 222};
+constexpr Rgb jet_blue{164, 216, 246};
+constexpr Rgb flow_white{214, 238, 255};
+constexpr Rgb pump_teal{24, 190, 158};
+constexpr Rgb motor_gray{206, 210, 218};
+constexpr Rgb valve_red{214, 62, 44};
+constexpr Rgb leg_gray{118, 126, 140};
+constexpr Rgb glass_gray{190, 212, 232};
+
+Rgb tube_color(Role role)
+{
+    switch (role)
+    {
+    case Role::Water:
+    case Role::Lake:
+        return water_blue;
+    case Role::Tank:
+        return glass_gray;
+    case Role::Mains:
+        return main_blue;
+    case Role::Jet:
+        return jet_blue;
+    case Role::Flow:
+        return flow_white;
+    case Role::Pump:
+        return pump_teal;
+    case Role::Motor:
+        return motor_gray;
+    case Role::Valve:
+        return valve_red;
+    case Role::Stand:
+        return leg_gray;
+    default:
+        return pipe_blue;
+    }
+}
+
+// The turn that takes z to a direction.
+view3d::Quat turn_to(const Vec3& direction)
+{
+    const Vec3 across = math::cross(Vec3{0.0, 0.0, 1.0}, direction);
+    const Real sine = math::length(across);
+    if (!(sine > Real{1e-12}))
+    {
+        return math::from_axis_angle(Vec3{1.0, 0.0, 0.0}, direction.z < Real{0} ? pi : Real{0});
+    }
+    return math::from_axis_angle(across / sine, std::atan2(sine, direction.z));
+}
+
+Ribbon circle(const Scale& scale, const Vec3& middle, Real radius, const Rgb& color, float pixels)
+{
+    constexpr int parts = 64;
+    Ribbon ribbon{color, pixels, {}};
+    for (int i = 0; i <= parts; ++i)
+    {
+        const Real angle = Real{2} * pi * static_cast<Real>(i) / parts;
+        ribbon.parts.push_back(
+            {scale.place(middle + Vec3{std::cos(angle), std::sin(angle), 0.0} * radius), 0.8F});
+    }
+    return ribbon;
+}
+
+void add_bars(const view3d::Frame& frame, const Scale& scale, const Vec3& eye, float pixels,
+              WorldPicture& picture)
+{
+    std::vector<const view3d::Tube*> clear;
+    const auto add = [&](const Vec3& a, const Vec3& b, Real radius, const Rgb& color,
+                         Bar::Stuff stuff) {
+        const Vec3 whole = b - a;
+        const Real length = math::length(whole);
+        if (!(length > Real{0}))
+        {
+            return;
+        }
+        picture.bars.push_back({scale.place((a + b) * Real{0.5}), scale.length(radius),
+                                scale.length(length * Real{0.5}),
+                                Scale::turn(turn_to(whole / length)), color, stuff});
+    };
+    for (const view3d::Tube& t : frame.tubes)
+    {
+        const Rgb color = tube_color(t.role);
+        switch (t.role)
+        {
+        case Role::Tank:
+        case Role::Lake:
+        case Role::Water:
+            clear.push_back(&t);
+            break;
+        case Role::Flow:
+            add(t.radius > t.end_radius ? t.a : t.b, t.radius > t.end_radius ? t.b : t.a,
+                std::max(t.radius, t.end_radius), color, Bar::Stuff::Cone);
+            break;
+        case Role::Pipe:
+        {
+            add(t.a, t.b, t.radius, color, Bar::Stuff::Solid);
+            // A collar at each end, where it is long enough to have two.
+            const Vec3 along = math::normalize(t.b - t.a);
+            if (math::distance(t.a, t.b) > Real{4} * t.radius)
+            {
+                add(t.a, t.a + along * t.radius, Real{1.35} * t.radius, color, Bar::Stuff::Solid);
+                add(t.b - along * t.radius, t.b, Real{1.35} * t.radius, color, Bar::Stuff::Solid);
+            }
+            break;
+        }
+        default:
+            add(t.a, t.b, t.radius, color, Bar::Stuff::Solid);
+            break;
+        }
+    }
+    // The farthest first, and the water in a tank before its wall.
+    std::stable_sort(clear.begin(), clear.end(),
+                     [&](const view3d::Tube* one, const view3d::Tube* other) {
+                         const auto away = [&](const view3d::Tube& t) {
+                             return std::hypot(t.a.x - eye.x, t.a.y - eye.y);
+                         };
+                         const Real a = away(*one);
+                         const Real b = away(*other);
+                         return a != b ? a > b : one->role != Role::Tank && other->role == Role::Tank;
+                     });
+    for (const view3d::Tube* t : clear)
+    {
+        const bool tank = t->role == Role::Tank;
+        add(t->a, t->b, t->radius, tube_color(t->role),
+            tank ? Bar::Stuff::Glass : Bar::Stuff::Water);
+        if (tank)
+        {
+            picture.ribbons.push_back(circle(scale, t->a, t->radius, glass_gray, pixels));
+            picture.ribbons.push_back(circle(scale, t->b, t->radius, glass_gray, pixels * 1.5F));
+        }
+    }
+}
+
 // Which of the looks that take turns a body has.
 std::size_t look_of(std::size_t source, const std::vector<malloy::scene::Id>& ids)
 {
@@ -469,6 +605,12 @@ WorldPicture world_picture(const view3d::Frame& frame, const Look& look,
         ball.at = scale.place(s.center);
         ball.radius = scale.length(s.radius);
         ball.turn = Scale::turn(s.orientation);
+        if (s.role == Role::Junction)
+        {
+            ball.color = pipe_blue;
+            picture.balls.push_back(ball);
+            continue;
+        }
         ball.surface = turns ? Surface::Striped : Surface::Plain; // a particle has no turn
         ball.color = turns ? ball_colors[look_of(s.source, choices.ids) % ball_colors.size()]
                            : gas_colors[look_of(s.source, choices.ids) % gas_colors.size()];
@@ -484,6 +626,8 @@ WorldPicture world_picture(const view3d::Frame& frame, const Look& look,
                        : no_shape,
                   real});
     }
+
+    add_bars(frame, scale, camera.position, pixels(1.6), picture);
 
     const std::vector<Surface> surfaces =
         choices.surfaces.empty() ? world_surfaces(frame, choices.ids, choices.units)
