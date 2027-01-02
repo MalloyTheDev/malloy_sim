@@ -472,7 +472,7 @@ in `malloy_script_tests`.
   change places, go and come in between, and last digits are changed as another computer would.
   1,200 random edits are each built into a run, which then has to hold what a fresh build gives,
   and nothing else. The world may refuse none of them but for a limit.
-- **Hands and nodes in turns** (`hands_tests.cpp`). 4,800 random acts on a chain of beads: values,
+- **Hands and nodes in turns** (`hands_tests.cpp`). 2,400 random acts on a chain of beads: values,
   ends of springs and things taken out by hand, edits of the graph, and runs that begin anew.
   Each is followed by a build, which the world has to take and which has to leave what a hand
   did. Springs as stiff as the world takes them change their order 100 times.

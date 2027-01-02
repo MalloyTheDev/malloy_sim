@@ -71,6 +71,7 @@ Real Formula::run(std::span<const Real> values, [[maybe_unused]] Real* slopes) c
 {
     // A text of 500 characters cannot make more than 250 values wait.
     std::array<Real, max_text / 2 + 1> v; // each place is written before it is read
+    v[0] = Real{0};                       // as this one is too, which not every compiler sees
     [[maybe_unused]] std::array<Real, with_slopes ? 1024 : 1> few;
     [[maybe_unused]] std::vector<Real> many;
     [[maybe_unused]] Real* d = few.data();

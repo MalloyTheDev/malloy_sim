@@ -725,6 +725,20 @@ int ranges()
     return 0;
 }
 
+// Many balls at once. One by one, each looks over all that are there.
+std::vector<int> many_balls(Document& document, int count)
+{
+    std::vector<int> out{node(document, "", Kind::Ball)};
+    Node ball = document.graph.nodes.at(out.front());
+    while (static_cast<int>(out.size()) < count)
+    {
+        ball.number = ++document.graph.last;
+        document.graph.nodes[ball.number] = ball;
+        out.push_back(ball.number);
+    }
+    return out;
+}
+
 // What is made here can always be read again, however large it gets.
 int large_ones()
 {
@@ -734,19 +748,16 @@ int large_ones()
     const int all = node(document, "", Kind::Move);
     wire(document, "", all, 6, put, 1);
     std::set<int> first{all};
-    for (int i = 0; i < 1499; ++i)
+    for (const int ball : many_balls(document, 1499))
     {
-        const int ball = node(document, "", Kind::Ball);
         first.insert(ball);
-        document.graph.links.push_back({ball, 6, all, 1}); // one by one it would take a while
+        document.graph.links.push_back({ball, 6, all, 1});
     }
     const Regrouped group = make_from(document, "", first, "Many", rigid(), {}, ids);
     NODES_CHECK(group.error.empty() && round_trip(document), group.error);
     std::set<int> second{group.node};
-    for (int i = 0; i < 499; ++i)
-    {
-        second.insert(node(document, "", Kind::Ball));
-    }
+    const std::vector<int> beside = many_balls(document, 499);
+    second.insert(beside.begin(), beside.end());
     Document more = document; // 1,500 inside, the group itself and 499 beside it are 2,000
     MALLOY_CHECK_TRUE(make_from(more, "", second, "More", rigid(), {}, ids).error.empty() &&
                       round_trip(more));
@@ -757,10 +768,7 @@ int large_ones()
     MALLOY_CHECK_TRUE(write(document) == before);
     Document full;
     full.definitions = more.definitions;
-    for (int i = 0; i < 1999; ++i)
-    {
-        node(full, "", Kind::Ball);
-    }
+    (void)many_balls(full, 1999);
     node(full, "", Kind::Mine, group.id);
     const std::string refused = open_up(full, "", 2000).error;
     NODES_CHECK(has(refused, "too many nodes") && round_trip(full), refused);

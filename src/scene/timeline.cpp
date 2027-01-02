@@ -775,8 +775,11 @@ std::vector<Problem> Timeline::text_problem(std::size_t text, std::size_t change
     {
         text += text_of(changes_[i].change);
     }
-    return text > max_scene_text ? std::vector<Problem>{{no_id, {}, {}, too_much_text()}}
-                                 : std::vector<Problem>{};
+    if (text > max_scene_text)
+    {
+        return {Problem{no_id, {}, {}, too_much_text()}};
+    }
+    return {};
 }
 
 // Leaves the first changes of the list, and forgets what was said of the others.

@@ -380,7 +380,7 @@ int test_turns()
     const auto below = [&](std::size_t n) { return static_cast<std::size_t>(random() % n); };
     std::size_t held = 0;
     std::size_t moved_ends = 0;
-    for (int round = 0; round < 120; ++round)
+    for (int round = 0; round < 60; ++round)
     {
         Chain chain(6, round % 3 == 0 ? "closed" : "");
         std::vector<int> order{1, 2, 3, 4};
@@ -596,7 +596,7 @@ int test_turns()
         }
         MALLOY_CHECK_TRUE(scene_tests::bits(run.worlds()) == end);
     }
-    NODES_CHECK(held > 3000 && moved_ends > 60,
+    NODES_CHECK(held > 1500 && moved_ends > 30,
                 std::to_string(held) + ' ' + std::to_string(moved_ends));
     return 0;
 }

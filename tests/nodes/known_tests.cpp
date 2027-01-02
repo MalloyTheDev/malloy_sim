@@ -265,8 +265,8 @@ int test_turns()
     Document document;
     const int from = make(document, Kind::Ball, {{3, 1}});
     const int line = make(document, Kind::Line, {{2, 9}, {3, 0}, {6, 360}}, {{from, 6, 1}});
-    const int turned = move(document, line, 7, {}, 36000);
-    make(document, Kind::Put, {}, {{turned, 6, 1}});
+    const int full = move(document, line, 7, {}, 36000);
+    make(document, Kind::Put, {}, {{full, 6, 1}});
     const Built built = build(document, rigid());
     NODES_CHECK(built.items.size() == 9, built.error);
     for (const Item& item : built.items)
