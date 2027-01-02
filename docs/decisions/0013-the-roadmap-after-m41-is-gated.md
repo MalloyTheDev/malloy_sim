@@ -2,24 +2,32 @@
 
 ## Status
 
-**Proposed. Not accepted.** This ADR records the owner-reviewed roadmap for the
-work after M41. It stays Proposed, in the repository or not, until the owner
-explicitly accepts it, and it authorizes nothing. In particular it does not
-authorize:
+**Accepted** by the owner on 2027-01-01, with changes. It was proposed on
+2026-10-12. What changed on acceptance is marked with that date below:
 
-- a push or a merge;
-- an issue;
+- links between domains may live in this repository, in one library,
+  `malloy_scene` (sections 3 and 7). This record used to ban that, so it is a
+  reversal, for that library only;
+- a car on a straight road and everyday pressure come before continuum heat;
+- units are triggered;
+- joints and motors follow imported shapes that collide;
+- quantum comes last, as a library in this repository;
+- the owner approved one order of work (section 8).
+
+Apart from those changes, the gates, the classification, and the evidence each
+piece of work needs are as they were proposed. This record does not authorize by itself:
+
+- a release or a tag;
 - an extraction;
-- the start of any milestone or fix.
+- a new third-party dependency;
+- the start of a milestone or fix without its scope report.
 
 **M41 is merged** (pull request #87, merge commit `2910de8`, 2026-10-12), so
 its description of M41 as merged holds.
 
-**Still the owner's to decide:**
-
-- the package name and the version policy (section 6): **decided on 2027-01-01,**
-  when the owner approved the plan for #82 (ADR 0019);
-- the open items under "Consequences".
+**The package name and the version policy** (section 6) were decided on 2027-01-01,
+when the owner approved the plan for #82 (ADR 0019). The open items under
+"Consequences" are still open.
 
 ## Context
 
@@ -47,7 +55,8 @@ bear on it:
 The pressures to resist are the ones the rules already name:
 
 - building foundations before anything consumes them (rules 10 and 11);
-- an engine kernel or a coupling runtime (rule 12, ADR 0006);
+- an engine kernel or a coupling runtime (rule 12, ADR 0006; one library was
+  approved later, section 3);
 - numbering work before it starts;
 - publishing a versioned library whose validation and template numbers are
   about to change.
@@ -62,7 +71,7 @@ The pressures to resist are the ones the rules already name:
 | **Correctness** | Each measured defect requires a separately reviewed fix, regression tests and scientific documentation. Implemented items include 3D rotation (#88, PR #91, `dcef752`), spring network validation (#89), template and harness checks (#67 and #63) and the box and sphere contact point (#57). The precession fixture is corrected (#94). The mass builders normalize accepted frames (#105) and 3D bodies enforce the principal moment inequalities (#86). Fast-pair tunneling (#90) still needs a scoped decision between a documented envelope, a margin and continuous detection. |
 | **Library** | #82 meets the acceptance criteria in section 5, including the minimal external consumer test: a separate CMake project that installs the packages, finds them with `find_package`, links only `malloy::nbody`, and reproduces a verified N-body test case directly through the installed public API, without the scenario dispatcher or the repository source tree. |
 
-**After the gates,** work is scheduled by dependency, not in a fixed sequence:
+**Beside the order of work (section 8),** these are scheduled by dependency:
 
 - **A real application integration.** One of the owner's own projects
   consumes the installed packages and reports what they lack. This is distinct
@@ -70,8 +79,8 @@ The pressures to resist are the ones the rules already name:
 - **The shared spatial index,** a design candidate for #79 and #85 (section 3).
 - **Small extensions of existing domains,** each when a demonstrated dependency
   or consumer requires it.
-- **Continuum heat,** the preferred first new-domain candidate, subject to
-  separate approval.
+
+New domains follow the order of section 8, each after its own scope report.
 
 **The GUI (#81) is not scheduled by this ADR.** It is an application milestone
 that needs its own authorization.
@@ -87,16 +96,19 @@ fix or extraction still needs:
 
 | Capability | Roadmap status |
 |---|---|
-| Continuum heat | Preferred first new-domain candidate, pending scope approval |
+| A car on a straight road, everyday pressure | The first two new sciences (2027-01-01) |
+| Continuum heat | Third, after a car on a straight road and everyday pressure. Each still needs its own scope report (2027-01-01) |
 | Spatial index | Shared-design candidate for #79 and #85 |
-| Existing-domain extensions (#74, orbital elements, the piston #75, joints) | Candidates, scheduled by demonstrated dependency or consumer |
+| Existing-domain extensions (#74, orbital elements, the piston #75) | Candidates, scheduled by demonstrated dependency or consumer |
+| Joints and motors | They follow imported shapes that collide. The consumers are cranes, robots and trailers (2027-01-01) |
 | Waves | Later candidate |
 | SPH | Deferred until neighbour-search needs are established |
 | FEM | Deferred; rotational objectivity must be validated for finite-rotation use |
 | GUI (#81) | Independently authorized application milestone |
-| Units, numerics, linear algebra, fields, statistics, random streams | Not candidates until a consumer triggers them |
+| Units | Triggered. The scene, materials and every new domain need them (ADR 0016, still to be written) (2027-01-01) |
+| Numerics, linear algebra, fields, statistics, random streams | Not candidates until a consumer triggers them |
 | Ecology, epidemiology, planetary systems | Potential sibling projects, not implicitly approved |
-| Quantum | Separate (rule 7) |
+| Quantum | Last, as its own library here, after an isolated prototype (rule 7) (2027-01-01) |
 
 ### 3. Every capability is classified before it is scheduled
 
@@ -113,8 +125,9 @@ validation support, with no physics of its own.
 - **Shared testing and validation infrastructure:** #64, one `# check`
   evaluator for the scenario tests and the front ends. It is not a scientific
   application.
-- **Waiting for a trigger:** units, numerics, linear algebra, fields,
-  statistics and random streams.
+- **Triggered on 2027-01-01:** units (ADR 0016, still to be written).
+- **Waiting for a trigger:** numerics, linear algebra, fields, statistics and
+  random streams.
 - **Not candidates:** signals, optimization and graphs, until a consumer
   exists.
 
@@ -123,9 +136,11 @@ validation, invariants and templates (rule 16), or an extension or
 measurement of an existing domain (the M12 and M38 pattern).
 
 - **Existing-domain extension candidates:** #74, orbital elements, the piston
-  (#75) and joints.
-- **Continuum heat, the preferred first new-domain candidate.** It is preferred
-  because its scheme has an exact discrete reference.
+  (#75) and joints, which follow imported shapes that collide.
+- **A car on a straight road, then everyday pressure:** the first two new sciences
+  (2027-01-01). Each scope report says what it is checked against.
+- **Continuum heat, the third new science** since 2027-01-01. It was preferred as
+  the first because its scheme has an exact discrete reference.
   - Under forward-time centred-space differencing, a discrete sine mode of
     wavenumber k is multiplied every step by
     G(k) = 1 - 4 r sin^2(k dx / 2), with r = alpha dt / dx^2.
@@ -146,16 +161,25 @@ measurement of an existing domain (the M12 and M38 pattern).
 
 - **In this repository:** the viewer, the GUI and packaging.
 - **Separate repositories:** language bindings.
-- **Example applications, never a runtime (ADR 0006):** couplers between
-  domains. Reading each domain's accumulated heat, work or impulse tallies is
-  diagnostics only. Physically conservative coupling would need separately
-  approved exchange timing, state and control interfaces, and conservation
-  checks, none of which the current domain APIs provide.
+- **The scene** (2027-01-01, approved and not built). Links between domains live in
+  one optional library, `malloy_scene`, above every domain.
+  - Its step is one function, written by hand, that names each world and each
+    link.
+  - A link is a plain function with its own test and its own line in the ledger.
+    It gets a scope report that states its timing, what it conserves and its
+    limits.
+  - No domain knows it is linked.
+  - A general engine, where worlds or links register themselves, stays rejected
+    (ADR 0006).
+  - Until then, reading each domain's accumulated heat, work or impulse tallies
+    is diagnostics only. The domain APIs do not yet have every call that a
+    conservative link needs.
 - **Potential sibling projects** on the packaged libraries: ecology,
   epidemiology, economics, planetary generators and other population or agent
   models. They are valuable and mathematically checkable, but they have
   different ownership and lifecycles. None is implicitly approved.
-- **Quantum** stays separate (rule 7).
+- **Quantum** comes last, as its own library here, after an isolated prototype
+  (rule 7) (2027-01-01).
 
 ### 4. Evidence before code, and verification after it
 
@@ -271,8 +295,19 @@ recommendation (ADR 0019):
 ADR 0006 stands: every physics domain stays its own library with its own
 concrete world, settings and tests, selected by the scenario `type` key with a
 plain switch. Nothing here adds a simulation base class, an engine kernel, a
-scheduler, a coupling runtime or a speculative foundation library (rules 10 to
-13), and no milestone number is chosen.
+scheduler or a speculative foundation library (rules 10 to 13), and no milestone
+number is chosen. `malloy_scene` (section 3) steps several concrete worlds in one
+function and is not a base for anything.
+
+### 8. The order of work (2027-01-01)
+
+The owner approved one order of 18 steps. `docs/07_POST_M5_ROADMAP.md`, "The order
+of work", is its only copy. The gates above still hold, every step needs a scope
+report before code, and a milestone still gets its number only when it starts.
+
+The correctness gate is still open: the limit and the warning for fast pairs (#90)
+are not in yet. The owner's order starts the scene beside that work. The first
+release waits for the gate and for the owner.
 
 ## Rejected alternatives
 
@@ -284,10 +319,11 @@ scheduler, a coupling runtime or a speculative foundation library (rules 10 to
   before publishing a versioned API. On 2027-01-01 the owner approved building the
   package beside the open #90, with the first version held until it is decided
   (ADR 0019).
-- **A coupled-domain runtime or engine kernel.** That is rule 12 and ADR 0006.
-  Couplers are example applications. Reading each domain's own tallies serves
-  diagnostics; conservative coupling would need its own approved exchange
-  timing, interfaces and conservation checks.
+- **A general coupled-domain engine,** where worlds or links register themselves.
+  That is rule 12 and ADR 0006. This entry used to reject any runtime that couples
+  domains, and called couplers example applications. On 2027-01-01 the owner
+  approved one: `malloy_scene`, whose step is one function written by hand
+  (section 3).
 - **Ecology and planetary systems inside this repository.** They are better
   served as potential sibling projects on the packaged libraries.
 - **A numbered multi-milestone plan.** Numbers written ahead have collided with

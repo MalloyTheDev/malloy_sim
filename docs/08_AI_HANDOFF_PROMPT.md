@@ -25,8 +25,8 @@ Before doing anything, read:
 - docs/06_CMAKE_AND_VSCODE_WORKFLOW.md
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
-- docs/decisions/ (ADRs 0001-0020; 0013 is proposed, not accepted; 0014, 0015
-  and 0016 are reserved by open issues #101, #109 and #107 and have no file)
+- docs/decisions/ (ADRs 0001-0020; 0014, 0015 and 0016 are reserved by open issues
+  #101, #109 and #107 and have no file)
 
 Current status:
 
@@ -79,12 +79,18 @@ docs/research/live-changes/SCOPE.md). Every world has calls to add, remove, repl
 and push an object and to replace its settings, between steps. No front end uses
 them, and recording the changes, going back and undo are not built.
 
+One scene for every science was approved the same day and is not built (ADR 0013,
+section 3). It is a library above the domains, malloy_scene, that holds objects of
+several sciences in one set of units, with one list of changes, one undo and one
+file. Its step is one function written by hand. It is not a base for anything, and no
+domain may link it or know that it is linked to another.
+
 The classical mechanics track is complete and M38 opened thermodynamics.
-Nothing is scheduled after the GUI and making scenarios: the next milestones are
-chosen from open GitHub issues labelled "milestone candidate"
-(docs/07_POST_M5_ROADMAP.md). A proposed order after M41 is in
-docs/decisions/0013-the-roadmap-after-m41-is-gated.md; it is proposed, not
-accepted, and its order is not authorization. Known open defects are issues
+What comes next is the order of work in docs/07_POST_M5_ROADMAP.md, 18 steps that
+the owner approved on 2027-01-01. The scene is step 2. Smaller candidates are open
+GitHub issues labelled "milestone candidate". The gates and the evidence each step
+needs are in docs/decisions/0013-the-roadmap-after-m41-is-gated.md, accepted with
+changes the same day. The order is not authorization. Known open defects are issues
 too; read the relevant ones before claiming a behaviour.
 
 Milestones are planned by the project lead without per-milestone owner
@@ -113,8 +119,9 @@ rejected, and so is a general-purpose game or level editor. Making scenarios in
 the app, in boxes or with a script, is part of the simulator. Neither computes
 physics. A data-driven custom-universe builder, with user-defined constants
 and laws that still run as a deterministic simulation, is planned as a future
-milestone candidate (#107). It is not shipped. Normalized units are the
-default. A template may use SI-like magnitudes once it declares its units.
+milestone candidate (#107). It is not shipped. A scenario file
+has no units unless it says so, and a new scene will be in SI.
+A template may use SI-like magnitudes once it declares its units.
 That declaration is planned under #107 and ADR 0016 and is not implemented
 yet. Rendering landed in
 M41 (ADR 0012): raylib, the window and the input live only in malloy_viewer,

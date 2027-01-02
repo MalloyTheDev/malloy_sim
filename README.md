@@ -4,7 +4,10 @@ MalloySim is a from-scratch **all-in-one science physics simulation** in C++20.
 
 The goal is a robust simulator spanning many physics domains, each shipping
 ready-to-run templates so you can pick a scenario and get correct physics
-immediately. It is meant to be seen: the destination is a simulator rendered
+immediately. It is meant to become a science workstation: people build a world of
+any kind, such as a planet, a road with a car, a power plant or a bench, run it, read
+exact numbers from it, and take the result into their own projects. Today each
+domain runs alone. It is meant to be seen: the destination is a simulator rendered
 in 3D, with a GUI, UI and UX on top. It is built simulation-first, because the
 system has to exist and be proven correct before an interface is built over
 it. Since M41 a real-time 3D viewer draws the 3D scenario types; the terminal
@@ -498,6 +501,9 @@ Intended, not yet built, and never added speculatively
 - **the rest of the GUI milestone**
   ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)): its checks on a
   Windows display.
+- **one scene for every science** (ADR 0013): objects of several sciences in one set
+  of units, with one undo and one file. It is the next step in the order of work in
+  `docs/07_POST_M5_ROADMAP.md`.
 - **making scenarios in the app** (ADR 0018,
   `docs/research/scenario-making/SCOPE.md`): the draft screen, and then scripts
   that build a starting scenario. The library under both is in.
@@ -508,8 +514,7 @@ Intended, not yet built, and never added speculatively
   laws that still run as a deterministic simulation
   ([#107](https://github.com/MalloyTheDev/malloy_sim/issues/107)); planned,
   not shipped
-- **quantum**, further out still, and meant to start as a separate repository
-  or an isolated prototype
+- **quantum**, last of all, as its own library here after an isolated prototype
 - box against disc in 2D, immovable 3D bodies, and a broadphase with a
   contact-work budget for large rigid scenes
 - persistent forces and force/torque accumulators (gravity, the 3D torque and
@@ -519,7 +524,8 @@ Intended, not yet built, and never added speculatively
 - the rest of thermodynamics: work done by a moving piston, and partially
   diffuse walls (M38 shipped the kinetic theory of a hard-disk gas and M39
   thermal walls with heat flow)
-- vehicles and fluids, which are candidates rather than commitments
+- the new sciences of that order: a car on a straight road first, then everyday
+  pressure, heat, and the rest
 
 ### Not until a milestone needs it
 
@@ -527,8 +533,9 @@ Neither on the roadmap nor rejected: each waits for a milestone that genuinely
 needs it (`docs/09_MISTAKES_TO_AVOID.md`):
 
 - a package manager (`CLAUDE.md` rule 8)
-- threading
-- an asset manager, serialization beyond scenario files, or a logging framework
+- threading beyond the one thread that steps a run
+- an asset manager, serialization beyond scenario and scene files, or a logging
+  framework
 - a CLI parser (the app takes one positional path)
 - ECS, which is not rejected but is not adopted until real access-pattern
   pressure exists rather than an expectation of it (rule 3)
@@ -543,7 +550,7 @@ project is:
   finished simulation, so each rendering milestone comes after the physics it
   shows
 - a general-purpose game or level editor; the app's own editor only makes what a
-  scenario file can hold
+  scenario file, and later a scene file, can hold
 - a plugin framework, or scripts that compute physics; a script only builds a
   starting scenario
 - a simulation base class, engine kernel, scheduler, event bus or service

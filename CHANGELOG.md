@@ -434,6 +434,27 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Documentation
 
+- ADR 0013 is accepted, with changes, by the owner's decision of 2027-01-01. No code,
+  result or file format changes.
+  - **One rule is reversed.** Links between domains may live in this repository, in one
+    library above every domain, `malloy_scene`. ADR 0013 had rejected any runtime that
+    couples domains. A general engine, a simulation base class and plugins stay
+    rejected, and no domain may know another.
+  - **The order of work** is 18 steps, in docs/07. The scene is next. A car on a
+    straight road and everyday pressure come before heat, and quantum comes last, as a
+    library here.
+  - **Also decided:** units are triggered (ADR 0016, still to be written). Joints and
+    motors follow imported shapes that collide. Gravity and charges get a half-step
+    start before 0.1.0 is public. Water is several small libraries. 0.1.0 does not
+    promise the same numbers on every computer.
+  - **Rules that take effect when the scene is built:** ADR 0012 (the screen reads
+    finished copies, and the run may have its own thread), ADR 0018 (a scene has its
+    own file, and a `.scn` file stays the start of one science) and ADR 0006 (a scene
+    file may hold several domains).
+  - **Kept:** no per-body forces in `malloy_rigid` until their milestone, which is now
+    step 8.
+  - CLAUDE.md, the README and docs/00, 03, 04, 07, 08 and 09 say the same, and say that
+    the scene is not built.
 - ADR 0018 records how scenarios are made in the app: as drafts that run only by
   being written and read back. Its scope report is
   `docs/research/scenario-making/SCOPE.md`. README, CLAUDE.md, docs/08, docs/09

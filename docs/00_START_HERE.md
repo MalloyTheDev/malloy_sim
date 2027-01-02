@@ -61,8 +61,7 @@ alternative to them. See
 13. `docs/11_GUI_SPEC.md`
 14. `docs/12_GUI_DESIGN_RULES.md`
 15. `docs/13_USING_THE_LIBRARIES.md`
-16. `docs/decisions/` (ADRs 0001-0020; 0013 is proposed, not accepted; 0014,
-    0015 and 0016 are reserved by open issues #101, #109 and #107 and have no
+16. `docs/decisions/` (ADRs 0001-0020; 0014, 0015 and 0016 are reserved by open issues #101, #109 and #107 and have no
     file)
 
 `CHANGELOG.md` is the record of what each milestone actually shipped, and the
@@ -135,17 +134,21 @@ release waits for the owner.
 
 Changing a world while it runs was approved the same day (ADR 0020). Every world
 has the calls: add, remove, replace, new settings, and a push. The app does not use
-them yet, and a record of the changes, to repeat a run or go back in it, waits for
-the design of the whole app (`docs/research/live-changes/SCOPE.md`).
+them yet, and a record of the changes, to repeat a run or go back in it, belongs to
+the scene (`docs/research/live-changes/SCOPE.md`).
 
-Nothing is scheduled after these. The candidates are open issues labelled
+**One scene for every science is next.** The owner approved it on 2027-01-01, with
+one order of work in 18 steps (`docs/07_POST_M5_ROADMAP.md`, "The
+order of work") and ADR 0013 accepted with changes. A scene holds objects of several
+sciences in one set of units, with one undo and one file. It is not built yet.
+
+Smaller candidates beside that order are open issues labelled
 `milestone candidate`, listed in `docs/07_POST_M5_ROADMAP.md`: immovable
 3D bodies (#74), box against disc in 2D (#48), a piston (#75), accommodation coefficients (#76), a
 temperature profile (#77), a particle broadphase (#79), gravity for springs
 (#78), a rigid broadphase and contact-work budget (#85), and a shared
-`# check` evaluator (#64). A proposed order for them is in
-`docs/decisions/0013-the-roadmap-after-m41-is-gated.md` (proposed, not
-accepted). Work stays gated one milestone at a time, started only when asked.
+`# check` evaluator (#64). Work stays gated one milestone at a time, started only
+when asked.
 
 The all-in-one goal is not a license to build ahead. Breadth is earned by
 finishing domains, not by scaffolding for them

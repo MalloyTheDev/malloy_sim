@@ -5,6 +5,19 @@
 Accepted, recorded at M41. Supersedes, in part, ADR 0002: terminal-first stays
 as the build order, and rendering now exists.
 
+**Amended on 2027-01-01,** when the owner approved the scene (ADR 0013, section 3).
+The new rule is:
+
+> One thread steps the run, only through whole steps. It may be a thread of its own
+> once a science needs more than a frame. The screen never reads a world. It reads a
+> finished copy that carries its step number, and it alters a run only by handing a
+> change to the scene. A scene runs until somebody stops it.
+
+Each part takes effect in the commit that builds it. Until then the viewer works as
+described below: one thread for steps and frames, reading the world between steps,
+and a stop at the scenario's `steps`. The terminal app does not
+change.
+
 ## Context
 
 MalloySim is meant to be seen. Its destination is a simulator rendered in 3D,
@@ -117,7 +130,8 @@ third-party dependency and platform questions. The risks are specific:
 - **A `std::variant` of worlds, or a world interface.** The variant duplicates
   the type key and invites engine vocabulary (ADR 0006, rule 12). Drawing and
   formatting need per-type code anyway.
-- **A separate simulation thread.** Real time is easy on one thread: the
+- **A separate simulation thread.** (Allowed since 2027-01-01 once a science needs
+  more than a frame, see Status.) Real time is easy on one thread: the
   heaviest template's physics costs 0.4 per cent of a 60 Hz frame. A second
   thread would turn "reads between steps" into a synchronization argument.
 - **Drawing the 2D types in M41.** That is a follow-up on the same drawers.

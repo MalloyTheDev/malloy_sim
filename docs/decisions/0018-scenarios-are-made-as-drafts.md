@@ -14,6 +14,9 @@ warnings. The draft screen and the scripts are not built yet. The scope report i
 proposed as a third step. The owner approved it later the same day, and it has a
 scope report and a record of its own (ADR 0020).
 
+**Amended on 2027-01-01,** when the owner approved the scene (ADR 0013, section 3),
+in two places, both marked below: the file format, and who may change a world.
+
 ## Context
 
 People should be able to make a scenario inside the app: most of them in fields
@@ -50,7 +53,8 @@ file meets, in the same code.
 `malloy_scenario`, as plain functions with a switch over the type. They need no
 window. A front end shows the fields and passes on what was typed.
 
-**The format is unchanged.** A saved scenario is an ordinary `.scn` file. A draft
+**The format is unchanged.** (Amended: a scene will have a file of its own. A `.scn`
+file stays what it is, the start of one science.) A saved scenario is an ordinary `.scn` file. A draft
 taken from a run has that moment's positions, velocities, orientations and
 spins, and the random stream carried on, and it starts again at tick 0. What the
 contact solver remembers is not in it, and it is never called an exact
@@ -73,8 +77,11 @@ interface. Its result is checked as any draft is.
 - It runs only when the user asks, with limits on instructions and memory,
   and with no access to files, the network or other programs.
 
-**No world is edited.** No world gains a way to add, remove or change a body, and
-the viewer still only reads worlds between steps (ADR 0012).
+**No world is edited by a draft.** (Amended: this said that no world is edited at
+all.) A world is changed only through its own calls, between two steps (ADR 0020).
+In the app only the scene will make those calls, from its list of changes. Until the
+scene is built, no front end makes them, and the viewer only reads worlds between
+steps (ADR 0012).
 
 ## Rejected alternatives
 
@@ -85,7 +92,7 @@ the viewer still only reads worlds between steps (ADR 0012).
 - **Editing a world.** It would need new calls on ten worlds, each with rules for
   remembered contact impulses, springs and order. A run would then repeat only if
   the same changes came at the same ticks. That is the third step, and not
-  approved.
+  approved. (Approved later the same day, ADR 0020.)
 - **A second validator for drafts.** Two sets of limits drift apart. The one that
   decides has to be the one a file meets.
 - **A save-state format,** with time, tallies and contact impulses, to continue a

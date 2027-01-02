@@ -2,6 +2,13 @@
 
 ## Status
 
+Note, 2027-01-01: the owner approved a scene that holds several sciences (ADR 0013,
+section 3; not built). The `type` key stays what it is for a `.scn` file. A scene
+file may hold several domains, each built by the same concrete code. The library
+above them, `malloy_scene`, may step several concrete worlds in one hand-written
+function. It has no base class, no registry and no scheduler, no domain may link it,
+and no domain knows that it is linked to another.
+
 Note, 2026-10-12 (M41): the two front ends, the terminal app and the 3D viewer,
 share a run layer in `malloy_scenario` (`make_<type>_world`, readouts, report
 lines). Each keeps its own plain switch over the type, as decided here (ADR

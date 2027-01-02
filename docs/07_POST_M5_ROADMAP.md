@@ -7,12 +7,12 @@ build one milestone at a time. The all-in-one goal (`CLAUDE.md`,
 `docs/decisions/0006-multi-domain-dispatch.md`) does not license building ahead.
 Breadth is earned by finishing domains, not by scaffolding for them.
 
-A proposed roadmap, `docs/decisions/0013-the-roadmap-after-m41-is-gated.md`
-(proposed, not accepted), would order what comes next by three gates
-(publication, correctness, library) and classify every candidate as a
-foundation, a scientific domain, or an application before it is scheduled.
-Nothing is scheduled by it: the order records priority, not authorization, and
-every item still needs its own scope report. Milestones are planned by the
+`docs/decisions/0013-the-roadmap-after-m41-is-gated.md`, accepted by the owner
+with changes on 2027-01-01, holds what comes next to three gates (publication,
+correctness, library) and classifies every candidate as a foundation, a
+scientific domain, or an application before it is scheduled. The order of work
+below was approved the same day. It records priority, not authorization, and
+every step still needs its own scope report. Milestones are planned by the
 project lead without per-milestone owner approval. These still escalate to the
 owner, unchanged: spending or paid compute, licensing, public releases and
 tags, force-push or history rewrites, disabling security controls,
@@ -71,6 +71,58 @@ M40 - per-point iterative contact solver    [done]
 M41 - real-time 3D rendering                [done]
 ```
 
+## The order of work
+
+Approved by the owner on 2027-01-01 (ADR 0013, section 8). This is its only copy.
+The steps are not milestone numbers: a milestone gets its number when it starts.
+
+| Step | What it brings | State |
+|---|---|---|
+| 1 | Change a running world: add, remove, replace and push things between steps (ADR 0020) | In the libraries, with no screen |
+| 2 | One scene: one set of units, materials, one undo and one file for every science (`malloy_scene`, ADR 0016 for units) | Next |
+| 3 | A world view and a lab view of the same scene, with the error shown (#64 is a first part) | |
+| 4 | A car on a straight road | |
+| 5 | Everyday pressure: tanks, pipes, pumps | |
+| 6 | Continuum heat, and hot metal in water | |
+| 7 | Nodes, scripts and imported models that fill a scene | |
+| 8 | A steady force and turning push on one body, solved with its contacts (`CLAUDE.md` rule 5) | |
+| 9 | The car on four wheels, and boats that float | |
+| 10 | The tides of a planet, then ponds and floods | |
+| 11 | A kettle, a wheel and a lamp, then a small factory | |
+| 12 | Imported shapes that collide, then joints and motors | |
+| 13 | A power plant, checked against real ones | |
+| 14 | Shape, material and texture nodes | |
+| 15 | Chemistry and circuits | |
+| 16 | Large piles of bodies, fast enough for a game (#85) | |
+| 17 | Materials up close, sound and light | |
+| 18 | Flow, soft and breaking solids, magnetic fields, relativity, and last of all quantum | |
+
+What depends on what:
+
+- Everything from step 3 on needs step 2.
+- After it, three lines of work can mostly move side by side: motion (4, 8, 9, 12,
+  16), the app (3, 7, 14), and water, heat and power (5, 6, 10, 11, 13).
+- Boats also need step 5, shapes that collide need step 7, and the kettle's wheel
+  needs step 8.
+- Step 15 comes after the third line, although chemistry itself needs only step 6.
+  Steps 17 and 18 come last.
+
+"Side by side" says what does not wait for what. Work is still one milestone at a
+time.
+
+Decided with it:
+
+- **Gravity and charges get a half-step start,** before version 0.1.0 is public. The
+  results of existing scenarios move a little, so the checks in their templates are
+  updated in the same commit, each with its reason.
+- **Water is several small libraries,** one for each kind of water, so that each can
+  be proven. Water made of particles comes last.
+- **Results that are the same on every computer** are not promised in 0.1.0
+  (`docs/04`, Determinism scope).
+
+These still need the owner's own yes: making 0.1.0 public, the code for nodes and
+for the ocean, and any new third-party library.
+
 ## What is next: milestone candidates
 
 One milestone is under way: the GUI over the viewer
@@ -86,7 +138,8 @@ built.
 
 Changing a simulation while it runs was approved later that day (ADR 0020,
 `docs/research/live-changes/SCOPE.md`). The worlds have the calls for it. Recording
-the changes, going back and the screens are not built. Neither has a number.
+the changes and going back belong to the scene (step 2 above). They are not
+built, and neither are the screens. Neither this nor making scenarios has a number.
 
 Packaging the libraries for other projects
 ([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)) was approved
@@ -94,7 +147,8 @@ by the owner on 2027-01-01 and is in the repository (ADR 0019,
 `docs/research/issue-82/SCOPE.md`, `docs/13_USING_THE_LIBRARIES.md`). The first
 release is not made: it waits for the owner.
 
-The candidates for the milestones after these are open GitHub issues labelled
+The smaller candidates are open GitHub issues (#64 and #85 belong to steps 3 and
+16 above), labelled
 `milestone candidate`, each with a scope sketch; none is started until the
 project lead plans it, and it gets a number only then.
 
@@ -114,7 +168,7 @@ Open bugs are issues too; the ones that qualify a claim are noted where the
 claim is made. Fixing a bug is not a milestone, but a fix that changes an integrator or a template's numbers
 is a deliberate change recorded in `CHANGELOG.md`.
 
-## The order after M41 (ADR 0013, proposed)
+## The gates after M41 (ADR 0013)
 
 Three gates, in order:
 
@@ -145,7 +199,7 @@ Three gates, in order:
    2027-01-01,** beside the open #90 by the owner's decision, and checked by
    `malloy_package_consumers` (ADR 0019). The first release waits for the owner.
 
-After the gates, work is scheduled by dependency, not in a fixed sequence:
+Beside the order of work above, these are scheduled by dependency:
 
 - **A real application integration.** One of the owner's own projects
   consumes the installed packages. This is distinct from the library gate's
@@ -156,8 +210,6 @@ After the gates, work is scheduled by dependency, not in a fixed sequence:
   justified once both show compatible requirements.
 - **Small extensions of existing domains,** each when a demonstrated
   dependency or consumer requires it.
-- **Continuum heat,** the preferred first new-domain candidate, subject to
-  separate approval.
 
 **The GUI** ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)) is
 not scheduled by ADR 0013. It is an application milestone that needed its own
@@ -168,8 +220,9 @@ authorization, and the owner gave it on 2027-01-01 with the choice of toolkit
 
 - **Foundation:** reusable support with no physics of its own, extracted only
   when a second real consumer demonstrates the need.
-  - The spatial index is the only candidate so far, and its trigger has not
-    been met.
+  - Units are triggered: the scene, materials and every new domain need them
+    (ADR 0016, still to be written).
+  - The trigger of the spatial index has not been met.
   - [#64](https://github.com/MalloyTheDev/malloy_sim/issues/64), the shared
     check evaluator, is testing and validation infrastructure.
 - **Scientific domain:** a new library, or an extension or measurement of an
@@ -291,18 +344,17 @@ since issue #66.
 ## Track 3: wider domains (direction, not commitment)
 
 Candidates, roughly in order of how well they fit the existing foundation.
-None of these is scheduled.
+Some now have a step in the order of work above. The others are not scheduled.
 
 ```text
 thermodynamics, beyond M39: a piston (#75), accommodation coefficients (#76),
     a temperature and density profile (#77), a particle broadphase (#79)
-continuum heat (the preferred first new-domain candidate, subject to
-    separate approval)
+continuum heat (step 6, the third new science)
 waves (a later candidate)
-fluids (SPH, 2D), deferred until neighbour-search needs are established
+fluids (SPH, 2D), the last kind of water, after the neighbour search
 solids (FEM), deferred; rotational objectivity to be validated for
     finite-rotation use
-vehicles, as an application of rigid bodies
+vehicles (a car on a straight road at step 4, on four wheels at step 9)
 ```
 
 Electromagnetism came off this list and shipped as M18. Thermodynamics started
@@ -323,12 +375,12 @@ Fluids (SPH) would be a genuinely new domain, with a neighbour search that the
 O(N^2) pair loop cannot afford; the particle broadphase (#79) is the first step
 in that direction.
 
-ADR 0013 (proposed) records a preference among the new sciences, not a
-schedule:
+ADR 0013 records what some of the new sciences are checked against. The others get
+that in their scope reports:
 
-- **Continuum heat is the preferred first candidate,** because its scheme has
-  an exact discrete reference. Under forward-time centred-space differencing,
-  a sine mode of wavenumber k is multiplied every step by
+- **Continuum heat** comes third, after a car on a straight road and everyday
+  pressure. Its scheme has an exact discrete reference. Under forward-time
+  centred-space differencing, a sine mode of wavenumber k is multiplied every step by
   1 - 4 r sin^2(k dx / 2), with r = alpha dt / dx^2. That is exact for the
   recurrence, not for continuous diffusion, which needs its own convergence
   study.
@@ -408,16 +460,16 @@ same run layer and render model, with its toolkit confined to the viewer too
 (ADR 0017). The simulation libraries stay free of any graphics dependency, so
 the rendering consumes them the way another project would.
 
-## Track 5: separate
+## Track 5: last, or outside
 
 ```text
 quantum (unnumbered)
 potential sibling projects on the packaged libraries (ecology, epidemiology,
     planetary generators and other population or agent models; not
-    implicitly approved; ADR 0013, proposed)
+    implicitly approved; ADR 0013)
 ```
 
-Quantum should start as a separate repo or isolated prototype. Only merge it as
-a module if it develops clean boundaries and does not pollute classical
-simulation types. This line once read `M22 - quantum`; M22 shipped as a sphere
+Quantum comes last, as its own library here, after an isolated prototype (the
+owner's decision, 2027-01-01). It needs clean boundaries and must not pollute the
+classical simulation types. This line once read `M22 - quantum`; M22 shipped as a sphere
 bouncing on a 3D ground plane, which is why nothing here carries a number.

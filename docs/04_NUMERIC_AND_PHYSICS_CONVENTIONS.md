@@ -47,7 +47,8 @@ vector in three, so a template would need specializing exactly where it matters
 
 ## Determinism scope
 
-Do not claim cross-platform bitwise determinism.
+Do not claim cross-platform bitwise determinism. Version 0.1.0 does not promise it.
+Write new code so that it stays possible (decided on 2027-01-01).
 
 V1 determinism means same binary, same platform, same initial state, same fixed timestep, same update order, same seed (M39, ADR 0010), the same changes at the same ticks if a world is changed while it runs (ADR 0020), and the same result exactly.
 
@@ -60,7 +61,10 @@ them changes results and is a deliberate act.
 
 ## Units
 
-Normalized units are the default, and Boltzmann's constant is 1 (M38).
+A `.scn` file has no units unless it says so. A new scene is in SI. Boltzmann's
+constant is 1 in the particle library (M38). The owner approved the rule on scenes on 2027-01-01; scenes are
+not built, and the full rule goes in ADR 0016, which has a number and no file yet.
+
 ADR 0005 records the normalized values of the first N-body demo only. It is
 not a project-wide units policy.
 
