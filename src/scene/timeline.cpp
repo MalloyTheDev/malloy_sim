@@ -942,7 +942,7 @@ bool Timeline::undoes_edit() const
 
 bool Timeline::redoes_edit() const
 {
-    return !undone_.empty() && std::holds_alternative<Edit>(undone_.back());
+    return !undone_.empty() && undone_.back().changes.empty();
 }
 
 std::string Timeline::undo_words() const
@@ -979,7 +979,7 @@ std::uint64_t Timeline::undo_near()
         Edit edit = std::move(edits_.back());
         edits_.pop_back();
         trade(edit);
-        undone_.emplace_back(std::move(edit));
+        undone_.push_back({{}, std::move(edit)});
         return here;
     }
     const auto from = std::find_if(changes_.begin(), changes_.end(), [&](const TimedChange& c) {
@@ -994,7 +994,7 @@ std::uint64_t Timeline::undo_near()
         names_only = names_only && only_a_name(changes_[i].change);
         taken.push_back({std::move(changes_[i]), stamps_[i]});
     }
-    undone_.emplace_back(std::move(taken));
+    undone_.push_back({std::move(taken), {}});
     cut_to(first_of);
     done_ = std::min(done_, changes_.size());
     if (names_only)
@@ -1016,13 +1016,13 @@ std::uint64_t Timeline::redo_near()
     }
     if (redoes_edit())
     {
-        Edit edit = std::move(std::get<Edit>(undone_.back()));
+        Edit edit = std::move(undone_.back().edit);
         undone_.pop_back();
         trade(edit);
         edits_.push_back(std::move(edit));
         return here;
     }
-    std::vector<Undone> group = std::move(std::get<std::vector<Undone>>(undone_.back()));
+    std::vector<Undone> group = std::move(undone_.back().changes);
     undone_.pop_back();
     const std::uint64_t first = group.front().change.tick;
     const std::uint64_t last = group.back().change.tick;

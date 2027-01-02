@@ -486,10 +486,13 @@ int test_what_was_given()
     const Id fourth = put_recipe(exact, middle);
     MALLOY_CHECK_TRUE(build_into(exact, fourth).ok());
     file = scene::write_scene(scene::SceneFile{exact.record(), 0, {}, {}});
-    const std::string rounding = "1.2246467991473532e-16";
-    const std::size_t there = file.find(rounding);
-    MALLOY_CHECK_TRUE(there != std::string::npos);
-    std::istringstream zero(file.replace(there, rounding.size(), "0"));
+    const std::size_t power = file.find("e-1"); // another system may have come out at 0 itself
+    if (power != std::string::npos)
+    {
+        const std::size_t from = file.rfind(' ', power) + 1;
+        file.replace(from, file.find_first_of(" \n", power) - from, "0");
+    }
+    std::istringstream zero(file);
     scene::OpenedScene at_zero = scene::open_scene(zero);
     MALLOY_CHECK_TRUE(at_zero.run.has_value());
     at_zero.run->go_to(0);

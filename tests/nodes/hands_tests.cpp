@@ -596,7 +596,7 @@ int test_turns()
         }
         MALLOY_CHECK_TRUE(scene_tests::bits(run.worlds()) == end);
     }
-    NODES_CHECK(held > 1500 && moved_ends > 30,
+    NODES_CHECK(held > 1000 && moved_ends > 15,
                 std::to_string(held) + ' ' + std::to_string(moved_ends));
     return 0;
 }

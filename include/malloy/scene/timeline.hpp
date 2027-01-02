@@ -7,7 +7,6 @@
 #include <optional>
 #include <set>
 #include <string>
-#include <variant>
 #include <vector>
 
 #include <malloy/scenario/quantity.hpp>
@@ -276,6 +275,13 @@ private:
         std::uint64_t stamp{0};  // the mark of the recipes as they are not now
     };
 
+    // What redo() puts back: one group of changes, or an edit when there are none.
+    struct Redo
+    {
+        std::vector<Undone> changes;
+        Edit edit;
+    };
+
     Timeline(Scene start, Worlds worlds, std::vector<TimedChange> changes, Keep keep);
 
     std::uint64_t stamp() const { return stamps_.empty() ? 0 : stamps_.back(); }
@@ -317,7 +323,7 @@ private:
     std::vector<std::uint64_t> stamps_; // one for each of them
     std::size_t done_{0};
     std::deque<Edit> edits_;    // of recipes, in the order they were made in
-    std::vector<std::variant<std::vector<Undone>, Edit>> undone_; // the last at the back
+    std::vector<Redo> undone_;  // the last at the back
     std::map<std::size_t, Problem> refused_; // by the place of the change
 
     std::map<std::uint64_t, std::uint64_t> expected_; // prints, by their ticks
