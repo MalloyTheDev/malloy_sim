@@ -2,6 +2,7 @@
 
 #include <test_check.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -63,7 +64,7 @@ int small_beside_the_whole()
             std::vector<Id> corners(loose.faces[f].begin(), loose.faces[f].end());
             if (f >= 12)
             {
-                corners = {corners.rbegin(), corners.rend()};
+                std::reverse(corners.begin(), corners.end());
             }
             MALLOY_CHECK_TRUE(wrong.add_face(corners) != none);
         }
