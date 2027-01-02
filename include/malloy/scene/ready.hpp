@@ -25,8 +25,9 @@ struct Ready
 };
 
 // What there is for a run of this science, the usual choice first. Every group stands
-// together.
-std::vector<Ready> ready_things(const Worlds& worlds);
+// together. With units there are the Sun, its planets and the Moon for space, and without
+// them worlds that are as heavy beside the heaviest body as ours are beside the Sun.
+std::vector<Ready> ready_things(const Timeline& run);
 
 // Where somebody wants it.
 struct Spot

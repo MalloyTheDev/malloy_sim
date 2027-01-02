@@ -199,6 +199,11 @@ other than the code under test:
   each is for: a tower stands, a world keeps its distance for a year, a moon stays with its
   planet, a comet comes back to where its formula says, no particle overlaps another.
   `circular_velocity()` is held against the force that the world works out.
+- **What a scene begins with** (`starts_tests.cpp`). Each begins, runs, is saved and is the same
+  the next time. The planets are back where they were after the years that the almanacs print,
+  the Moon after its month, and what a note says happens does happen.
+- **The start screen** (`malloy_viewer_gui_tests`, the scripts that begin with `beginning`). By
+  mouse, and by keyboard in windows down to 320 by 200, with the questions it asks.
 - **The shelf** (`malloy_viewer_gui_tests`, the scripts that begin with `adding`). By mouse and
   by keyboard over a window that counts the pictures it was asked for.
 - **Handles** (`malloy_view3d_tests`). The pointer's places come from `project()`, and the

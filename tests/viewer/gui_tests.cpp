@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <coroutine>
 #include <cstdint>
@@ -36,6 +37,7 @@
 
 #include "file_dialog.hpp"
 #include "fonts.hpp"
+#include "gallery.hpp"
 #include "gui.hpp"
 #include "playback.hpp"
 #include "program.hpp"
@@ -439,7 +441,7 @@ bool can_draw_world(Place /*place*/)
 
 std::uint64_t make_still(const Shot& shot, int width, int height, Rgb)
 {
-    fake.failed = fake.failed || width != height || width < 1;
+    fake.failed = fake.failed || height < 1 || width < 1;
     fake.still_worlds += shot.world != nullptr ? 1 : 0;
     fake.stills.insert(++fake.last_still);
     return fake.last_still;
@@ -594,8 +596,11 @@ viewer::Options with_file(const std::string& file, bool paused = true)
 Script from_scenes_by_keyboard()
 {
     co_await settle();
+    EXPECT(ui().start_shown() && !ui().scenes_open());
+    key(ImGuiMod_Ctrl | ImGuiKey_T);
+    co_await settle();
     EXPECT(ui().scenes_open());
-    EXPECT(shows("Choose a scene to begin."));
+    EXPECT(shows("What do you want to work with?"));
     EXPECT(shows("{ Find by name or by what it shows }"));
     // The first scene is chosen from the start, with what it shows under the list.
     EXPECT(ui().picker().chosen() != nullptr);
@@ -608,7 +613,8 @@ Script from_scenes_by_keyboard()
     EXPECT(ui().picker().rows().size() == 2);
     EXPECT(ui().picker().chosen() != nullptr);
     EXPECT(ui().picker().chosen()->file_name == "gyroscope.scn");
-    key(ImGuiKey_Tab); // the list
+    key(ImGuiKey_Tab); // the kind that is listed
+    key(ImGuiKey_Tab); // and the list
     co_await settle();
     EXPECT(focused() == "rows");
     key(ImGuiKey_Enter);
@@ -1342,19 +1348,16 @@ Script nothing_to_offer()
     EXPECT(ui().scenes_open());
     EXPECT(shows("Error: missing.scn could not be loaded"));
     EXPECT(shows("No scenes were found in "));
-    EXPECT(shows("Choose a scene to begin."));
+    EXPECT(shows("What do you want to work with?"));
     key(ImGuiKey_Escape);
     co_await settle();
     EXPECT(!ui().scenes_open());
-    // With nothing open the controls do nothing.
-    for (const char* label : {"Play", "One step", "Start", "Things in this scene",
-                              "What is shown", "Camera"})
-    {
-        click(label);
-    }
-    key(ImGuiKey_Space);
+    // With nothing open there is nothing to play, and no scenes to try.
+    EXPECT(!find("Play") && !find("Camera"));
+    EXPECT(!shows("Try one of these"));
+    key(ImGuiKey_Escape);
     co_await settle();
-    EXPECT(shows("Choose a scene to begin."));
+    EXPECT(shows("What do you want to work with?"));
     EXPECT(!ui().things_open());
     EXPECT(!find("Names"));
     key(ImGuiMod_Ctrl | ImGuiKey_Q);
@@ -3219,6 +3222,22 @@ Script saving()
     EXPECT(shows("The scene could not be saved."));
     EXPECT(shows("Not saved"));
 
+    // The same where it was to be saved first: the question stays, and says why.
+    key(ImGuiMod_Ctrl | ImGuiKey_N);
+    co_await settle();
+    click("Start with Space");
+    co_await settle();
+    EXPECT(shows("Begin a new scene and leave "));
+    click("Save first");
+    co_await settle();
+    EXPECT(shows("Begin a new scene and leave "));
+    EXPECT(shows("Error: The scene could not be saved."));
+    click("Cancel");
+    co_await settle();
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(!ui().start_shown());
+
     // Another scene asks too. Saving first goes on to it, and with no system dialog there
     // is a field for the path.
     fake.dialog = viewer::FileDialogResult::Unavailable;
@@ -3521,6 +3540,8 @@ Script a_road()
 Script scene_files()
 {
     co_await settle();
+    click("All scenes");
+    co_await settle();
     EXPECT(ui().scenes_open());
     type("eight real");
     co_await settle();
@@ -3531,6 +3552,219 @@ Script scene_files()
     click("Open this scene");
     co_await frames(8);
     EXPECT(fake.title == "MalloySim - Car eight real cars");
+
+    // One kind at a time, each row with its picture.
+    key(ImGuiMod_Ctrl | ImGuiKey_T);
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_A);
+    key(ImGuiKey_Delete);
+    click("Road");
+    co_await frames(12);
+    EXPECT(ui().picker().search().empty());
+    EXPECT(ui().picker().rows().size() == 7); // and the heading
+    EXPECT(fake.stills.size() >= 6);
+    click("2D");
+    co_await settle();
+    EXPECT(ui().picker().refusal() == "2D: run with malloy_nbody_terminal");
+    click("Springs");
+    co_await settle();
+    EXPECT(ui().picker().chosen()->file_name == "spring_tetrahedron.scn");
+    type("x");
+    click("All");
+    co_await settle();
+    EXPECT(ui().picker().chosen() != nullptr);
+}
+
+// With nothing open: a new world, by mouse and by keyboard, and one of the scenes to try.
+Script beginning()
+{
+    co_await settle();
+    EXPECT(ui().start_shown());
+    EXPECT(!shows("Back to"));
+    EXPECT(shows("[ Start with Space ]"));
+    EXPECT(focused() == "Space");
+    co_await frames(10);
+    EXPECT(fake.stills.size() == 8); // four worlds and four scenes
+    // A planned one is no choice.
+    click("Factory or plant");
+    co_await settle();
+    EXPECT(shows("[ Start with Space ]"));
+    click("All eight planets");
+    co_await settle();
+    EXPECT(shows("as far out as they are"));
+    click("Start with Space");
+    co_await frames(6);
+    EXPECT(!ui().start_shown());
+    EXPECT(fake.title == "MalloySim - The Sun and eight planets");
+    EXPECT(shows("10 days a second"));
+    EXPECT(!shows("Not saved"));
+    EXPECT(shown_step() == 0 && !playing());
+    EXPECT(shows("Neptune"));
+    key(ImGuiKey_Space);
+    co_await frames(122); // two seconds: 20 days of four steps each
+    key(ImGuiKey_Space);
+    co_await settle();
+    EXPECT(shown_step() >= 80 && shown_step() <= 86);
+    EXPECT(shows("20 d") || shows("21 d") || shows("22 d"));
+
+    // Another one from here: the run waits, and Esc goes back to it.
+    const std::uint64_t at = shown_step();
+    key(ImGuiKey_Space);
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_N);
+    co_await settle();
+    EXPECT(ui().start_shown());
+    EXPECT(shows("Back to The Sun"));
+    EXPECT(!find("Play"));
+    key(ImGuiKey_Space); // on the chosen world, and not for the run
+    key(ImGuiKey_Delete);
+    co_await frames(5);
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(!ui().start_shown());
+    EXPECT(!playing());
+    EXPECT(shown_step() >= at && shown_step() < at + 5);
+    EXPECT(!shows("Not saved"));
+
+    // A card does not stay open behind it, where Esc would close it first.
+    click("What is shown");
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_N);
+    co_await settle();
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(!ui().start_shown());
+
+    // Enter on the chosen world begins it.
+    key(ImGuiMod_Ctrl | ImGuiKey_N);
+    co_await settle();
+    EXPECT(focused() == "Space");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(shows("Begin a new scene and leave the current run"));
+    click("Cancel");
+    co_await settle();
+    key(ImGuiKey_Escape);
+    co_await settle();
+
+    // A run that has gone on is asked for first.
+    click("Menu");
+    co_await settle();
+    click("New scene");
+    co_await settle();
+    click("Empty");
+    co_await settle();
+    EXPECT(shows("[ Start with Empty ]"));
+    click("Start with Empty");
+    co_await settle();
+    EXPECT(shows("Begin a new scene and leave the current run"));
+    click("Cancel");
+    co_await settle();
+    EXPECT(ui().start_shown());
+    click("Start with Empty");
+    co_await settle();
+    click("Begin it");
+    co_await frames(6);
+    EXPECT(!ui().start_shown());
+    // It is there to be filled, so what there is to add is open.
+    EXPECT(fake.title == "MalloySim - New scene");
+    EXPECT(ui().shelf_open());
+    click("Box");
+    co_await settle();
+    EXPECT(ui().selection() != no_id);
+    EXPECT(shows("Not saved"));
+
+    // One to try, with a question since something was made.
+    key(ImGuiMod_Ctrl | ImGuiKey_N);
+    co_await settle();
+    click("Box stack");
+    co_await settle();
+    EXPECT(shows("Open Box stack and leave the change you made?"));
+    click("Open it");
+    co_await frames(6);
+    EXPECT(fake.title == "MalloySim - Box stack");
+}
+
+// The same in windows without room for the column beside it.
+Script beginning_in_a_small_window()
+{
+    for (const auto& [w, h] : {std::pair{640.0F, 480.0F}, std::pair{400.0F, 600.0F},
+                               std::pair{900.0F, 240.0F}, std::pair{320.0F, 200.0F}})
+    {
+        fake.width = w;
+        fake.height = h;
+        co_await frames(4);
+        EXPECT(ui().start_shown());
+        EXPECT(find("Start with Space").has_value());
+        const ImRect button = *find("Start with Space");
+        EXPECT(button.Min.x >= 0.0F && button.Max.x <= w);
+        EXPECT(button.Min.y >= 0.0F && button.Max.y <= h);
+        EXPECT(find("Menu").has_value());
+    }
+    fake.width = 1.0F;
+    fake.height = 1.0F;
+    co_await frames(4);
+    fake.width = 480.0F;
+    fake.height = 360.0F;
+    co_await settle();
+    // By keyboard alone.
+    key(ImGuiKey_F6);
+    key(ImGuiKey_F6);
+    co_await settle();
+    for (int i = 0; i < 40 && focused() != "Start with Space"; ++i)
+    {
+        key(ImGuiKey_Tab);
+        co_await settle();
+    }
+    EXPECT(focused() == "Start with Space");
+    key(ImGuiKey_Enter);
+    co_await frames(6);
+    EXPECT(fake.title == "MalloySim - The Sun and four planets");
+}
+
+// The picture of a file that changes is made again, and one of another size once that size
+// stays. The old one is there until then, and goes when nobody asks.
+bool pictures_follow(const std::filesystem::path& file)
+{
+    namespace fs = std::filesystem;
+    const std::size_t before = fake.stills.size();
+    fs::copy_file(fs::path{scenario_dir} / "box_stack.scn", file);
+    bool good = true;
+    const auto check = [&good](bool held, int line) {
+        if (!held)
+        {
+            std::cerr << "pictures_follow failed at line " << line << '\n';
+            good = false;
+        }
+    };
+    viewer::Gallery gallery;
+    const auto after = [&](int frames, int width) {
+        std::uint64_t shown = 0;
+        for (int i = 0; i < frames; ++i)
+        {
+            shown = gallery.of_file(file.string(), width, 52);
+            gallery.draw_next([](viewer::Place) { return viewer::Detail::Full; });
+        }
+        return shown;
+    };
+    const std::uint64_t first = after(2, 88);
+    check(first != 0 && after(40, 88) == first, __LINE__);
+    fs::last_write_time(file, fs::last_write_time(file) + std::chrono::seconds{5});
+    const std::uint64_t second = after(40, 88);
+    check(second != 0 && second != first, __LINE__);
+    check(fake.stills.size() == before + 1, __LINE__);
+    for (int width = 90; width < 120; ++width)
+    {
+        check(after(1, width) == second, __LINE__); // while the window is pulled larger
+    }
+    check(after(20, 120) != second, __LINE__);
+    check(fake.stills.size() == before + 1, __LINE__);
+    for (int i = 0; i < 700; ++i)
+    {
+        gallery.draw_next([](viewer::Place) { return viewer::Detail::Full; });
+    }
+    check(gallery.size() == 0 && fake.stills.size() == before, __LINE__);
+    return good;
 }
 
 int main()
@@ -3542,6 +3776,7 @@ int main()
     viewer::Options short_run = with_file("inclined_orbits.scn", false);
     short_run.stop_at = 200;
     check("from_scenes_by_keyboard", from_scenes_by_keyboard());
+    check("beginning_in_a_small_window", beginning_in_a_small_window());
     check("bar_by_mouse", bar_by_mouse(), with_file("inclined_orbits.scn"));
     check("command_line_plays", command_line_plays(), short_run);
     check("leaving_at_the_end", leaving_at_the_end(), short_run);
@@ -3620,9 +3855,12 @@ int main()
         road.paused = true;
         check("a_road", a_road(), road);
         check("adding_to_a_road", adding_to_a_road(), road);
+        good = run("beginning", beginning(), {}, scenario_dir, nullptr, false,
+                   MALLOY_SCENE_DIR) && good;
         good = run("scene_files", scene_files(), {}, scenario_dir, nullptr, false,
                    MALLOY_SCENE_DIR) &&
                good;
+        good = pictures_follow(folder / "pictured.scn") && good;
     }
     const auto with_text = [&folder](const char* name, const std::string& text) {
         std::ofstream{folder / name} << text;

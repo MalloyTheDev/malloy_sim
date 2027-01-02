@@ -38,9 +38,9 @@ void Picker::set_search(std::string search)
     build_rows();
 }
 
-void Picker::set_show_2d(bool show)
+void Picker::set_kind(const Kind& kind)
 {
-    show_2d_ = show;
+    kind_ = kind;
     build_rows();
 }
 
@@ -53,7 +53,11 @@ void Picker::build_rows()
     {
         const run::TemplateInfo& info = templates_[i];
         const bool readable = info.error.empty();
-        if ((readable && !run::fits_a_scene(info.type) && !show_2d_) || !run::matches(info, search_))
+        const bool flat = readable && !run::fits_a_scene(info.type);
+        const bool listed =
+            flat == kind_.flat &&
+            (!kind_.domain || (readable && run::domain_of(info.type) == *kind_.domain));
+        if (!listed || !run::matches(info, search_))
         {
             continue;
         }
@@ -190,6 +194,14 @@ void Picker::request(const std::string& path, bool discards_progress)
         break;
     }
     problem_ = std::move(problem);
+}
+
+void Picker::offer(Loaded scene, bool discards_progress)
+{
+    problem_.reset();
+    waiting_.reset();
+    ready_.reset();
+    (discards_progress ? waiting_ : ready_) = std::move(scene);
 }
 
 void Picker::confirm()

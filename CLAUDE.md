@@ -84,8 +84,8 @@ over two pure layers it shares with the terminal app, the run layer
 (`include/malloy/scenario/run.hpp`) and the render model (`malloy_view3d`). The
 GUI (issue #81) is built over the same layers. The owner authorized it on
 2027-01-01 and chose its toolkit, Dear ImGui through rlImGui, for
-`malloy_viewer` only (ADR 0017). The GUI is in: a list of scenes, run controls, a
-timeline that goes back to any step, the things in a scene with their numbers, and a lab
+`malloy_viewer` only (ADR 0017). The GUI is in: a start screen
+with the kinds of world, a list of scenes, run controls, a timeline that goes back to any step, the things in a scene with their numbers, and a lab
 with a graph and the readouts. It runs on `scene::Timeline` (ADR 0022) and never holds an
 index into a world. Its checks on a Windows
 display are still to do, and the milestone is not complete until they are. The
@@ -107,7 +107,8 @@ Every world has its own calls to add, remove and replace an object, to replace i
 settings and to push an object. A refused call changes nothing, and the same
 changes at the same ticks give the same run. Push a body with an impulse, never by
 replacing it. In the app only the scene makes these calls. The viewer adds, changes, throws
-and removes things and changes settings; what it adds is in `scene/ready.hpp`
+and removes things and changes settings; what it adds is in `scene/ready.hpp`,
+and what a new scene begins with in `scene/starts.hpp`
 (`docs/research/live-changes/SCOPE.md`).
 
 **One scene will hold every science.** The owner approved this on 2027-01-01 (ADR
@@ -416,7 +417,7 @@ MalloySim nbody_terminal
 ```
 
 The viewer (`malloy_viewer [scenario | scene]`, no 2D types) opens a window titled
-with the template's name, or on the list of scenes when none is given;
+with the template's name, or on the start screen when none is given;
 `--headless` prints the terminal app's report lines instead, which its app
 checks compare with the terminal app's byte for byte.
 

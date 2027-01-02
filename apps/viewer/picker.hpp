@@ -42,8 +42,16 @@ public:
     // entry that is, so there is one whenever there is anything to choose.
     const std::string& search() const { return search_; }
     void set_search(std::string search);
-    bool show_2d() const { return show_2d_; }
-    void set_show_2d(bool show);
+    // One kind alone, or all that run here. Files with an error are among all of them.
+    struct Kind
+    {
+        std::optional<malloy::scenario::Domain> domain;
+        bool flat{false}; // the 2D ones, which run in the terminal app
+
+        bool operator==(const Kind&) const = default;
+    };
+    const Kind& kind() const { return kind_; }
+    void set_kind(const Kind& kind);
 
     // The rows of the list, in order: a heading above each group of entries.
     struct Row
@@ -68,6 +76,9 @@ public:
     // could still go on.
     void request(const std::string& path, bool discards_progress);
 
+    // The same for a new scene, which is in no file. Its path is empty.
+    void offer(Loaded scene, bool discards_progress);
+
     // Whether a file is one of the scenes beside the program, or the same one elsewhere,
     // as it came. Nobody writes over those by pressing Save.
     bool ships(const std::string& path) const;
@@ -86,7 +97,7 @@ private:
     std::string scenes_;
     std::vector<malloy::scenario::TemplateInfo> templates_;
     std::string search_;
-    bool show_2d_{false};
+    Kind kind_;
     std::vector<Row> rows_;
     std::string chosen_; // the path, so a refresh keeps the choice
     std::optional<Problem> problem_;

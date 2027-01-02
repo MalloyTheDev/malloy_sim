@@ -186,6 +186,64 @@ std::string format_number(math::Real value, int digits)
     return out;
 }
 
+namespace
+{
+constexpr math::Real minute = 60;
+constexpr math::Real hour = 60 * minute;
+constexpr math::Real day = 24 * hour;
+constexpr math::Real year = math::Real{365.25} * day;
+} // namespace
+
+std::string format_span(math::Real seconds)
+{
+    struct Name
+    {
+        math::Real length;
+        const char* one;
+        const char* many;
+    };
+    constexpr std::array names{Name{year, " year", " years"}, Name{day, " day", " days"},
+                               Name{hour, " hour", " hours"}, Name{minute, " min", " min"}};
+    for (const Name& name : names)
+    {
+        // By what it reads as: 59.99 s is a minute.
+        const std::string text = format_number(seconds / name.length, 3);
+        if (std::abs(seconds) >= name.length * (1 - math::Real{0.0005}))
+        {
+            return text + (text == "1" ? name.one : name.many);
+        }
+    }
+    return format_number(seconds, 3) + " s";
+}
+
+std::string format_clock(math::Real seconds)
+{
+    // A step that ends a rounding error before the hour is one that ends on it.
+    const math::Real now = seconds * (1 + math::Real{1e-9});
+    if (!(now >= hour))
+    {
+        return format_number(seconds) + " s";
+    }
+    if (now >= math::Real{1e6} * year)
+    {
+        return format_span(seconds);
+    }
+    const auto two = [now](math::Real large, const char* first, math::Real small,
+                           const char* second, std::size_t digits) {
+        const math::Real many = std::floor(now / large);
+        const math::Real most = std::ceil(large / small) - 1; // 365, 23 or 59
+        const math::Real left = std::floor((now - many * large) / small);
+        std::string rest = std::to_string(static_cast<int>(std::clamp(left, math::Real{0}, most)));
+        rest.insert(0, digits - std::min(digits, rest.size()), '0');
+        return std::to_string(static_cast<int>(many)) + first + rest + second;
+    };
+    if (now >= year)
+    {
+        return two(year, " y ", day, " d", 1);
+    }
+    return now >= day ? two(day, " d ", hour, " h", 1) : two(hour, " h ", minute, " min", 2);
+}
+
 std::string format_exact(math::Real value)
 {
     if (!std::isfinite(value))

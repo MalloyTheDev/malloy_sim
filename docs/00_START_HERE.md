@@ -126,11 +126,12 @@ behind multi-domain dispatch, across ten scenario types.
 The GUI over the viewer (#81, the destination) is the milestone under way. The
 owner authorized it on 2027-01-01 and chose Dear ImGui through rlImGui (ADR
 0017). The GUI is in the repository (`CHANGELOG.md`, [Unreleased]), and since part three
-the world fills its window: a list of scenes, run controls, a timeline that goes back to
+the world fills its window: a start screen with the kinds of world, a list of scenes with
+pictures, run controls, a timeline that goes back to
 any step, the things in the scene with their numbers, which can be changed while it runs
 and taken back with Undo, tools to move, turn and throw them with the mouse, a lab with
 a graph and the readouts, scene files to open and save, cars on their road, and a shelf of
-ready-made things to add. The start screen is the next piece. Its checks on a Windows display are still to do, so the milestone
+ready-made things to add. Its checks on a Windows display are still to do, so the milestone
 is not complete and has no number. The scope report is
 `docs/research/issue-81/SCOPE.md`, with the list of those checks in section 9,
 and the design is `docs/11_GUI_SPEC.md`, with the rules for how screens look in

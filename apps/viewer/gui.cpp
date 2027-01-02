@@ -225,7 +225,7 @@ void Interface::take_saved(const std::string& path, const std::string& error)
     if (!error.empty())
     {
         after_saving_ = false;
-        said_ = Said{"The scene could not be saved. " + sentence(error), true, 0.0};
+        said_ = Said{"The scene could not be saved. " + sentence(error), true, 0.0, true};
         return;
     }
     said_ = Said{"Saved as " + path, false, ImGui::GetTime() + 6.0};
@@ -243,6 +243,11 @@ void Interface::take_saved(const std::string& path, const std::string& error)
     {
         // Read again, since it may be the file that has just been written.
         const std::string next = waiting->path;
+        if (next.empty())
+        {
+            picker_.confirm(); // a new scene, which is in no file
+            return;
+        }
         picker_.request(next, false);
         if (picker_.problem())
         {
@@ -283,8 +288,9 @@ void Interface::open_scenes()
     }
 }
 
-void Interface::run_replaced(const run_layer::Scenario& scenario)
+void Interface::run_replaced(const run_layer::Scenario& scenario, bool to_fill)
 {
+    start_open_ = false;
     selection_ = malloy::scene::no_id;
     reveal_selection_ = false;
     filter_.clear();
@@ -299,7 +305,8 @@ void Interface::run_replaced(const run_layer::Scenario& scenario)
     drawer_ = Drawer::None;
     card_ = Card::None;
     focus_play_ = true;
-    open_shelf(false);
+    open_shelf(to_fill);
+    focus_play_ = !to_fill;
     tool_ = Tool::Select;
     tool_marks_ = ToolMarks{};
     press_ = Press::Done;
@@ -323,8 +330,9 @@ void Interface::run_replaced(const run_layer::Scenario& scenario)
              run_layer::count(scenario, EntityKind::Body) <= 12;
 }
 
-Actions Interface::update(const RunView* run, double fps)
+Actions Interface::update(const RunView* open, double fps)
 {
+    const RunView* run = open;
     Actions actions;
     fps_ = fps;
     const RunState state = run != nullptr ? run->run->state() : RunState::Ready;
@@ -349,6 +357,7 @@ Actions Interface::update(const RunView* run, double fps)
         tab_ = Tab::World;
         drawer_ = Drawer::None;
         card_ = Card::None;
+        start_open_ = false;
     }
     else if (selection_ != malloy::scene::no_id && !run->run->worlds().has(selection_))
     {
@@ -356,7 +365,12 @@ Actions Interface::update(const RunView* run, double fps)
     }
 
     const ImGuiIO& io = ImGui::GetIO();
+    if (start_open_)
+    {
+        run = nullptr; // it waits behind the start screen, out of reach
+    }
     shortcuts(run, actions);
+    run = start_open_ ? nullptr : open; // as the keys have it now
     LayoutInput in;
     in.width = io.DisplaySize.x;
     in.height = io.DisplaySize.y;
@@ -364,6 +378,7 @@ Actions Interface::update(const RunView* run, double fps)
     in.tab = tab_;
     in.left_open = scenes_open_;
     in.right_open = drawer_ != Drawer::None;
+    in.start = run == nullptr;
     in.shelf_open = shelf_open_ && run != nullptr;
     layout_ = make_layout(in);
     if (in.shelf_open && tab_ == Tab::World && !in.left_open && !in.right_open &&
@@ -384,7 +399,15 @@ Actions Interface::update(const RunView* run, double fps)
 
     // The world is made first, so that everything else lies over it. The Tab key goes
     // through the parts in this order too.
-    world(run, actions);
+    if (run != nullptr)
+    {
+        start_seen_ = false;
+        world(*run, actions);
+    }
+    else
+    {
+        start(open, actions);
+    }
     top(run, actions);
     if (run != nullptr && tab_ == Tab::Lab)
     {
@@ -418,8 +441,11 @@ Actions Interface::update(const RunView* run, double fps)
     {
         card(*run, actions);
     }
-    bar(run, actions);
-    dialogs(run, actions);
+    if (run != nullptr)
+    {
+        bar(run, actions);
+    }
+    dialogs(open, actions);
     ImGui::End();
     actions.quit = actions.quit || quit_now_;
     quit_now_ = false;
@@ -470,6 +496,10 @@ void Interface::close_newest()
     else if (scenes_open_ && (!layout_.left.empty() || drawer_ == Drawer::None))
     {
         scenes_open_ = false;
+    }
+    else if (start_open_)
+    {
+        start_open_ = false;
     }
     else if (!layout_.shelf.empty())
     {
@@ -551,6 +581,11 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
     {
         actions.open_file = true;
         actions.pause = true;
+        return;
+    }
+    if (chord(ImGuiMod_Ctrl | ImGuiKey_N))
+    {
+        open_start();
         return;
     }
     if (chord(ImGuiMod_Ctrl | ImGuiKey_T))
@@ -684,10 +719,7 @@ void Interface::move_focus(int direction, bool loaded)
     {
         order.push_back(Part::Top);
     }
-    if (loaded)
-    {
-        order.push_back(Part::World);
-    }
+    order.push_back(loaded ? Part::World : Part::Start);
     if (!layout_.shelf.empty())
     {
         order.push_back(Part::Shelf);
@@ -708,7 +740,10 @@ void Interface::move_focus(int direction, bool loaded)
     {
         order.push_back(Part::Card);
     }
-    order.push_back(Part::Bar);
+    if (loaded)
+    {
+        order.push_back(Part::Bar);
+    }
     const auto here = std::find(order.begin(), order.end(), focused_part_);
     const auto count = static_cast<std::ptrdiff_t>(order.size());
     const std::ptrdiff_t index = here == order.end() ? 0 : here - order.begin();
@@ -945,6 +980,10 @@ void Interface::menu(const RunView* run, Actions& actions)
         widgets::divider();
         ImGui::Spacing();
     };
+    if (row("New scene", Icon::Add, "Ctrl+N"))
+    {
+        open_start();
+    }
     if (row("Scenes", Icon::Scenes, "Ctrl+T"))
     {
         open_scenes();
@@ -1066,7 +1105,7 @@ void Interface::size_menu()
 
 // --- the world --------------------------------------------------------------------
 
-void Interface::world(const RunView* run, Actions& actions)
+void Interface::world(const RunView& run, Actions& actions)
 {
     const Rect& r = layout_.view;
     if (r.empty())
@@ -1076,17 +1115,6 @@ void Interface::world(const RunView* run, Actions& actions)
     Ground ground;
     ground.cover = 0.0F;
     begin_region("The world", r, ground);
-    if (run == nullptr)
-    {
-        const char* message = "Choose a scene to begin.";
-        const float width = widgets::text_width(message, widgets::title_size, Weight::SemiBold);
-        words_at(r.x + std::max((r.w - width) * 0.5F, px(10.0F)), r.y + r.h * 0.45F, message,
-                 widgets::title_size, palette::text, Weight::SemiBold);
-        note_focus(Part::World);
-        ImGui::EndChild();
-        return;
-    }
-
     // All of it is one item, under everything that lies over it.
     focus_requested(Part::World);
     ImGui::SetCursorScreenPos(ImVec2(r.x, r.y));
@@ -1155,10 +1183,10 @@ void Interface::world(const RunView* run, Actions& actions)
         world_focused_ = true;
         if (press_ != Press::Handle)
         {
-            camera_keys(*run, actions);
+            camera_keys(run, actions);
         }
     }
-    cue(*run);
+    cue(run);
     if (!active)
     {
         press_ = Press::None;
@@ -1568,12 +1596,14 @@ void Interface::bar_time(const RunView* run, float& x, float y)
         return;
     }
     const Playback& now = *run->run;
-    const std::string time = steady_time(now.time(), now.dt());
-    const std::string unit = now.unit(run_layer::dimension::time);
+    const std::string clock = now.clock_text();
+    const std::string time = clock.empty() ? steady_time(now.time(), now.dt()) : clock;
+    const std::string unit = clock.empty() ? now.unit(run_layer::dimension::time) : std::string{};
     const std::string step = "step " + grouped(now.tick());
     const float width = std::max(
         widgets::text_width(time, widgets::group_size, Weight::SemiBold),
-        widgets::text_width("000.000", widgets::group_size, Weight::SemiBold));
+        widgets::text_width(clock.empty() ? "000.000" : "00 h 00 min", widgets::group_size,
+                            Weight::SemiBold));
     words_at(x, y + px(12.0F), time, widgets::group_size, palette::text, Weight::SemiBold);
     words_at(x + widgets::text_width(time, widgets::group_size, Weight::SemiBold) + px(5.0F),
              y + px(12.5F), unit, widgets::small_size, palette::secondary);
@@ -1593,9 +1623,11 @@ void Interface::bar_speed(const RunView* run, Actions& actions, float& x, float 
         return;
     }
     const int exponent = run->run->speed_exponent();
-    const std::string unit = run->run->unit(run_layer::dimension::time);
-    const std::string speed = speed_text(exponent) + ' ' + unit + " a second";
-    const float words = widgets::text_width("1/64 " + unit + " a second");
+    const std::string speed = run->run->speed_text() + " a second";
+    const std::string widest = run->run->clock_text().empty()
+                                   ? "1/64 " + run->run->unit(run_layer::dimension::time)
+                                   : std::string{"15.6 years"};
+    const float words = widgets::text_width(widest + " a second");
     const float side = px(widgets::icon_size);
     const float end = layout_.bar.w - bar_end_width(layout_);
     if (x + 2.0F * side + words + px(20.0F) > end)
@@ -1792,9 +1824,11 @@ void Interface::timeline(const RunView* run, Actions& actions)
     if (lit)
     {
         const std::uint64_t tick = step_at(mouse);
+        const std::string clock = now.clock_text(tick);
         std::string words = "Step " + grouped(tick) + ", " +
-                            run_layer::format_number(now.time_at(tick)) + ' ' +
-                            now.unit(run_layer::dimension::time);
+                            (!clock.empty() ? clock
+                                            : run_layer::format_number(now.time_at(tick)) + ' ' +
+                                                  now.unit(run_layer::dimension::time));
         for (const Marks::Mark& mark : marks.all)
         {
             if (std::abs(mark.x - (mouse - r.x)) > px(6.0F))

@@ -14,6 +14,9 @@
 // becomes the same thing, a scene to run. No window and no drawing.
 namespace viewer
 {
+// What one is called that has neither a name nor a file.
+inline constexpr const char* new_scene = "New scene";
+
 // What a run begins from.
 struct Start
 {

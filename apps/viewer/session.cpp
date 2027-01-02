@@ -131,7 +131,7 @@ Ending Session::run_interactive(Program& program, bool play)
 // selection and the speed.
 void Session::restart_with(const run_layer::Scenario& scenario, double now)
 {
-    const int speed = run_.speed_exponent();
+    const double speed = run_.speed(); // also when the size of its steps changes
     Playback::Begun begun = run_.again(scenario, options_.stop_at, now);
     if (!begun.run)
     {
@@ -141,7 +141,7 @@ void Session::restart_with(const run_layer::Scenario& scenario, double now)
     }
     move_checks(scenario);
     run_ = std::move(*begun.run);
-    run_.set_speed_exponent(speed, now);
+    run_.set_speed(speed, now);
     has_restarted(now);
 }
 
@@ -169,7 +169,7 @@ std::string Session::name() const
         return run_layer::title(run_layer::file_name(path_));
     }
     const std::string& given = run_.scene().start().name;
-    return given.empty() ? "New scene" : given;
+    return given.empty() ? new_scene : given;
 }
 
 // The run as a scene file, with where it stands (docs/14). What is in the window goes on.
@@ -227,7 +227,7 @@ void Session::start_view(const ViewSize& size)
     stage_.start(viewer::build_frame(run_.worlds(), view3d::Bounds{}), size,
                  run_.worlds().ids(EntityKind::Body));
     build_frame();
-    looks_.begin(frame_, run_.worlds().ids(EntityKind::Body));
+    looks_.begin(frame_, run_.worlds().ids(EntityKind::Body), run_.scene().start().units);
     look_ = stage_.look_at(frame_, size);
 }
 
@@ -478,9 +478,10 @@ void Session::finish_frame(Program& program, std::vector<std::uint8_t>* pixels)
         look_ = stage_.look_at(frame_, size, along_with);
         fit_to_road();
     }
+    program.gallery.draw_next([&program](Place place) { return program.still_detail(place); });
     if (const int side = gui.shelf_picture_side(); side > 0)
     {
-        program.shelf.draw_next(side, drawn_);
+        program.shelf.draw_next(side, program.still_detail(place_of(run_.worlds())));
     }
     Overlay overlay = overlay_of(gui, size);
     gui.draw_overlay(overlay, run_view());
@@ -623,6 +624,7 @@ WorldPicture Session::full_picture(const TrailList& trails, const ViewSize& size
     choices.scale = size.scale;
     choices.ids = run_.worlds().ids(EntityKind::Body);
     choices.surfaces = looks_.surfaces();
+    choices.units = run_.scene().start().units;
     return world_picture(frame_, look_, choices);
 }
 

@@ -35,6 +35,7 @@ namespace widgets
 class Flow;
 }
 struct ShelfItem; // shelf.hpp
+class Gallery;
 
 // What there is to show of the current run. The pointers are good for the call they
 // are given to.
@@ -168,7 +169,7 @@ public:
     void prepare(float display_scale);
 
     // One frame of everything but the overlay.
-    Actions update(const RunView* run, double fps);
+    Actions update(const RunView* open, double fps);
     void draw_overlay(const Overlay& overlay, const RunView& run);
 
     const Rect& view() const { return layout_.view; } // the world's, in window pixels
@@ -209,14 +210,17 @@ public:
     void forget_held_keys();
     void open_scenes();
     std::optional<Loaded> take_loaded() { return picker_.take(); }
+    // Where the pictures of scenes come from. Without one there are none.
+    void show_pictures(Gallery* gallery) { gallery_ = gallery; }
     // Another scene has taken the place of the run: back to what docs/11 section 4
-    // asks for.
-    void run_replaced(const malloy::scenario::Scenario& scenario);
+    // asks for. One that is there to be filled begins with the things to add.
+    void run_replaced(const malloy::scenario::Scenario& scenario, bool to_fill = false);
 
     // For the tests.
     const Picker& picker() const { return picker_; }
     Tab tab() const { return tab_; }
     bool scenes_open() const { return scenes_open_; }
+    bool start_shown() const { return !layout_.start.empty() || start_open_; }
     bool shelf_open() const { return shelf_open_; }
     bool carries() const { return carried_.has_value(); }
     bool help_open() const { return help_open_; }
@@ -240,6 +244,7 @@ private:
         Card,
         Shelf,
         Lab,
+        Start,
         Bar,
     };
     // What the right drawer shows.
@@ -273,7 +278,7 @@ private:
     void top_right(const RunView& run, Actions& actions);
     void menu(const RunView* run, Actions& actions);
     void size_menu();
-    void world(const RunView* run, Actions& actions);
+    void world(const RunView& run, Actions& actions);
     void notices(const RunView& run);
     void cue(const RunView& run);
     void handle_pressed(Actions& actions);
@@ -296,6 +301,7 @@ private:
 
     // gui_drawers.cpp
     void left_drawer(Actions& actions);
+    void scene_kinds();
     void scene_details();
     void problem_area();
     void right_drawer(const RunView& run, Actions& actions);
@@ -349,6 +355,15 @@ private:
     void shelf_header(const RunView& run, const std::vector<std::string>& groups);
     void carry(Actions& actions);
 
+    // gui_start.cpp
+    void open_start();
+    void start(const RunView* open, Actions& actions);
+    void start_side(const RunView* open, Actions& actions);
+    void start_rows(const RunView* open, Actions& actions);
+    void start_worlds(float width, float height);
+    void start_foot(float height);
+    void begin_new();
+
     // gui_lab.cpp
     void lab(const RunView* run);
     void graph(const RunView& run, float height);
@@ -371,6 +386,10 @@ private:
     Rect legend_; // where the lines about colors and looks stand in the world
     Tab tab_{Tab::World};
     bool scenes_open_{false};
+    bool start_open_{false}; // over a run that is open. Without one it is always there.
+    bool start_seen_{false}; // since it came up
+    std::size_t beginning_{0}; // which of scene::beginnings() is chosen
+    Gallery* gallery_{nullptr};
     bool reveal_choice_{false};
     Drawer drawer_{Drawer::None};
     Card card_{Card::None};
@@ -424,6 +443,7 @@ private:
         std::string text;
         bool bad{false};
         double until{0.0}; // a reason stays until the next try
+        bool unsaved{false}; // the file could not be written
     };
     Said said_; // about the last file that was written
     bool help_open_{false};

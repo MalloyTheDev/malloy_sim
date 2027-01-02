@@ -153,6 +153,7 @@ struct WorldChoices
     std::vector<malloy::scene::Id> ids;
     // The looks of WorldLooks. Without them they are world_surfaces().
     std::vector<Surface> surfaces;
+    malloy::scenario::Units units{malloy::scenario::Units::None};
     const Land* land{nullptr};              // at a road
     const malloy::cars::CarWorld* cars{nullptr};
     std::vector<std::size_t> turns; // which of the paints each car has
@@ -171,9 +172,11 @@ malloy::view3d::Frame without_unseen_planes(malloy::view3d::Frame frame,
 // up to three that are about as heavy and stars as well, small
 // ones are rocks, and the rest take turns in the order of the list. Where a star has worlds
 // as light beside it as the Earth is beside the Sun, each has the look of the planet of ours
-// that is about as heavy.
-std::vector<Surface> world_surfaces(const malloy::view3d::Frame& frame,
-                                    const std::vector<malloy::scene::Id>& ids = {});
+// that is about as heavy. Where masses are in kilograms that is so for every body, and a star
+// is one that is heavy enough to shine.
+std::vector<Surface> world_surfaces(
+    const malloy::view3d::Frame& frame, const std::vector<malloy::scene::Id>& ids = {},
+    malloy::scenario::Units units = malloy::scenario::Units::None);
 
 // Those looks as a scene goes on. They are chosen by what a body weighs beside the others,
 // so a change of one would give the rest another look. Each keeps its own until its mass is
@@ -181,7 +184,8 @@ std::vector<Surface> world_surfaces(const malloy::view3d::Frame& frame,
 class WorldLooks
 {
 public:
-    void begin(const malloy::view3d::Frame& frame, const std::vector<malloy::scene::Id>& ids);
+    void begin(const malloy::view3d::Frame& frame, const std::vector<malloy::scene::Id>& ids,
+               malloy::scenario::Units units = malloy::scenario::Units::None);
     // What a body that is about to be there looks like.
     void give(malloy::scene::Id id, Surface surface) { given_[id] = surface; }
     // Something was changed.
@@ -195,6 +199,7 @@ private:
         Surface surface{Surface::Rock};
         bool star{false}; // when nothing is heavier
     };
+    malloy::scenario::Units units_{malloy::scenario::Units::None};
     std::map<malloy::scene::Id, Known> known_;
     std::map<malloy::scene::Id, Surface> given_;
     std::vector<Surface> surfaces_;

@@ -160,6 +160,30 @@ struct Tile
     bool held{false};
 };
 bool tile(const Tile& tile);
+// One of the kinds of world on the start screen: a picture, and under it an icon, the name and
+// what it is for. One that is only planned says so, and cannot be chosen.
+struct WorldTile
+{
+    const char* name{""};
+    const char* note{""};
+    Icon icon{Icon::None};
+    std::uint64_t picture{0};
+    ImVec2 size{}; // of the picture, in window pixels
+    bool chosen{false};
+    bool planned{false};
+};
+inline constexpr float world_tile_words = 52.0F; // the height of what is under the picture
+bool world_tile(const WorldTile& tile);
+// A scene in a short list: its picture, and beside that its name and its kind.
+struct SceneRow
+{
+    const char* name{""};
+    const char* note{""};
+    std::uint64_t picture{0};
+};
+inline constexpr float scene_picture_width = 88.0F;
+inline constexpr float scene_picture_height = 52.0F;
+bool scene_row(const SceneRow& row);
 // The blue button at the end of the tools.
 float add_button_width();
 bool add_button(bool on, bool enabled, const char* key);
@@ -236,9 +260,11 @@ struct ListItem
     std::string detail; // after the text, or under it in a list of high rows, quieter
     bool heading{false};
     std::string right; // at the end of the row, quieter
+    std::uint64_t picture{0}; // in a list of rows that have one
 };
 inline constexpr float row_height = 26.0F;
 inline constexpr float high_row = 50.0F; // with the detail on a line of its own
+inline constexpr float picture_row = 64.0F; // with a picture before them as well
 struct ListState
 {
     bool reveal{false}; // scroll to the current row on the next frame

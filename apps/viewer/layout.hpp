@@ -35,6 +35,7 @@ struct LayoutInput
     bool left_open{false}; // the drawers
     bool right_open{false};
     bool shelf_open{false}; // in the world only
+    bool start{false};      // the start screen takes all of it
 };
 
 struct Layout
@@ -45,6 +46,8 @@ struct Layout
     Rect right;
     Rect shelf;    // of things to add, over the lower edge of the view
     Rect timeline; // what takes a press; the line itself is thinner
+    Rect start;    // what a new scene can begin with, on the start screen
+    Rect side;     // and the column at its left, or nothing where that is under it
     Rect bar;      // under the timeline, to the bottom of the window
     float top{0.0F};    // where the groups at the top end
     bool narrow{false}; // one drawer at a time, and names left out of the bar
@@ -60,6 +63,8 @@ inline constexpr float bar_height = 52.0F;      // logical pixels, as the rest
 inline constexpr float timeline_height = 6.0F;  // of the line
 inline constexpr float timeline_reach = 14.0F;  // of what takes a press
 inline constexpr float drawer_width = 300.0F;
+inline constexpr float side_width = 280.0F;   // of the start screen
+inline constexpr float side_from = 900.0F;    // how wide a window has room for it
 inline constexpr float shelf_height = 178.0F;
 inline constexpr float least_shelf = 90.0F; // or it is not shown
 inline constexpr float top_gap = 8.0F;          // over the groups at the top

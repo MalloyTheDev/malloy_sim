@@ -140,6 +140,22 @@ int run_layout()
     MALLOY_CHECK_TRUE(viewer::make_layout(window(1999, 720, 2)).narrow);
     MALLOY_CHECK_TRUE(viewer::make_layout(window(699, 720, 1)).tiny);
     MALLOY_CHECK_FALSE(viewer::make_layout(window(700, 720, 1)).tiny);
+    // The start screen takes all of it: a column at the left, or the scenes in its place.
+    LayoutInput start = window(1280, 720, 1);
+    start.start = true;
+    const Layout fresh = viewer::make_layout(start);
+    MALLOY_CHECK_TRUE(fresh.bar.empty() && fresh.timeline.empty() && fresh.shelf.empty());
+    MALLOY_CHECK_TRUE(fresh.side.w == 280.0F && fresh.start.x == 280.0F &&
+                      fresh.start.w == 1000.0F && fresh.start.h == 720.0F);
+    start.left_open = true;
+    MALLOY_CHECK_TRUE(viewer::make_layout(start).side.empty());
+    MALLOY_CHECK_TRUE(viewer::make_layout(start).left.w == 300.0F &&
+                      viewer::make_layout(start).start.w == 980.0F);
+    start.width = 480;
+    MALLOY_CHECK_TRUE(viewer::make_layout(start).start.empty()); // the scenes cover it
+    start.left_open = false;
+    MALLOY_CHECK_TRUE(viewer::make_layout(start).side.empty() &&
+                      viewer::make_layout(start).start.w == 480.0F);
     LayoutInput narrow = window(800, 600, 1);
     narrow.left_open = narrow.right_open = true;
     const Layout one = viewer::make_layout(narrow);
@@ -413,23 +429,25 @@ int run_picker()
     using Texts = std::vector<std::string>;
     MALLOY_CHECK_TRUE(texts(picker) == (Texts{"#Gravity", "Orbit", "#Rigid bodies", "Spin",
                                               "#Files with an error", "Wrong | Error"}));
-    picker.set_show_2d(true);
-    MALLOY_CHECK_TRUE(texts(picker) ==
-                      (Texts{"#Gravity", "Flat | 2D", "Orbit", "#Rigid bodies", "Spin",
-                             "#Files with an error", "Wrong | Error"}));
+    using malloy::scenario::Domain;
+    picker.set_kind({Domain::Rigid});
+    MALLOY_CHECK_TRUE(texts(picker) == (Texts{"#Rigid bodies", "Spin"}));
+    picker.set_kind({Domain::Cars});
+    MALLOY_CHECK_TRUE(picker.rows().empty());
+    picker.set_kind({std::nullopt, true});
+    MALLOY_CHECK_TRUE(texts(picker) == (Texts{"#Gravity", "Flat | 2D"}));
+    MALLOY_CHECK_EQ(picker.refusal(), std::string{"2D: run with malloy_nbody_terminal"});
+    picker.set_kind({});
 
-    // One is chosen from the start, and stays so when more are shown. A heading
-    // and a row past the end are not choices.
+    // One is chosen from the start. A heading and a row past the end are not choices.
     MALLOY_CHECK_EQ(picker.chosen()->file_name, std::string{"orbit.scn"});
     picker.choose_row(0);
     picker.choose_row(99);
     MALLOY_CHECK_EQ(picker.chosen()->file_name, std::string{"orbit.scn"});
-    picker.choose_row(1);
-    MALLOY_CHECK_EQ(picker.refusal(), std::string{"2D: run with malloy_nbody_terminal"});
-    picker.choose_row(6);
+    picker.choose_row(5);
     MALLOY_CHECK_EQ(picker.refusal(),
                     std::string{"This file has an error and cannot be loaded."});
-    picker.choose_row(2);
+    picker.choose_row(1);
     MALLOY_CHECK_EQ(picker.chosen()->file_name, std::string{"orbit.scn"});
     MALLOY_CHECK_EQ(picker.refusal(), std::string{});
 
@@ -451,7 +469,7 @@ int run_picker()
     picker.set_search("top");
     MALLOY_CHECK_EQ(picker.chosen()->file_name, std::string{"spin.scn"});
     picker.set_search("");
-    picker.choose_row(3);
+    picker.choose_row(2);
     MALLOY_CHECK_EQ(picker.chosen()->file_name, std::string{"orbit.scn"});
     folder.remove("orbit.scn");
     picker.refresh();
@@ -1037,6 +1055,24 @@ int run_world_picture()
         MALLOY_CHECK_TRUE(viewer::world_surfaces(ours)[7] == Surface::Star);
         MALLOY_CHECK_TRUE(viewer::world_surfaces(ours)[0] == Surface::Star);
         MALLOY_CHECK_TRUE(viewer::world_surfaces(ours)[3] == Surface::Ocean);
+
+        // In kilograms a body looks like the one of ours that weighs as much, whatever is
+        // beside it: the Earth is no star for the Moon. Of the giants only the lighter has a
+        // ring to be seen.
+        using malloy::scenario::Units;
+        view3d::Frame real;
+        for (const double mass : {5.97e24, 7.35e22, 1.9e27, 5.7e26, 1.6e29, 1.4e29})
+        {
+            real.points.push_back(
+                view3d::Point{{mass / 1e29, 1, 0}, mass, real.points.size(), view3d::Role::Mass});
+        }
+        const std::vector<Surface> weighed{Surface::Ocean, Surface::Rock, Surface::Giant,
+                                           Surface::Giant, Surface::Star, Surface::Giant};
+        MALLOY_CHECK_TRUE(viewer::world_surfaces(real, {}, Units::SI) == weighed);
+        viewer::WorldLooks of_real;
+        of_real.begin(real, {1, 2, 3, 4, 5, 6}, Units::SI);
+        of_real.update(real, {1, 2, 3, 4, 5, 6});
+        MALLOY_CHECK_TRUE(of_real.surfaces() == weighed);
 
         // One that was given a look keeps it, whatever its mass would say, and takes none
         // from the rest.

@@ -134,16 +134,17 @@ message and in `docs/11`. A new control is added here first.
 | Shelf | Find a thing to add, Close the shelf | All and the names of the groups, and of each thing: `docs/11`, section 7.5 |
 | Bar, no buttons | | Timeline, Speed |
 | Drawers, by title | Close | Scenes, Things in this scene; the selected thing has its own name as the title |
-| Scenes | Clear search | Open this scene, Open a file, Also list 2D scenes; after an error Copy error, Try again, Dismiss |
+| Start screen | | The kinds of world, and what each begins with; Start with (the world), Back to (the scene), All scenes, Open a file, Help; the scenes to try, by name |
+| Scenes | | Show all; All, Space, Solids, Springs, Charges, Gas, Road, 2D; Open this scene, Open a file; after an error Copy error, Try again, Dismiss |
 | Things in this scene | | Open its numbers |
 | The selected thing | | Follow (Following while it does), Copy, Delete; Name, beside its field |
-| Menu | | Scenes, Open a file, Save, Save as a new file, Scene settings, Kept copies, Size of everything, Single-key shortcuts, Help, Quit |
+| Menu | | New scene, Scenes, Open a file, Save, Save as a new file, Scene settings, Kept copies, Size of everything, Single-key shortcuts, Help, Quit |
 | Scene settings | | Start again with these, Put back, Open the file again |
 | Kept copies | | Go back to it |
 | What is shown | | Names, Trails, True size; Automatic, Full, Simple |
 | Camera | | Fit everything, Follow, Top, Front, Side, Corner, Keep everything in view |
 | Lab | | Copy numbers, Copy run details |
-| Questions | | Open it, Open, Save first, Save, Replace, Quit without saving, Cancel |
+| Questions | | Open it, Begin it, Open, Save first, Save, Replace, Quit without saving, Cancel |
 
 Icons are our own, drawn from lines in an 18 x 18 square (`icons.cpp`). An icon stands
 beside its word, except where the table has it in the second column. There it has a
@@ -220,8 +221,7 @@ tooltip that begins with the name.
 
 ## 8. What is to come
 
-Approved and not built: the tabs Build, Nodes and Script, the start screen with the kinds
-of world, and known answers beside measured
+Approved and not built: the tabs Build, Nodes and Script, and known answers beside measured
 numbers. None of them has a place on the screen until it works. The plan is in `docs/07`.
 
 When something has to be shown before it works, it is marked "planned", in amber, with
@@ -255,7 +255,7 @@ what is missing, and its button is disabled. The app never shows example numbers
   whatever has the keyboard, at every scale.
 - Why a control is disabled is in visible text near it, or plain from where it stands.
 - A press on a drawer or a card never reaches the world. Esc closes one thing at
-  a time: a dialog or menu, a card, Scenes, the shelf, the list of things, the tool. Then it clears the
+  a time: a dialog or menu, a card, Scenes, the start screen, the shelf, the list of things, the tool. Then it clears the
   selection.
 - Nothing flashes. The camera moves by itself only under Keep everything in view or
   Follow.

@@ -80,6 +80,14 @@ std::string unit_label(const Dimension& dimension, Units units = Units::None);
 // digits before the point are all kept, so 123456 stays 123456.
 std::string format_number(math::Real value, int digits = 6);
 
+// A stretch of time as people say it, for seconds and no other unit: "90 s", "2.5 days",
+// "1.75 years". It has up to three digits, and a year is one of 365.25 days.
+std::string format_span(math::Real seconds);
+
+// How much time has passed, to follow a clock that runs in such steps: "3 y 109 d",
+// "109 d 6 h", "6 h 05 min". Below an hour it is format_number() with its " s".
+std::string format_clock(math::Real seconds);
+
 // A value for copying: the shortest text that reads back as the same double.
 std::string format_exact(math::Real value);
 

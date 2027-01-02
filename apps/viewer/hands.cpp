@@ -33,7 +33,7 @@ constexpr std::uint64_t most_steps = 200000;
 // and half again for a thing so fast that the tip would be out of sight.
 Real arrow_time(const Playback& run, const scene::Motion& now, const view3d::PickView& view)
 {
-    Real time = std::ldexp(Real{1}, run.speed_exponent());
+    Real time = Real{run.speed()};
     for (int i = 0; i < 20; ++i)
     {
         const Vec3 tip =
@@ -44,7 +44,7 @@ Real arrow_time(const Playback& run, const scene::Motion& now, const view3d::Pic
         }
         time *= Real{0.5};
     }
-    return std::ldexp(Real{1}, run.speed_exponent());
+    return Real{run.speed()};
 }
 
 std::optional<run_layer::AxisAngle> turn_of(const scene::Worlds& worlds, scene::Id id)
@@ -380,7 +380,7 @@ void Hands::look_ahead(Tool tool, const Playback& run, scene::Id id, std::option
     if (!ahead_ || basis != basis_)
     {
         auto steps = static_cast<std::uint64_t>(
-            std::clamp(watching * std::ldexp(1.0, run.speed_exponent()) / run.dt(), 1.0,
+            std::clamp(watching * run.speed() / run.dt(), 1.0,
                        static_cast<double>(most_steps)));
         const scene::Timeline& now = run.scene();
         if (!basis.change && now.done() < now.changes().size())

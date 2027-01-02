@@ -57,7 +57,7 @@ int test_every_one_in_every_scene()
         for (std::size_t i = 0; i < scenes.size(); ++i)
         {
             Timeline run = begun(scenes[i]);
-            const std::vector<Ready> all = ready_things(run.worlds());
+            const std::vector<Ready> all = ready_things(run);
             MALLOY_CHECK_TRUE(all.size() >= 3);
             std::set<std::string> ids;
             std::string group;
@@ -573,7 +573,7 @@ int test_cars_and_roads()
     MALLOY_CHECK_NEAR(run.worlds().cars()->road().height(300.0), 0.0, 0.01);
 
     // Every car says what about it is a guess.
-    for (const Ready& one : ready_things(run.worlds()))
+    for (const Ready& one : ready_things(run))
     {
         MALLOY_CHECK_TRUE(one.group != "Cars" || one.note.find("guesses") != std::string::npos);
     }

@@ -10,8 +10,8 @@ names and are run from the top folder of the repository.
 
 ## The window
 
-`malloy_viewer` runs the five 3D types and cars on a road. Started without a file, it opens
-on a list of the scenes, which the build copies beside it. With a file it plays at once:
+`malloy_viewer` runs the five 3D types and cars on a road. Started without a file, it asks
+what you want to work with. With a file it plays at once:
 
 ```bash
 ./out/linux/malloy_viewer
@@ -20,8 +20,15 @@ on a list of the scenes, which the build copies beside it. With a file it plays 
 ./out/linux/malloy_viewer scenes/car_over_a_hill.mscene
 ```
 
-Double-click a scene in the list, or choose **Open this scene**. It then waits for Play.
-You can also drop a file on the window.
+On the start screen choose **Space**, **Workshop**, **Empty** or **Road**. Under them choose
+what it begins with, such as the Sun and its planets, a tower and a ball, or a car on a road,
+and press **Start with**. In Space the masses, distances and times are the real ones. The
+scene then waits for Play. **New scene**, in the menu, comes back here, and your scene waits
+until you choose or go back to it.
+
+The scenes at the left are ready to try. **All scenes** lists every one that comes with the
+program, with pictures, and the words over the list show one kind alone. Double-click one, or
+choose **Open this scene**. You can also drop a file on the window.
 
 - **World** fills the window. The timeline runs along the bottom. Press or drag on it to go
   back to any step, or ahead. Click a thing to see its numbers.
@@ -79,6 +86,7 @@ You can also drop a file on the window.
 | Drag a number, or click it | Change it, or type it |
 | Ctrl+Z, Ctrl+Y | Undo and redo |
 | Delete | Take the selected thing out |
+| Ctrl+N | New scene |
 | Ctrl+O, Ctrl+T | Open a file, or the list of scenes |
 | Ctrl+S, Ctrl+Shift+S | Save, or save as a new file |
 | Esc | Close one thing at a time, then the tool, then clear the selection |
@@ -88,8 +96,7 @@ The letters, numbers, brackets and Space can be switched off in the menu.
 [docs/11](11_GUI_SPEC.md), section 9, is the full list, with moving the view by keyboard.
 
 A run stops at the `steps` of its scene, and Play goes on from there. A 2D scene is
-refused with a pointer to the terminal app. Beginning with an empty scene in the window is
-planned and not built yet. What you undid, and kept copies, are not in a saved file, and
+refused with a pointer to the terminal app. What you undid, and kept copies, are not in a saved file, and
 **Copy run details** in the lab copies what you changed as text.
 
 The window has been tried by hand on Linux only so far, with software OpenGL. Display

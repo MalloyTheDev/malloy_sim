@@ -30,7 +30,6 @@ Not built:
 
 - check evaluation (#64), contacts (section 8, #101) and the universe builder
   (section 12, #107);
-- the start screen with the kinds of world. The libraries can begin an empty one (ADR 0022);
 - making scenarios in the window, with fields or with a script. The owner approved
   both on 2027-01-01. ADR 0018 and `docs/research/scenario-making/SCOPE.md` say
   what they are, and ADR 0025 what a script does; the libraries are in, the screens are
@@ -186,14 +185,15 @@ One main window holds everything. The world fills it, and the rest lies over it:
    run controls, the time and the step,
    the speed, the tools and **Add** (section 7.5), and at the right end Things in this scene,
    What is shown, Camera and Help.
-5. **Drawers**: **Scenes** at the left (section 4). At the right **Things in this scene**,
+5. **Start screen**, over all of it, while nothing is open and for a new scene (section 4).
+6. **Drawers**: **Scenes** at the left (section 4). At the right **Things in this scene**,
    or the selected thing with its own name as the title (section 7).
-6. **Cards** over the world, one at a time: **What is shown**, **Camera**, **Scene
+7. **Cards** over the world, one at a time: **What is shown**, **Camera**, **Scene
    settings** (section 4) and **Kept copies** (section 5).
-7. **Shelf** of things to add, over the lower edge of the world (section 7.5).
-8. **Menu**: Scenes, Open a file, Scene settings, Kept copies, Size of everything,
+8. **Shelf** of things to add, over the lower edge of the world (section 7.5).
+9. **Menu**: New scene, Scenes, Open a file, Scene settings, Kept copies, Size of everything,
    Single-key shortcuts, Help, Quit.
-9. **Help**: how to start, what the icons of the bar are called, keys, mouse, units.
+10. **Help**: how to start, what the icons of the bar are called, keys, mouse, units.
 
 The scene keeps running whatever is opened or closed over it. There are no detachable
 windows, and nothing of the layout is saved when the viewer closes. A **Checks** tab waits
@@ -286,14 +286,45 @@ build copies `scenarios/` and `scenes/` beside the viewer, and the
 them afresh, so a file that was renamed or removed does not stay behind.
 The viewer has no install rule: the package (#82) holds the libraries only.
 
+### The start screen
+
+It asks what the user wants to work with. There while nothing is open, and over the open
+scene after **New scene** in the menu (Ctrl+N). That scene is paused behind it, its keys do
+nothing, and **Back to** it, or Esc, returns to it as it was.
+
+- **The kinds of world** are large pictures: Space, Workshop, Empty and Road. Factory or
+  plant, and Tanks, pipes and pumps, are marked "planned" and cannot be chosen. A line says
+  that materials and chemistry are planned too.
+- **What it begins with** is chosen under them: for Space the Sun with four or with eight
+  planets, the Earth with the Moon, or only the Sun; for Workshop solids, springs, charges
+  or gas, since a scene holds one science so far; for Road a car, or only a road. A note
+  says what each is, and what about it is not real. The picture shows the chosen one.
+- **Start with** and the name of the world, or a double click or Enter on its picture, begins it,
+  with the same question as opening a file when something would be lost. The new scene is
+  in no file, so Save asks for a name. One that is there to be filled opens the shelf of
+  things to add.
+- **Try one of these** at the left: four of the scenes that ship, with their pictures. Under
+  them All scenes, Open a file and Help. **Bring in a model** is marked "planned".
+- In a window narrower than 900 logical pixels that column goes under the worlds. They
+  stand in three columns, two or one, and scroll; the button that starts stays in sight.
+
+What a scene begins with is worked out in `malloy_scene` (`starts.hpp`), in meters,
+kilograms and seconds. The masses and distances of the Sun, the planets and the Moon are
+JPL's (`malloy/nbody/real_bodies.hpp`). In such a scene a body has the look of the one of
+ours that is as heavy, and is a star from 0.075 times the mass of the Sun on.
+
+A picture is made of the scene at step 0, in the full look where the computer can draw it:
+one in a frame, when it is first in sight, and again when its file or its size has changed
+(`gallery.hpp`).
+
 ### The Scenes drawer
 
 - List the shipped `*.scn` and `*.mscene` files, in file-name order,
   grouped by domain in the order gravity, particles, rigid bodies, springs,
   charges, cars. Files that do not parse have no domain and come last.
 - Show the file name as a person reads it: `title()` in the run layer makes
-  "Box stack" of `box_stack.scn`. Beside it stands its kind, and under it the start of its
-  description. Under the list the chosen one is told in full.
+  "Box stack" of `box_stack.scn`. Before it stands a picture of how it begins, and under it
+  its kind. Under the list the chosen one is described.
 - Use the first comment paragraph of the file as a short description, without a
   leading `MalloySim scenario:`, or of a scene file's notes. The 3D templates say there, in
   plain words, what happens and what to watch.
@@ -301,8 +332,9 @@ The viewer has no install rule: the package (#82) holds the libraries only.
   file name, all from the parsed file. Search matches names, file names and descriptions.
 - One entry is always chosen: the first on show until the user picks another.
   Enter in the search field opens it, and so does a double click.
-- Hide 2D templates by default. **Also list 2D scenes** lists them, marked "2D", with a
-  line that says they run in the terminal app. **Open this scene** is disabled for them.
+- One kind alone: **All**, **Space**, **Solids**, **Springs**, **Charges**, **Gas**,
+  **Road** and **2D**. All leaves out the 2D ones. Those run in the terminal app, a line
+  says so, and **Open this scene** is disabled for them.
 - A template that fails to parse stays at the end of the list, marked "Error", with its
   message under the list.
 - List only the shipped templates automatically. Parse each one with the
@@ -339,7 +371,7 @@ Deriving descriptions from comments changes no file format.
    each. Then **Save first** is there too. Cancel is the
    default focus. The run waits for the answer.
 6. On success, replace the session, clear trails and plots, clear the
-   selection, close the drawers, fit the camera, set the speed to 1, and hold at tick 0,
+   selection, close the drawers, fit the camera, set the usual speed (section 5), and hold at tick 0,
    paused, or at the step where a scene file was saved. Move focus to **Play**. A road begins
    with its first car selected and followed.
 
@@ -382,7 +414,7 @@ the last bit.
 
 ### First run and command line
 
-- With no argument, the interactive GUI opens on the Scenes drawer.
+- With no argument, the interactive GUI opens on the start screen.
 - With a path, load that file into the same window. Preserve the current
   command-line behavior: the run starts immediately unless `--paused` is
   given. A scene opened later in the window waits for **Play**. The window prints no report
@@ -462,7 +494,7 @@ The buttons and keys of the interface drive it.
 | **Start** | Goes back to step 0 and stays paused. It takes no change back: playing again makes them again at the same steps. Keeps the camera, the selection and the speed. |
 | **Timeline** | Goes to the step that is pressed or dragged to, back or ahead, or by the arrow keys on it. A run that was playing plays on from there. Ahead of what was reached the steps are worked out on the way, as many in each frame as there is time for. |
 | **Undo, Redo** | Undo takes the last change out of the run and goes to just before it. When the clock stands before that change already, it stays there. Redo makes it again and goes to just after it. A run that was playing plays on from there. One list for the scene, whichever tab is open. Going back to an old change can take a while, as going to a step does. A name moves nothing. |
-| **Speed** | Multiplies the number of steps per wall-clock second: **Slower** and **Faster** go by factors of 2 from 1/64 to 64. It reads as the scene's time for each second of waiting, "1/4 T a second". At either end the button that goes further is disabled. Tooltip: "Changes how fast it is shown. The step size stays the same." |
+| **Speed** | Multiplies the number of steps per wall-clock second: **Slower** and **Faster** go by factors of 2 from 1/64 to 64. It reads as the scene's time for each second of waiting, "1/4 T a second". In a scene with units whose steps are long, the usual speed is a round number of minutes, hours or days that up to sixty steps take, "10 days a second", and the time above the step reads "3 y 109 d" (`format_clock()`; a year is 365.25 days). At either end the button that goes further is disabled. Tooltip: "Changes how fast it is shown. The step size stays the same." |
 
 **Going back.** The scene keeps copies of its state as it runs (ADR 0022). Going back takes
 the nearest one at or before the step and steps on from it, so the state is the one that
@@ -1113,12 +1145,13 @@ The **Help** dialog lists these keys.
 | Ctrl+O | Open file | Pauses the run. |
 | Ctrl+S | Save | Into the scene's own file, or a new one when it has none. |
 | Ctrl+Shift+S | Save as a new file | |
+| Ctrl+N | New scene | The start screen. The run is paused behind it. |
 | Ctrl+T | Scenes | The run goes on. |
 | F1 | Open help | The run goes on. |
 | F6 / Shift+F6 | Move focus to the next / previous part of the window | |
 | Tab / Shift+Tab | Move focus to the next / previous control | |
 | Enter | Activate the focused control | In the list of scenes and its search field, opens the chosen one. |
-| Esc | Close one thing at a time: a dialog or menu, then a card, then Scenes, then the shelf, then the list of things, then the tool. Otherwise clear the selection | It does not quit. Quit with the window close button or Ctrl+Q. |
+| Esc | Close one thing at a time: a dialog or menu, then a card, then Scenes, then the start screen over a run, then the shelf, then the list of things, then the tool. Otherwise clear the selection | It does not quit. Quit with the window close button or Ctrl+Q. |
 | Ctrl+Q | Quit | Works in a dialog and in a text field too. Asks when something is not saved. |
 | Ctrl+= / Ctrl+- | Increase / decrease UI scale | |
 | Ctrl+0 | Size of everything back to 100 percent | |
@@ -1207,9 +1240,9 @@ itself. The looks of the world are in `docs/12`, section 11.
 
 | State | What the user sees | Available actions |
 |---|---|---|
-| Empty | The Scenes drawer is open, and beside it "Choose a scene to begin." The run controls are disabled. | Choose a scene, open a file, open help, quit. |
+| Empty | The start screen (section 4). There is no bar and nothing to play. | Begin a new scene, choose a scene, open a file, open help, quit. |
 | No templates found | "No scenes were found in <path>. Open a file instead." | Open a file. |
-| No search results | "No scene matches "<search>"." | Clear search. |
+| No search results | "No scene matches "<search>"." or "There is none of this kind." | Show all. |
 | Loading | Nothing. A load is synchronous, so the window stands still until it ends. | None. |
 | Empty file | Error: "The file defines nothing to simulate (no bodies, particles, charges or springs)." | Choose another file, dismiss. |
 | Load error | The Scenes drawer shows the file name and the parser's message as given, including its line number. The previous run is unchanged. Offers **Copy error**. | **Try again**, choose another file, **Dismiss**. |
@@ -1452,7 +1485,7 @@ the window.
 
 | Gap | Needed for | Related | State |
 |---|---|---|---|
-| Launching without a file | First run | #81 | Closed: the Scenes drawer opens |
+| Launching without a file | First run | #81 | Closed: the start screen (`gui_start.cpp`, `scene/starts.hpp`) |
 | Switching scenes in one window | Scenes | #81 | Closed: one session per scene (`program.cpp`) |
 | Going back to an earlier step | Timeline | ADR 0022 | Closed: `scene::Timeline`, driven by the timeline over the bar |
 | Changing the things and the settings of the running scene, Undo and Redo | World | ADR 0020, 0022 | Closed: every change goes through `scene::Timeline` |

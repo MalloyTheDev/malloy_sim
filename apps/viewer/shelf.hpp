@@ -27,7 +27,8 @@ struct Sample
     malloy::scene::Timeline run;
     StillLook look;
 };
-std::optional<Sample> sample_of(malloy::scenario::ScenarioType type, const std::string& id);
+std::optional<Sample> sample_of(malloy::scenario::ScenarioType type,
+                                malloy::scenario::Units units, const std::string& id);
 
 // What a body made from it looks like. A mass says nothing about that.
 std::optional<Surface> surface_of(const std::string& id);
@@ -46,6 +47,7 @@ public:
 
 private:
     std::optional<malloy::scenario::ScenarioType> type_;
+    malloy::scenario::Units units_{malloy::scenario::Units::None};
     std::vector<ShelfItem> items_;
     // Of every science that has been open, or 0 for one that could not be made.
     std::map<std::string, std::uint64_t> pictures_;

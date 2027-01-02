@@ -38,6 +38,12 @@ Detail Program::detail(Place place)
     return pace.detail();
 }
 
+Detail Program::still_detail(Place place) const
+{
+    return gui.look_choice() == LookChoice::Simple || !can_draw_world(place) ? Detail::Simple
+                                                                             : Detail::Full;
+}
+
 bool Program::next_frame()
 {
     if ((options.frames && frames >= *options.frames) ||
@@ -108,8 +114,8 @@ bool Program::carry_out(Actions& actions)
 
 namespace
 {
-// The window with nothing open: the scenes and the empty view, until the person has
-// chosen one or quits.
+// The window with nothing open: the start screen, until the person has chosen something or
+// quits.
 std::optional<Loaded> choose_scene(Program& program)
 {
     while (program.next_frame())
@@ -117,6 +123,7 @@ std::optional<Loaded> choose_scene(Program& program)
         Actions actions =
             program.gui.update(nullptr, program.rate.tick(wall_seconds()));
         const bool go_on = program.carry_out(actions);
+        program.gallery.draw_next([&program](Place place) { return program.still_detail(place); });
         present(Shot{CameraSetup{}, DrawList{}}, to_viewport(program.gui.view()),
                 background_color, true, nullptr);
         if (!go_on)
@@ -139,11 +146,8 @@ int run_interactive(Program& program)
     std::cout << "F1 in the window lists the keys.\n";
     std::optional<Loaded> next;
     bool play = false;
-    if (program.options.path.empty())
-    {
-        program.gui.open_scenes();
-    }
-    else
+    program.gui.show_pictures(&program.gallery);
+    if (!program.options.path.empty())
     {
         program.gui.request(program.options.path);
         next = program.gui.take_loaded();
@@ -151,6 +155,7 @@ int run_interactive(Program& program)
         if (const auto& problem = program.gui.picker().problem())
         {
             std::cerr << problem->title << ": " << problem->message << '\n';
+            play = false; // what is chosen in its place waits, as it does without a file
         }
     }
     while (true)
@@ -177,9 +182,14 @@ int run_interactive(Program& program)
             next.reset();
             continue;
         }
-        set_window_title("MalloySim - " + run::title(run::file_name(next->path)));
-        std::cout << "scene: " << next->path << '\n';
-        program.gui.run_replaced(next->start.scenario);
+        const std::string& called = next->start.file.record.start.name;
+        const bool fresh = next->path.empty();
+        const std::string name = !fresh           ? run::title(run::file_name(next->path))
+                                 : called.empty() ? std::string{new_scene}
+                                                  : called;
+        set_window_title("MalloySim - " + name);
+        std::cout << "scene: " << (fresh ? name : next->path) << '\n';
+        program.gui.run_replaced(next->start.scenario, fresh && called.empty());
         Session session{program.options, std::move(*next), std::move(*begun.run)};
         Ending ending = session.run_interactive(program, play);
         if (!ending.next)

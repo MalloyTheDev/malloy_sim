@@ -64,8 +64,6 @@ constexpr std::array heavenly{
              "falls in close and comes back."},
 };
 constexpr Real comet_speed = 0.5; // of a round path
-constexpr Real earth_distance = 149597870700.0; // m, the astronomical unit
-constexpr Real sun_mass = 1.988e30;             // kg
 
 struct Piece
 {
@@ -600,29 +598,43 @@ struct Maker
         }
     }
 
-    void space(const nbody::NBody3DWorld& world, const Heavenly& kind)
+    // What an entry of `heavenly` stands for in a scene without units.
+    Real share_of_heaviest(const Heavenly& kind) const
     {
-        const std::vector<nbody::Body3D>& bodies = world.bodies();
-        // The heaviest that the run began with, or the Sun, in kilograms.
-        Real heaviest{0};
+        Real heaviest{0}; // that the run began with
         for (const Thing& thing : run.start().things)
         {
             heaviest = std::max(heaviest, size_of(thing.object, "mass"));
         }
-        heaviest = heaviest > Real{0}       ? heaviest
-                   : units() == Units::SI ? sun_mass
-                                          : Real{1};
-        const Real mass = plain(heaviest * kind.share);
+        return plain((heaviest > Real{0} ? heaviest : Real{1}) * kind.share);
+    }
+
+    void space(const nbody::NBody3DWorld& world, std::string_view id)
+    {
+        const std::vector<nbody::Body3D>& bodies = world.bodies();
+        const nbody::RealBody& sun = nbody::real_bodies().front();
+        const nbody::RealBody& earth = *nbody::real_body("earth");
+        const nbody::RealBody* const real = units() == Units::SI ? nbody::real_body(id) : nullptr;
+        const auto kind = std::find_if(heavenly.begin(), heavenly.end(),
+                                       [id](const Heavenly& one) { return id == one.id; });
+        const Real mass = real != nullptr          ? real->mass
+                          : units() == Units::SI ? plain(sun.mass * kind->share)
+                                                 : share_of_heaviest(*kind);
+        const std::string name{real != nullptr ? real->name : std::string_view{kind->name}};
         Object body = blank(ObjectKind::Body3);
         set(body, "mass", {mass});
         if (bodies.empty())
         {
             set(body, "px", plain(spot.at));
-            add(std::move(body), kind.name);
+            add(std::move(body), name);
             return;
         }
         const std::size_t main = heaviest_of(bodies);
-        const bool moon = std::string_view{kind.id} == "moon";
+        const bool moon = id == "moon";
+        // A real one goes as far out as it is, when what it goes round is the real one too.
+        const auto stands_for = [&](std::size_t i, const nbody::RealBody& one) {
+            return units() == Units::SI && std::abs(bodies[i].mass - one.mass) < one.mass / 20;
+        };
         std::size_t center = main;
         Vec3 at = spot.at;
         if (spot.exact)
@@ -634,7 +646,9 @@ struct Maker
         {
             center = beside->index;
             const Real hill = hill_radius(bodies[center], bodies[main]);
-            at = free_round(bodies, center, axis_about(bodies, center), Real{0.2} * hill,
+            at = free_round(bodies, center, axis_about(bodies, center),
+                            real != nullptr && stands_for(center, earth) ? real->distance
+                                                                         : Real{0.2} * hill,
                             Real{0.5} * hill);
         }
         else
@@ -644,29 +658,34 @@ struct Maker
             // in the middle. Without units it is one of two thousand steps.
             const Real year = Real{2000} * worlds().dt() / (Real{2} * pi);
             const Real first = units() == Units::SI
-                                   ? earth_distance * std::cbrt(bodies[main].mass / sun_mass)
+                                   ? nbody::astronomical_unit *
+                                         std::cbrt(bodies[main].mass / sun.mass)
                                    : std::cbrt(world.nbody_settings().g * bodies[main].mass *
                                                year * year);
             const Real far = middle_of(
                 each(bodies, [&](const auto& b) { return math::distance(b.position, middle); }),
                 first);
             const Real away = plain(far > Real{0} ? far : Real{1});
+            const bool known = real != nullptr && !moon && real->distance > Real{0} &&
+                               stands_for(main, sun);
             at = free_round(bodies, main, axis_about(bodies, main),
-                            kind.share == Real{1} ? Real{3} * away : away,
+                            known                          ? real->distance
+                            : id == "star" || id == "sun" ? Real{3} * away
+                                                           : away,
                             std::numeric_limits<Real>::infinity());
         }
         const nbody::Body3D& round = bodies[center];
         const Vec3 speed = nbody::circular_velocity(round, mass, at, axis_about(bodies, center),
                                                     world.nbody_settings()) -
                            round.velocity;
-        const bool comet = std::string_view{kind.id} == "comet";
+        const bool comet = id == "comet";
         // Two that are about as heavy share the speed, so that what is in the middle of them
         // moves on as the one did. The push that takes is too small to matter for the rest.
-        const bool pair = kind.share == Real{1};
+        const bool pair = id == "star" || id == "sun";
         const Real part = pair ? round.mass / (round.mass + mass) : comet ? comet_speed : Real{1};
         set(body, "px", at);
         set(body, "vx", round.velocity + speed * part);
-        add(std::move(body), kind.name);
+        add(std::move(body), name);
         if (pair)
         {
             out.changes.emplace_back(Push{worlds().ids(EntityKind::Body)[center],
@@ -847,13 +866,13 @@ struct Maker
 };
 } // namespace
 
-std::vector<Ready> ready_things(const Worlds& worlds)
+std::vector<Ready> ready_things(const Timeline& run)
 {
     std::vector<Ready> out;
     const auto put = [&](const char* id, const char* name, const char* group, std::string note) {
         out.push_back({id, name, group, std::move(note)});
     };
-    switch (worlds.type())
+    switch (run.worlds().type())
     {
     case ScenarioType::Rigid3D:
         put("box", "Box", "Solids", "As wide as most things here. In a scene with units 1 m, and "
@@ -870,6 +889,29 @@ std::vector<Ready> ready_things(const Worlds& worlds)
         put("wall", "Wall", "Ground", "Upright, without an end, and beside everything here.");
         break;
     case ScenarioType::NBody3D:
+        if (run.start().units == Units::SI)
+        {
+            const auto real = [&](std::string_view id, const char* group, std::string note) {
+                const nbody::RealBody& one = *nbody::real_body(id);
+                out.push_back({std::string{one.id}, std::string{one.name}, group,
+                               std::move(note)});
+            };
+            for (const char* const planet : {"earth", "mercury", "venus", "mars", "jupiter",
+                                             "saturn", "uranus", "neptune"})
+            {
+                real(planet, "Planets",
+                     "With its real mass. Beside the Sun it goes as far out as it really is, if "
+                     "there is room, and on a round path, which the real one is not quite.");
+            }
+            real("sun", "Stars",
+                 "With its real mass. It and the heaviest body here then go round each other.");
+            real("moon", "Small bodies",
+                 "With its real mass. It goes round the selected body, and as far from the Earth "
+                 "as it really is if there is room.");
+            const Heavenly& comet = heavenly.back();
+            put(comet.id, comet.name, comet.group, comet.note);
+            break;
+        }
         for (const Heavenly& kind : heavenly)
         {
             put(kind.id, kind.name, kind.group, kind.note);
@@ -918,7 +960,7 @@ std::vector<Ready> ready_things(const Worlds& worlds)
 
 Making make_ready(Timeline& run, std::string_view id, const Spot& spot)
 {
-    const std::vector<Ready> known = ready_things(run.worlds());
+    const std::vector<Ready> known = ready_things(run);
     if (!math::is_finite(spot.at) ||
         std::none_of(known.begin(), known.end(), [&](const Ready& one) { return one.id == id; }))
     {
@@ -932,8 +974,7 @@ Making make_ready(Timeline& run, std::string_view id, const Spot& spot)
     }
     else if (const auto* const space = worlds.nbody())
     {
-        maker.space(*space, *std::find_if(heavenly.begin(), heavenly.end(),
-                                          [&](const Heavenly& kind) { return id == kind.id; }));
+        maker.space(*space, id);
     }
     else if (const auto* const gas = worlds.particles())
     {

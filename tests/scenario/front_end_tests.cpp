@@ -169,6 +169,44 @@ int test_changes()
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const double big = std::numeric_limits<double>::max();
     MALLOY_CHECK_EQ(format_number(-4.586254e-4, 4), std::string{"-4.586e-04"});
+
+    // Time as people say it.
+    using malloy::scenario::format_clock;
+    using malloy::scenario::format_span;
+    constexpr double hour = 3600.0;
+    constexpr double day = 24.0 * hour;
+    constexpr double year = 365.25 * day;
+    const auto span = [](double seconds, const char* text) {
+        return format_span(seconds) == text;
+    };
+    MALLOY_CHECK_TRUE(span(0.0, "0 s") && span(0.125, "0.125 s") && span(59.0, "59 s"));
+    MALLOY_CHECK_TRUE(span(59.99, "1 min") && span(90.0, "1.5 min") && span(hour, "1 hour"));
+    MALLOY_CHECK_TRUE(span(day, "1 day") && span(10 * day, "10 days"));
+    MALLOY_CHECK_TRUE(span(2.5 * day, "2.5 days") && span(640 * day, "1.75 years"));
+    MALLOY_CHECK_TRUE(span(year, "1 year") && span(1e9 * year, "1.00e+09 years"));
+    MALLOY_CHECK_TRUE(span(std::nan(""), "Non-finite s"));
+    const auto clock = [](double seconds, const char* text) {
+        return format_clock(seconds) == text;
+    };
+    MALLOY_CHECK_TRUE(clock(0.0, "0 s") && clock(59.5, "59.5 s") && clock(3599.0, "3599 s"));
+    MALLOY_CHECK_TRUE(clock(hour, "1 h 00 min") && clock(6 * hour + 300, "6 h 05 min"));
+    MALLOY_CHECK_TRUE(clock(day, "1 d 0 h") && clock(109 * day + 6 * hour, "109 d 6 h"));
+    MALLOY_CHECK_TRUE(clock(1e-9 * 24 * hour * 1e9 * (1 - 1e-15), "1 d 0 h"));
+    MALLOY_CHECK_TRUE(clock(365 * day, "365 d 0 h") && clock(366 * day, "1 y 0 d"));
+    MALLOY_CHECK_TRUE(clock(3 * year + 109 * day, "3 y 109 d"));
+    MALLOY_CHECK_TRUE(clock(year, "1 y 0 d") && clock(1.5 * year, "1 y 182 d"));
+    MALLOY_CHECK_TRUE(clock(year - hour, "365 d 5 h") && clock(2 * year - hour, "1 y 365 d"));
+    // An hour, a day and a year that a rounding error ends too early.
+    for (const double length : {hour, day, year})
+    {
+        for (const double many : {1.0, 2.0, 7.0})
+        {
+            MALLOY_CHECK_EQ(format_clock(many * length * (1 - 1e-12)), format_clock(many * length));
+        }
+    }
+    MALLOY_CHECK_TRUE(clock(1e5 * year, "100000 y 0 d"));
+    MALLOY_CHECK_TRUE(clock(1e7 * year, "1.00e+07 years"));
+    MALLOY_CHECK_TRUE(clock(-5.0, "-5 s") && clock(std::nan(""), "Non-finite s"));
     MALLOY_CHECK_EQ(format_number(1.05, 4), std::string{"1.05"});
     MALLOY_CHECK_EQ(format_number(15.2884, 4), std::string{"15.29"});
     MALLOY_CHECK_EQ(format_number(123456.0, 3), std::string{"123456"}); // no digit is made up

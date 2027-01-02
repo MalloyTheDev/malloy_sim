@@ -13,6 +13,7 @@
 #include <malloy/scenario/load.hpp>
 #include <malloy/scenario/templates.hpp>
 
+#include "gallery.hpp"
 #include "gui_parts.hpp"
 #include "gui_widgets.hpp"
 #include "palette.hpp"
@@ -158,6 +159,26 @@ std::string grouped(std::uint64_t count)
     return s;
 }
 
+const char* kind_word(run_layer::Domain domain)
+{
+    switch (domain)
+    {
+    case run_layer::Domain::Gravity:
+        return "Space";
+    case run_layer::Domain::Particles:
+        return "Gas";
+    case run_layer::Domain::Rigid:
+        return "Solids";
+    case run_layer::Domain::Springs:
+        return "Springs";
+    case run_layer::Domain::Charges:
+        return "Charges";
+    case run_layer::Domain::Cars:
+        return "Road";
+    }
+    return "";
+}
+
 float bar_end_width(const Layout& layout)
 {
     const float buttons = layout.tiny ? 1.0F : 4.0F;
@@ -185,6 +206,7 @@ void Interface::left_drawer(Actions& actions)
         reveal_choice_ = true;
     }
     empty_search_ = empty_search_ || (ImGui::IsItemActive() && search.empty());
+    scene_kinds();
 
     // Below the list: what the chosen scene is, or why a file was not opened, and then
     // the buttons. A low window keeps the buttons, and the reason, and gives up the rest.
@@ -192,9 +214,7 @@ void Interface::left_drawer(Actions& actions)
     const float room = ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeight() - px(20.0F);
     const float least = px(100.0F); // of the list
     const bool refused = picker_.problem().has_value();
-    const float toggle = px(28.0F) + px(6.0F);
-    const bool has_toggle = room - toggle >= (refused ? px(150.0F) : 0.0F) + least;
-    const float rest = std::max(room - (has_toggle ? toggle : 0.0F), 0.0F);
+    const float rest = std::max(room, 0.0F);
     float about = refused ? std::min(px(150.0F), rest)
                           : std::clamp(rest - least, 0.0F, 7.0F * line);
     about = about < 2.0F * line ? 0.0F : about;
@@ -223,10 +243,14 @@ void Interface::left_drawer(Actions& actions)
         }
         else
         {
-            widgets::wrapped("No scene matches \"" + picker_.search() + "\".", palette::text);
-            if (widgets::button("Clear search"))
+            widgets::wrapped(picker_.search().empty()
+                                 ? std::string{"There is none of this kind."}
+                                 : "No scene matches \"" + picker_.search() + "\".",
+                             palette::text);
+            if (widgets::button("Show all"))
             {
                 picker_.set_search({});
+                picker_.set_kind({});
             }
         }
         ImGui::EndChild();
@@ -248,15 +272,23 @@ void Interface::left_drawer(Actions& actions)
                 const run_layer::TemplateInfo& info = picker_.templates()[*row.entry];
                 const std::string kind =
                     !info.error.empty() ? std::string{"Error"}
-                                        : std::string{run_layer::domain_name(
-                                              run_layer::domain_of(info.type))} +
+                                        : std::string{kind_word(run_layer::domain_of(info.type))} +
                                               (row.detail.empty() ? "" : ", " + row.detail);
-                return widgets::ListItem{
-                    row.text,
-                    info.description.empty() ? info.file_name : info.description,
-                    false, kind};
+                // What it shows is under the list for the chosen one.
+                widgets::ListItem item;
+                item.text = row.text;
+                item.detail = kind;
+                if (gallery_ != nullptr && info.error.empty() &&
+                    run_layer::fits_a_scene(info.type))
+                {
+                    item.picture = gallery_->of_file(
+                        info.path,
+                        static_cast<int>(std::lround(px(widgets::scene_picture_width))),
+                        static_cast<int>(std::lround(px(widgets::scene_picture_height))));
+                }
+                return item;
             },
-            state, widgets::high_row);
+            state, widgets::picture_row);
         reveal_choice_ = false;
         if (picked.chosen)
         {
@@ -282,13 +314,6 @@ void Interface::left_drawer(Actions& actions)
         widgets::end_text_area();
     }
 
-    bool show_2d = picker_.show_2d();
-    if (has_toggle &&
-        widgets::toggle("Also list 2D scenes", show_2d, "They run in the terminal app"))
-    {
-        picker_.set_show_2d(show_2d);
-        reveal_choice_ = true;
-    }
     const std::string refusal = picker_.refusal();
     if (widgets::button("Open this scene", refusal.empty(), widgets::ButtonKind::Primary) || open)
     {
@@ -306,6 +331,38 @@ void Interface::left_drawer(Actions& actions)
     widgets::tip("A scene or a scenario (Ctrl+O)");
     note_focus(Part::Left);
     ImGui::EndChild();
+}
+
+// One kind of scene alone, in rows of as many as fit.
+void Interface::scene_kinds()
+{
+    using run_layer::Domain;
+    const auto all = [] {
+        std::vector<std::pair<const char*, Picker::Kind>> out{{"All", {}}};
+        for (const Domain domain : {Domain::Gravity, Domain::Rigid, Domain::Springs,
+                                    Domain::Charges, Domain::Particles, Domain::Cars})
+        {
+            out.push_back({kind_word(domain), {domain, false}});
+        }
+        out.push_back({"2D", {std::nullopt, true}});
+        return out;
+    }();
+    ImGui::Dummy(ImVec2(0.0F, px(1.0F)));
+    widgets::Flow flow(px(widgets::chip_height), 0.0F);
+    for (const auto& [name, kind] : all)
+    {
+        flow.next(widgets::chip_width(name));
+        if (widgets::chip(name, picker_.kind() == kind))
+        {
+            picker_.set_kind(kind);
+            reveal_choice_ = true;
+        }
+        if (kind.flat)
+        {
+            widgets::tip("They run in the terminal app");
+        }
+    }
+    ImGui::Dummy(ImVec2(0.0F, 0.0F));
 }
 
 void Interface::scene_details()
@@ -881,7 +938,11 @@ Interface::RowEdit Interface::numbers_row(const Numbers& n, int index, Actions& 
         y = below;
     }
     const float lowest = ImGui::GetItemRectMax().y;
-    const std::size_t columns = alone ? 1 : (count == 3 && width >= px(220.0F)) ? 3 : 2;
+    // Large numbers are written with an exponent, which three in a row leave no room for.
+    const bool long_ones = std::any_of(n.values.begin(), n.values.end(),
+                                       [](double v) { return std::abs(v) >= 1e6; });
+    const std::size_t columns =
+        alone ? 1 : (count == 3 && width >= px(220.0F) && !long_ones) ? 3 : 2;
     const float cell = alone ? wide
                              : (width - gap * static_cast<float>(columns - 1)) /
                                    static_cast<float>(columns);

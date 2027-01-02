@@ -651,7 +651,10 @@ bool chip(const char* label, bool chosen)
 {
     const float gap = px(4.0F);
     const ImVec2 size(chip_width(label) - gap, px(chip_height));
+    // The Tab key stops at the chosen one, and the arrow keys go on to the others.
+    ImGui::PushItemFlag(ImGuiItemFlags_NoTabStop, !chosen);
     const Pressed p = press_area(label, size, true);
+    ImGui::PopItemFlag();
     ImDrawList& list = *ImGui::GetWindowDrawList();
     const float round = size.y * 0.5F;
     if (chosen || p.lit)
@@ -719,6 +722,90 @@ bool tile(const Tile& t)
         }
         y += line;
     }
+    return p.clicked;
+}
+
+namespace
+{
+// A picture, or the place for one that is not there yet.
+void picture_at(ImDrawList& list, std::uint64_t picture, const ImVec2& from, const ImVec2& to,
+                float round)
+{
+    if (picture != 0)
+    {
+        list.AddImageRounded(static_cast<ImTextureID>(picture), from, to, ImVec2(0.0F, 0.0F),
+                             ImVec2(1.0F, 1.0F), IM_COL32_WHITE, round);
+        return;
+    }
+    list.AddRectFilled(from, to, color(palette::control), round);
+}
+
+// The word on what is not there yet.
+void planned_mark(ImDrawList& list, const ImVec2& at)
+{
+    const float wide = text_width("planned", small_size, Weight::Medium) + px(18.0F);
+    const float high = px(26.0F);
+    list.AddRectFilled(at, ImVec2(at.x + wide, at.y + high), color(palette::panel), px(5.0F));
+    words_on_item(at.x + px(9.0F), at.y + high * 0.5F, "planned", small_size, palette::warning,
+                  Weight::Medium);
+}
+} // namespace
+
+bool world_tile(const WorldTile& t)
+{
+    const ImVec2 size(t.size.x, t.size.y + px(world_tile_words));
+    const Pressed p = press_area(t.name, size, !t.planned);
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    const ImVec2 to(p.to.x, p.from.y + t.size.y);
+    const float round = px(8.0F);
+    picture_at(list, t.picture, p.from, to, round);
+    if (t.planned)
+    {
+        const float mark = std::min(px(56.0F), t.size.y * 0.5F);
+        draw_icon(list, t.icon,
+                  ImVec2((p.from.x + to.x - mark) * 0.5F, (p.from.y + to.y - mark) * 0.5F), mark,
+                  color(palette::edge));
+        planned_mark(list, ImVec2(p.from.x + px(9.0F), p.from.y + px(9.0F)));
+    }
+    list.AddRect(p.from, to, color(t.chosen || p.lit ? palette::focus : palette::line), round,
+                 ImDrawFlags_None, px(t.chosen ? 2.5F : 1.25F));
+
+    const float icon = px(18.0F);
+    const float middle = to.y + px(18.0F);
+    draw_icon(list, t.icon, ImVec2(p.from.x + px(4.0F), middle - icon * 0.5F), icon,
+              color(t.planned ? palette::disabled : palette::text));
+    const float x = p.from.x + px(32.0F);
+    const float room = p.to.x - x;
+    words_on_item(x, middle, elided(t.name, room, group_size, Weight::SemiBold), group_size,
+                  t.planned ? palette::secondary : palette::text, Weight::SemiBold);
+    words_on_item(x, middle + px(21.0F), elided(t.note, room, small_size), small_size,
+                  palette::secondary);
+    return p.clicked;
+}
+
+bool scene_row(const SceneRow& row)
+{
+    const float pad = px(4.0F);
+    const ImVec2 picture(px(scene_picture_width), px(scene_picture_height));
+    const ImVec2 size(std::max(ImGui::GetContentRegionAvail().x, picture.x + 2.0F * pad),
+                      picture.y + 2.0F * pad);
+    const Pressed p = press_area(row.name, size, true);
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    if (p.lit)
+    {
+        list.AddRectFilled(p.from, p.to, color(palette::hovered), px(8.0F));
+    }
+    const ImVec2 from(p.from.x + pad, p.from.y + pad);
+    const ImVec2 to(from.x + picture.x, from.y + picture.y);
+    picture_at(list, row.picture, from, to, px(6.0F));
+    list.AddRect(from, to, color(palette::line), px(6.0F), ImDrawFlags_None, px(1.25F));
+    const float x = to.x + px(12.0F);
+    const float room = p.to.x - x;
+    const float middle = (from.y + to.y) * 0.5F;
+    words_on_item(x, middle - px(10.0F), elided(row.name, room, text_size, Weight::SemiBold),
+                  text_size, palette::text, Weight::SemiBold);
+    words_on_item(x, middle + px(11.0F), elided(row.note, room, small_size), small_size,
+                  palette::secondary);
     return p.clicked;
 }
 
@@ -1275,7 +1362,9 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
     ImDrawList& list = *ImGui::GetWindowDrawList();
     const auto first = static_cast<std::size_t>(std::max(scroll / row, 0.0F));
     const bool high = height_of_row > row_height;
-    const float baseline = high ? px(6.0F) : (row - ImGui::GetTextLineHeight()) * 0.5F;
+    const bool pictured = height_of_row >= picture_row;
+    const float baseline = high ? (row - px(38.0F)) * 0.5F
+                                : (row - ImGui::GetTextLineHeight()) * 0.5F;
     for (std::size_t r = first; r < rows; ++r)
     {
         const float y = corner.y + row * static_cast<float>(r) - scroll;
@@ -1306,6 +1395,14 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
             list.AddRect(from, to, color(palette::focus), px(6.0F), ImDrawFlags_None, px(1.25F));
         }
         x += high ? px(4.0F) : px(12.0F);
+        if (pictured)
+        {
+            const ImVec2 at(from.x + px(6.0F), y + (row - px(scene_picture_height)) * 0.5F);
+            picture_at(list, item.picture, at,
+                       ImVec2(at.x + px(scene_picture_width), at.y + px(scene_picture_height)),
+                       px(6.0F));
+            x = at.x + px(scene_picture_width) + px(10.0F);
+        }
         float end = to.x - px(10.0F);
         if (!item.right.empty())
         {

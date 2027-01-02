@@ -78,7 +78,7 @@ Not responsible for polymorphic simulation interfaces, generic world base classe
 
 ## `malloy_nbody`
 
-Responsible for `Body2D`, `NBodySettings`, `NBodyWorld`, pairwise gravity, softening, a second-order symmetric step (docs/04), deterministic update order, N-body-specific validation, the speed of a round path (`orbit.hpp`), and the system diagnostics (energy, momentum, angular momentum). Since M19 it also owns `Body3D` and `NBody3DWorld`, the same physics in three dimensions with the same `NBodySettings`: the dimension is not a domain (ADR 0009).
+Responsible for `Body2D`, `NBodySettings`, `NBodyWorld`, pairwise gravity, softening, a second-order symmetric step (docs/04), deterministic update order, N-body-specific validation, the speed of a round path (`orbit.hpp`), the masses and distances of the Sun, its planets and the Moon with their sources (`real_bodies.hpp`), and the system diagnostics (energy, momentum, angular momentum). Since M19 it also owns `Body3D` and `NBody3DWorld`, the same physics in three dimensions with the same `NBodySettings`: the dimension is not a domain (ADR 0009).
 
 Not responsible for printing, rendering, app loop policy, config files, input, or GUI.
 
@@ -109,13 +109,14 @@ Not responsible for layout, colour, input, or which object is selected.
 
 ## `malloy_scene`
 
-Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types, or cars on a road), objects with lasting numbers and names, and units (ADR 0016); the six changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In six files, each over the one before:
+Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types, or cars on a road), objects with lasting numbers and names, and units (ADR 0016); the six changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In seven files:
 
 - `scene.hpp`: `Scene`, `Science`, `Thing`, the lasting number (`Id`), where a scene starts (blank, or from a draft), why it cannot run (`problems()`) and what is probably a mistake (`warnings()`), and the constants of nature. `to_draft()` is how a scene is checked and how it is saved as a `.scn` file.
 - `change.hpp`: add, remove, set a field, set a name, set a setting, push. Plain values that can be listed, compared and saved.
 - `worlds.hpp`: `Worlds`, a struct of concrete worlds of which one is there. It keeps which object sits at which index, steps by a function written by hand, and `apply()` is the one function that alters a run.
 - `timeline.hpp`: `Timeline`, the record of a run. Every change of a run goes through it: `change()`, `add()`, `remove()`, `undo()`, `redo()`, and `go_to()` to rewind.
 - `ready.hpp`: ready-made things, each as the changes that put it into a run: what there is for a science, how large and heavy it is, and where it goes. A new body in space gets the speed of a round path.
+- `starts.hpp`: what a new scene can begin with, in SI: the Sun with its real planets, a tower and a ball, a gas, a car on a road, or next to nothing. Each is an ordinary scene.
 - `file.hpp`: the scene file (`docs/14_SCENE_FILE.md`), read with limits and written so that every number comes back, and the checks a file can hold.
 
 A front end keeps an `Id` and asks for the rest. It never holds an index, and never changes what `Timeline::worlds()` shows it.
@@ -135,6 +136,7 @@ Since #81 it has a GUI, in parts that each know as little as they can:
 - **The run** (`playback.hpp`). `viewer::Playback` owns one `scene::Timeline`, the pacer, the trails and the plot samples, and offers play, pause, one step, going to a step, speed, changing the run, undo and redo. It keeps the runs whose later changes were dropped. It reads the worlds and changes them only through the timeline.
 - **Hands** (`hands.hpp`). What a drag on a handle comes to: shown in a copy of the worlds while it is held, and one change when it is let go. The way ahead is `scene::Forecast`, which steps a copy.
 - **The shelf** (`shelf.hpp`, `stills.hpp`). What can be added to the open scene, from `scene/ready.hpp`, and a picture of each, drawn by the window before a frame (`make_still()`).
+- **Pictures of scenes** (`gallery.hpp`, `stills.hpp`). How a file, or a new scene, looks as it begins, made one in a frame when it is first asked for.
 - **Sessions** (`session.hpp`, `program.cpp`). A `Session` runs one scene in the window. The interface keeps the selection, as an Id and never an index.
 - **Without a window** (`headless.hpp`). The scenario's own world, built by the switch over the type in `program.cpp`.
 - **The interface** (`gui*.cpp`), with Dear ImGui. It reads the run and returns what the user asked for. It is handed nothing that it could change.

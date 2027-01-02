@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <string>
 
+#include <malloy/scenario/load.hpp>
+
 #include "layout.hpp"
 #include "palette.hpp"
 #include "stage.hpp"
@@ -40,6 +42,9 @@ inline constexpr std::array<NamedAngle, 4> named_angles{
 
 // A count with a comma between thousands: "12,000".
 std::string grouped(std::uint64_t count);
+
+// The word for the scenes of a science, where there is room for one: "Space".
+const char* kind_word(malloy::scenario::Domain domain);
 
 // How much of the bar its right end takes, in window pixels.
 float bar_end_width(const Layout& layout);

@@ -70,10 +70,11 @@ const char* state_text(RunState state);
 // A reason as the library has it, with a capital at its start.
 std::string sentence(std::string reason);
 
-// Playback speeds are powers of two, from 1/64 to 64: units of time of the scene for
-// each second of waiting.
+// Playback speeds are powers of two, from 1/64 to 64 times the usual one. That is one unit of
+// time of the scene for each second of waiting. In a scene with units whose steps are long it
+// is as many minutes, hours or days as up to sixty steps take.
 inline constexpr int max_speed_exponent = 6;
-std::string speed_text(int exponent); // "1/4", "2"
+double usual_speed(double dt, malloy::scenario::Units units);
 
 class Playback
 {
@@ -104,6 +105,7 @@ public:
     // are taken by advance(), as many as there is time for.
     void go_to(std::uint64_t tick, double now);
     void set_speed_exponent(int exponent, double now);
+    void set_speed(double speed, double now); // the nearest to it that there is
 
     // --- Changing (ADR 0022) ---
 
@@ -181,6 +183,11 @@ public:
     malloy::math::Real dt() const { return worlds().dt(); }
     malloy::math::Real time_at(std::uint64_t tick) const;
     int speed_exponent() const { return speed_exponent_; }
+    double speed() const; // time of the scene for each second of waiting
+    std::string speed_text() const; // "1/4 s", "2 T", "10 days"
+    // The time in words, where seconds would say little: "3 y 109 d". Empty elsewhere.
+    std::string clock_text() const;
+    std::string clock_text(std::uint64_t tick) const;
     std::optional<std::uint64_t> stop() const { return stop_; }
     std::optional<std::uint64_t> going_to() const { return target_; }
     std::string unit(const malloy::scenario::Dimension& dimension) const;
@@ -239,6 +246,7 @@ private:
     From scenario_;
     std::optional<std::uint64_t> limit_; // the last step that was asked for, if any was
     std::optional<std::uint64_t> stop_;
+    double usual_speed_{1.0};
     malloy::view3d::Pacer pacer_;
     int speed_exponent_{0};
     std::optional<std::uint64_t> target_;

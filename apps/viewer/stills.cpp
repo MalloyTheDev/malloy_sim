@@ -20,9 +20,10 @@ Place place_of(const malloy::scene::Worlds& worlds)
                                       : Place::Workshop;
 }
 
-std::uint64_t Stills::draw(const malloy::scene::Worlds& worlds, const StillLook& look, int width,
+std::uint64_t Stills::draw(const malloy::scene::Timeline& run, const StillLook& look, int width,
                            int height, Detail detail)
 {
+    const malloy::scene::Worlds& worlds = run.worlds();
     const Place place = place_of(worlds);
     const ViewSize size{static_cast<double>(width), static_cast<double>(height), 1.0};
     const std::vector<malloy::scene::Id>& bodies = worlds.ids(EntityKind::Body);
@@ -43,6 +44,7 @@ std::uint64_t Stills::draw(const malloy::scene::Worlds& worlds, const StillLook&
     choices.place = place;
     choices.bounds = stage.bounds();
     choices.ids = bodies;
+    choices.units = run.start().units;
     if (look.surface)
     {
         choices.surfaces.assign(bodies.size(), *look.surface);
@@ -50,7 +52,10 @@ std::uint64_t Stills::draw(const malloy::scene::Worlds& worlds, const StillLook&
     if (const auto* const cars = worlds.cars())
     {
         choices.cars = cars;
-        choices.turns.assign(bodies.size(), look.paint);
+        for (std::size_t i = 0; i < bodies.size(); ++i)
+        {
+            choices.turns.push_back(look.paint.value_or(i));
+        }
         landscape_.round(*cars, seen.camera);
         view3d::Vec3& eye = seen.camera.position;
         eye.z = std::max(eye.z, landscape_.height(*cars, eye.x, eye.y) + 0.9); // over the ground

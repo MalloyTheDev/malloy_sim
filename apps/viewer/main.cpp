@@ -13,7 +13,7 @@
 //   malloy_viewer [scenario.scn | scene.mscene] [--paused] [--stop-at N]
 //                 [--frames N] [--frame-time S] [--headless | --self-test]
 //
-//   no file        start with the list of scenes
+//   no file        start with the start screen
 //   --headless     no window and no OpenGL, for a scenario file: the same loop on
 //                  a synthetic clock of --frame-time seconds a frame (default
 //                  1/60), printing the report line at every report step, then

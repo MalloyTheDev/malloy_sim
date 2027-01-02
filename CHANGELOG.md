@@ -156,6 +156,21 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **A start screen** (#81, ADR 0016, ADR 0022), the last part of the fourth piece of the
+  approved screens (`docs/11`, section 4).
+  - **The kinds of world.** The window opens on Space, Workshop, Empty and Road, each with a
+    picture of what it begins with, and eleven beginnings between them. What is planned says
+    so and cannot be chosen. New scene, in the menu or with Ctrl+N, brings it up over a run.
+  - **The real Sun and planets.** `malloy/nbody/real_bodies.hpp` has the masses and distances
+    of the Sun, its eight planets and the Moon, from JPL's tables. Their years come out as the
+    real ones in a test. In a scene with units the shelf adds these in place of made-up worlds.
+  - **Time in words.** A scene with long steps runs at so many hours or days a second, and its
+    clock reads "3 y 109 d" (`format_clock()`, `format_span()`).
+  - **Pictures in the list of scenes**, and one kind of scene at a time in place of the switch
+    for 2D scenes.
+  - What a scene begins with is in `malloy_scene` (`starts.hpp`) and not in the window. No
+    run of a file changes.
+
 - **Adding things to the running scene** (#81, ADR 0020, ADR 0022), the second part of the
   fourth piece of the approved screens (`docs/11`, section 7.5).
   - **The shelf.** Add, the blue button in the bar, or Shift+A, shows what there is for the

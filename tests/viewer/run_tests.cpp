@@ -18,6 +18,7 @@
 #include <malloy/scenario/load.hpp>
 #include <malloy/scenario/quantity.hpp>
 #include <malloy/scenario/run.hpp>
+#include <malloy/scene/starts.hpp>
 
 #include "hands.hpp"
 #include "headless.hpp"
@@ -478,9 +479,66 @@ int test_limits()
     MALLOY_CHECK_EQ(slow.speed_exponent(), 6);
     slow.set_speed_exponent(-99, 0.2);
     MALLOY_CHECK_EQ(slow.speed_exponent(), -6);
-    MALLOY_CHECK_EQ(viewer::speed_text(0), std::string{"1"});
-    MALLOY_CHECK_EQ(viewer::speed_text(6), std::string{"64"});
-    MALLOY_CHECK_EQ(viewer::speed_text(-2), std::string{"1/4"});
+    slow.set_speed_exponent(0, 0.2);
+    MALLOY_CHECK_EQ(slow.speed_text(), std::string{"1 T"});
+    slow.set_speed_exponent(6, 0.2);
+    MALLOY_CHECK_EQ(slow.speed_text(), std::string{"64 T"});
+    slow.set_speed_exponent(-2, 0.2);
+    MALLOY_CHECK_EQ(slow.speed_text(), std::string{"1/4 T"});
+    MALLOY_CHECK_TRUE(slow.clock_text().empty());
+
+    // With units, long steps are shown at so many minutes, hours or days a second, and the
+    // time in words. Short ones, and those without units, at one.
+    using malloy::scenario::Units;
+    MALLOY_CHECK_EQ(viewer::usual_speed(0.01, Units::SI), 1.0);
+    MALLOY_CHECK_EQ(viewer::usual_speed(21600.0, Units::None), 1.0);
+    MALLOY_CHECK_EQ(viewer::usual_speed(0.2, Units::SI), 10.0);
+    MALLOY_CHECK_EQ(viewer::usual_speed(3600.0, Units::SI), 86400.0);
+    MALLOY_CHECK_EQ(viewer::usual_speed(21600.0, Units::SI), 864000.0);
+    MALLOY_CHECK_EQ(viewer::usual_speed(1e300, Units::SI), 8.64e7);
+    malloy::scene::SceneFile sky;
+    sky.record.start = *malloy::scene::begin_with("inner_planets");
+    Playback years = std::move(*Playback::begin(*viewer::start_of(sky), std::nullopt, 0.0).run);
+    MALLOY_CHECK_EQ(years.speed(), 864000.0);
+    MALLOY_CHECK_EQ(years.speed_text(), std::string{"10 days"});
+    years.play(0.0);
+    for (int i = 1; i <= 10; ++i) // forty steps of six hours
+    {
+        years.advance(0.1 * i + 0.0001, std::nullopt);
+    }
+    MALLOY_CHECK_EQ(years.tick(), std::uint64_t{40});
+    MALLOY_CHECK_EQ(years.clock_text(), std::string{"10 d 0 h"});
+    years.set_speed_exponent(-3, 6.0);
+    MALLOY_CHECK_EQ(years.speed_text(), std::string{"1.25 days"});
+    years.advance(6.2001, std::nullopt); // and two
+    years.advance(6.4001, std::nullopt);
+    MALLOY_CHECK_EQ(years.tick(), std::uint64_t{42});
+
+    // Steps half as long have another usual speed, and the run is shown about as fast.
+    malloy::scenario::Scenario finer = years.scenario();
+    finer.simulation.dt /= 2;
+    Playback halved = std::move(*years.again(finer, std::nullopt, 7.0).run);
+    halved.set_speed(864000.0, 7.0);
+    MALLOY_CHECK_EQ(halved.speed_text(), std::string{"8 days"});
+    halved.set_speed(1e300, 7.0);
+    MALLOY_CHECK_EQ(halved.speed_exponent(), 6);
+    // So is a kept copy whose steps are longer.
+    const auto take_away = [&years](std::size_t which) {
+        const malloy::scene::Id id =
+            years.worlds().ids(malloy::scenario::EntityKind::Body).at(which);
+        return years.change({malloy::scene::Remove{id}}, "");
+    };
+    MALLOY_CHECK_TRUE(take_away(4).empty());
+    years.go_to(0, 7.0);
+    MALLOY_CHECK_TRUE(take_away(3).empty());
+    MALLOY_CHECK_EQ(years.copies().size(), std::size_t{1});
+    finer.simulation.dt = 600.0;
+    Playback short_steps = std::move(*years.again(finer, std::nullopt, 8.0).run);
+    short_steps.set_speed(864000.0, 8.0);
+    short_steps.open_copy(0, 8.0);
+    MALLOY_CHECK_EQ(short_steps.dt(), 21600.0);
+    MALLOY_CHECK_EQ(short_steps.speed_text(), std::string{"10 days"});
+
     Playback fast = begun(s);
     fast.set_speed_exponent(3, 0.0);
     fast.play(0.0);

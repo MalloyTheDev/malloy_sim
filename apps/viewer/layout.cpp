@@ -16,6 +16,18 @@ Layout make_layout(const LayoutInput& input)
     out.narrow = width < px(narrow_width);
     out.tiny = width < px(tiny_width);
 
+    if (input.start)
+    {
+        out.top = std::min(px(top_gap + top_height), height);
+        const float column = width >= px(side_from) ? px(side_width) : 0.0F;
+        const bool covers = width - px(drawer_width) < px(min_view_width);
+        const float taken = !input.left_open ? column : covers ? width : px(drawer_width);
+        (input.left_open ? out.left : out.side) = Rect{0.0F, 0.0F, taken, height};
+        out.start = Rect{taken, 0.0F, width - taken, height};
+        out.view = Rect{0.0F, 0.0F, width, height}; // behind it
+        return out;
+    }
+
     // The bar stands at the bottom, its timeline along its upper edge.
     const float bar = std::min(px(bar_height + timeline_height), height);
     const float floor = height - bar;

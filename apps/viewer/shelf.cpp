@@ -39,9 +39,9 @@ std::size_t paint_of(const std::string& id)
     return listed == cars.end() ? 0 : static_cast<std::size_t>(listed - cars.begin()) + 1;
 }
 
-std::optional<Sample> sample_of(ScenarioType type, const std::string& id)
+std::optional<Sample> sample_of(ScenarioType type, Units units, const std::string& id)
 {
-    const scene::Scene empty = scene::blank_scene(type, Units::None);
+    const scene::Scene empty = scene::blank_scene(type, units);
     const bool ground = id == "floor" || id == "slope" || id == "wall";
     scene::Timeline::Begun begun = scene::Timeline::begin(empty);
     if (!begun.run)
@@ -68,7 +68,8 @@ std::optional<Sample> sample_of(ScenarioType type, const std::string& id)
     switch (type)
     {
     case ScenarioType::NBody3D:
-        sample.look.nearer = id == "star" ? 4.0 : id == "ringed_giant" ? 9.0
+        sample.look.nearer = id == "star" || id == "sun"               ? 4.0
+                             : id == "ringed_giant" || id == "saturn" ? 9.0
                              : id == "comet"        ? 7.0
                                                     : 13.0;
         break;
@@ -95,13 +96,15 @@ std::optional<Sample> sample_of(ScenarioType type, const std::string& id)
 
 void Shelf::stock(const Playback& run)
 {
-    if (type_ == run.type() && !items_.empty())
+    const Units units = run.scene().start().units;
+    if (type_ == run.type() && units_ == units && !items_.empty())
     {
         return;
     }
     type_ = run.type();
+    units_ = units;
     items_.clear();
-    for (scene::Ready& thing : scene::ready_things(run.worlds()))
+    for (scene::Ready& thing : scene::ready_things(run.scene()))
     {
         items_.push_back({std::move(thing), 0});
     }
@@ -129,15 +132,16 @@ void Shelf::draw_next(int side, Detail detail)
     for (ShelfItem& item : items_)
     {
         const std::string key =
-            std::to_string(static_cast<int>(*type_)) + ' ' + item.thing.id;
+            std::to_string(static_cast<int>(*type_)) + (units_ == Units::SI ? " SI " : " ") +
+            item.thing.id;
         auto found = pictures_.find(key);
         if (found == pictures_.end() && !made)
         {
             made = true;
-            const std::optional<Sample> sample = sample_of(*type_, item.thing.id);
+            const std::optional<Sample> sample = sample_of(*type_, units_, item.thing.id);
             found = pictures_
-                        .emplace(key, sample ? stills_.draw(sample->run.worlds(), sample->look, side,
-                                                            side, detail)
+                        .emplace(key, sample ? stills_.draw(sample->run, sample->look, side, side,
+                                                            detail)
                                              : 0)
                         .first;
         }

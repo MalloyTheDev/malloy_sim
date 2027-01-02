@@ -195,6 +195,9 @@ namespace
 {
 // Of our own planets, by their masses as parts of the Sun's: Jupiter and Saturn, Uranus and
 // Neptune, the Earth, Venus, Mars, and then Mercury and the moons.
+constexpr Real sun = 1.988e30; // kg
+constexpr Real least_star = 0.075 * sun; // below it no hydrogen burns
+constexpr Real ringless = 1e27; // Jupiter, whose ring nobody sees from here, and heavier ones
 Surface like_ours(Real share)
 {
     return share >= 1e-4     ? Surface::Giant
@@ -208,7 +211,8 @@ Surface like_ours(Real share)
 } // namespace
 
 std::vector<Surface> world_surfaces(const view3d::Frame& frame,
-                                    const std::vector<malloy::scene::Id>& ids)
+                                    const std::vector<malloy::scene::Id>& ids,
+                                    malloy::scenario::Units units)
 {
     constexpr Real star_factor = 20;
     constexpr Real small_part = 0.02; // of the middle mass of the worlds
@@ -231,6 +235,18 @@ std::vector<Surface> world_surfaces(const view3d::Frame& frame,
     std::vector<Surface> surfaces(bodies, Surface::Rock);
     if (heaviest == nullptr)
     {
+        return surfaces;
+    }
+    if (units == malloy::scenario::Units::SI)
+    {
+        for (const view3d::Point& p : frame.points)
+        {
+            if (p.role == Role::Mass)
+            {
+                surfaces[p.source] =
+                    p.weight >= least_star ? Surface::Star : like_ours(p.weight / sun);
+            }
+        }
         return surfaces;
     }
     std::sort(masses.begin(), masses.end());
@@ -268,15 +284,17 @@ std::vector<Surface> world_surfaces(const view3d::Frame& frame,
     return surfaces;
 }
 
-void WorldLooks::begin(const view3d::Frame& frame, const std::vector<malloy::scene::Id>& ids)
+void WorldLooks::begin(const view3d::Frame& frame, const std::vector<malloy::scene::Id>& ids,
+                       malloy::scenario::Units units)
 {
+    units_ = units;
     known_.clear();
     update(frame, ids);
 }
 
 void WorldLooks::update(const view3d::Frame& frame, const std::vector<malloy::scene::Id>& ids)
 {
-    surfaces_ = world_surfaces(frame, ids);
+    surfaces_ = world_surfaces(frame, ids, units_);
     Real heaviest = 0.0;
     for (const view3d::Point& p : frame.points)
     {
@@ -468,7 +486,8 @@ WorldPicture world_picture(const view3d::Frame& frame, const Look& look,
     }
 
     const std::vector<Surface> surfaces =
-        choices.surfaces.empty() ? world_surfaces(frame, choices.ids) : choices.surfaces;
+        choices.surfaces.empty() ? world_surfaces(frame, choices.ids, choices.units)
+                                 : choices.surfaces;
     Real smallest_node = unit;
     for (const view3d::Point& p : frame.points)
     {
@@ -495,7 +514,8 @@ WorldPicture world_picture(const view3d::Frame& frame, const Look& look,
         default:
             ball.surface = surfaces[p.source];
             ball.color = surface_color(ball.surface);
-            ball.ring = ball.surface == Surface::Giant;
+            ball.ring = ball.surface == Surface::Giant &&
+                        !(choices.units == malloy::scenario::Units::SI && p.weight > ringless);
             break;
         }
         picture.balls.push_back(ball);

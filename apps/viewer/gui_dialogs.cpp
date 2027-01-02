@@ -240,11 +240,20 @@ void Interface::confirm_dialog(const RunView* run, Actions& actions)
     widgets::wrapped(
         (quitting || waiting == nullptr
              ? std::string{"Quit"}
+         : waiting->path.empty()
+             ? std::string{"Begin a new scene"}
              : "Open " + run_layer::title(run_layer::file_name(waiting->path))) +
             " and leave " + lost + "?",
         palette::text);
+    if (said_.unsaved && unsaved_)
+    {
+        ImGui::Spacing();
+        widgets::wrapped("Error: " + said_.text, palette::error); // why this is asked again
+    }
     ImGui::Spacing();
-    const char* const leave = quitting ? "Quit without saving" : "Open it";
+    const char* const leave = quitting                                            ? "Quit without saving"
+                              : waiting != nullptr && waiting->path.empty() ? "Begin it"
+                                                                            : "Open it";
     const bool can_save = unsaved_ && run != nullptr;
     const float gap = ImGui::GetStyle().ItemSpacing.x;
     const float all = (can_save ? widgets::button_width("Save first") + gap : 0.0F) +
@@ -349,6 +358,7 @@ void Interface::help_dialog()
         Key{"Home, End", "The start, and the last step reached"},
     };
     constexpr std::array program_keys{
+        Key{"Ctrl+N", "New scene"},
         Key{"Ctrl+T", "Scenes"},
         Key{"Ctrl+O", "Open a file"},
         Key{"Ctrl+S", "Save the scene (Ctrl+Shift+S: as a new file)"},
@@ -414,8 +424,8 @@ void Interface::help_dialog()
             widgets::group_gap();
         };
         widgets::heading("Getting started");
-        widgets::wrapped("1. Open the menu, then Scenes, and choose one. Each says what to watch "
-                         "for.",
+        widgets::wrapped("1. Choose New scene in the menu to begin one, or Scenes for one that is "
+                         "ready. Each of those says what to watch for.",
                          palette::text);
         widgets::wrapped("2. Press Play. Drag the line over the bar to go back to an earlier "
                          "moment, and play again from there.",

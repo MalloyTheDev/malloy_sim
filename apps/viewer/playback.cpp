@@ -52,9 +52,21 @@ std::string sentence(std::string reason)
     return reason;
 }
 
-std::string speed_text(int exponent)
+double usual_speed(double dt, run_layer::Units units)
 {
-    return exponent >= 0 ? std::to_string(1 << exponent) : "1/" + std::to_string(1 << -exponent);
+    constexpr double minute = 60.0;
+    constexpr double hour = 60.0 * minute;
+    constexpr double day = 24.0 * hour;
+    double speed = 1.0;
+    if (units == run_layer::Units::SI)
+    {
+        for (const double one : {10.0, minute, 10.0 * minute, hour, 6.0 * hour, day, 10.0 * day,
+                                 100.0 * day, 1000.0 * day})
+        {
+            speed = one <= 60.0 * dt ? one : speed;
+        }
+    }
+    return speed;
 }
 
 Playback::Begun Playback::begin(const Start& start, std::optional<std::uint64_t> stop_at,
@@ -158,7 +170,10 @@ Playback::Playback(scene::Timeline scene, From scenario, std::optional<std::uint
       scenario_{std::move(scenario)},
       limit_{limit},
       stop_{std::min(length_of(*scenario_), limit.value_or(length_of(*scenario_)))},
-      pacer_{scene_.worlds().dt(), frame_cap(1 << max_speed_exponent)},
+      usual_speed_{usual_speed(scene_.worlds().dt(), scene_.start().units)},
+      // In seconds of the usual speed, since it takes speeds from 1/64 to 64.
+      pacer_{scene_.worlds().dt() / usual_speed_,
+             frame_cap(std::ldexp(usual_speed_, max_speed_exponent))},
       behind_until_{now},
       history_{length_of(*scenario_)}
 {
@@ -404,7 +419,7 @@ void Playback::open_copy(std::size_t which, double now)
     there.keep_saved(*this);
     there.version_ = version_ + 1;
     there.stop_ = copy.stop;
-    there.set_speed_exponent(speed_exponent_, now);
+    there.set_speed(speed(), now); // its steps may have another size
     *this = std::move(there);
     head_for(copy.tick, now);
 }
@@ -453,6 +468,40 @@ void Playback::set_speed_exponent(int exponent, double now)
     pacer_.set_speed(std::ldexp(1.0, speed_exponent_), now, tick());
 }
 
+void Playback::set_speed(double speed, double now)
+{
+    const double factor = std::log2(speed / usual_speed_);
+    set_speed_exponent(static_cast<int>(std::lround(
+                           std::clamp(factor, -1.0 * max_speed_exponent, 1.0 * max_speed_exponent))),
+                       now);
+}
+
+double Playback::speed() const
+{
+    return std::ldexp(usual_speed_, speed_exponent_);
+}
+
+std::string Playback::speed_text() const
+{
+    if (usual_speed_ != 1.0)
+    {
+        return run_layer::format_span(speed());
+    }
+    const std::string times = speed_exponent_ < 0 ? "1/" + std::to_string(1 << -speed_exponent_)
+                                                  : std::to_string(1 << speed_exponent_);
+    return times + ' ' + unit(run_layer::dimension::time);
+}
+
+std::string Playback::clock_text() const
+{
+    return clock_text(tick());
+}
+
+std::string Playback::clock_text(std::uint64_t tick) const
+{
+    return usual_speed_ != 1.0 ? run_layer::format_clock(time_at(tick)) : std::string{};
+}
+
 void Playback::advance(double now, std::optional<double> budget)
 {
     const auto start = std::chrono::steady_clock::now();
@@ -480,7 +529,7 @@ void Playback::advance(double now, std::optional<double> budget)
     }
     std::uint64_t due = pacer_.due(now, tick());
     bool cut = false;
-    const std::uint64_t cap = frame_cap(pacer_.speed());
+    const std::uint64_t cap = frame_cap(speed());
     if (due > cap)
     {
         due = cap;
