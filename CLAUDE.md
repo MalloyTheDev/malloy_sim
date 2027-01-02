@@ -94,8 +94,12 @@ its own first.
 as the base of other science projects, linked on their own. That is one more
 reason for rules 12 to 15: each domain stands alone on `malloy_math` and the
 tiny `malloy_sim_core`, its public headers are its API, and nothing a library
-needs lives in the app. Packaging them for another project (CMake install and
-export) is its own milestone, when the first consumer needs it (issue #82).
+needs lives in the app. Nine of them install as one CMake package, `malloy`
+(issue #82, ADR 0019, `docs/13_USING_THE_LIBRARIES.md`). So their public headers
+are an API that other projects compile against: a change that breaks code using
+one, or that changes the numbers of a correct run, raises the minor version, and
+a library's own build flags never reach a consumer. `malloy_package_consumers`
+checks the package from outside. Publishing a version is the owner's decision.
 
 Rules 6 and 7 below still gate what follows. Each remaining piece of 3D is its
 own milestone, and the 2D types stay supported rather than being replaced.
@@ -198,6 +202,9 @@ display. It has no number until it is complete.
 
 Making scenarios in the app (ADR 0018) is under way beside it, by the owner's
 approval of 2027-01-01, within its own scope report. Its library part is in.
+
+Packaging the libraries (#82) was approved the same day and is in. The first
+release, 0.1.0, waits for the owner's word.
 
 Do not start any further milestone unless the project lead has planned it, and
 then work only on that one milestone at a time. The all-in-one goal does not

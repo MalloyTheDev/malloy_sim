@@ -1,0 +1,29 @@
+# Read by find_package(malloy CONFIG). docs/13_USING_THE_LIBRARIES.md in the
+# MalloySim repository is the guide.
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/malloyTargets.cmake")
+
+# A project built as Release, RelWithDebInfo or MinSizeRel takes the optimized
+# libraries when they are installed, whichever of the three they were built as.
+# Without this CMake may pick the Debug ones, which MSVC refuses to link.
+foreach(malloy_config IN ITEMS RELEASE RELWITHDEBINFO MINSIZEREL)
+    if(NOT DEFINED CMAKE_MAP_IMPORTED_CONFIG_${malloy_config})
+        foreach(malloy_library IN ITEMS @malloy_package_libraries@)
+            # Whatever is installed comes last, so a package with only Debug
+            # libraries, or with a configuration of its own, still serves.
+            get_target_property(malloy_installed malloy::${malloy_library}
+                IMPORTED_CONFIGURATIONS)
+            if(malloy_installed)
+                set_target_properties(malloy::${malloy_library} PROPERTIES
+                    MAP_IMPORTED_CONFIG_${malloy_config}
+                    "${malloy_config};RELEASE;RELWITHDEBINFO;MINSIZEREL;${malloy_installed}")
+            endif()
+        endforeach()
+    endif()
+endforeach()
+unset(malloy_config)
+unset(malloy_library)
+unset(malloy_installed)
+
+check_required_components(malloy)

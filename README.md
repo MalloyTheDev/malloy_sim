@@ -92,9 +92,11 @@ The project builds clean under MSVC (`/W4 /WX /permissive-`, with Control Flow
 Guard and CET shadow-stack compatibility on every target), and all
 16 test executables pass via CTest, and a 17th, the GUI's, that is built only
 with the viewer. Seventeen more checks run the terminal app, each requiring both an
-exit code and its output, and sixteen are the viewer's (50 CTest tests in all).
+exit code and its output, sixteen are the viewer's, and one installs the
+libraries and uses them from other projects (51 CTest tests in all).
 CI runs the Debug and Release builds with every test, a Linux clang build with
-every test and the viewer's pixel self-test, every test of the build without the
+every test and the viewer's pixel self-test, a Linux GCC build in Debug and
+Release, every test of the build without the
 viewer under ASan and UBSan, and a short fuzz run, on every push and pull
 request to `main`. The terminal app runs any of the ten scenario
 types from a text file, or two built-in N-body scenarios when given no argument,
@@ -132,9 +134,17 @@ engine kernel, by design.
 The libraries are a product in their own right, not internals of the app: they
 are meant to be the foundation of other science projects. So a domain can be
 linked on its own, its public headers are its API, and nothing a library needs
-lives in the app. Packaging them for another project (CMake install and
-export) will be its own milestone, when the first consumer needs it
-([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)).
+lives in the app. They install as one CMake package, `malloy`
+([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)), so another
+project finds it and links only what it needs:
+
+```cmake
+find_package(malloy 0.1 CONFIG REQUIRED)
+target_link_libraries(my_game PRIVATE malloy::nbody)
+```
+
+`docs/13_USING_THE_LIBRARIES.md` is the guide, and `examples/inclined_orbits` a
+complete project to start from. No version has been released yet.
 
 A domain counts as finished only when it has all four of:
 

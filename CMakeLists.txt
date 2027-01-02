@@ -12,6 +12,8 @@ project(MalloySim
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+include(GNUInstallDirs)
+
 option(MALLOY_BUILD_APPS "Build MalloySim applications" ON)
 option(MALLOY_BUILD_TESTS "Build MalloySim tests" ON)
 # Off by default: the fuzzers need a fuzzer/sanitizer-capable toolchain (clang),
@@ -27,7 +29,9 @@ target_compile_features(malloy_project_options INTERFACE cxx_std_20)
 
 # Issue #37: exploit mitigations for every MSVC target, in every configuration.
 # They sit on project_options because every library links it PUBLIC, so every
-# object file and every executable gets them. Control Flow Guard needs both the
+# object file and every executable gets them. $<BUILD_INTERFACE:> keeps them in
+# this build: a project that uses the installed package chooses its own (issue
+# #82). Control Flow Guard needs both the
 # compile and the link flag; /CETCOMPAT marks the image shadow-stack compatible.
 # Neither changes a result or costs measurable time.
 #
@@ -40,24 +44,26 @@ target_compile_features(malloy_project_options INTERFACE cxx_std_20)
 # under /W4 /WX below, so it would add only runtime checks; to turn it on, add
 # /sdl to the target_compile_options line here.
 if(MSVC)
-    target_compile_options(malloy_project_options INTERFACE /guard:cf)
-    target_link_options(malloy_project_options INTERFACE /guard:cf /CETCOMPAT)
+    target_compile_options(malloy_project_options INTERFACE
+        "$<BUILD_INTERFACE:/guard:cf>")
+    target_link_options(malloy_project_options INTERFACE
+        "$<BUILD_INTERFACE:/guard:cf;/CETCOMPAT>")
 endif()
 
 add_library(malloy_project_warnings INTERFACE)
 add_library(malloy::project_warnings ALIAS malloy_project_warnings)
 
 if(MSVC)
-    # /WX (issue #37): the tree builds warning-free at /W4, so a new warning
-    # fails the build instead of accumulating unnoticed.
-    target_compile_options(malloy_project_warnings INTERFACE
+    set(malloy_warning_flags
         /W4
+        # /WX (issue #37): the tree builds warning-free at /W4, so a new warning
+        # fails the build instead of accumulating unnoticed.
         /WX
         /permissive-
         /fp:precise
     )
 else()
-    target_compile_options(malloy_project_warnings INTERFACE
+    set(malloy_warning_flags
         -Wall
         -Wextra
         -Wpedantic
@@ -70,21 +76,34 @@ else()
         -ffp-contract=off
     )
 endif()
+# For this build only, as above. A static library's PRIVATE links are exported
+# too, so without this the package would name these flags.
+target_compile_options(malloy_project_warnings INTERFACE
+    "$<BUILD_INTERFACE:${malloy_warning_flags}>")
 
 # ----------------------------------------------------------------------------
 # Libraries
 # ----------------------------------------------------------------------------
 
+# Where the packaged libraries' headers are: in this tree for what is built
+# here, and under the install prefix for a project that uses the package (issue
+# #82, the last section of this file). The scenario layer, the ASCII view and
+# the render model are not packaged, so they give the plain directory.
+set(malloy_include_dirs
+    "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+)
+
 # malloy_math (M2): header-only Real, Vec2, Vec3, Quat and Mat3 vocabulary.
 add_library(malloy_math INTERFACE)
 add_library(malloy::math ALIAS malloy_math)
-target_include_directories(malloy_math INTERFACE include)
+target_include_directories(malloy_math INTERFACE ${malloy_include_dirs})
 target_link_libraries(malloy_math INTERFACE malloy::project_options)
 
 # malloy_time (M3): header-only fixed timestep + tick counter.
 add_library(malloy_time INTERFACE)
 add_library(malloy::time ALIAS malloy_time)
-target_include_directories(malloy_time INTERFACE include)
+target_include_directories(malloy_time INTERFACE ${malloy_include_dirs})
 target_link_libraries(malloy_time INTERFACE malloy::math malloy::project_options)
 
 # malloy_sim_core (M3): tiny shared simulation vocabulary (compiled STATIC).
@@ -92,7 +111,7 @@ add_library(malloy_sim_core STATIC
     src/sim_core/sim_core.cpp
 )
 add_library(malloy::sim_core ALIAS malloy_sim_core)
-target_include_directories(malloy_sim_core PUBLIC include)
+target_include_directories(malloy_sim_core PUBLIC ${malloy_include_dirs})
 target_link_libraries(malloy_sim_core
     PUBLIC
         malloy::math
@@ -107,7 +126,7 @@ add_library(malloy_nbody STATIC
     src/nbody/nbody3d.cpp
 )
 add_library(malloy::nbody ALIAS malloy_nbody)
-target_include_directories(malloy_nbody PUBLIC include)
+target_include_directories(malloy_nbody PUBLIC ${malloy_include_dirs})
 target_link_libraries(malloy_nbody
     PUBLIC
         malloy::math
@@ -224,7 +243,7 @@ add_library(malloy_collide STATIC
     src/collide/collide3d.cpp
 )
 add_library(malloy::collide ALIAS malloy_collide)
-target_include_directories(malloy_collide PUBLIC include)
+target_include_directories(malloy_collide PUBLIC ${malloy_include_dirs})
 target_link_libraries(malloy_collide
     PUBLIC
         malloy::math
@@ -240,7 +259,7 @@ add_library(malloy_particles STATIC
     src/particles/thermo.cpp
 )
 add_library(malloy::particles ALIAS malloy_particles)
-target_include_directories(malloy_particles PUBLIC include)
+target_include_directories(malloy_particles PUBLIC ${malloy_include_dirs})
 target_link_libraries(malloy_particles
     PUBLIC
         malloy::collide
@@ -260,7 +279,7 @@ add_library(malloy_rigid STATIC
     src/rigid/mass_properties3d.cpp
 )
 add_library(malloy::rigid ALIAS malloy_rigid)
-target_include_directories(malloy_rigid PUBLIC include)
+target_include_directories(malloy_rigid PUBLIC ${malloy_include_dirs})
 target_link_libraries(malloy_rigid
     PUBLIC
         malloy::collide
@@ -279,7 +298,7 @@ add_library(malloy_springs STATIC
     src/springs/springs3d.cpp
 )
 add_library(malloy::springs ALIAS malloy_springs)
-target_include_directories(malloy_springs PUBLIC include)
+target_include_directories(malloy_springs PUBLIC ${malloy_include_dirs})
 target_link_libraries(malloy_springs
     PUBLIC
         malloy::math
@@ -297,7 +316,7 @@ add_library(malloy_charges STATIC
     src/charges/charges3d.cpp
 )
 add_library(malloy::charges ALIAS malloy_charges)
-target_include_directories(malloy_charges PUBLIC include)
+target_include_directories(malloy_charges PUBLIC ${malloy_include_dirs})
 target_link_libraries(malloy_charges
     PUBLIC
         malloy::math
@@ -1129,5 +1148,129 @@ if(MALLOY_BUILD_FUZZERS)
                              PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded)
             endif()
         endforeach()
+    endif()
+endif()
+
+# ----------------------------------------------------------------------------
+# The package (issue #82, ADR 0019). `cmake --install` puts the nine libraries
+# another project can use under a prefix: their public headers, the static
+# libraries, the licence and the files find_package(malloy) reads. docs/13 is
+# the guide to using it. The scenario layer, the ASCII view and the render model
+# stay behind: they serve the apps, and a game or a simulation that links one
+# domain needs none of them.
+#
+# Nothing here is fetched and nothing needs a display, whatever else is built
+# beside it.
+# ----------------------------------------------------------------------------
+set(malloy_package_libraries
+    math time sim_core collide nbody particles rigid springs charges)
+
+foreach(library IN LISTS malloy_package_libraries)
+    set_target_properties(malloy_${library} PROPERTIES EXPORT_NAME ${library})
+    get_target_property(type malloy_${library} TYPE)
+    if(type STREQUAL "INTERFACE_LIBRARY")
+        continue()
+    endif()
+    # Debug libraries have names of their own, so both builds fit one prefix. On
+    # MSVC they cannot be mixed, and a consumer may need both.
+    set_target_properties(malloy_${library} PROPERTIES DEBUG_POSTFIX d)
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC") # clang-cl keeps it in the objects
+        # The compiler's debug information is a file of its own here. It is
+        # installed beside the library, where the linker looks for it, so a
+        # consumer's debug build links without LNK4099 and can step inside.
+        set_target_properties(malloy_${library} PROPERTIES
+            COMPILE_PDB_NAME malloy_${library}
+            COMPILE_PDB_NAME_DEBUG malloy_${library}d
+            COMPILE_PDB_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/pdb/$<CONFIG>")
+    endif()
+endforeach()
+
+if(PROJECT_IS_TOP_LEVEL AND (MALLOY_ENABLE_SANITIZERS OR MALLOY_BUILD_FUZZERS))
+    # Instrumented libraries link only into a program built with the same
+    # instrumentation, and the package would not say so.
+    install(CODE "message(FATAL_ERROR \"A sanitizer or fuzz build cannot be \
+installed. Configure a build directory without MALLOY_ENABLE_SANITIZERS and \
+MALLOY_BUILD_FUZZERS.\")")
+elseif(PROJECT_IS_TOP_LEVEL)
+    include(CMakePackageConfigHelpers)
+    set(malloy_package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/malloy")
+
+    foreach(library IN LISTS malloy_package_libraries)
+        install(TARGETS malloy_${library} EXPORT malloyTargets
+            ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+        # A detail/ folder holds what a library's own sources share. It is not
+        # part of the API, so it is not installed.
+        install(DIRECTORY include/malloy/${library}
+            DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/malloy"
+            PATTERN detail EXCLUDE)
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+            get_target_property(type malloy_${library} TYPE)
+            if(NOT type STREQUAL "INTERFACE_LIBRARY")
+                install(FILES "${PROJECT_BINARY_DIR}/pdb/$<CONFIG>/malloy_${library}$<$<CONFIG:Debug>:d>.pdb"
+                    DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+                    CONFIGURATIONS Debug RelWithDebInfo
+                    OPTIONAL) # a build with /Z7 makes none
+            endif()
+        endif()
+    endforeach()
+    # The libraries link these two, so the export needs them. In the package the
+    # first says only "C++20" and the second says nothing.
+    set_target_properties(malloy_project_options PROPERTIES EXPORT_NAME project_options)
+    set_target_properties(malloy_project_warnings PROPERTIES EXPORT_NAME project_warnings)
+    install(TARGETS malloy_project_options malloy_project_warnings EXPORT malloyTargets)
+    install(EXPORT malloyTargets NAMESPACE malloy:: DESTINATION "${malloy_package_dir}")
+
+    configure_package_config_file(cmake/malloyConfig.cmake.in
+        "${PROJECT_BINARY_DIR}/package/malloyConfig.cmake"
+        INSTALL_DESTINATION "${malloy_package_dir}"
+        NO_SET_AND_CHECK_MACRO)
+    # Before 1.0 a minor version may break the API, so 0.2 does not satisfy a
+    # request for 0.1 (docs/13).
+    write_basic_package_version_file(
+        "${PROJECT_BINARY_DIR}/package/malloyConfigVersion.cmake"
+        COMPATIBILITY SameMinorVersion)
+    install(FILES
+        "${PROJECT_BINARY_DIR}/package/malloyConfig.cmake"
+        "${PROJECT_BINARY_DIR}/package/malloyConfigVersion.cmake"
+        DESTINATION "${malloy_package_dir}")
+    install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/malloy")
+endif()
+
+# The installed package, used from outside: cmake/package_check.cmake installs it
+# into the build directory and builds two projects against that copy, so what the
+# package promises is checked on every compiler and configuration the tests run
+# with. Registered here, after the test-executable count, which it leaves alone.
+if(MALLOY_BUILD_TESTS AND PROJECT_IS_TOP_LEVEL)
+    if(MALLOY_ENABLE_SANITIZERS OR MALLOY_BUILD_FUZZERS)
+        add_test(NAME malloy_package_refuses_instrumented
+                 COMMAND ${CMAKE_COMMAND} --install "${PROJECT_BINARY_DIR}"
+                     --prefix "${PROJECT_BINARY_DIR}/package_check")
+        set_tests_properties(malloy_package_refuses_instrumented PROPERTIES
+            PASS_REGULAR_EXPRESSION "sanitizer or fuzz build cannot be installed")
+    else()
+        string(REPLACE ";" "," malloy_package_list "${malloy_package_libraries}")
+        # Visual Studio and Xcode choose the compiler themselves.
+        set(malloy_consumer_tools "")
+        if(NOT CMAKE_GENERATOR MATCHES "Visual Studio|Xcode")
+            set(malloy_consumer_tools
+                "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
+                "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}")
+        endif()
+        add_test(NAME malloy_package_consumers
+                 COMMAND ${CMAKE_COMMAND}
+                     "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
+                     "-DBUILD_DIR=${PROJECT_BINARY_DIR}"
+                     "-DWORK_DIR=${PROJECT_BINARY_DIR}/package_check"
+                     "-DVERSION=${PROJECT_VERSION}"
+                     "-DLIBRARIES=${malloy_package_list}"
+                     "-DCOMPILER_ID=${CMAKE_CXX_COMPILER_ID}"
+                     "-DCONFIG=$<CONFIG>"
+                     "-DGENERATOR=${CMAKE_GENERATOR}"
+                     "-DPLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+                     "-DTOOLSET=${CMAKE_GENERATOR_TOOLSET}"
+                     ${malloy_consumer_tools}
+                     "-DCXX_FLAGS=${CMAKE_CXX_FLAGS}"
+                     "-DEXECUTABLE_SUFFIX=${CMAKE_EXECUTABLE_SUFFIX}"
+                     -P "${PROJECT_SOURCE_DIR}/cmake/package_check.cmake")
     endif()
 endif()

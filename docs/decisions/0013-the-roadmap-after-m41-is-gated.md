@@ -17,7 +17,8 @@ its description of M41 as merged holds.
 
 **Still the owner's to decide:**
 
-- the package name and the version policy (section 6);
+- the package name and the version policy (section 6): **decided on 2027-01-01,**
+  when the owner approved the plan for #82 (ADR 0019);
 - the open items under "Consequences".
 
 ## Context
@@ -234,8 +235,8 @@ outside the repository. #82's scope report may tighten them, not loosen them.
    downloads raylib and never needs an OpenGL context.
 7. **Library linkage policy.** The installed package implements the
    owner-approved static/shared linkage policy, with correct transitive
-   dependencies in Debug and Release. Static-only distribution is the initial
-   recommendation, pending approval.
+   dependencies in Debug and Release. Static-only distribution was the initial
+   recommendation, and is approved (ADR 0019).
 8. **Compiler flags.** Consumers on MSVC, GCC and Clang do not inherit the
    project's warnings-as-errors or hardening flags, and the floating-point
    contraction policy for inlined headers is documented.
@@ -248,17 +249,17 @@ outside the repository. #82's scope report may tighten them, not loosen them.
 **No milestone number is assigned before the work starts** (docs/07, Tracks 2
 to 4).
 
-**The CMake package name is pending the owner's decision.** `malloy` is
-recommended, because it matches:
+**The CMake package name was the owner's to decide, and is `malloy`** (ADR 0019).
+It was recommended, because it matches:
 
 - the `malloy::` namespace;
 - the `<malloy/...>` include root;
 - the tested packaging prototype.
 
-`MalloySim` is the alternative. Exactly one name is chosen, with no alias, and
-#82 records it when it starts.
+`MalloySim` was the alternative. There is exactly one name, with no alias.
 
-**The version policy is a separate pending decision.** The recommendation is:
+**The version policy was a separate decision,** and the owner took the
+recommendation (ADR 0019):
 
 - pre-1.0 (0.x) versions;
 - static libraries only at first;
@@ -280,7 +281,9 @@ scheduler, a coupling runtime or a speculative foundation library (rules 10 to
 - **Packaging (#82) before correctness.** The rotation and inertia fixes
   changed template results, and the spring and inertia checks changed which
   inputs are accepted. The fast-pair contract (#90) still needs a decision
-  before publishing a versioned API.
+  before publishing a versioned API. On 2027-01-01 the owner approved building the
+  package beside the open #90, with the first version held until it is decided
+  (ADR 0019).
 - **A coupled-domain runtime or engine kernel.** That is rule 12 and ADR 0006.
   Couplers are example applications. Reading each domain's own tallies serves
   diagnostics; conservative coupling would need its own approved exchange

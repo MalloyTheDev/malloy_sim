@@ -30,6 +30,11 @@ malloy_collide, malloy_ascii, malloy_time, malloy_sim_core
   -> malloy_math
 ```
 
+Nine of these libraries are also the CMake package `malloy`, for use in other
+projects (#82, ADR 0019): all but `malloy_scenario`, `malloy_ascii` and
+`malloy_view3d`, which serve the apps. The graph is the same there, and
+`tests/package` checks it on the installed copy.
+
 ## `malloy_math`
 
 Responsible for `Real`, `Vec2`, `Vec3` (M19), `Quat` (M20), `Mat3` with a

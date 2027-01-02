@@ -25,7 +25,7 @@ Before doing anything, read:
 - docs/06_CMAKE_AND_VSCODE_WORKFLOW.md
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
-- docs/decisions/ (ADRs 0001-0018; 0013 is proposed, not accepted; 0014, 0015
+- docs/decisions/ (ADRs 0001-0019; 0013 is proposed, not accepted; 0014, 0015
   and 0016 are reserved by open issues #101, #109 and #107 and have no file)
 
 Current status:
@@ -102,7 +102,7 @@ graph.
 
 Do not add rendering, viewer or GUI features beyond the scope reports for #81
 (docs/research/issue-81/SCOPE.md) and for making scenarios
-(docs/research/scenario-making/SCOPE.md), library packaging,
+(docs/research/scenario-making/SCOPE.md),
 ECS, quantum, package managers, or Catch2
 unless the milestone I asked for explicitly requires it. Plugins are permanently
 rejected, and so is a general-purpose game or level editor. Making scenarios in
@@ -116,8 +116,10 @@ yet. Rendering landed in
 M41 (ADR 0012): raylib, the window and the input live only in malloy_viewer,
 and the pure render model and camera calculations in malloy_view3d, which has
 no graphics dependency. The GUI's toolkit (#81) lives only in malloy_viewer and
-its interface tests. Packaging (#82) is planned, not unwanted: it waits for its
-milestone like everything else.
+its interface tests. Nine libraries install as the CMake package malloy (#82, ADR
+0019, docs/13): their public headers are an API, this build's own flags stay inside
+$<BUILD_INTERFACE:>, and malloy_package_consumers checks the installed copy.
+Publishing a version is the owner's decision.
 
 A domain is not finished until it has validation, an invariant checked by tests,
 malformed-input tests, and at least one scenario template in scenarios/, with a

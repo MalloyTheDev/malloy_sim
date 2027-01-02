@@ -27,7 +27,7 @@ calls for it:
 a graphics library (Raylib, SDL, GLFW, SFML), a GUI toolkit (Dear ImGui) or
 window, input or drawing code anywhere but `malloy_viewer`, quantum, ECS,
 serialization beyond scenario files, CLI parser, logging framework, asset
-manager, threading, package manager, or install/export rules.
+manager, threading, or a package manager.
 (The pure render model and camera mathematics in `malloy_view3d` belong there:
 it has no graphics dependency, ADR 0012.)
 
@@ -47,9 +47,9 @@ was authorized and is in, within its scope report; its checks on a Windows
 display are still to do
 ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)). Making scenarios
 in the app was approved on 2027-01-01, within its own scope report (ADR 0018): its
-library part is in, its screen and its scripts are not. Install and
-export rules would arrive if and when packaging the libraries for other projects
-is started ([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)). The
+library part is in, its screen and its scripts are not. Install and export rules
+had theirs when the libraries became a package, approved the same day
+([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82), ADR 0019). The
 mistake is adding any of them early, not adding them.
 
 Several items that were on this list have since had their milestone and are no

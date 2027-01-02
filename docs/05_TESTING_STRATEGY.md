@@ -117,8 +117,24 @@ under Xvfb and Mesa. It checks that:
 The render model itself is unit tested in `malloy_view3d_tests` without any
 graphics library.
 
-That makes 50 CTest tests with the viewer built: 17 executables, seventeen app
-checks and sixteen viewer checks.
+One more test, `malloy_package_consumers` (#82), uses the libraries the way another
+project would. `cmake/package_check.cmake` installs them into the build folder and
+builds two projects against that copy with the same compiler and configuration:
+
+- `tests/package` links each library on its own, with all its installed headers,
+  and compares one answer with a value worked out by hand. It fails if a library
+  brings another domain, hands on a compiler or linker flag, looks for headers
+  outside the package, or if another minor version is accepted.
+- `examples/inclined_orbits`, the example of docs/13, must reproduce the energies
+  that `scenarios/inclined_orbits.scn` is checked against.
+
+Then the installed folder is moved and the example is built and run again. No
+installed file may name a folder of the build, and nothing of the apps may be
+installed. A sanitizer build refuses to install, and there the test
+`malloy_package_refuses_instrumented` takes this one's place.
+
+That makes 51 CTest tests with the viewer built: 17 executables, seventeen app
+checks, sixteen viewer checks and the package's.
 
 ## What the GUI (#81) is tested against
 

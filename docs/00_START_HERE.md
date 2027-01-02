@@ -60,7 +60,8 @@ alternative to them. See
 12. `docs/10_CHANGELOG_TEMPLATE.md`
 13. `docs/11_GUI_SPEC.md`
 14. `docs/12_GUI_DESIGN_RULES.md`
-15. `docs/decisions/` (ADRs 0001-0018; 0013 is proposed, not accepted; 0014,
+15. `docs/13_USING_THE_LIBRARIES.md`
+16. `docs/decisions/` (ADRs 0001-0019; 0013 is proposed, not accepted; 0014,
     0015 and 0016 are reserved by open issues #101, #109 and #107 and have no
     file)
 
@@ -78,10 +79,11 @@ ctest --preset windows-msvc-debug
 All 16 test executables should pass, and the 17th that comes with the viewer
 (`malloy_viewer_gui_tests`), and
 `out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe` should run to
-completion. CTest runs 50 tests in all: the executables, seventeen checks that
-run the terminal app and sixteen of the viewer. CI runs the Debug and
+completion. CTest runs 51 tests in all: the executables, seventeen checks that
+run the terminal app, sixteen of the viewer and one of the installed libraries. CI runs the Debug and
 Release builds with every test, a Linux clang build with every test and the
-viewer's pixel self-test, every test of the build without the viewer under ASan
+viewer's pixel self-test, a Linux GCC build in Debug and Release, every test of
+the build without the viewer under ASan
 and UBSan, and a short fuzz run, on every push and pull request to `main`
 (`.github/workflows/ci.yml`).
 
@@ -127,10 +129,13 @@ files, holds a draft with undo, and names the object and the reason when a
 scenario is refused. The screen and the scripts are not built yet. The scope
 report is `docs/research/scenario-making/SCOPE.md`.
 
-Nothing is scheduled after these two. The candidates are open issues labelled
-`milestone candidate`, listed in `docs/07_POST_M5_ROADMAP.md`: packaging the
-libraries for other projects (#82), immovable 3D bodies (#74), box against
-disc in 2D (#48), a piston (#75), accommodation coefficients (#76), a
+The libraries can be used in other projects since the same day: they install as one
+CMake package, `malloy` (#82, ADR 0019, `docs/13_USING_THE_LIBRARIES.md`). Its first
+release waits for the owner.
+
+Nothing is scheduled after these. The candidates are open issues labelled
+`milestone candidate`, listed in `docs/07_POST_M5_ROADMAP.md`: immovable
+3D bodies (#74), box against disc in 2D (#48), a piston (#75), accommodation coefficients (#76), a
 temperature profile (#77), a particle broadphase (#79), gravity for springs
 (#78), a rigid broadphase and contact-work budget (#85), and a shared
 `# check` evaluator (#64). A proposed order for them is in

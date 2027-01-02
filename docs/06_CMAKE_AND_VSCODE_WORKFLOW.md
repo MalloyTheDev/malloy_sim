@@ -26,7 +26,9 @@ require CMake 4.2+, because the `Visual Studio 18 2026` generator was added in
 
 What the build uses, all in force at M41:
 
-- one root `CMakeLists.txt` (still the only one; no nested CMake files);
+- one root `CMakeLists.txt` for the whole build, with no nested CMake files. The two
+  others, in `examples/inclined_orbits` and `tests/package`, are separate projects
+  that use the installed package;
 - `CMakePresets.json`, with `windows-msvc-debug` and `windows-msvc-release`
   configure, build and test presets;
 - out-of-source build prevention (an in-source configure is a fatal error);
@@ -59,13 +61,36 @@ Every build with the viewer also copies `scenarios/` to a `scenarios` folder
 beside `malloy_viewer`, which its picker lists. Edit the templates in the
 repository, never the copies: the next build replaces them.
 
-Avoid package managers, install/export rules, complex CMake functions, source
+Avoid package managers, complex CMake functions, source
 globbing, and dependency fetching until a milestone needs them. Rendering
 (M41, ADR 0012) brought the first graphics dependency, raylib 6.0, and the GUI
 (#81, ADR 0017) Dear ImGui and rlImGui, all fetched and pinned by SHA-256 for the
-viewer only. Packaging the libraries for other
-projects would bring install and export rules; it is a planned milestone, not
-yet started ([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)).
+viewer only.
+
+## The package
+
+`cmake --install` puts nine libraries under a prefix, with their headers, the
+licence and what `find_package(malloy)` reads
+([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)).
+`docs/13_USING_THE_LIBRARIES.md` is the guide to installing and using it, and ADR
+0019 records why it is as it is. When you work on the build:
+
+- **Flags for this build only** go inside `$<BUILD_INTERFACE:>` on
+  `malloy_project_options` or `malloy_project_warnings`. Anything outside it reaches
+  every project that links a library.
+- **A new library for the package** gets `${malloy_include_dirs}` as its include
+  directory, a place in `malloy_package_libraries`, and its two entries in
+  `tests/package`: what it rests on, and one small use. The package test fails until
+  they are there.
+- **A header that is not part of the API** goes in the library's `detail/` folder,
+  which is not installed.
+- **Third-party code** never goes into a packaged library. raylib and Dear ImGui are
+  built for the viewer and are not installed with the package.
+- **The version** is the `VERSION` of `project()`. docs/13 says when each number goes
+  up.
+
+To check the package alone after a build:
+`ctest --preset windows-msvc-debug -R malloy_package`.
 
 ## Build commands
 
@@ -76,14 +101,15 @@ ctest --preset windows-msvc-debug
 ```
 
 The same three commands with `windows-msvc-release` give the optimized build.
-CTest runs 50 tests: the 17 test executables (16 without the viewer), sixteen
+CTest runs 51 tests: the 17 test executables (16 without the viewer), sixteen
 checks of the viewer (refusals, flags, the templates beside it, and the headless
 report lines against the terminal app's at three frame rates), plus seventeen
 checks that run the
 terminal app itself and require both its exit code and its output (four inputs
 it must refuse, one whose refused body it must name, one scenario path outside the ANSI code page that it must open,
 one shipped template of every scenario type, and the force template's energy
-column). The app checks, and everything that is built only with the viewer, are
+column), plus one that uses the installed libraries from other projects. The app
+checks, that one, and everything that is built only with the viewer, are
 registered after the test-executable count is taken, so they do not change it
 (`docs/05`).
 
@@ -91,7 +117,9 @@ CI (`.github/workflows/ci.yml`, issue #66) runs these commands on every push
 and pull request to `main`: the Debug and Release presets with every CTest test
 on the `windows-2025-vs2026` runner; a Linux clang 21 build of everything,
 the viewer included, with every CTest test and the viewer's pixel self-test
-under Xvfb and Mesa on `ubuntu-26.04`; a Linux clang 21 build with
+under Xvfb and Mesa on `ubuntu-26.04`; a Linux GCC 15 build without the viewer, in
+Debug and Release, with every CTest test of each and both installed into one folder
+that the example then uses (issue #82); a Linux clang 21 build with
 `MALLOY_ENABLE_SANITIZERS=ON`, the tests and the terminal app on and the viewer
 off, running every CTest test of that build under ASan (with leak detection) and
 UBSan on `ubuntu-26.04` (issue #100); and a libFuzzer run on `ubuntu-26.04` of

@@ -112,6 +112,27 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- Issue #82: the libraries can be used in other projects, as one CMake package
+  named `malloy` (ADR 0019). The owner approved it on 2027-01-01. No version is
+  released yet.
+  - **The package.** `cmake --install` puts nine libraries under a folder of your
+    choice: math, time, sim_core, collide, nbody, particles, rigid, springs and
+    charges, with their headers and the licence. A project calls
+    `find_package(malloy 0.1)` and links, say, `malloy::nbody`, which brings no
+    other domain. The folder can be moved. Debug and Release fit in one. Nothing is
+    downloaded.
+  - **Flags.** A project that uses a library gets its header folder and C++20.
+    This build's warnings, warnings as errors and Windows hardening flags stay in
+    this build. They are unchanged here.
+  - **Documents.** `docs/13_USING_THE_LIBRARIES.md` is the guide, with what the
+    version numbers mean. `examples/inclined_orbits` is a complete project to start
+    from.
+  - **Tests.** `malloy_package_consumers` installs the package, links each library
+    alone from another project, reproduces the energies of `inclined_orbits.scn`,
+    and does that again after moving the folder. CTest runs 51 tests. CI has a new
+    GCC 15 job for Debug and Release.
+  - A build with sanitizers or fuzzers refuses to install.
+  - No result, file format or command changes.
 - ADR 0018: the library part of making scenarios in the app. The owner approved
   the design on 2027-01-01. This part has no screen: the draft screen and the
   scripts that build a scenario come later, and changing a simulation while it

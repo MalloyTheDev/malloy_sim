@@ -261,7 +261,7 @@ apply to every file.
 build copies `scenarios/` to a `scenarios` folder beside the viewer, and the
 picker reads that folder whatever the working directory is. Every build copies
 it afresh, so a template that was renamed or removed does not stay behind.
-There is no install rule (#82).
+The viewer has no install rule: the package (#82) holds the libraries only.
 
 ### Picker contents
 
@@ -1267,7 +1267,7 @@ the window.
 | Launching without a file | First run | #81 | Closed: the picker opens |
 | Switching scenarios in one window | Picker | #81 | Closed: one session per scenario, started by one switch (`program.cpp`) |
 | Template discovery, names and descriptions | Picker | #81 | Closed: `list_templates()`, `title()`, `describe()`, `matches()` |
-| Shipping templates with the viewer | Picker | #81 | Closed for a build: copied beside the executable. An installed package is #82 |
+| Shipping templates with the viewer | Picker | #81 | Closed for a build: copied beside the executable. The package of #82 holds the libraries only |
 | Readout rows, number format and unit labels in one place | Every panel | #81 | Closed: `quantities()`, `settings()`, `format_number()`, `unit_label()` |
 | Object values for the inspector | Inspector | #81 | Closed: `inspect()` and `summary()`, by kind and index |
 | Picking and selection outline in the render model | Inspector | #81 | Closed: `pick()`, `outline()` |

@@ -1,6 +1,7 @@
 # Build and test on every push and pull request to main (issue #66): the MSVC
 # Debug and Release builds with every CTest test, a clang build on Linux with
-# every CTest test and the 3D viewer's pixel self-test (M41, issue #80), the
+# every CTest test and the 3D viewer's pixel self-test (M41, issue #80), a GCC
+# build in Debug and Release with the libraries used from outside (issue #82), the
 # tests and the terminal app under ASan and UBSan (issue #100), and a short
 # fuzzing run of both fuzz targets under ASan and UBSan.
 #
@@ -116,6 +117,59 @@ jobs:
             echo "== $template"
             xvfb-run -a -s "-screen 0 1280x720x24" \
               out/linux/malloy_viewer "scenarios/$template.scn" --self-test
+          done
+
+  linux-gcc:
+    name: Linux GCC 15 (Debug and Release, the installed package)
+    # Everything but the viewer, in both configurations, with every CTest test of
+    # each: among them malloy_package_consumers, which installs the libraries and
+    # builds other projects against that copy (issue #82). Then both builds go
+    # into ONE folder, as docs/13 says they can, and the example must take the
+    # right one for each way of building it.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show the toolchain
+        run: |
+          cmake --version
+          g++-15 --version
+
+      - name: Configure
+        run: |
+          for config in Debug Release; do
+            cmake -S . -B "out/gcc-$config" -G Ninja -DCMAKE_BUILD_TYPE="$config" \
+              -DCMAKE_CXX_COMPILER=g++-15
+          done
+
+      - name: Build
+        run: |
+          cmake --build out/gcc-Debug
+          cmake --build out/gcc-Release
+
+      - name: Test
+        run: |
+          ctest --test-dir out/gcc-Debug --output-on-failure --no-tests=error
+          ctest --test-dir out/gcc-Release --output-on-failure --no-tests=error
+
+      - name: Use both builds from one folder
+        run: |
+          cmake --install out/gcc-Debug --prefix out/package
+          cmake --install out/gcc-Release --prefix out/package
+          for config in Debug Release RelWithDebInfo MinSizeRel; do
+            wanted=libmalloy_nbody.a
+            if [ "$config" = Debug ]; then wanted=libmalloy_nbodyd.a; fi
+            echo "== $config takes $wanted"
+            cmake -S examples/inclined_orbits -B "out/example-$config" -G Ninja \
+              -DCMAKE_BUILD_TYPE="$config" -DCMAKE_CXX_COMPILER=g++-15 \
+              -DCMAKE_PREFIX_PATH="$PWD/out/package"
+            cmake --build "out/example-$config" --verbose | tee "out/example-$config.log"
+            grep -q "$wanted" "out/example-$config.log"
+            "out/example-$config/inclined_orbits"
           done
 
   sanitizers:

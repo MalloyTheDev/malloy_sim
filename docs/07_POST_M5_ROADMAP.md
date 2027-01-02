@@ -85,6 +85,12 @@ is in the repository. The draft screen and the scripts are approved and not
 built. Changing a simulation while it runs was approved later that day, is work
 of its own and is not built. Neither has a number.
 
+Packaging the libraries for other projects
+([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)) was approved
+by the owner on 2027-01-01 and is in the repository (ADR 0019,
+`docs/research/issue-82/SCOPE.md`, `docs/13_USING_THE_LIBRARIES.md`). The first
+release is not made: it waits for the owner.
+
 The candidates for the milestones after these are open GitHub issues labelled
 `milestone candidate`, each with a scope sketch; none is started until the
 project lead plans it, and it gets a number only then.
@@ -99,7 +105,6 @@ project lead plans it, and it gets a number only then.
 | [#79](https://github.com/MalloyTheDev/malloy_sim/issues/79) | a uniform-grid broadphase for the particle domain | 3 |
 | [#78](https://github.com/MalloyTheDev/malloy_sim/issues/78) | uniform gravity for spring networks | 1 |
 | [#64](https://github.com/MalloyTheDev/malloy_sim/issues/64) | one shared `# check` evaluator for the tests and the app | 2 |
-| [#82](https://github.com/MalloyTheDev/malloy_sim/issues/82) | package the libraries for reuse by other projects (ADR 0013, proposed: after its correctness gate) | 2 |
 | [#85](https://github.com/MalloyTheDev/malloy_sim/issues/85) | a rigid broadphase and a runtime contact-work budget, so large rigid scenes run | 4 |
 
 Open bugs are issues too; the ones that qualify a claim are noted where the
@@ -133,7 +138,9 @@ Three gates, in order:
    meets the acceptance criteria in ADR 0013, including a minimal external
    consumer: a separate project that installs the packages, links only
    `malloy::nbody`, and reproduces a verified N-body test case directly through
-   the installed public API, without the scenario dispatcher.
+   the installed public API, without the scenario dispatcher. **Built on
+   2027-01-01,** beside the open #90 by the owner's decision, and checked by
+   `malloy_package_consumers` (ADR 0019). The first release waits for the owner.
 
 After the gates, work is scheduled by dependency, not in a fixed sequence:
 
@@ -358,6 +365,7 @@ a per-point iterative contact solver    [done, M40: resting boxes and short stac
 rendering in 3D         [done, M41: malloy_viewer over the run layer and malloy_view3d, ADR 0012]
 a GUI, UI and UX        [under way, #81: the GUI is in (ADR 0017); its checks on a Windows display are not done]
 making scenarios in the app             [under way, ADR 0018: the library part is in; the draft screen and scripts are not built]
+the libraries as a CMake package        [in, #82: nine libraries, ADR 0019; no release yet]
 ```
 
 M19 took the first step and deliberately took the smallest one. N-body is the
