@@ -13,15 +13,15 @@
 #include <malloy/math/quat.hpp>
 #include <malloy/math/vec2.hpp>
 #include <malloy/math/vec3.hpp>
+#include <malloy/view3d/detail/screen.hpp>
 #include <malloy/view3d/view3d.hpp>
 
 namespace malloy::view3d
 {
 namespace
 {
+using namespace detail;
 using math::Vec2;
-
-constexpr Real pi = 3.14159265358979323846;
 
 // Points around a disc or a sphere's outline. At 48 the chords of a circle 400
 // pixels across stay within half a pixel of it.
@@ -29,54 +29,6 @@ constexpr std::size_t circle_points = 48;
 
 // How far outside a drawn point its outline runs.
 constexpr Real point_margin_pixels = 1.0;
-
-// The camera's own directions. project() uses the same three and divides by the
-// depth; a ray needs them undivided.
-struct Basis
-{
-    Vec3 right{};
-    Vec3 up{};
-    Vec3 forward{};
-};
-
-std::optional<Basis> basis_of(const Camera& camera)
-{
-    Basis b;
-    b.forward = math::normalize(camera.target - camera.position);
-    b.right = math::normalize(math::cross(b.forward, camera.up));
-    b.up = math::cross(b.right, b.forward);
-    // normalize() answers a zero or non-finite vector with zero, and either one
-    // leaves no right direction.
-    if (!(math::length_squared(b.right) > Real{0}))
-    {
-        return std::nullopt;
-    }
-    return b;
-}
-
-bool usable(const PickView& view)
-{
-    const Camera& c = view.camera;
-    return math::is_finite(c.position) && math::is_finite(c.fovy) && c.fovy > Real{0} &&
-           c.fovy < pi && math::is_finite(c.near_plane) && c.near_plane > Real{0} &&
-           math::is_finite(view.aspect) && view.aspect > Real{0} &&
-           math::is_finite(view.viewport_height_pixels) &&
-           view.viewport_height_pixels > Real{0} && math::is_finite(view.point_pixels) &&
-           math::is_finite(view.min_point_target_pixels) &&
-           math::is_finite(view.spring_target_pixels);
-}
-
-Vec3 project(const PickView& view, const Vec3& p)
-{
-    return project(view.camera, view.aspect, p);
-}
-
-// Pixels per NDC unit, each way.
-Vec2 pixels_per_ndc(const PickView& view)
-{
-    const Real half = view.viewport_height_pixels * Real{0.5};
-    return Vec2{half * view.aspect, half};
-}
 
 Real point_target_radius(const PickView& view)
 {
@@ -88,38 +40,6 @@ Sphere ball_of(const Point& point)
 {
     return Sphere{point.position, point.shown_radius, point.source, point.role, {}};
 }
-
-// The part of a segment in front of the near plane, with both ends projected.
-std::optional<std::array<Vec3, 2>> project_clipped(const PickView& view, const Vec3& a,
-                                                   const Vec3& b)
-{
-    const Real near = view.camera.near_plane;
-    Vec3 pa = project(view, a);
-    Vec3 pb = project(view, b);
-    const bool a_shows = pa.z >= near;
-    const bool b_shows = pb.z >= near;
-    if (!a_shows && !b_shows)
-    {
-        return std::nullopt;
-    }
-    if (!a_shows)
-    {
-        pa = project(view, a + (b - a) * ((near - pa.z) / (pb.z - pa.z)));
-    }
-    if (!b_shows)
-    {
-        pb = project(view, b + (a - b) * ((near - pb.z) / (pa.z - pb.z)));
-    }
-    return std::array<Vec3, 2>{pa, pb};
-}
-
-// The ray under the pointer, scaled so its forward component is 1: a parameter
-// along it IS a view depth, and no hit has to be converted.
-struct Ray
-{
-    Vec3 origin{};
-    Vec3 direction{};
-};
 
 // The depth at which the ray enters a sphere. Measured from the point of the
 // ray nearest the centre, which keeps its digits when the sphere is small and

@@ -18,7 +18,8 @@
 #include <utility>
 #include <vector>
 
-int test_picking(); // pick_tests.cpp
+int test_picking();
+int test_handles(); // pick_tests.cpp
 
 namespace
 {
@@ -1627,6 +1628,7 @@ int main(int argc, char** argv)
         {"templates_untouched", test_templates_untouched},
         {"meshes", test_meshes},
         {"picking", test_picking},
+        {"handles", test_handles},
     };
     int failures = 0;
     for (const auto& [name, test] : groups)

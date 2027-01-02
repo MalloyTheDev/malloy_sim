@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <initializer_list>
 #include <iostream>
 #include <optional>
 #include <sstream>
@@ -18,9 +19,11 @@
 #include <malloy/scenario/quantity.hpp>
 #include <malloy/scenario/run.hpp>
 
+#include "hands.hpp"
 #include "headless.hpp"
 #include "picture.hpp"
 #include "playback.hpp"
+#include "taps.hpp"
 
 // The run as the window has it (issue #81), driven without one: whatever is pressed,
 // and however far it is taken back, the state at a step is the state a plain loop of
@@ -813,6 +816,287 @@ int test_headless()
     MALLOY_CHECK_EQ(errors.str(), std::string{"gone.scn: step 4 failed\n"});
     return 0;
 }
+
+// A hand on a thing: shown in a copy, made one change on letting go, and none after Esc.
+int test_hands()
+{
+    namespace view3d = malloy::view3d;
+    namespace scene = malloy::scene;
+    using malloy::math::Vec2;
+    using malloy::math::Vec3;
+    using view3d::Handle;
+    using viewer::Grip;
+    using viewer::Hands;
+    using viewer::Tool;
+
+    Playback r = begun(load("box_stack.scn"));
+    view3d::PickView view;
+    view.camera.position = Vec3{4.0, -6.0, 3.5};
+    view.camera.target = Vec3{0.0, 0.0, 0.5};
+    view.aspect = 1.6;
+    view.viewport_height_pixels = 700.0;
+    const scene::Id box = r.worlds().at({run::EntityKind::Body, 0});
+    const Vec3 began = scene::motion_of(r.worlds(), box)->position;
+    const auto seen = [&view](const Vec3& p) {
+        const Vec3 at = view3d::project(view.camera, view.aspect, p);
+        return Vec2{at.x, at.y};
+    };
+    const auto place = [&](const Hands& hands) {
+        return scene::motion_of(hands.shown(r), box)->position;
+    };
+    const std::string before = state_of(r);
+
+    // Up by about 0.5: on a round number, the other two as they were to the last bit.
+    Hands hands;
+    MALLOY_CHECK_FALSE(hands.take({Grip::Act::Take, Handle::Z, seen(began), false}, Tool::Move, r,
+                                  box, view));
+    MALLOY_CHECK_TRUE(hands.holding());
+    const Vec3 up = began + Vec3{0.0, 0.0, 0.5};
+    MALLOY_CHECK_FALSE(
+        hands.take({Grip::Act::Hold, Handle::None, seen(up), false}, Tool::Move, r, box, view));
+    MALLOY_CHECK_NEAR(place(hands).z, up.z, 0.002);
+    MALLOY_CHECK_TRUE(place(hands).x == began.x && place(hands).y == began.y);
+    MALLOY_CHECK_TRUE(state_of(r) == before);
+    viewer::ToolMarks marks = hands.marks(Tool::Move, r, box, view);
+    MALLOY_CHECK_TRUE(marks.held == Handle::Z && !marks.refused);
+    MALLOY_CHECK_EQ(marks.words, "z = " + run::format_number(place(hands).z) + " L");
+    MALLOY_CHECK_TRUE(marks.words.size() <= std::string{"z = 1.555 L"}.size());
+    const double z = place(hands).z;
+    const auto change = hands.take({Grip::Act::LetGo, Handle::None, seen(up), false}, Tool::Move,
+                                   r, box, view);
+    MALLOY_CHECK_TRUE(change.has_value() && !hands.holding());
+    MALLOY_CHECK_TRUE(r.change({*change}, {}).empty());
+    MALLOY_CHECK_EQ(r.edits(), std::size_t{1});
+    MALLOY_CHECK_TRUE(scene::motion_of(r.worlds(), box)->position.z == z);
+    r.undo(0.0);
+    MALLOY_CHECK_TRUE(state_of(r) == before);
+
+    // In steps the number is one of them; and back where it began there is nothing to make.
+    hands.take({Grip::Act::Take, Handle::X, seen(began), true}, Tool::Move, r, box, view);
+    hands.take({Grip::Act::Hold, Handle::None, seen(began + Vec3{0.83, 0.0, 0.0}), true},
+               Tool::Move, r, box, view);
+    const double step = view3d::handy_step(view, began);
+    MALLOY_CHECK_NEAR(std::remainder(place(hands).x, step), 0.0, 1e-12);
+    MALLOY_CHECK_NEAR(place(hands).x, began.x + 0.83, step);
+    hands.take({Grip::Act::Hold, Handle::None, seen(began), true}, Tool::Move, r, box, view);
+    MALLOY_CHECK_TRUE(place(hands).x == began.x);
+    MALLOY_CHECK_FALSE(hands.take({Grip::Act::LetGo, Handle::None, seen(began), true}, Tool::Move,
+                                  r, box, view));
+
+    // Esc.
+    hands.take({Grip::Act::Take, Handle::Free, seen(began), false}, Tool::Move, r, box, view);
+    hands.take({Grip::Act::Hold, Handle::None, seen(up), false}, Tool::Move, r, box, view);
+    MALLOY_CHECK_TRUE(place(hands).z != began.z);
+    MALLOY_CHECK_FALSE(
+        hands.take({Grip::Act::Cancel, Handle::None, {}, false}, Tool::Move, r, box, view));
+    MALLOY_CHECK_TRUE(!hands.holding() && place(hands).z == began.z);
+
+    // Turned twice, about two axes: each is made after what was there.
+    const auto turn = [&](Handle part, double angle) {
+        const Vec3 axis = view3d::handle_axis(part);
+        const Vec3 arm = Vec3{axis.y, axis.z, axis.x} * 0.5;
+        const auto at = [&](double a) {
+            return seen(began + malloy::math::rotate(malloy::math::from_axis_angle(axis, a), arm));
+        };
+        hands.take({Grip::Act::Take, part, at(0.0), true}, Tool::Turn, r, box, view);
+        for (int i = 1; i <= 20; ++i) // more than half a turn is told from the pieces
+        {
+            hands.take({Grip::Act::Hold, Handle::None, at(angle * i / 20.0), true}, Tool::Turn, r,
+                       box, view);
+        }
+        const auto made = hands.take({Grip::Act::LetGo, Handle::None, at(angle), true}, Tool::Turn,
+                                     r, box, view);
+        return made && r.change({*made}, {}).empty();
+    };
+    constexpr double quarter = 1.5707963267948966;
+    MALLOY_CHECK_TRUE(turn(Handle::Z, 3.0 * quarter));
+    MALLOY_CHECK_TRUE(turn(Handle::X, quarter));
+    MALLOY_CHECK_EQ(r.edits(), std::size_t{2});
+    const malloy::math::Quat now = r.worlds().rigid()->bodies()[0].orientation;
+    // Its own x axis went to -y and then to -z, and its z axis to -y.
+    const Vec3 x = malloy::math::rotate(now, Vec3{1.0, 0.0, 0.0});
+    const Vec3 up_axis = malloy::math::rotate(now, Vec3{0.0, 0.0, 1.0});
+    MALLOY_CHECK_NEAR(x.z, -1.0, 1e-9);
+    MALLOY_CHECK_NEAR(up_axis.y, -1.0, 1e-9);
+    r.undo(0.0);
+    r.undo(0.0);
+
+    // A throw from rest: the arrow ends where the hand is, and the run goes as was shown.
+    hands.take({Grip::Act::Take, Handle::Free, seen(began), false}, Tool::Throw, r, box, view);
+    const Vec3 tip = began + Vec3{0.0, 0.0, 1.0};
+    hands.take({Grip::Act::Hold, Handle::None, seen(tip), false}, Tool::Throw, r, box, view);
+    const scene::Motion thrown = *scene::motion_of(hands.shown(r), box);
+    const Vec2 end = seen(began + thrown.velocity);
+    MALLOY_CHECK_NEAR(end.x, seen(tip).x, 1e-3);
+    MALLOY_CHECK_NEAR(end.y, seen(tip).y, 1e-3);
+    hands.look_ahead(Tool::Throw, r, box, std::nullopt);
+    marks = hands.marks(Tool::Throw, r, box, view);
+    MALLOY_CHECK_EQ(marks.words,
+                    run::format_number(malloy::math::length(thrown.velocity)) + " L / T");
+    MALLOY_CHECK_TRUE(!marks.path.empty());
+    const auto push = hands.take({Grip::Act::LetGo, Handle::None, seen(tip), false}, Tool::Throw,
+                                 r, box, view);
+    MALLOY_CHECK_TRUE(push && std::holds_alternative<scene::Push>(*push));
+    MALLOY_CHECK_TRUE(r.change({*push}, {}).empty());
+
+    // A number that is handed in under a hand is not taken back by it.
+    hands.take({Grip::Act::Take, Handle::Z, seen(began), false}, Tool::Move, r, box, view);
+    MALLOY_CHECK_TRUE(r.change({scene::Set{box, "px", {1.5, began.y, began.z}}}, "px").empty());
+    hands.take({Grip::Act::Hold, Handle::None, seen(up), false}, Tool::Move, r, box, view);
+    MALLOY_CHECK_TRUE(hands.holding() && place(hands).x == 1.5);
+    hands.take({Grip::Act::Cancel, Handle::None, {}, false}, Tool::Move, r, box, view);
+
+    // Letting go in the moment that the run was changed by something else makes nothing, and
+    // lets go.
+    hands.take({Grip::Act::Take, Handle::Z, seen(began), false}, Tool::Move, r, box, view);
+    MALLOY_CHECK_TRUE(r.change({scene::Set{box, "px", {began.x, began.y, began.z}}}, "").empty());
+    MALLOY_CHECK_FALSE(
+        hands.take({Grip::Act::LetGo, Handle::None, seen(up), false}, Tool::Move, r, box, view));
+    MALLOY_CHECK_FALSE(hands.holding());
+    // And so a step: what is held is of the step that it is at now.
+    hands.take({Grip::Act::Take, Handle::Free, seen(began), false}, Tool::Throw, r, box, view);
+    MALLOY_CHECK_TRUE(r.step(0.0));
+    hands.take({Grip::Act::Hold, Handle::None, seen(up), false}, Tool::Throw, r, box, view);
+    const double fell = malloy::math::length(scene::motion_of(r.worlds(), box)->velocity);
+    MALLOY_CHECK_TRUE(hands.marks(Tool::Throw, r, box, view).words ==
+                      run::format_number(fell) + " L / T");
+    hands.take({Grip::Act::Cancel, Handle::None, {}, false}, Tool::Throw, r, box, view);
+    r.go_to(0, 0.0);
+    r.advance(0.0, std::nullopt);
+
+    // The ring in steps, from above: to the right, and neither up nor down.
+    view3d::PickView above = view;
+    above.camera.position = began + Vec3{0.0, 0.0, 9.0};
+    above.camera.target = began;
+    above.camera.up = Vec3{0.0, 1.0, 0.0};
+    const Vec2 right{0.3, 0.0};
+    hands.take({Grip::Act::Take, Handle::Free, {}, true}, Tool::Move, r, box, above);
+    hands.take({Grip::Act::Hold, Handle::None, right, true}, Tool::Move, r, box, above);
+    MALLOY_CHECK_TRUE(place(hands).x > began.x + 1.0);
+    MALLOY_CHECK_TRUE(place(hands).y == began.y && place(hands).z == began.z);
+    hands.take({Grip::Act::Cancel, Handle::None, {}, false}, Tool::Move, r, box, above);
+
+    // Nowhere that cannot be seen: it stays at the last place that can.
+    hands.take({Grip::Act::Take, Handle::Free, seen(began), false}, Tool::Move, r, box, view);
+    hands.take({Grip::Act::Hold, Handle::None, seen(up), false}, Tool::Move, r, box, view);
+    const double seen_last = place(hands).z;
+    view3d::PickView near_far = view;
+    near_far.camera.far_plane = 30.0;
+    hands.take({Grip::Act::Cancel, Handle::None, {}, false}, Tool::Move, r, box, view);
+    MALLOY_CHECK_TRUE(seen_last > began.z);
+    hands.take({Grip::Act::Take, Handle::Y, seen(began), false}, Tool::Move, r, box, near_far);
+    for (double y = 1.0; y < 500.0; y *= 1.5)
+    {
+        hands.take({Grip::Act::Hold, Handle::None, seen(began + Vec3{0.0, y, 0.0}), false},
+                   Tool::Move, r, box, near_far);
+    }
+    MALLOY_CHECK_TRUE(place(hands).y > 5.0 && place(hands).y < 30.0);
+    hands.take({Grip::Act::Cancel, Handle::None, {}, false}, Tool::Move, r, box, near_far);
+
+    // Nothing to take hold of: no tool, no handle, a plane, and a point that cannot be turned.
+    hands.take({Grip::Act::Take, Handle::Z, {}, false}, Tool::Select, r, box, view);
+    MALLOY_CHECK_FALSE(hands.holding());
+    hands.take({Grip::Act::Take, Handle::None, {}, false}, Tool::Move, r, box, view);
+    MALLOY_CHECK_FALSE(hands.holding());
+    const scene::Id floor = r.worlds().at({run::EntityKind::Plane, 0});
+    hands.take({Grip::Act::Take, Handle::Z, {}, false}, Tool::Move, r, floor, view);
+    MALLOY_CHECK_FALSE(hands.holding());
+    MALLOY_CHECK_TRUE(hands.marks(Tool::Move, r, floor, view).handles.empty());
+    Playback orbits = begun(load("inclined_orbits.scn"));
+    const scene::Id planet = orbits.worlds().at({run::EntityKind::Body, 1});
+    hands.take({Grip::Act::Take, Handle::Z, {}, false}, Tool::Turn, orbits, planet, view);
+    MALLOY_CHECK_FALSE(hands.holding());
+    MALLOY_CHECK_TRUE(hands.marks(Tool::Turn, orbits, planet, view).handles.empty());
+
+    // Of a thing that moves, only what the hand changes: seen along y, a little to the side.
+    for (int i = 0; i < 300; ++i)
+    {
+        orbits.step(0.0);
+    }
+    const scene::Motion moving = *scene::motion_of(orbits.worlds(), planet);
+    view3d::PickView along_y = view;
+    along_y.camera.position = moving.position + Vec3{0.0, -6.0, 0.0};
+    along_y.camera.target = moving.position;
+    for (const bool steps : {false, true})
+    {
+        hands.take({Grip::Act::Take, Handle::Free, {}, steps}, Tool::Throw, orbits, planet, along_y);
+        hands.take({Grip::Act::Hold, Handle::None, {0.2, 0.0}, steps}, Tool::Throw, orbits, planet,
+                   along_y);
+        const Vec3 to = scene::motion_of(hands.shown(orbits), planet)->velocity;
+        MALLOY_CHECK_TRUE(to.x > moving.velocity.x + 0.3);
+        MALLOY_CHECK_TRUE(to.y == moving.velocity.y && to.z == moving.velocity.z);
+        hands.take({Grip::Act::Cancel, Handle::None, {}, false}, Tool::Throw, orbits, planet,
+                   along_y);
+    }
+    orbits.go_to(0, 0.0);
+    orbits.advance(0.0, std::nullopt);
+
+    // After going back the later changes are still to come, and the path ends where they do.
+    Playback changed = begun(load("inclined_orbits.scn"));
+    const Vec3 kick{0.0, 0.0, 2e-3};
+    for (int i = 0; i < 200; ++i)
+    {
+        changed.step(0.0);
+    }
+    MALLOY_CHECK_TRUE(changed.change({scene::Push{planet, kick, {}}}, {}).empty());
+    changed.go_to(0, 0.0);
+    changed.advance(0.0, std::nullopt);
+    MALLOY_CHECK_TRUE(changed.tick() == 0);
+    hands.look_ahead(Tool::Throw, changed, planet, std::nullopt);
+    std::size_t places = 0;
+    for (const auto& line : hands.marks(Tool::Throw, changed, planet, view).path)
+    {
+        places += line.size();
+    }
+    MALLOY_CHECK_EQ(places, std::size_t{201});
+
+    // Time that stands still is not made up for.
+    double clock = 0.0;
+    orbits.play(clock);
+    play_until(orbits, clock, [&] { return orbits.tick() > 100; });
+    const std::uint64_t held_at = orbits.tick();
+    for (int i = 0; i < 300; ++i)
+    {
+        clock += 1.0 / 60.0;
+        orbits.hold(clock);
+    }
+    MALLOY_CHECK_TRUE(orbits.tick() == held_at && orbits.state() == viewer::RunState::Running);
+    clock += 1.0 / 60.0;
+    orbits.advance(clock, std::nullopt);
+    MALLOY_CHECK_TRUE(orbits.tick() > held_at && orbits.tick() <= held_at + 17);
+    return 0;
+}
+
+// Presses and releases between two looks at what is down.
+int test_taps()
+{
+    viewer::Taps taps;
+    const auto missed = [&taps](std::initializer_list<bool> changes) {
+        for (const bool down : changes)
+        {
+            taps.note({7, down, 0});
+        }
+        std::string text;
+        for (const viewer::Taps::Event& event : taps.take())
+        {
+            text += event.down ? 'd' : 'u';
+        }
+        return text;
+    };
+    MALLOY_CHECK_EQ(missed({}), std::string{});
+    MALLOY_CHECK_EQ(missed({true}), std::string{});
+    MALLOY_CHECK_EQ(missed({false}), std::string{});
+    MALLOY_CHECK_EQ(missed({true, false}), std::string{"du"});
+    MALLOY_CHECK_EQ(missed({false, true}), std::string{"ud"});
+    MALLOY_CHECK_EQ(missed({true, false, true}), std::string{"ud"});
+    MALLOY_CHECK_EQ(missed({true, false, true, false}), std::string{"dudu"});
+    taps.note({1, true, 2});
+    taps.note({2, true, 0});
+    taps.note({1, false, 2});
+    const auto both = taps.take();
+    MALLOY_CHECK_TRUE(both.size() == 2 && both[0].key == 1 && both[0].mods == 2);
+    return 0;
+}
 } // namespace
 
 // The interface's logic, in interface_tests.cpp.
@@ -822,7 +1106,8 @@ int main()
 {
     if (test_same_states() != 0 || test_going_back_restores_hidden_state() != 0 ||
         test_going() != 0 || test_failed_step() != 0 || test_playback_details() != 0 || test_limits() != 0 ||
-        test_trails() != 0 || test_changing() != 0 || test_headless() != 0 || run_interface_tests() != 0)
+        test_trails() != 0 || test_changing() != 0 || test_hands() != 0 || test_taps() != 0 ||
+        test_headless() != 0 || run_interface_tests() != 0)
     {
         return 1;
     }

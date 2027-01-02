@@ -222,6 +222,14 @@ std::string save_text(const std::string& path, const std::string& text, bool rep
 // returned as it is, and so is none.
 math::Vec3 readable_axis(const math::Vec3& axis);
 
+// A turn, as a draft has it, with one more made after it about an axis of the world.
+struct AxisAngle
+{
+    math::Vec3 axis{0.0, 0.0, 1.0};
+    math::Real angle{0.0};
+};
+AxisAngle turned_further(const AxisAngle& from, const math::Vec3& about, math::Real by);
+
 // An angle in radians as the degrees that a person typed: rounded to 12 digits, since a
 // world keeps radians and 30 degrees would come back as 30.000000000000004.
 math::Real degrees_of(math::Real radians);

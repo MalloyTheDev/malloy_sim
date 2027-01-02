@@ -192,6 +192,7 @@ add_library(malloy_scene STATIC
     src/scene/worlds.cpp
     src/scene/timeline.cpp
     src/scene/file.cpp
+    src/scene/forecast.cpp
 )
 add_library(malloy::scene ALIAS malloy_scene)
 target_include_directories(malloy_scene PUBLIC include)
@@ -266,6 +267,7 @@ add_library(malloy_view3d STATIC
     src/view3d/view3d.cpp
     src/view3d/mesh.cpp
     src/view3d/pick.cpp
+    src/view3d/handles.cpp
 )
 add_library(malloy::view3d ALIAS malloy_view3d)
 target_include_directories(malloy_view3d PUBLIC include)
@@ -289,6 +291,7 @@ if(MALLOY_BUILD_TESTS)
     add_executable(malloy_view3d_tests
         tests/view3d/view3d_tests.cpp
         tests/view3d/pick_tests.cpp
+        tests/view3d/handle_tests.cpp
     )
 
     target_include_directories(malloy_view3d_tests
@@ -742,6 +745,7 @@ if(MALLOY_BUILD_TESTS)
     add_executable(malloy_viewer_tests
         tests/viewer/run_tests.cpp
         tests/viewer/interface_tests.cpp
+        apps/viewer/hands.cpp
         apps/viewer/layout.cpp
         apps/viewer/picker.cpp
         apps/viewer/picture.cpp
@@ -1117,7 +1121,9 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         apps/viewer/gui_dialogs.cpp
         apps/viewer/gui_drawers.cpp
         apps/viewer/gui_lab.cpp
+        apps/viewer/gui_tools.cpp
         apps/viewer/gui_widgets.cpp
+        apps/viewer/hands.cpp
         apps/viewer/icons.cpp
         apps/viewer/layout.cpp
         apps/viewer/picker.cpp

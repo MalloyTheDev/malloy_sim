@@ -182,6 +182,13 @@ other than the code under test:
   same after undo, redo and opening a kept copy. The plot's samples are those of a run that
   never had the change, or always had it, whichever side of the change Undo and Redo were
   used from. A refused change leaves the run as it was.
+- **A hand on a thing** (`malloy_viewer_tests`, `test_hands`). A drag from where a point of
+  the world is seen to where another one is seen moves, turns or throws by what lies between
+  them, makes one change, and nothing after Esc.
+- **Handles** (`malloy_view3d_tests`). The pointer's places come from `project()`, and the
+  expected distance or angle from the points that were projected.
+- **The way ahead** (`malloy_scene_tests`, `test_forecasts`). For each science, with a throw
+  and without, every place is the one the run then reaches, bit for bit.
 - **Picking and outlines** (`malloy_view3d_tests`). Picking casts a ray, so the
   tests never do: they use `project()` and triangles tested in screen space.
   Every 3D template is also picked from its default view.
@@ -212,6 +219,9 @@ other than the code under test:
   - numbers that are dragged and typed while the run plays, one that is refused, a field
     left by pressing another, a turn through 0, a name, Delete, Undo, Redo, the marks on
     the timeline, and kept copies;
+  - the tools: a drag while the run plays, which holds time and goes on after, turning in
+    steps, a throw and its path, Esc, the Tab key, a window that loses the mouse and a file
+    dropped under a hand, and the tools in the menu of a small window;
   - files dropped while a dialog is open or the run plays, the camera with the
     mouse, and reading a plot;
   - changing the settings: nothing happens before they are used, a refused

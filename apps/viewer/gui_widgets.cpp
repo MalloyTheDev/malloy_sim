@@ -301,6 +301,13 @@ void world_text(ImDrawList& list, const ImVec2& at, std::string_view s, const Rg
     ImGui::LogRenderedText(&where, begin_of(s), end_of(s)); // for whoever reads the screen
 }
 
+void words_at(float x, float middle, std::string_view s, float size, const Rgb& c, Weight weight)
+{
+    const Sized sized(size, weight);
+    place(x, std::round(middle - ImGui::GetTextLineHeight() * 0.5F));
+    text(s, c);
+}
+
 void tip(const char* words)
 {
     ImGui::SetItemTooltip("%s", words);

@@ -17,6 +17,7 @@
 #include <malloy/scene/scene.hpp>
 #include <malloy/view3d/pick.hpp>
 
+#include "hands.hpp"
 #include "layout.hpp"
 #include "picker.hpp"
 #include "playback.hpp"
@@ -86,6 +87,7 @@ struct Actions
         }
     }
     bool end_field{false}; // the hand has left it
+    std::optional<Grip> grip; // a hand on a handle of the tool
     bool undo{false};
     bool redo{false};
     std::optional<std::size_t> open_copy;
@@ -119,6 +121,7 @@ struct Overlay
         malloy::math::Vec2 at{}; // the top of the object, in NDC
     };
     std::vector<Name> names;
+    ToolMarks tool;
 };
 
 // How much of the full look a person wants.
@@ -158,6 +161,7 @@ public:
     bool trails() const { return trails_; }
     bool true_size() const { return true_size_; }
     LookChoice look_choice() const { return look_choice_; }
+    Tool tool() const { return tool_; }
     void choose_look(LookChoice choice) { look_choice_ = choice; }
     void show(Tab tab) { tab_ = tab; }
     // What became of the change that was asked for: why it was not made, or nothing.
@@ -188,6 +192,8 @@ public:
     bool thing_open() const { return drawer_ == Drawer::Thing; }
     bool single_keys() const { return single_keys_; }
     int ui_percent() const { return ui_percent_; }
+    bool on_handle() const { return press_ == Press::Handle; }
+    const ToolMarks& tool_marks() const { return tool_marks_; }
 
 private:
     // The parts of the window that F6 goes through.
@@ -233,13 +239,19 @@ private:
     void size_menu();
     void world(const RunView* run, Actions& actions);
     void notices(const RunView& run);
-    void start_cue(const RunView& run);
+    void cue(const RunView& run);
+    void handle_pressed(Actions& actions);
+    bool can_use(Tool tool, const RunView* run) const;
+    malloy::math::Vec2 in_view(float x, float y) const; // a pixel, in NDC
+    void draw_tool(const ToolMarks& marks);
     void camera_keys(const RunView& run, Actions& actions);
     std::vector<const char*> legend(const RunView& run);
     void bar(const RunView* run, Actions& actions);
     void bar_run(const RunView* run, Actions& actions);
     void bar_time(const RunView* run, float& x, float y);
     void bar_speed(const RunView* run, Actions& actions, float& x, float y);
+    void bar_tools(const RunView* run, float x, float y);
+    void tool_rows(const RunView& run);
     void bar_end(const RunView* run);
     void timeline(const RunView* run, Actions& actions);
     struct Marks;
@@ -408,6 +420,19 @@ private:
     // Whether a body of this scene has no collision shape, found once a run.
     std::optional<bool> shapeless_;
 
+    // What the button that is down in the world does.
+    enum class Press
+    {
+        None,
+        World,  // turns or moves the view, or selects
+        Handle, // has hold of a thing
+        Done,   // nothing more, until it is let go of
+    };
+    Press press_{Press::None};
     bool dragging_{false}; // a press in the world that has moved 4 pixels
+    Tool tool_{Tool::Select};
+    bool tools_in_bar_{true};
+    malloy::view3d::Handle under_pointer_{malloy::view3d::Handle::None};
+    ToolMarks tool_marks_; // as they were last drawn, which is what a person aims at
 };
 } // namespace viewer

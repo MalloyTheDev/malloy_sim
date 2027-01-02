@@ -2629,6 +2629,267 @@ std::string numbers_of(const World& world)
 }
 } // namespace
 
+// Where a handle of the tool is, in the window.
+ImVec2 handle(malloy::view3d::Handle part, std::size_t point)
+{
+    for (const malloy::view3d::HandleShape& shape : ui().tool_marks().handles)
+    {
+        if (shape.part == part && point < shape.points.size())
+        {
+            const viewer::Rect& r = ui().view();
+            const malloy::math::Vec2& at = shape.points[point];
+            return ImVec2(r.x + static_cast<float>(at.x + 1.0) * 0.5F * r.w,
+                          r.y + static_cast<float>(1.0 - at.y) * 0.5F * r.h);
+        }
+    }
+    report() << "there is no such handle\n";
+    fake.failed = true;
+    return ImVec2(0.0F, 0.0F);
+}
+
+// Move, turn and throw with the mouse: the tools, what a drag does and shows, that time
+// holds meanwhile, and the ways out of it.
+Script tools_of_the_world()
+{
+    using malloy::view3d::Handle;
+    using viewer::Tool;
+    const Id box = thing("box_stack.scn", EntityKind::Body, 0);
+    co_await settle();
+    EXPECT(ui().tool() == Tool::Select);
+    click("Move");
+    co_await settle();
+    EXPECT(ui().tool() == Tool::Move);
+    EXPECT(shows("Click a thing to move it"));
+    EXPECT(ui().tool_marks().handles.empty());
+    ui().select(box);
+    co_await settle();
+    EXPECT(ui().tool_marks().handles.size() == 4);
+    EXPECT(shows("Drag an arrow, or the ring in the middle"));
+
+    // Up while the run plays: it holds, shows where the box would be, and goes on with it
+    // there. The camera stays where it was.
+    click("Play");
+    co_await frames(12);
+    EXPECT(playing());
+    ImVec2 at = handle(Handle::Z, 1);
+    const double from = azimuth();
+    mouse_to(at.x, at.y);
+    mouse(ImGuiMouseButton_Left, true);
+    co_await frames(3);
+    EXPECT(ui().on_handle());
+    const std::uint64_t held = shown_step();
+    mouse_to(at.x, at.y - 30.0F);
+    mouse_to(at.x, at.y - 60.0F);
+    co_await frames(20);
+    EXPECT(shown_step() == held);
+    EXPECT(shows("z = 1."));
+    EXPECT(shows("Time holds while you have it"));
+    EXPECT(ui().tool_marks().held == Handle::Z);
+    key(ImGuiKey_Space); // nothing else happens under a hand
+    key(ImGuiKey_6);
+    key(ImGuiKey_Delete);
+    fake.input.emplace_back([] { ImGui::GetIO().AddMouseWheelEvent(0.0F, 3.0F); });
+    co_await frames(4);
+    EXPECT(shown_step() == held);
+    EXPECT(ui().on_handle());
+    mouse(ImGuiMouseButton_Left, false);
+    co_await frames(6);
+    EXPECT(!ui().on_handle());
+    EXPECT(playing());
+    EXPECT(shown_step() > held && shown_step() < held + 120);
+    EXPECT(azimuth() == from);
+    key(ImGuiKey_Space);
+    co_await settle();
+    EXPECT(ui().selection() == box);
+    ui().show(viewer::Tab::Lab);
+    co_await settle();
+    click("Copy run details");
+    co_await settle();
+    EXPECT(clipboard.find("Changed by hand: once\nStep " + std::to_string(held) + ": ") !=
+           std::string::npos);
+    ui().show(viewer::Tab::World);
+    key(ImGuiMod_Ctrl | ImGuiKey_Z);
+    co_await settle();
+    EXPECT(shown_step() == held);
+
+    // Esc puts it back, and the rest of that press turns no camera and selects nothing.
+    key(ImGuiKey_F);
+    co_await settle();
+    at = handle(Handle::Free, 0);
+    mouse_to(at.x - 5.0F, at.y);
+    mouse(ImGuiMouseButton_Left, true);
+    mouse_to(at.x + 60.0F, at.y + 20.0F);
+    co_await frames(4);
+    EXPECT(ui().on_handle());
+    EXPECT(shows(" L"));
+    key(ImGuiKey_Escape);
+    co_await frames(3);
+    EXPECT(!ui().on_handle());
+    const double still = azimuth();
+    mouse_to(at.x + 160.0F, at.y + 20.0F);
+    mouse(ImGuiMouseButton_Left, false);
+    co_await settle();
+    EXPECT(std::abs(azimuth() - still) < 1e-9);
+    EXPECT(ui().selection() == box);
+    EXPECT(ui().tool() == Tool::Move);
+
+    // What is not letting go makes no change either: the Tab key, a window that loses the
+    // mouse, and a file that is dropped on it, whose question comes up.
+    for (int way = 0; way < 3; ++way)
+    {
+        at = handle(Handle::Z, 1);
+        mouse_to(at.x, at.y);
+        mouse(ImGuiMouseButton_Left, true);
+        mouse_to(at.x, at.y - 40.0F);
+        co_await frames(3);
+        EXPECT(ui().on_handle());
+        if (way == 0)
+        {
+            key(ImGuiKey_Tab);
+        }
+        else if (way == 1)
+        {
+            fake.input.emplace_back([] { ImGui::GetIO().AddFocusEvent(false); });
+            fake.input.emplace_back([] { ImGui::GetIO().AddFocusEvent(true); });
+        }
+        else
+        {
+            fake.dropped.push_back(scenario_dir + "/box_drop.scn");
+        }
+        co_await frames(4);
+        EXPECT(!ui().on_handle());
+        if (way == 2)
+        {
+            EXPECT(shows("Open Box drop and leave"));
+            click("Cancel");
+        }
+        mouse(ImGuiMouseButton_Left, false);
+        co_await settle();
+        EXPECT(ui().selection() == box);
+        EXPECT(shows("0.16 0.08 1.05"));
+    }
+    // And taken in the same moment as Undo, it lets go like any other.
+    at = handle(Handle::Z, 1);
+    mouse_to(at.x, at.y);
+    fake.input.emplace_back([] {
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddKeyEvent(ImGuiMod_Ctrl, true);
+        io.AddKeyEvent(ImGuiKey_Z, true);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+    });
+    fake.input.emplace_back([] {
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddKeyEvent(ImGuiKey_Z, false);
+        io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+    });
+    co_await settle();
+    const std::uint64_t stood = shown_step();
+    key(ImGuiKey_Space);
+    co_await frames(5);
+    key(ImGuiKey_Space);
+    co_await settle();
+    EXPECT(shown_step() > stood);
+    click("Start");
+    co_await settle();
+
+    // A press beside the handles moves the view as it always does.
+    drag(ImGuiMouseButton_Left, ui().view().x + 60.0F, ui().view().y + 300.0F, 50.0F, 2);
+    co_await settle();
+    EXPECT(std::abs(azimuth() - still) > 1.0);
+
+    // Turning, with Shift in steps of 15 degrees.
+    key(ImGuiKey_7);
+    co_await settle();
+    EXPECT(ui().tool() == Tool::Turn);
+    EXPECT(ui().tool_marks().handles.size() == 3);
+    at = handle(Handle::Z, 12);
+    const ImVec2 to = handle(Handle::Z, 16);
+    mouse_to(at.x, at.y);
+    mouse(ImGuiMouseButton_Left, true);
+    fake.input.emplace_back([] { ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, true); });
+    mouse_to(to.x, to.y);
+    co_await frames(3);
+    EXPECT(shows("30 degrees"));
+    mouse(ImGuiMouseButton_Left, false);
+    fake.input.emplace_back([] { ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, false); });
+    co_await settle();
+    EXPECT(shown_step() == 0);
+    EXPECT(shows("30"));
+    key(ImGuiMod_Ctrl | ImGuiKey_Z);
+    co_await settle();
+
+    // A throw: a box at rest has only the ring, and then an arrow.
+    key(ImGuiKey_R);
+    key(ImGuiKey_8);
+    co_await settle();
+    EXPECT(shows("Drag the ring to throw it"));
+    at = handle(Handle::Free, 0);
+    mouse_to(at.x - 9.0F, at.y);
+    mouse(ImGuiMouseButton_Left, true);
+    mouse_to(at.x + 80.0F, at.y - 40.0F);
+    co_await frames(4);
+    // The rows under the fields are of the throw as well.
+    EXPECT(!ui().tool_marks().words.empty());
+    EXPECT(shows("Speed " + ui().tool_marks().words));
+    EXPECT(shows("Time holds while you aim"));
+    EXPECT(!ui().tool_marks().path.empty());
+    mouse(ImGuiMouseButton_Left, false);
+    co_await settle();
+    EXPECT(shows("Drag the end of the arrow"));
+    EXPECT(!shows("Time holds"));
+    EXPECT(!ui().tool_marks().path.empty());
+    key(ImGuiKey_Space); // it goes at once
+    co_await frames(10);
+    EXPECT(shown_step() > 0);
+    EXPECT(ui().tool_marks().path.empty());
+
+    // Esc: the drawer's own first, then the tool, then the selection.
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(ui().tool() == Tool::Select);
+    EXPECT(ui().selection() == box);
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(ui().selection() == no_id);
+
+    // In a small window the tools are in the menu.
+    fake.width = 560.0F;
+    fake.height = 700.0F;
+    co_await settle();
+    EXPECT(!find("Move"));
+    click("Menu");
+    co_await settle();
+    click("Throw");
+    co_await settle();
+    EXPECT(ui().tool() == Tool::Throw);
+}
+
+// Where nothing is solid, nothing can be turned.
+Script tools_in_space()
+{
+    using viewer::Tool;
+    co_await settle();
+    click("Turn");
+    key(ImGuiKey_7);
+    co_await settle();
+    EXPECT(ui().tool() == Tool::Select);
+    key(ImGuiKey_8);
+    co_await settle();
+    EXPECT(ui().tool() == Tool::Throw);
+    ui().select(thing("inclined_orbits.scn", EntityKind::Body, 1));
+    co_await settle();
+    EXPECT(!ui().tool_marks().path.empty());
+    click("Menu");
+    co_await settle();
+    click("Scenes");
+    co_await frames(4);
+    key(ImGuiKey_Enter);
+    co_await frames(8);
+    EXPECT(ui().selection() == no_id);
+    EXPECT(ui().tool() == Tool::Select);
+}
+
 int main()
 {
     bool good = true;
@@ -2669,6 +2930,8 @@ int main()
     check("limited_settings", limited_settings(), short_gas);
     check("changing_things", changing_things(), with_file("box_stack.scn"));
     check("typing_numbers", typing_numbers(), with_file("box_stack.scn"));
+    check("tools_of_the_world", tools_of_the_world(), with_file("box_stack.scn"));
+    check("tools_in_space", tools_in_space(), with_file("inclined_orbits.scn"));
 
     const fs::path folder =
         fs::temp_directory_path() / ("malloy_gui_" + std::to_string(std::random_device{}()));

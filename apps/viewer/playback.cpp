@@ -562,4 +562,11 @@ bool Shown::refresh(const Playback& run, scene::Id selection, double now)
     object_ = run.worlds().object(selection);
     return true;
 }
+
+void Shown::hold(const Playback& run, const scene::Worlds& worlds)
+{
+    selected_ = worlds.has(selection_) ? worlds.inspect(selection_, run.scene().names()) : Rows{};
+    object_ = worlds.object(selection_);
+    read_ = false;
+}
 } // namespace viewer

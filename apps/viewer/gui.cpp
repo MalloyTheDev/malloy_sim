@@ -22,6 +22,7 @@ namespace viewer
 namespace run_layer = malloy::scenario;
 using run_layer::EntityKind;
 using widgets::px;
+using widgets::words_at;
 
 namespace
 {
@@ -83,15 +84,6 @@ std::string steady_time(double time, double dt)
         significant += significant > 0 ? 1U : 0U;
     }
     return s;
-}
-
-// Words in the middle of the height of a region that begins at the cursor's row.
-void words_at(float x, float middle, std::string_view s, float size, const Rgb& c,
-              Weight weight = Weight::Regular)
-{
-    const widgets::Sized sized(size, weight);
-    widgets::place(x, std::round(middle - ImGui::GetTextLineHeight() * 0.5F));
-    widgets::text(s, c);
 }
 } // namespace
 
@@ -243,6 +235,9 @@ void Interface::run_replaced(const run_layer::Scenario& scenario)
     drawer_ = Drawer::None;
     card_ = Card::None;
     focus_play_ = true;
+    tool_ = Tool::Select;
+    tool_marks_ = ToolMarks{};
+    press_ = Press::Done;
     shapeless_.reset();
     attempt_ = Attempt{};
     named_ = malloy::scene::no_id;
@@ -359,7 +354,8 @@ Actions Interface::update(const RunView* run, double fps)
 
 // --- keys -------------------------------------------------------------------
 
-// Esc closes what was opened last, and when nothing is left the selection goes.
+// Esc closes what was opened last. When nothing is left the tool goes, and then the
+// selection.
 void Interface::close_newest()
 {
     if (picker_.waiting() != nullptr)
@@ -390,6 +386,10 @@ void Interface::close_newest()
     {
         drawer_ = Drawer::None;
     }
+    else if (tool_ != Tool::Select)
+    {
+        tool_ = Tool::Select;
+    }
     else
     {
         select(malloy::scene::no_id);
@@ -404,6 +404,16 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
 
     // Anywhere, a text field included: none of these writes a character.
     actions.quit = chord(ImGuiMod_Ctrl | ImGuiKey_Q);
+    if (press_ == Press::Handle)
+    {
+        // A hand is on a thing, and nothing else happens until it lets go.
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+        {
+            press_ = Press::Done;
+            actions.grip = Grip{Grip::Act::Cancel, malloy::view3d::Handle::None, {}, false};
+        }
+        return;
+    }
     const auto at = std::find(ui_percents.begin(), ui_percents.end(), ui_percent_);
     if (chord(ImGuiMod_Ctrl | ImGuiKey_Equal) ||
         chord(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Equal) ||
@@ -511,6 +521,16 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
             key(static_cast<ImGuiKey>(ImGuiKey_Keypad1 + static_cast<int>(i))))
         {
             actions.look_from = named_angles[i].angle;
+        }
+    }
+    for (const auto& [tool, digit] : {std::pair{Tool::Select, 5}, std::pair{Tool::Move, 6},
+                                      std::pair{Tool::Turn, 7}, std::pair{Tool::Throw, 8}})
+    {
+        if ((key(static_cast<ImGuiKey>(ImGuiKey_0 + digit)) ||
+             key(static_cast<ImGuiKey>(ImGuiKey_Keypad0 + digit))) &&
+            can_use(tool, run))
+        {
+            tool_ = tool;
         }
     }
     if (key(ImGuiKey_T) && run->run->leaves_trails())
@@ -805,6 +825,11 @@ void Interface::menu(const RunView* run, Actions& actions)
         }
         apart();
     }
+    if (!tools_in_bar_ && run != nullptr)
+    {
+        tool_rows(*run);
+        apart();
+    }
     if (row("Scene settings", Icon::Settings, {}, run != nullptr))
     {
         card_ = Card::Settings;
@@ -898,14 +923,37 @@ void Interface::world(const RunView* run, Actions& actions)
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
                                ImGuiButtonFlags_EnableNav);
     const ImGuiIO& io = ImGui::GetIO();
-    const bool held = ImGui::IsItemActive();
+    const bool active = ImGui::IsItemActive();
     const bool left = ImGui::IsMouseDown(ImGuiMouseButton_Left);
     const bool right = ImGui::IsMouseDown(ImGuiMouseButton_Right);
+    under_pointer_ = press_ == Press::None && ImGui::IsItemHovered()
+                         ? malloy::view3d::handle_at(tool_marks_.handles, tool_marks_.view,
+                                                     in_view(io.MousePos.x, io.MousePos.y))
+                         : malloy::view3d::Handle::None;
+    if (under_pointer_ != malloy::view3d::Handle::None || press_ == Press::Handle)
+    {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
     if (ImGui::IsItemActivated())
     {
         dragging_ = false;
+        handle_pressed(actions);
     }
-    if (held && (left || right))
+    else if (press_ == Press::Handle)
+    {
+        // Only letting go of the button makes the change. A window that loses the mouse, a
+        // dialog that comes up and the Tab key put the thing back.
+        const bool there = ImGui::IsMousePosValid();
+        actions.grip = Grip{active && there ? Grip::Act::Hold
+                            : there && ImGui::IsMouseReleased(ImGuiMouseButton_Left)
+                                ? Grip::Act::LetGo
+                                : Grip::Act::Cancel,
+                            malloy::view3d::Handle::None,
+                            there ? in_view(io.MousePos.x, io.MousePos.y) : malloy::math::Vec2{},
+                            io.KeyShift};
+        press_ = actions.grip->act == Grip::Act::Hold ? Press::Handle : Press::Done;
+    }
+    if (active && press_ == Press::World && (left || right))
     {
         const ImGuiMouseButton with = left ? ImGuiMouseButton_Left : ImGuiMouseButton_Right;
         const bool panning = right || io.KeyShift;
@@ -919,14 +967,13 @@ void Interface::world(const RunView* run, Actions& actions)
         (panning ? actions.pan_dx : actions.orbit_dx) = moved.x / scale_;
         (panning ? actions.pan_dy : actions.orbit_dy) = moved.y / scale_;
     }
-    if (ImGui::IsItemDeactivated() && !dragging_ &&
+    if (ImGui::IsItemDeactivated() && press_ == Press::World && !dragging_ &&
         ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
         r.contains(io.MousePos.x, io.MousePos.y))
     {
-        actions.click = malloy::math::Vec2{2.0 * (io.MousePos.x - r.x) / r.w - 1.0,
-                                           1.0 - 2.0 * (io.MousePos.y - r.y) / r.h};
+        actions.click = in_view(io.MousePos.x, io.MousePos.y);
     }
-    if (ImGui::IsItemHovered() && io.MouseWheel != 0.0F)
+    if (ImGui::IsItemHovered() && io.MouseWheel != 0.0F && press_ != Press::Handle)
     {
         actions.zoom = io.MouseWheel;
     }
@@ -935,35 +982,18 @@ void Interface::world(const RunView* run, Actions& actions)
                                     ImGuiKey_Space}))
     {
         world_focused_ = true;
-        camera_keys(*run, actions);
+        if (press_ != Press::Handle)
+        {
+            camera_keys(*run, actions);
+        }
     }
-    start_cue(*run);
+    cue(*run);
+    if (!active)
+    {
+        press_ = Press::None;
+    }
     note_focus(Part::World);
     ImGui::EndChild();
-}
-
-// A word to someone who has not started a run yet.
-void Interface::start_cue(const RunView& run)
-{
-    const Rect& r = layout_.view;
-    played_ = played_ || run.run->state() == RunState::Running;
-    if (played_ || run.run->state() != RunState::Ready || tab_ != Tab::World)
-    {
-        return;
-    }
-    const char* const words =
-        single_keys_ ? "Press Play, or Space, to start" : "Press Play to start";
-    const ImVec2 size(widgets::text_width(words) + 2.0F * px(10.0F),
-                      widgets::line_height(widgets::text_size) + 2.0F * px(7.0F));
-    const ImVec2 at(r.x + (r.w - size.x) * 0.5F, r.y + r.h - size.y - px(56.0F));
-    if (size.x > r.w || at.y < r.y + r.h * 0.4F)
-    {
-        return; // the world needs the room more
-    }
-    ImGui::GetWindowDrawList()->AddRectFilled(
-        at, ImVec2(at.x + size.x, at.y + size.y),
-        widgets::color(palette::panel, palette::panel_cover), px(8.0F));
-    words_at(at.x + px(10.0F), at.y + size.y * 0.5F, words, widgets::text_size, palette::text);
 }
 
 void Interface::camera_keys(const RunView& run, Actions& actions)
@@ -1198,7 +1228,10 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
         };
         stroke(palette::outline_dark, 5.0F);
         stroke(palette::outline_light, 2.0F);
-        tag(at(overlay.outline->label), run.run->scene().label(selection_), palette::focus);
+        if (overlay.tool.handles.empty()) // which would stand in front of it
+        {
+            tag(at(overlay.outline->label), run.run->scene().label(selection_), palette::focus);
+        }
     }
     for (const Overlay::Name& name : overlay.names)
     {
@@ -1208,12 +1241,14 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
         }
     }
 
+    draw_tool(overlay.tool);
+
     // Which way is which, in the lower right corner: letters, not colors alone.
     const float arm = px(26.0F);
     const float reach = arm + px(18.0F);
     const ImVec2 origin(r.x + r.w - reach, r.y + r.h - reach);
-    constexpr std::array<Rgb, 3> axis_colors{Rgb{255, 138, 138}, Rgb{140, 224, 161},
-                                             Rgb{142, 197, 255}};
+    constexpr std::array<Rgb, 3> axis_colors{palette::axis_x, palette::axis_y,
+                                             palette::axis_z};
     constexpr std::array<const char*, 3> axis_names{"x", "y", "z"};
     std::array<std::size_t, 3> order{0, 1, 2}; // farthest first
     std::sort(order.begin(), order.end(), [&overlay](std::size_t a, std::size_t b) {
@@ -1324,6 +1359,7 @@ void Interface::bar_run(const RunView* run, Actions& actions)
     ImGui::PopItemFlag();
     bar_time(run, x, y);
     bar_speed(run, actions, x, y);
+    bar_tools(run, x, y);
 }
 
 // The time, and the step under it. Each keeps its width, so nothing moves while it

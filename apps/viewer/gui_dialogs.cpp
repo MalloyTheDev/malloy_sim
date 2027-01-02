@@ -216,11 +216,19 @@ void Interface::help_dialog()
         Key{"A", "Keep everything in view, on or off"},
         Key{"T", "Trails on or off (bodies under gravity and charges)"},
     };
+    constexpr std::array tool_keys{
+        Key{"5", "Select"},
+        Key{"6", "Move"},
+        Key{"7", "Turn (solid bodies)"},
+        Key{"8", "Throw"},
+    };
     constexpr std::array mouse{
         Key{"Click", "Select a thing, or nothing"},
         Key{"Left drag", "Turn the view"},
         Key{"Right drag", "Move the view (also Shift and left drag)"},
         Key{"Wheel", "Come closer or go back"},
+        Key{"Drag a handle", "Move, turn or throw the selected thing. Time holds until you let "
+                             "go. With Shift in steps, and Esc puts it back"},
         Key{"Drag a number", "Change it while it runs (with Shift, ten times finer)"},
         Key{"Click a number", "Type it"},
     };
@@ -253,7 +261,7 @@ void Interface::help_dialog()
         Key{"Arrows", "Move inside a list or a graph"},
         Key{"Home, End", "First and last in a list or a graph"},
         Key{"Enter, Space", "Use the control that has the focus"},
-        Key{"Esc", "Close one thing at a time, then select nothing"},
+        Key{"Esc", "Close one thing at a time, then the tool, then select nothing"},
     };
     struct Mark
     {
@@ -270,6 +278,10 @@ void Interface::help_dialog()
         Mark{Icon::Step, "One step", "Take one step"},
         Mark{Icon::Slower, "Slower", "Half the speed"},
         Mark{Icon::Faster, "Faster", "Twice the speed"},
+        Mark{Icon::Select, "Select", "Click a thing to see its numbers"},
+        Mark{Icon::Move, "Move", "Drag the selected thing somewhere else"},
+        Mark{Icon::Turn, "Turn", "Drag a ring round it"},
+        Mark{Icon::Throw, "Throw", "Drag an arrow out of it: how fast, and which way"},
         Mark{Icon::Things, "Things in this scene", "A list of everything in it"},
         Mark{Icon::Shown, "What is shown", "Names, trails, sizes, and how it is drawn"},
         Mark{Icon::Camera, "Camera", "Fit, follow, and where to look from"},
@@ -324,6 +336,7 @@ void Interface::help_dialog()
         widgets::heading("Keys and mouse");
         keys("The run", run_keys);
         keys("The view", view_keys);
+        keys("The tools", tool_keys);
         widgets::checkbox("Single-key shortcuts (the ones above)", single_keys_);
         keep_keys();
         widgets::group_gap();

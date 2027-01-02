@@ -84,6 +84,10 @@ Ending Session::run_interactive(Program& program, bool play)
         const double now = program.clock();
         Interface& gui = program.gui;
         shown_.refresh(run_, gui.selection(), now);
+        if (hands_.holding())
+        {
+            shown_.hold(run_, hands_.shown(run_));
+        }
         const RunView view = run_view();
         Actions actions = gui.update(&view, program.rate.tick(wall_seconds()));
         if (!program.carry_out(actions))
@@ -103,7 +107,10 @@ Ending Session::run_interactive(Program& program, bool play)
             started = true;
         }
         apply(std::move(actions), gui, size, now);
-        advance(now, options_.frame_time ? std::nullopt : std::optional<double>{0.012});
+        const bool free_to_take = !options_.frame_time;
+        advance(now, free_to_take ? std::optional<double>{0.012} : std::nullopt);
+        hands_.look_ahead(gui.tool(), run_, gui.selection(),
+                          free_to_take ? std::optional<double>{0.006} : std::nullopt);
         finish_frame(program);
     }
     return Ending{std::nullopt, run_.state() == RunState::Failed ? 1 : 0};
@@ -141,6 +148,12 @@ void Session::report_failure() const
 // Takes the steps due, and says so once when one fails.
 void Session::advance(double now, std::optional<double> budget)
 {
+    if (hands_.holding())
+    {
+        run_.hold(now);
+        behind_ = false;
+        return;
+    }
     const bool failed_before = run_.state() == RunState::Failed;
     run_.advance(now, budget);
     behind_ = run_.behind(now);
@@ -199,6 +212,15 @@ void Session::apply(Actions actions, Interface& gui, const ViewSize& size, doubl
     if (actions.end_field)
     {
         run_.end_field();
+    }
+    if (actions.grip)
+    {
+        if (std::optional<malloy::scene::Change> change =
+                hands_.take(*actions.grip, gui.tool(), run_, gui.selection(),
+                            pick_view(look_, size)))
+        {
+            gui.take_answer(run_.change({std::move(*change)}, {}));
+        }
     }
     if (actions.undo)
     {
@@ -286,10 +308,13 @@ void Session::finish_frame(Program& program, std::vector<std::uint8_t>* pixels)
     }
     // Only what moves can be followed: a body, and not a spring or a plane.
     const std::optional<run_layer::Entity> seat = run_.worlds().seat(gui.selection());
-    look_ = stage_.look_at(frame_, size,
-                           seat && seat->kind == EntityKind::Body
-                               ? std::optional<std::size_t>{seat->index}
-                               : std::nullopt);
+    if (!hands_.holding()) // the view stands still under a hand
+    {
+        look_ = stage_.look_at(frame_, size,
+                               seat && seat->kind == EntityKind::Body
+                                   ? std::optional<std::size_t>{seat->index}
+                                   : std::nullopt);
+    }
     Overlay overlay = overlay_of(gui, size);
     gui.draw_overlay(overlay, run_view());
     outline_ = std::move(overlay.outline);
@@ -301,6 +326,7 @@ Overlay Session::overlay_of(const Interface& gui, const ViewSize& size) const
 {
     Overlay overlay;
     overlay.axes = view3d::view_axes(look_.camera);
+    overlay.tool = hands_.marks(gui.tool(), run_, gui.selection(), pick_view(look_, size));
     if (const std::optional<run_layer::Entity> seat = run_.worlds().seat(gui.selection()))
     {
         overlay.outline = view3d::outline(frame_, pick_view(look_, size), pick_kind(seat->kind),
@@ -327,7 +353,7 @@ Overlay Session::overlay_of(const Interface& gui, const ViewSize& size) const
 // The frame of the current state, its points at the sizes they are shown with.
 void Session::build_frame()
 {
-    frame_ = viewer::build_frame(run_.worlds(), stage_.bounds());
+    frame_ = viewer::build_frame(hands_.shown(run_), stage_.bounds());
     if (sized_for_ != run_.version())
     {
         sized_for_ = run_.version();

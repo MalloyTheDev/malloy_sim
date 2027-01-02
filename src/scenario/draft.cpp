@@ -1341,6 +1341,13 @@ math::Vec3 readable_axis(const math::Vec3& typed)
     return near_one / math::length(near_one);
 }
 
+AxisAngle turned_further(const AxisAngle& from, const math::Vec3& about, Real by)
+{
+    const Turn turn = turn_of(math::normalize(math::from_axis_angle(about, by) *
+                                              math::from_axis_angle(from.axis, from.angle)));
+    return {readable_axis(turn.axis), turn.angle};
+}
+
 Real degrees_of(Real radians)
 {
     return round_to_digits(radians * Real{180} / std::numbers::pi_v<Real>, 12);

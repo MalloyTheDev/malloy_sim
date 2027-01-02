@@ -39,7 +39,7 @@ struct Setting
     std::string name; // as a Problem names it (problems.hpp): "dt", "restitution"
 };
 
-// The settings of a scenario in the order of docs/11 section 7.3. Empty for a
+// The settings of a scenario in the order of docs/11 section 7.4. Empty for a
 // type that does not fit a scene.
 std::vector<Setting> settings(const Scenario& scenario);
 

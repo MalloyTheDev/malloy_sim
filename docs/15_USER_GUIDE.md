@@ -28,6 +28,10 @@ You can also drop a file on the window.
   click the number and type. Hold Shift to drag finer. **Undo** and **Redo**, at the top,
   take a change back and make it again. **Delete** takes the thing out. An amber flag on the
   timeline marks where you changed something.
+- **Move, Turn and Throw** are in the middle of the bar. Click a thing, choose one, and drag
+  its handles. Time holds until you let go. Throw draws an arrow out of the thing, and while
+  you aim a dashed line shows the way it will take. Shift goes in steps, and Esc puts the
+  thing back.
 - **Kept copies,** in the menu, is for when you go back and then change something else. The
   later changes are then gone from the run, and the run as it was is kept there.
 - **Lab** shows the same run beside a graph and its totals. A `.scn` file has no units of
@@ -55,19 +59,20 @@ You can also drop a file on the window.
 | 1, 2, 3, 4 | Look from the top, the front, the side or a corner |
 | A | Keep everything in view, on or off |
 | T | Trails on or off, for gravity and charges |
+| 5, 6, 7, 8 | Select, Move, Turn and Throw |
 | Drag a number, or click it | Change it, or type it |
 | Ctrl+Z, Ctrl+Y | Undo and redo |
 | Delete | Take the selected thing out |
 | Ctrl+O, Ctrl+T | Open a file, or the list of scenes |
-| Esc | Close one thing at a time, then clear the selection |
+| Esc | Close one thing at a time, then the tool, then clear the selection |
 | F1, Ctrl+Q | Help with every key, and quit |
 
 The letters, numbers, brackets and Space can be switched off in the menu.
 [docs/11](11_GUI_SPEC.md), section 9, is the full list, with moving the view by keyboard.
 
 A run stops at the `steps` of its scene, and Play goes on from there. A 2D scene is
-refused with a pointer to the terminal app. Adding and throwing things while a scene runs,
-and saving, are planned and not built yet (ADR 0020, ADR 0022). What you changed is gone
+refused with a pointer to the terminal app. Adding things while a scene runs, and saving,
+are planned and not built yet (ADR 0020, ADR 0022). What you changed is gone
 when you close the window, and **Copy run details** in the lab copies it as text.
 
 The window has been tried by hand on Linux only so far, with software OpenGL. Display

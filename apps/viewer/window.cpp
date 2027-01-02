@@ -6,8 +6,10 @@
 #include <cstring>
 #include <iostream>
 #include <memory>
+#include <vector>
 
 #include "fonts.hpp"
+#include "taps.hpp"
 #include "world_look.hpp"
 
 // The one file in the repository that includes GLFW and rlImGui, and with
@@ -44,6 +46,155 @@ Color color_of(const Rgb& c)
 GLFWwindow* glfw_window()
 {
     return glfwGetCurrentContext();
+}
+
+// raylib and rlImGui look once a frame at what is down, so the events are listened to as
+// well, in front of raylib, and what it cannot have seen is told to the toolkit. Of a button
+// that is where the pointer was, which by the next frame is somewhere else.
+Taps key_taps;
+struct Press
+{
+    int button{0};
+    bool down{false};
+    Vector2 at{};
+};
+std::vector<Press> presses; // since the last frame
+GLFWkeyfun key_listener = nullptr;
+GLFWmousebuttonfun button_listener = nullptr;
+
+void hear_key(GLFWwindow* window, int key, int code, int action, int mods)
+{
+    if (key >= 0 && action != GLFW_REPEAT)
+    {
+        key_taps.note({key, action == GLFW_PRESS, mods});
+    }
+    if (key_listener != nullptr)
+    {
+        key_listener(window, key, code, action, mods);
+    }
+}
+
+void hear_button(GLFWwindow* window, int button, int action, int mods)
+{
+    // raylib takes the moves of the pointer in turn, so this is where it was.
+    presses.push_back({button, action == GLFW_PRESS, GetMousePosition()});
+    if (button_listener != nullptr)
+    {
+        button_listener(window, button, action, mods);
+    }
+}
+
+ImGuiKey toolkit_key(int key)
+{
+    const auto within = [key](int first, int last, ImGuiKey from) {
+        return key >= first && key <= last ? static_cast<ImGuiKey>(from + (key - first))
+                                           : ImGuiKey_None;
+    };
+    for (const ImGuiKey found : {within(GLFW_KEY_0, GLFW_KEY_9, ImGuiKey_0),
+                                 within(GLFW_KEY_A, GLFW_KEY_Z, ImGuiKey_A),
+                                 within(GLFW_KEY_F1, GLFW_KEY_F12, ImGuiKey_F1),
+                                 within(GLFW_KEY_KP_0, GLFW_KEY_KP_9, ImGuiKey_Keypad0)})
+    {
+        if (found != ImGuiKey_None)
+        {
+            return found;
+        }
+    }
+    switch (key)
+    {
+    case GLFW_KEY_SPACE:
+        return ImGuiKey_Space;
+    case GLFW_KEY_ESCAPE:
+        return ImGuiKey_Escape;
+    case GLFW_KEY_ENTER:
+        return ImGuiKey_Enter;
+    case GLFW_KEY_KP_ENTER:
+        return ImGuiKey_KeypadEnter;
+    case GLFW_KEY_TAB:
+        return ImGuiKey_Tab;
+    case GLFW_KEY_BACKSPACE:
+        return ImGuiKey_Backspace;
+    case GLFW_KEY_DELETE:
+        return ImGuiKey_Delete;
+    case GLFW_KEY_LEFT:
+        return ImGuiKey_LeftArrow;
+    case GLFW_KEY_RIGHT:
+        return ImGuiKey_RightArrow;
+    case GLFW_KEY_UP:
+        return ImGuiKey_UpArrow;
+    case GLFW_KEY_DOWN:
+        return ImGuiKey_DownArrow;
+    case GLFW_KEY_PAGE_UP:
+        return ImGuiKey_PageUp;
+    case GLFW_KEY_PAGE_DOWN:
+        return ImGuiKey_PageDown;
+    case GLFW_KEY_HOME:
+        return ImGuiKey_Home;
+    case GLFW_KEY_END:
+        return ImGuiKey_End;
+    case GLFW_KEY_LEFT_BRACKET:
+        return ImGuiKey_LeftBracket;
+    case GLFW_KEY_RIGHT_BRACKET:
+        return ImGuiKey_RightBracket;
+    case GLFW_KEY_MINUS:
+        return ImGuiKey_Minus;
+    case GLFW_KEY_EQUAL:
+        return ImGuiKey_Equal;
+    case GLFW_KEY_KP_ADD:
+        return ImGuiKey_KeypadAdd;
+    case GLFW_KEY_KP_SUBTRACT:
+        return ImGuiKey_KeypadSubtract;
+    default:
+        return ImGuiKey_None; // nothing here listens to it
+    }
+}
+
+// Before the frame begins: rlImGui then says where the pointer is now, and what it says of
+// the buttons is known already.
+void tell_presses()
+{
+    ImGuiIO& io = ImGui::GetIO();
+    for (const Press& press : presses)
+    {
+        if (press.button < ImGuiMouseButton_COUNT && IsWindowFocused())
+        {
+            io.AddMousePosEvent(press.at.x, press.at.y);
+            io.AddMouseButtonEvent(press.button, press.down);
+        }
+    }
+    presses.clear();
+}
+
+// After the frame has begun, so that they come in the next one, behind what was typed.
+void tell_taps()
+{
+    ImGuiIO& io = ImGui::GetIO();
+    const bool listening = IsWindowFocused();
+    bool told = false;
+    // What is held with a key may have been let go of as well.
+    const auto hold = [&io](bool control, bool shift, bool alt) {
+        io.AddKeyEvent(ImGuiMod_Ctrl, control);
+        io.AddKeyEvent(ImGuiMod_Shift, shift);
+        io.AddKeyEvent(ImGuiMod_Alt, alt);
+    };
+    for (const Taps::Event& tap : key_taps.take())
+    {
+        const ImGuiKey key = toolkit_key(tap.key);
+        if (key == ImGuiKey_None || !listening)
+        {
+            continue;
+        }
+        hold((tap.mods & GLFW_MOD_CONTROL) != 0, (tap.mods & GLFW_MOD_SHIFT) != 0,
+             (tap.mods & GLFW_MOD_ALT) != 0);
+        io.AddKeyEvent(key, tap.down);
+        told = true;
+    }
+    if (told)
+    {
+        hold(IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL),
+             IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT),
+             IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT));
+    }
 }
 
 // Gives the window its size in the display's own pixels, in the middle of the
@@ -190,10 +341,22 @@ void start_interface()
     rlImGuiBeginInitImGui();
     add_fonts();
     rlImGuiEndInitImGui();
+    if (GLFWwindow* window = glfw_window())
+    {
+        key_listener = glfwSetKeyCallback(window, hear_key);
+        button_listener = glfwSetMouseButtonCallback(window, hear_button);
+    }
 }
 
 void stop_interface()
 {
+    if (GLFWwindow* window = glfw_window(); window != nullptr && key_listener != nullptr)
+    {
+        glfwSetKeyCallback(window, key_listener);
+        glfwSetMouseButtonCallback(window, button_listener);
+        key_listener = nullptr;
+        button_listener = nullptr;
+    }
     rlImGuiShutdown();
 }
 
@@ -219,7 +382,9 @@ void begin_interface()
     {
         io.ConfigFlags |= ImGuiConfigFlags_NoMouse;
     }
+    tell_presses();
     rlImGuiBegin();
+    tell_taps();
 }
 
 bool can_draw_world()

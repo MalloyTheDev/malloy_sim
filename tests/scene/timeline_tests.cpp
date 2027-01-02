@@ -4,6 +4,8 @@
 #include <random>
 #include <string>
 
+#include <malloy/scene/forecast.hpp>
+
 #include "scenes.hpp"
 
 using namespace scene_tests;
@@ -902,6 +904,78 @@ int test_a_step_that_fails()
     MALLOY_CHECK_TRUE(bits(run.worlds()) == all_of({busy(ScenarioType::Charges3D), {}}, 50).back());
     return 0;
 }
+
+// What a forecast says is what the run does, with a throw first and without one.
+int test_forecasts()
+{
+    for (const ScenarioType type : types_3d)
+    {
+        for (const bool thrown : {false, true})
+        {
+            Timeline run = begun(Record{busy(type), {}});
+            run.go_to(30); // in the middle of whatever a world keeps from step to step
+            const auto now = motion_of(run.worlds(), 2);
+            MALLOY_CHECK_TRUE(now.has_value());
+            const Vec3 wanted{0.75, -1.5, 0.25};
+            const Throw to = throw_at(2, *now, wanted);
+            MALLOY_CHECK_NEAR(to.speed, std::sqrt(0.5625 + 2.25 + 0.0625), 1e-15);
+            const std::optional<Change> first =
+                thrown ? std::optional<Change>{to.push} : std::nullopt;
+            const std::vector<std::uint64_t> before = bits(run.worlds());
+
+            Forecast forecast(run.worlds(), first, 2, 90);
+            while (forecast.step())
+            {
+            }
+            MALLOY_CHECK_TRUE(bits(run.worlds()) == before);
+            MALLOY_CHECK_EQ(forecast.path().size(), std::size_t{91});
+            MALLOY_CHECK_FALSE(forecast.step());
+
+            if (first)
+            {
+                MALLOY_CHECK_TRUE(run.change(*first).empty());
+                const Vec3 after = motion_of(run.worlds(), 2)->velocity;
+                MALLOY_CHECK_TRUE(malloy::math::length(after - wanted) < 1e-14);
+            }
+            for (const Vec3& place : forecast.path())
+            {
+                const Vec3 there = motion_of(run.worlds(), 2)->position;
+                MALLOY_CHECK_TRUE(there.x == place.x && there.y == place.y && there.z == place.z);
+                run.step();
+            }
+        }
+    }
+
+    // A long one keeps every so many steps, with its last place the last step.
+    Timeline run = begun(busy(ScenarioType::NBody3D));
+    Forecast forecast(run.worlds(), std::nullopt, 2, 5000);
+    int steps = 0;
+    while (forecast.step())
+    {
+        ++steps;
+    }
+    MALLOY_CHECK_EQ(steps, 5000);
+    MALLOY_CHECK_TRUE(forecast.path().size() <= 601);
+    run.go_to(5000);
+    MALLOY_CHECK_TRUE(motion_of(run.worlds(), 2)->position.x == forecast.path().back().x);
+
+    // None of what does not move by itself, and none after a change that is refused.
+    MALLOY_CHECK_FALSE(motion_of(run.worlds(), run.worlds().science()).has_value());
+    MALLOY_CHECK_FALSE(motion_of(run.worlds(), 99).has_value());
+    Timeline springs = begun(busy(ScenarioType::Springs3D));
+    MALLOY_CHECK_FALSE(motion_of(springs.worlds(), 4).has_value());
+    Forecast refused(run.worlds(), Change{Set{2, "mass", {-1.0}}}, 2, 10);
+    MALLOY_CHECK_TRUE(refused.path().empty());
+    MALLOY_CHECK_FALSE(refused.step());
+
+    // The arrow and the velocity are one thing.
+    const Motion moving{{1.0, 2.0, 3.0}, {0.5, 0.0, -0.25}, 2.0};
+    const Vec3 tip = straight_on(moving, 4.0);
+    MALLOY_CHECK_TRUE(tip.x == 3.0 && tip.y == 2.0 && tip.z == 2.0);
+    const Vec3 back = velocity_to(moving, tip, 4.0);
+    MALLOY_CHECK_TRUE(back.x == 0.5 && back.y == 0.0 && back.z == -0.25);
+    return 0;
+}
 } // namespace
 
 int timeline_tests()
@@ -912,7 +986,7 @@ int timeline_tests()
                    test_words() != 0 || test_labels() != 0 || test_fields() != 0 ||
                    test_groups_and_numbers() != 0 || test_names_move_no_clock() != 0 ||
                    test_now() != 0 || test_saved_marks() != 0 || test_records_from_outside() != 0 ||
-                   test_a_step_that_fails() != 0
+                   test_a_step_that_fails() != 0 || test_forecasts() != 0
                ? 1
                : 0;
 }

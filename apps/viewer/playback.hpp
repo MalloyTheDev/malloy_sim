@@ -132,6 +132,9 @@ public:
     // the same on any machine. What cannot be run now is dropped by rebasing the
     // pacer: the run falls behind instead of bursting.
     void advance(double now, std::optional<double> budget);
+    // In place of advance(), in a frame in which time stands still: a hand is on a thing.
+    // The run goes on afterwards as if the wait had not been.
+    void hold(double now) { pacer_.rebase(now, tick()); }
 
     // --- Reading ---
 
@@ -241,6 +244,9 @@ public:
     const Rows& readouts() const { return readouts_; }
     // How far each readout is from its value at step 0, in words.
     const std::vector<std::string>& changes() const { return changes_; }
+    // The selected thing as a hand has it, which is no moment of the run. The next
+    // refresh() reads the run again.
+    void hold(const Playback& run, const malloy::scene::Worlds& worlds);
     const Rows& walls() const { return walls_; } // particles only
     const Rows& selected() const { return selected_; }
     // The selected thing as it was then, for its fields; nothing when there is none.

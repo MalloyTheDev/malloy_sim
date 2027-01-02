@@ -40,6 +40,14 @@ inline constexpr Rgb panel_over_white{0x21, 0x25, 0x2E};
 inline constexpr Rgb outline_light{0xFF, 0xFF, 0xFF};
 inline constexpr Rgb outline_dark{0x05, 0x08, 0x0E};
 
+// The axes of the world, in the corner and on the handles, always with their letters; the
+// arrow of a throw, and the way that a thing will take.
+inline constexpr Rgb axis_x{255, 138, 138};
+inline constexpr Rgb axis_y{140, 224, 161};
+inline constexpr Rgb axis_z{142, 197, 255};
+inline constexpr Rgb arrow{0xFF, 0xCF, 0x5C};
+inline constexpr Rgb path{0x9F, 0xDB, 0xFF};
+
 // The relative luminance and contrast ratio WCAG 2.2 defines.
 inline double luminance(const Rgb& c)
 {

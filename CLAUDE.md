@@ -89,8 +89,9 @@ timeline that goes back to any step, the things in a scene with their numbers, a
 with a graph and the readouts. It runs on `scene::Timeline` (ADR 0022) and never holds an
 index into a world. Its checks on a Windows
 display are still to do, and the milestone is not complete until they are. The
-settings and the things of a running scene can be changed in it, with Undo, by the owner's
-decisions of 2027-01-01. It writes no file
+settings and the things of a running scene can be changed in it, with Undo, and things can
+be moved, turned and thrown with the mouse, by the owner's decisions of 2027-01-01. It
+writes no file
 (`docs/11_GUI_SPEC.md`, `docs/research/issue-81/SCOPE.md`).
 
 **Scenarios will be made in it.** The owner approved this on 2027-01-01 (ADR
@@ -105,8 +106,8 @@ built.
 Every world has its own calls to add, remove and replace an object, to replace its
 settings and to push an object. A refused call changes nothing, and the same
 changes at the same ticks give the same run. Push a body with an impulse, never by
-replacing it. In the app only the scene makes these calls. The viewer changes and removes
-things and changes settings; adding and pushing have no screen yet
+replacing it. In the app only the scene makes these calls. The viewer changes, throws and
+removes things and changes settings; adding has no screen yet
 (`docs/research/live-changes/SCOPE.md`).
 
 **One scene will hold every science.** The owner approved this on 2027-01-01 (ADR

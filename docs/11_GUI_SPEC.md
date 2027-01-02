@@ -18,7 +18,8 @@ what is in:
 - **Part three:** the new screens, which the owner approved on 2027-01-01. The world
   fills the window, and the rest lies over it. They are built one piece at a time. In so
   far: the full look of the world, the frame of section 3, whose run can go back to any
-  step, and changing things while the scene runs, with Undo.
+  step, changing things while the scene runs, with Undo, and moving, turning and throwing
+  them with the mouse.
 
 **The milestone is not complete.** The interface has been run by hand only on
 Linux, on a virtual display with software OpenGL. Its checks on a Windows
@@ -28,9 +29,8 @@ Not built:
 
 - check evaluation (#64), contacts (section 8, #101) and the universe builder
   (section 12, #107);
-- adding and throwing things in the running scene, moving and turning them with the
-  mouse, the start screen with the kinds of world, and saving. The libraries can (ADR
-  0020, 0022);
+- adding things to the running scene, the start screen with the kinds of world, and
+  saving. The libraries can (ADR 0020, 0022);
 - making scenarios in the window, with fields or with a script. The owner approved
   both on 2027-01-01. ADR 0018 and `docs/research/scenario-making/SCOPE.md` say
   what they are, and ADR 0025 what a script does; the libraries are in, the screens are
@@ -209,7 +209,7 @@ for #64 and **Contacts** for #101; neither is shown until it has something to sa
 |                                                      | y   | Speed        ... L / T |
 | (legend)                                             |/_x  |                        |
 |=====O------------------------------------------------------------------------------|
-| [|<] (>) [>|]  0.004 T  | [<<]  1 T a second  [>>]                 [L][V][C][?]     |
+| [|<] (>) [>|]  0.004 T  | [<<]  1 T a second  [>>]    [S][M][T][W]   [L][V][C][?]  |
 |                step 2   |                                                          |
 +------------------------------------------------------------------------------------+
 ```
@@ -246,7 +246,7 @@ numbers while 640 logical pixels are left for them, and over them otherwise.
 - Below 700 What is shown, Camera and Help are only in the menu, and the tabs are one
   line there, **Show the lab** or **Show the world**. Undo and Redo are lines of the menu
   too. The speed is left out of
-  the bar when it has no room, and its keys still work.
+  the bar when it has no room, and its keys still work. The tools go to the menu then.
 - A drawer that would leave less than 240 logical pixels of the world covers all of it.
 - The scene's name is shortened rather than cut off. The three parts of a vector stand
   under each other where they do not fit side by side.
@@ -357,7 +357,7 @@ can be changed. **Scene settings**, in the menu, has two parts, and can be open 
 times:
 
 - **What a running scene can take** is changed at once: gravity, restitution, a field and
-  the other uniform settings of that domain (section 7.3 has the list). They are fields
+  the other uniform settings of that domain (section 7.4 has the list). They are fields
   like those of a thing (section 7.2), on the same list of changes, with the same Undo.
 - **How it starts** is a form with `dt`, `steps`, `output_every` and `seed` (particles3d),
   which belong to the start of a run and cannot change in it.
@@ -708,7 +708,8 @@ the `source` and `role` of each primitive:
   not picked there and has no outline from inside. The viewer draws nothing of
   it, and a click finds what shows through it.
 
-The selected object gets a two-tone outline (light line with a dark edge) and its name.
+The selected object gets a two-tone outline (light line with a dark edge) and its name,
+or the handles of the tool in place of the name.
 The list marks the selected row with a bar at its start and bold text as well as a
 background change.
 
@@ -800,7 +801,45 @@ N-body and charge worlds have `compute_accelerations()` and
 `compute_electric_accelerations()`, but calling these pairwise computations on
 every refresh is not required for this design.
 
-### 7.3 Scenario settings
+### 7.3 Moving, turning and throwing with the mouse
+
+Four tools stand in the middle of the bar: **Select**, **Move**, **Turn** and **Throw**. The
+last three put handles on the selected thing. Without one, a line over the bar says to click
+a thing. Only bodies have handles: a plane stays where it is, and a spring goes where its
+ends go. Turn is for solid bodies, and is disabled in a scene without them.
+
+- **Move** has an arrow along each axis of the world, with its letter, and a ring in the
+  middle, which goes where the pointer goes, in the plane that faces the eye. An axis that
+  points at the eye has no arrow.
+- **Turn** has a ring about each axis of the world, of which the half that faces the eye is
+  drawn. A ring that is seen from the side is rolled like a wheel.
+- **Throw** has an arrow out of the thing. It ends where the thing would be after one second of
+  watching if nothing acted on it, so a faster playback speed gives a longer arrow. For a thing
+  so fast that the end would be out of sight it stands for half a second, a quarter, and so on.
+  A thing at rest has a ring, and the arrow is drawn out of that. Letting go is a push, at the
+  center of the thing (`scene::Push`), so a body at rest on others keeps its contacts.
+- **The dashed line** is the way the thing will take in the next 20 seconds of watching, or up
+  to 200,000 steps. It is no formula: a copy of the scene is stepped ahead
+  (`scene::Forecast`), and the run then does the same to the last bit. It is drawn while time
+  stands still, as many steps in each frame as there is time for. After going back it ends at
+  the next change that the run still has to make.
+- **Time holds** while a handle is held, and so does the view. The thing, its fields and its
+  rows are shown where the hand has it, in a copy of the scene, and a label at the pointer
+  says the place, the degrees or the speed.
+- **Letting go** makes one change, which one Undo takes back. Esc puts the thing back, and so
+  does a window that loses the mouse, a question that comes up, or the Tab key. Then nothing
+  was changed.
+- **Numbers come out round**: to a hundredth of a step that can be aimed at, which is 1, 2 or 5
+  times a power of ten and about 24 pixels wide, and an angle to a tenth of a degree. With Shift
+  to whole steps, and to 15 degrees. What the hand does not move by half a step keeps its
+  value to the last bit.
+- A thing cannot be taken where it could not be seen, behind the eye or past the far end of
+  the view.
+
+`handles.hpp` in `malloy_view3d` has the handles and what a drag means, and `hands.hpp` in
+the viewer what it does to the run.
+
+### 7.4 Scenario settings
 
 Show the settings of the scene in **Scene settings** (section 4). `settings()` in the run
 layer lists them. The first three rows are in the form, which `with_settings()` reads back,
@@ -985,6 +1024,7 @@ The **Help** dialog lists these keys.
 | F | Fit everything | |
 | 1, 2, 3, 4 | Look from the top, the front, the side, or a corner | The Camera card. Keep everything in view and Follow stay as they are. |
 | A | Keep everything in view, on or off | |
+| 5, 6, 7, 8 | Select, Move, Turn, Throw | Section 7.3. |
 | T | Trails, on or off | Enabled for nbody3d and charges3d only, the types that leave trails. |
 | Ctrl+Z | Undo | Also while the run plays. |
 | Ctrl+Y, Ctrl+Shift+Z | Redo | |
@@ -995,7 +1035,7 @@ The **Help** dialog lists these keys.
 | F6 / Shift+F6 | Move focus to the next / previous part of the window | |
 | Tab / Shift+Tab | Move focus to the next / previous control | |
 | Enter | Activate the focused control | In the list of scenes and its search field, opens the chosen one. |
-| Esc | Close one thing at a time: a dialog or menu, then a card, then Scenes, then the drawer at the right. Otherwise clear the selection | It does not quit. Quit with the window close button or Ctrl+Q. |
+| Esc | Close one thing at a time: a dialog or menu, then a card, then Scenes, then the list of things, then the tool. Otherwise clear the selection | It does not quit. Quit with the window close button or Ctrl+Q. |
 | Ctrl+Q | Quit | Works in a dialog and in a text field too, and does not ask. |
 | Ctrl+= / Ctrl+- | Increase / decrease UI scale | |
 | Ctrl+0 | Size of everything back to 100 percent | |
@@ -1003,6 +1043,7 @@ The **Help** dialog lists these keys.
 | Left click in the world | Select or clear selection | |
 | Right drag, or Shift + left drag | Move the view; ends Keep everything in view and Follow | |
 | Wheel over the world | Come closer or go back; ends Keep everything in view | Wheel over a drawer scrolls that drawer only. |
+| Left drag on a handle | Move, turn or throw the selected thing | With Shift in steps. Esc puts it back. |
 | Press or drag on the timeline | Go to that step | |
 | Left drag on a number of a thing or a setting | Change it | With Shift ten times finer. |
 | Left click on such a number | Type it | Enter hands it in, Esc leaves it as it was. |
@@ -1327,7 +1368,8 @@ the window.
 | Switching scenes in one window | Scenes | #81 | Closed: one session per scene (`program.cpp`) |
 | Going back to an earlier step | Timeline | ADR 0022 | Closed: `scene::Timeline`, driven by the timeline over the bar |
 | Changing the things and the settings of the running scene, Undo and Redo | World | ADR 0020, 0022 | Closed: every change goes through `scene::Timeline` |
-| Adding and pushing things in the running scene, moving and turning them with the mouse | World | ADR 0020, 0022 | Open: the library is in, and no screen uses it |
+| Moving, turning and throwing things with the mouse, and where a thrown one goes | World | ADR 0020, 0022 | Closed: `handles.hpp`, `scene::Forecast`, `hands.hpp` |
+| Adding things to the running scene | World | ADR 0020, 0022 | Open: the library is in, and no screen uses it |
 | Template discovery, names and descriptions | Scenes | #81 | Closed: `list_templates()`, `title()`, `describe()`, `matches()` |
 | Shipping templates with the viewer | Scenes | #81 | Closed for a build: copied beside the executable. The package of #82 holds the libraries only |
 | Readout rows, number format and unit labels in one place | Everywhere | #81 | Closed: `quantities()`, `settings()`, `format_number()`, `unit_label()` |
@@ -1361,7 +1403,7 @@ What CTest and CI check, with the details in `docs/05`:
   type, a changed run against a plain loop that makes the same change, the layout at every window size, contrast, plot arithmetic, choosing
   a scene and the camera.
 - The whole program but its window, with a scripted keyboard and mouse: every
-  dialog, drawer and card, a load that is refused or declined with the run left as
+  dialog, drawer and card, the tools and their handles, a load that is refused or declined with the run left as
   it was, numbers that are dragged, typed and refused, undo, redo and kept copies,
   selection after a failed step, keyboard-only use, and scaling.
 - The pixel self-test checks the subjects as before, the full look, the bar, the drawer

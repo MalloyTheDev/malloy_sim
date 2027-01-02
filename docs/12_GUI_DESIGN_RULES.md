@@ -199,12 +199,22 @@ tooltip that begins with the name.
   how far it has got, and Pause stops it there.
 - The end of a scene is a place to stop, not a wall: Play goes on from it.
 
+**Handles over the world:**
+
+- They keep their size on the screen however far away the thing is, and have the dark edge of
+  every mark on the world.
+- An axis has its color and always its letter. The arrow of a throw is amber, and the way
+  ahead is a dashed light blue line.
+- The one under the pointer is thicker, and while it is held the others are gone.
+- Time and the view stand still while one is held, and a line says so, with what Shift and
+  Esc do.
+- What a handle does can be typed as well, in the fields of the thing.
+
 ## 8. What is to come
 
 Approved and not built: the tabs Build, Nodes and Script, the start screen with the kinds
-of world, adding and throwing things in the running scene, moving and turning them with the
-mouse, saving, and known answers beside measured numbers. None of them has a place
-on the screen until it works. The plan is in `docs/07`.
+of world, adding things to the running scene, saving, and known answers beside measured
+numbers. None of them has a place on the screen until it works. The plan is in `docs/07`.
 
 When something has to be shown before it works, it is marked "planned", in amber, with
 what is missing, and its button is disabled. The app never shows example numbers.
@@ -236,7 +246,7 @@ what is missing, and its button is disabled. The app never shows example numbers
   whatever has the keyboard, at every scale.
 - Why a control is disabled is in visible text near it, or plain from where it stands.
 - A press on a drawer or a card never reaches the world. Esc closes one thing at
-  a time: a dialog or menu, a card, Scenes, the drawer at the right. Then it clears the
+  a time: a dialog or menu, a card, Scenes, the list of things, the tool. Then it clears the
   selection.
 - Nothing flashes. The camera moves by itself only under Keep everything in view or
   Follow.

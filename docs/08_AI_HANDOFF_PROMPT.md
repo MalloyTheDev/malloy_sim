@@ -66,13 +66,13 @@ zoom) live in malloy_view3d.
 The GUI milestone (#81) was authorized on 2027-01-01, with Dear ImGui through
 rlImGui as its toolkit (ADR 0017, docs/11_GUI_SPEC.md). Its code is in: loading,
 the template list, quantities with units, the values of a thing and plot
-history in the run layer; picking in malloy_view3d; the run with its timeline, the
+history in the run layer; picking and handles in malloy_view3d; the run with its timeline, the
 layout, the drawers and the lab in apps/viewer. Left are the next pieces of the approved
 screens (docs/11, section 1) and the list of
 manual checks on a Windows display in docs/research/issue-81/SCOPE.md, section
 9; the milestone has no number until they are done. The settings and the
-things of a running scene can be changed in the window, with Undo (owner's decisions,
-2027-01-01). The GUI writes no file.
+things of a running scene can be changed in the window, with Undo, and moved, turned and
+thrown with the mouse (owner's decisions, 2027-01-01). The GUI writes no file.
 
 Making scenarios in the app was approved on 2027-01-01 (ADR 0018,
 docs/research/scenario-making/SCOPE.md). A draft is the values of a scenario file
@@ -84,8 +84,8 @@ malloy_script (ADR 0025). The screens are approved and not built.
 Changing a simulation while it runs was approved later that day (ADR 0020,
 docs/research/live-changes/SCOPE.md). Every world has calls to add, remove, replace
 and push an object and to replace its settings, between steps. In the
-app only the scene makes them. The viewer changes and removes things and changes settings;
-adding and pushing have no screen yet.
+app only the scene makes them. The viewer changes, throws and removes things and changes
+settings; adding has no screen yet.
 
 One scene for every science was approved the same day (ADR 0013, section 3, and ADR
 0022, docs/research/scene/SCOPE.md). It is a library above the domains, malloy_scene.

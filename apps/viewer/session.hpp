@@ -66,6 +66,7 @@ private:
     Playback run_;
     bool behind_{false}; // whether the last frame ran late; the next one says so
     Shown shown_;
+    Hands hands_;
     Stage stage_;
     std::uint64_t sized_for_{0}; // the version of the run its points were last sized and looked at for
     WorldLooks looks_;

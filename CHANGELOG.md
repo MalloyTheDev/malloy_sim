@@ -403,6 +403,24 @@ All notable changes to MalloySim are recorded here. The format follows
     line an error names (`error_line`).
   - A new app check runs the terminal app on such a file. CTest runs 50 tests.
   - A step that fails during a run still reports only the category.
+- Issue #81, part three, third piece: things are moved, turned and thrown with the mouse.
+  - **Tools** in the middle of the bar, or keys 5 to 8: Select, Move, Turn and Throw. They
+    put handles on the selected thing: arrows along the axes, rings about them, and an arrow
+    that says how fast and which way.
+  - **Time holds** while a handle is held. The thing is shown where the hand has it, and
+    letting go makes one change, which one Undo takes back. Esc puts it back. Numbers come
+    out round, and with Shift in steps.
+  - **The way ahead.** While time stands still a dashed line shows where a thrown thing will
+    go. It is a copy of the scene stepped ahead, and the run then does the same to the last
+    bit.
+  - **Quick clicks and keys count.** A press that began and ended between two frames was
+    lost, which on a slow computer is most of them.
+  - **In the libraries:** `malloy/view3d/handles.hpp`, `malloy/scene/forecast.hpp`, and
+    `turned_further()` for a turn after a turn.
+  - **Not in yet:** adding things, the start screen, saving, and cars in the window.
+  - Tests: drags are checked against points of the world that were projected, forecasts
+    against the runs they are of, and the interface's scripts use every tool. Checked with
+    software OpenGL on Linux, not on a Windows display.
 - Issue #81, part three, second piece: a running scene can be changed in the viewer.
   - **Numbers** of a thing, and the settings that a running scene can take, are dragged or
     typed where they stand. The run goes on. A typed value that is refused stays in its field

@@ -128,8 +128,8 @@ owner authorized it on 2027-01-01 and chose Dear ImGui through rlImGui (ADR
 0017). The GUI is in the repository (`CHANGELOG.md`, [Unreleased]), and since part three
 the world fills its window: a list of scenes, run controls, a timeline that goes back to
 any step, the things in the scene with their numbers, which can be changed while it runs
-and taken back with Undo, and a lab with a graph and the readouts. Throwing and adding
-things is the next piece. Its checks on a Windows display are still to do, so the milestone
+and taken back with Undo, tools to move, turn and throw them with the mouse, and a lab with
+a graph and the readouts. The start screen and adding things are the next piece. Its checks on a Windows display are still to do, so the milestone
 is not complete and has no number. The scope report is
 `docs/research/issue-81/SCOPE.md`, with the list of those checks in section 9,
 and the design is `docs/11_GUI_SPEC.md`, with the rules for how screens look in
@@ -149,7 +149,7 @@ release waits for the owner.
 
 Changing a world while it runs was approved the same day (ADR 0020). Every world
 has the calls: add, remove, replace, new settings, and a push. The viewer
-changes and removes things through the scene; it does not add or push any yet
+changes, throws and removes things through the scene; it does not add any yet
 (`docs/research/live-changes/SCOPE.md`).
 
 **One scene for every science is under way.** The owner approved it on 2027-01-01, with

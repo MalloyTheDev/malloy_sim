@@ -183,7 +183,7 @@ physics here first.
 The window can change things while a scene runs, with undo. **None of the following works
 in it yet.** The next pieces, roughly in order:
 
-1. Adding and throwing things in the window while a scene runs, and saving.
+1. Adding things in the window while a scene runs, and saving.
 2. Making scenes in the window, in boxes you fill in or with a Lua script.
 3. Several sciences in one scene, with real materials.
 4. A car on a straight road, which the terminal app runs already, then water pressure in tanks and

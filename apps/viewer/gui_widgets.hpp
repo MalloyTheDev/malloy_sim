@@ -73,6 +73,9 @@ void divider();
 void world_text(ImDrawList& list, const ImVec2& at, std::string_view s, const Rgb& c,
                 float size = small_size, Weight weight = Weight::Medium);
 
+// Words in the middle of the height of a region that begins at the cursor's row.
+void words_at(float x, float middle, std::string_view s, float size, const Rgb& c,
+              Weight weight = Weight::Regular);
 // Words for the item just made, when the pointer rests on it.
 void tip(const char* words);
 

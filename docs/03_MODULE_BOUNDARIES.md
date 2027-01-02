@@ -124,7 +124,7 @@ Not responsible for physics, a second set of limits (the parser and the worlds j
 
 ## `malloy_view3d`
 
-The 3D render model (M41), the sibling of `malloy_ascii`. Responsible for turning a 3D world's state into final world-space primitives (spheres, oriented boxes with their corners, plane patches, segments, points, arrows) and triangle meshes, fitting a camera to a frame (grow-only, with context such as walls and ground never enlarging the fit), projecting points for tests, and pacing fixed steps against a wall clock. Since #81 it also answers which object of a frame is under the pointer (`pick()`), gives the outline that marks a selected one (`outline()`) and the directions of a corner axis marker (`view_axes()`), all in `pick.hpp`. Not responsible for any graphics library, window, input or drawing, and it never changes a world (a lock-step test pins that).
+The 3D render model (M41), the sibling of `malloy_ascii`. Responsible for turning a 3D world's state into final world-space primitives (spheres, oriented boxes with their corners, plane patches, segments, points, arrows) and triangle meshes, fitting a camera to a frame (grow-only, with context such as walls and ground never enlarging the fit), projecting points for tests, and pacing fixed steps against a wall clock. Since #81 it also answers which object of a frame is under the pointer (`pick()`), gives the outline that marks a selected one (`outline()`) and the directions of a corner axis marker (`view_axes()`), all in `pick.hpp`. `handles.hpp` has the handles a thing is moved, turned and thrown with: where they are on screen, which one is under the pointer, and how far a drag goes in the world. Not responsible for any graphics library, window, input or drawing, and it never changes a world (a lock-step test pins that).
 
 ## `malloy_viewer`
 
@@ -133,6 +133,7 @@ The real-time 3D viewer (M41, ADR 0012), an executable and the only target that 
 Since #81 it has a GUI, in parts that each know as little as they can:
 
 - **The run** (`playback.hpp`). `viewer::Playback` owns one `scene::Timeline`, the pacer, the trails and the plot samples, and offers play, pause, one step, going to a step, speed, changing the run, undo and redo. It keeps the runs whose later changes were dropped. It reads the worlds and changes them only through the timeline.
+- **Hands** (`hands.hpp`). What a drag on a handle comes to: shown in a copy of the worlds while it is held, and one change when it is let go. The way ahead is `scene::Forecast`, which steps a copy.
 - **Sessions** (`session.hpp`, `program.cpp`). A `Session` runs one scene in the window. The interface keeps the selection, as an Id and never an index.
 - **Without a window** (`headless.hpp`). The scenario's own world, built by the switch over the type in `program.cpp`.
 - **The interface** (`gui*.cpp`), with Dear ImGui. It reads the run and returns what the user asked for. It is handed nothing that it could change.
