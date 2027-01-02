@@ -71,7 +71,7 @@ void Interface::open_shelf(bool open)
     {
         return;
     }
-    tab_ = tab_ == Tab::Lab ? Tab::World : tab_;
+    tab_ = tab_ == Tab::Lab || tab_ == Tab::Script ? Tab::World : tab_;
     focus_request_ = Part::Shelf;
     if (layout_.narrow)
     {

@@ -68,6 +68,12 @@ choose **Open this scene**. You can also drop a file on the window.
   the known answers begin again from there. **Save numbers** writes everything that was
   recorded to a CSV file, which a spreadsheet can open. A `.scn` file has no units of
   its own, so L, M, T and Q stand for its length, mass, time and charge.
+- **Script** is for what would take too long by hand, such as a ring of 200 stones. It starts with
+  a short script in the language Lua that fits your scene. The numbers it offers are in boxes
+  over it, so you can change those without reading it. Under the text you see how many things
+  it makes, or which line is wrong. **Add to the scene** puts them in, and Undo takes them out
+  again. Then change a number and press **Make it again**. **Examples** has more, and
+  [docs/16](16_SCRIPTS.md) lists every word that a script can use.
 - **Follow** is in the panel of the thing you clicked, and under **Camera**. The view then
   moves with that thing.
 - **Scene settings,** in the menu, changes the whole scene. Gravity, restitution (how much
@@ -99,6 +105,7 @@ choose **Open this scene**. You can also drop a file on the window.
 | Ctrl+N | New scene |
 | Ctrl+O, Ctrl+T | Open a file, or the list of scenes |
 | Ctrl+S, Ctrl+Shift+S | Save, or save as a new file |
+| Ctrl+Enter | Add what the script makes, in the Script tab |
 | Esc | Close one thing at a time, then the tool, then clear the selection |
 | F1, Ctrl+Q | Help with every key, and quit |
 
@@ -334,6 +341,5 @@ in the archives it downloads. The font is in `apps/viewer/fonts` with its licens
 | [Dear ImGui](https://github.com/ocornut/imgui) | 1.92.7 | MIT |
 | [rlImGui](https://github.com/raylib-extras/rlImGui) | commit `3bc5731c` | zlib |
 | [Inter](https://github.com/rsms/inter), three weights with fewer letters | 4.1 | SIL OFL 1.1 |
-
-The library for scripts, which the window does not use yet ([scripts](16_SCRIPTS.md)),
-contains [Lua](https://www.lua.org) 5.5.1, under the MIT license.
+| [Lua](https://www.lua.org), for scripts | 5.5.1 | MIT |
+| [ProggyForever](https://github.com/ocornut/proggyforever), the letters of a script, which comes inside Dear ImGui | as in 1.92.7 | MIT |

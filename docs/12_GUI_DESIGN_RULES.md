@@ -33,6 +33,8 @@ see correct science. Someone who writes scripts uses the same screens.
   the list and the numbers open as they do over the world.
 - **The lab** has the world at the left and the graph and the numbers at the right, or
   under it in a narrow window.
+- **Script** has the world at the left as the lab has, and beside it the numbers of the script,
+  its text, and under that what it came to and the button that adds what it makes.
 - The world gives way last: 240 logical pixels of its width stay beside a drawer, and a
   drawer that would leave less covers it.
 - At most one primary (blue) button at a time in a drawer, a card or a dialog, and Add in the
@@ -48,7 +50,7 @@ see correct science. Someone who writes scripts uses the same screens.
 | Space between controls | 8 across, 6 down |
 | Edge of a drawer or card to its contents | 14 |
 | Groups at the top | 36 high, 8 from the edge |
-| Strip at the top in Build and in the lab | 52 high |
+| Strip at the top in Build, in the lab and over a script | 52 high |
 | Bar / line of the timeline over it | 52 / 6 high; the line takes presses over 14 |
 | Tall timeline in Build | 64 high; all of its line, from top to bottom, takes presses |
 | Tools in Build | 48 x 176, 8 from the edges |
@@ -89,6 +91,9 @@ place of its own.
 
 **Text is drawn at whole pixel sizes** and begins at whole pixels, at every display
 scale. Otherwise letters lose a row at 125 and 150 per cent.
+
+**A script** has letters of one width: Dear ImGui's own font, ProggyForever, and Inter for
+what that has no letter for. Nothing else uses it.
 
 The font is compiled into the app and none is ever loaded from a file (ADR 0017). It has
 Greek, Cyrillic and superscripts, and no Chinese, Japanese or Korean.
@@ -137,7 +142,7 @@ message and in `docs/11`. A new control is added here first.
 
 | Where | Icon alone | With its word |
 |---|---|---|
-| Top | Menu, Undo, Redo, Save (in the menu of a narrow window, with their words) | World, Build, Lab (in the menu of a narrow window: Show the world, Show Build, Show the lab) |
+| Top | Menu, Undo, Redo, Save (in the menu of a narrow window, with their words) | World, Build, Lab, Script (in the menu of a narrow window: Show the world, Show Build, Show the lab, Show the script) |
 | Bar | Start, Play, Pause, One step, Slower, Faster, Things in this scene, What is shown, Camera, Help, Select, Move, Turn, Throw | Add |
 | Shelf | Find a thing to add, Close the shelf | All and the names of the groups, and of each thing: `docs/11`, section 7.5 |
 | Bar, no buttons | | Timeline, Speed |
@@ -153,7 +158,8 @@ message and in `docs/11`. A new control is added here first.
 | What is shown | | Names, Trails, True size; Automatic, Full, Simple |
 | Camera | | Fit everything, Follow, Top, Front, Side, Corner, Keep everything in view |
 | Lab | | Save numbers, Copy numbers, Copy run details |
-| Questions | | Open it, Begin it, Open, Save first, Save, Replace, Quit without saving, Cancel |
+| Script | | Examples, Open, Save script, Show it, Add to the scene, Make it again, Add more, Numbers of the script; in Examples A short one for this scene, and the examples by name |
+| Questions | | Open it, Begin it, Open, Save first, Save, Replace, Quit without saving, Leave it, Cancel |
 
 Icons are our own, drawn from lines in an 18 x 18 square (`icons.cpp`). An icon stands
 beside its word, except where the table has it in the second column. There it has a
@@ -232,7 +238,7 @@ tooltip that begins with the name.
 
 ## 8. What is to come
 
-Approved and not built: the tabs Nodes and Script. Neither has a place on the screen until
+Approved and not built: the tabs Nodes and Model. Neither has a place on the screen until
 it works. The plan is in `docs/07`.
 
 When something has to be shown before it works, it is marked "planned", in amber, with
@@ -253,7 +259,7 @@ what is missing, and its button is disabled. The app never shows example numbers
 - "Settings changed from the file" is a run that was started with other settings than the
   file's. "Not used
   yet" is an edit that the run does not have.
-- "Not saved" is a change that no file has.
+- "Not saved" is a change that no file has, or beside the name of a script its text.
 - A **change** is what a person did to the running scene, and the lab says how often:
   "changed by hand 3 times".
 

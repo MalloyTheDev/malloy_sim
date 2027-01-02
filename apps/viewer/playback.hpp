@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -118,6 +119,9 @@ public:
     // those is kept first, and open_copy() brings it back.
     std::vector<malloy::scene::Problem> change(std::vector<malloy::scene::Change> group,
                                                const std::string& field);
+    // The same by whoever makes the change itself, all in one, and says why it was refused.
+    std::vector<malloy::scene::Problem> change_by(
+        const std::function<std::vector<malloy::scene::Problem>(malloy::scene::Timeline&)>& make);
     void end_field() { scene_.end_field(); }
     // What to change for a ready-made thing. Only its numbers are new to the run.
     malloy::scene::Making ready(const std::string& id, const malloy::scene::Spot& spot)
@@ -168,6 +172,8 @@ public:
     bool can_step() const;
     // Running, or on the way to a step: what Pause stops.
     bool moving() const;
+    // Whether it plays, or will once it is where it is going.
+    bool plays_on() const { return target_ ? play_on_ : state() == RunState::Running; }
     // Whether playback has lately been slower than asked for. The states are the same
     // ones, only later.
     bool behind(double now) const { return now < behind_until_; }
@@ -235,6 +241,9 @@ public:
     std::optional<malloy::scene::SpeedRecord::Spread> speeds() const;
 
 private:
+    std::vector<malloy::scene::Problem> changed(
+        bool acted,
+        const std::function<std::vector<malloy::scene::Problem>(malloy::scene::Timeline&)>& make);
     // A moment from which on nobody has touched the run, until the next one.
     struct Since
     {

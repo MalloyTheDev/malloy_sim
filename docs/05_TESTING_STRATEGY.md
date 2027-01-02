@@ -215,6 +215,11 @@ other than the code under test:
   that is a way back to its step, and the same in small windows.
 - **The shelf** (`malloy_viewer_gui_tests`, the scripts that begin with `adding`). By mouse and
   by keyboard over a window that counts the pictures it was asked for.
+- **The Script tab** (`malloy_viewer_gui_tests`, `script_tab`, `writing_a_script` and the five
+  after them). What a script made comes in, again at the same step and out again, or is
+  refused and the run is as it was; errors, files and the questions before one is lost; keys
+  that come at another time than they are meant for; a run that goes on while a script without
+  an end is stopped, and a window that closes at once while one runs. The script to begin with is added to every scene that ships, and run.
 - **Handles** (`malloy_view3d_tests`). The pointer's places come from `project()`, and the
   expected distance or angle from the points that were projected.
 - **The way ahead** (`malloy_scene_tests`, `test_forecasts` and `test_moving_cars`). For each

@@ -399,6 +399,19 @@ std::optional<scene::SpeedRecord::Spread> Playback::speeds() const
 std::vector<scene::Problem> Playback::change(std::vector<scene::Change> group,
                                              const std::string& field)
 {
+    const bool acted = std::any_of(group.begin(), group.end(), acts);
+    return changed(acted, [&](scene::Timeline& run) { return run.change(std::move(group), field); });
+}
+
+std::vector<scene::Problem> Playback::change_by(
+    const std::function<std::vector<scene::Problem>(scene::Timeline&)>& make)
+{
+    return changed(true, make);
+}
+
+std::vector<scene::Problem> Playback::changed(
+    bool acted, const std::function<std::vector<scene::Problem>(scene::Timeline&)>& make)
+{
     const std::optional<std::uint64_t> on_the_way = target_;
     stay();
     std::optional<Copy> before;
@@ -406,8 +419,7 @@ std::vector<scene::Problem> Playback::change(std::vector<scene::Change> group,
     {
         before = copy();
     }
-    const bool acted = std::any_of(group.begin(), group.end(), acts);
-    std::vector<scene::Problem> problems = scene_.change(std::move(group), field);
+    std::vector<scene::Problem> problems = make(scene_);
     if (problems.empty())
     {
         if (before && scene_.done() == scene_.changes().size())

@@ -277,7 +277,8 @@ int main(int argc, char** argv)
     {
         viewer::Program program{*options,
                                 viewer::Interface{viewer::program_directory() + "scenarios",
-                                                  viewer::program_directory() + "scenes"}};
+                                                  viewer::program_directory() + "scenes",
+                                                  viewer::program_directory() + "scripts"}};
         code = options->self_test ? viewer::run_self_test(program, std::move(*start))
                                   : viewer::run_interactive(program);
     }

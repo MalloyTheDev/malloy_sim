@@ -129,8 +129,8 @@ void configure_toolkit()
     g.ConfigNavWindowingKeyPrev = 0;
 }
 
-Interface::Interface(std::string scenarios, std::string scenes)
-    : picker_{std::move(scenarios), std::move(scenes)}
+Interface::Interface(std::string scenarios, std::string scenes, std::string scripts)
+    : picker_{std::move(scenarios), std::move(scenes)}, scripts_{std::move(scripts)}
 {
 }
 
@@ -183,12 +183,18 @@ void Interface::clear_dialogs()
     path_open_ = false;
     quit_asked_ = false;
     after_saving_ = false;
+    next_script_.reset();
 }
 
 void Interface::request(const std::string& path)
 {
     // The run waits for the answer.
     clear_dialogs();
+    if (is_script_path(path))
+    {
+        open_script_file(path);
+        return;
+    }
     picker_.request(path, discards());
     pause_wanted_ = picker_.waiting() != nullptr || picker_.problem().has_value();
     if (picker_.problem())
@@ -230,6 +236,24 @@ void Interface::take_saved(const SaveTo& where, const std::string& error)
                     : Said{"The numbers could not be saved. " + sentence(error), true, 0.0};
         return;
     }
+    if (where.kind == SaveKind::Script)
+    {
+        if (!error.empty())
+        {
+            after_saving_ = false;
+            script_said_ = Said{"The script could not be saved. " + sentence(error), true, 0.0, true};
+            return;
+        }
+        desk_.mark_saved(path);
+        script_said_ = Said{"Saved as " + path, false, ImGui::GetTime() + 6.0};
+        quit_now_ = after_saving_ && quit_asked_;
+        if (after_saving_ && next_script_)
+        {
+            load_script(std::move(next_script_->text), std::move(next_script_->path));
+        }
+        clear_dialogs();
+        return;
+    }
     if (!error.empty())
     {
         after_saving_ = false;
@@ -237,6 +261,11 @@ void Interface::take_saved(const SaveTo& where, const std::string& error)
         return;
     }
     said_ = Said{"Saved as " + path, false, ImGui::GetTime() + 6.0};
+    if (quit_asked_ && desk_.unsaved())
+    {
+        after_saving_ = false; // and so the question comes again, about the script
+        return;
+    }
     if (!after_saving_)
     {
         return;
@@ -266,13 +295,14 @@ void Interface::take_saved(const SaveTo& where, const std::string& error)
 
 bool Interface::may_close()
 {
-    if (unsaved_)
+    const bool ask = unsaved_ || desk_.unsaved();
+    if (ask)
     {
         clear_dialogs();
         quit_asked_ = true;
         pause_wanted_ = true;
     }
-    return !unsaved_;
+    return !ask;
 }
 
 void Interface::forget_held_keys()
@@ -326,6 +356,8 @@ void Interface::run_replaced(const run_layer::Scenario& scenario, bool to_fill)
     speak_until_ = 0.0;
     said_ = Said{};
     numbers_said_ = Said{};
+    script_wanted_.reset();
+    script_errors_.clear();
     unsaved_ = false;
     quit_asked_ = false;
     after_saving_ = false;
@@ -379,6 +411,10 @@ Actions Interface::update(const RunView* open, double fps)
         run = nullptr; // it waits behind the start screen, out of reach
     }
     shortcuts(run, actions);
+    if (run == nullptr || tab_ != Tab::Script)
+    {
+        script_wanted_.reset();
+    }
     run = start_open_ ? nullptr : open; // as the keys have it now
     LayoutInput in;
     in.width = io.DisplaySize.x;
@@ -390,7 +426,7 @@ Actions Interface::update(const RunView* open, double fps)
     in.start = run == nullptr;
     in.shelf_open = shelf_open_ && run != nullptr;
     layout_ = make_layout(in);
-    if (in.shelf_open && tab_ != Tab::Lab && !in.left_open && !in.right_open &&
+    if (in.shelf_open && layout_.lab.empty() && !in.left_open && !in.right_open &&
         layout_.shelf.empty())
     {
         open_shelf(false);
@@ -421,6 +457,11 @@ Actions Interface::update(const RunView* open, double fps)
     if (run != nullptr && tab_ == Tab::Lab)
     {
         lab(run, actions);
+    }
+    script_typing_ = script_typing_ && tab_ == Tab::Script;
+    if (run != nullptr && tab_ == Tab::Script)
+    {
+        script(*run, actions);
     }
     if (run != nullptr)
     {
@@ -493,6 +534,10 @@ void Interface::close_newest()
         quit_asked_ = false;
         picker_.decline();
     }
+    else if (next_script_ && !after_saving_)
+    {
+        next_script_.reset();
+    }
     else if (path_open_)
     {
         path_open_ = false;
@@ -539,7 +584,8 @@ void Interface::close_newest()
 void Interface::shortcuts(const RunView* run, Actions& actions)
 {
     const ImGuiIO& io = ImGui::GetIO();
-    const bool dialog = path_open_ || help_open_ || asks();
+    const bool dialog = path_open_ || help_open_ || asks() ||
+                        (next_script_.has_value() && !after_saving_);
     const bool popup = any_popup();
 
     // Anywhere, a text field included: none of these writes a character.
@@ -612,8 +658,17 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
     }
     if (run != nullptr && chord(ImGuiMod_Ctrl | ImGuiKey_S))
     {
-        save(*run, actions);
+        script_typing_ ? save_script(actions) : save(*run, actions);
         return;
+    }
+    if (run != nullptr && tab_ == Tab::Script && !popup && chord(ImGuiMod_Ctrl | ImGuiKey_Enter))
+    {
+        script_wanted_ = run->script_last;
+        script_back_ = script_typing_;
+        // And not what the keyboard is on, which the toolkit would press as well.
+        ImGuiContext& g = *ImGui::GetCurrentContext();
+        g.NavActivateId = g.NavActivateDownId = g.NavActivatePressedId = 0;
+        desk_.hurry();
     }
     if (run != nullptr && chord(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S))
     {
@@ -758,7 +813,7 @@ void Interface::move_focus(int direction, const RunView* run)
     }
     if (!layout_.lab.empty())
     {
-        order.push_back(Part::Lab);
+        order.push_back(tab_ == Tab::Script ? Part::Script : Part::Lab);
     }
     if (!layout_.left.empty())
     {
@@ -866,10 +921,11 @@ struct TabName
     Tab tab;
     const char* meaning;
 };
-constexpr std::array<TabName, 3> tab_names{
+constexpr std::array<TabName, 4> tab_names{
     TabName{"World", Tab::World, "The scene, over the whole window"},
     TabName{"Build", Tab::Build, "The same scene with a list of its things and a tall timeline"},
-    TabName{"Lab", Tab::Lab, "The same scene beside its numbers"}};
+    TabName{"Lab", Tab::Lab, "The same scene beside its numbers"},
+    TabName{"Script", Tab::Script, "The same scene beside a script that adds things to it"}};
 
 float tab_width(const TabName& tab)
 {
@@ -1044,7 +1100,7 @@ void Interface::menu(const RunView* run, Actions& actions)
         // What a wider window has at the top and at the right end of the bar.
         for (const auto& [name, tab] :
              {std::pair{"Show the world", Tab::World}, std::pair{"Show Build", Tab::Build},
-              std::pair{"Show the lab", Tab::Lab}})
+              std::pair{"Show the lab", Tab::Lab}, std::pair{"Show the script", Tab::Script}})
         {
             if (tab != tab_ && row(name, Icon::Right))
             {

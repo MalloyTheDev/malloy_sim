@@ -157,6 +157,7 @@ void Session::move_checks(const run_layer::Scenario& to)
 void Session::has_restarted(double now)
 {
     modified_ = !run_layer::changed_settings(run_.scenario(), file_).empty();
+    script_group_ = 0;
     shown_ = Shown{}; // a new world at step 0 is not the old one there
     shown_.refresh(run_, no_id, now);
 }
@@ -181,6 +182,11 @@ void Session::save(const SaveTo& where, Interface& gui)
                                   where.path,
                                   run_layer::table_text(run_.history(), run_.scene().start().units),
                                   where.replace));
+        return;
+    }
+    if (where.kind == SaveKind::Script)
+    {
+        gui.take_saved(where, run_layer::save_text(where.path, gui.desk().text, where.replace));
         return;
     }
     malloy::scene::SceneFile file = malloy::scene::to_file(run_.scene(), checks_);
@@ -297,7 +303,53 @@ RunView Session::run_view() const
     view.following = stage_.following();
     view.detail = drawn_;
     view.can_draw_full = can_draw_world(place_of(run_.worlds()));
+    view.script_last = script_is_last();
     return view;
+}
+
+// Whether the last change is what a script added, and not still ahead.
+bool Session::script_is_last() const
+{
+    const std::vector<malloy::scene::TimedChange>& changes = run_.scene().changes();
+    return script_group_ > 0 && !changes.empty() && changes.back().group == script_group_ &&
+           run_.scene().done() == changes.size();
+}
+
+// What a script made, as one change. In place of what it added last: that is taken back, and
+// the new things come at the same moment, or the run is as it was.
+void Session::add_script(Actions::AddScript wanted, Interface& gui, double now)
+{
+    if (wanted.again && !script_is_last())
+    {
+        return; // another change of this frame has come in between
+    }
+    const bool goes_on = run_.plays_on();
+    std::optional<Playback> before;
+    if (wanted.again)
+    {
+        before = run_;
+        run_.undo(now);
+    }
+    malloy::script::Added added;
+    const std::vector<malloy::scene::Problem> problems =
+        run_.change_by([&](malloy::scene::Timeline& run) {
+            added = malloy::script::add_to(run, wanted.made);
+            return added.ok() ? std::vector<malloy::scene::Problem>{}
+                              : std::vector<malloy::scene::Problem>{{no_id, {}, {}, "refused"}};
+        });
+    if (problems.empty())
+    {
+        script_group_ = run_.scene().changes().back().group;
+    }
+    else if (before)
+    {
+        run_ = std::move(*before);
+    }
+    if (goes_on && (problems.empty() || !wanted.again))
+    {
+        run_.play(now);
+    }
+    gui.take_script(added.ids.size(), std::move(added.errors));
 }
 
 // What was asked for, in an order that lets one frame hold several: the object under
@@ -323,6 +375,10 @@ void Session::apply(Actions actions, Interface& gui, const ViewSize& size, doubl
     if (actions.put)
     {
         put(*actions.put, gui, size);
+    }
+    if (actions.add_script)
+    {
+        add_script(std::move(*actions.add_script), gui, now);
     }
     if (actions.grip)
     {

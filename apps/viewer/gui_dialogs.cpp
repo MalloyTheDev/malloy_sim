@@ -99,6 +99,7 @@ void Interface::dialogs(const RunView* run, Actions& actions)
     dialog_tick_ = run != nullptr ? run->run->tick() : 0;
     path_dialog(actions);
     confirm_dialog(run, actions);
+    script_dialog(actions);
     help_dialog();
 }
 
@@ -142,17 +143,25 @@ void Interface::quit(Actions& actions)
 
 void Interface::path_dialog(Actions& actions)
 {
-    const bool table = path_saves_ == SaveKind::Numbers;
-    const char* const name = !path_saves_ ? "Open a file"
-                             : table      ? "Save the numbers"
-                                          : "Save the scene";
+    struct Kind
+    {
+        const char* name;
+        const char* hint;
+        const char* ending;
+    };
+    constexpr std::array<Kind, 3> kinds{
+        Kind{"Save the scene", "/home/me/road_test.mscene", ".mscene"},
+        Kind{"Save the numbers", "/home/me/road_test.csv", ".csv"},
+        Kind{"Save the script", "/home/me/ring.lua", ".lua"}};
+    const Kind kind = path_saves_ ? kinds[static_cast<std::size_t>(*path_saves_)]
+                                  : Kind{"Open a file", kinds.front().hint, ""};
     if (!begin_dialog("File path", path_open_, ImVec2(620.0F, 0.0F), scale_))
     {
         return;
     }
-    widgets::title(name);
+    widgets::title(kind.name);
     widgets::small(path_saves_ ? "Type or paste where to put it"
-                               : "Type or paste the path of a scene or a scenario");
+                               : "Type or paste the path of a scene, a scenario or a script");
     if (path_just_opened_)
     {
         ImGui::SetKeyboardFocusHere();
@@ -160,20 +169,12 @@ void Interface::path_dialog(Actions& actions)
     }
     bool entered = false;
     widgets::text_field("##path",
-                        table ? "/home/me/road_test.csv" : "/home/me/road_test.mscene", path_,
+                        kind.hint, path_,
                         ImGui::GetContentRegionAvail().x, &entered);
     std::string path = cleaned(path_);
-    const auto is_table = [](const std::string& file) {
-        const std::string end = file.size() < 4 ? file : file.substr(file.size() - 4);
-        return end == ".csv" || end == ".CSV";
-    };
-    if (table && !path.empty() && !is_table(path))
+    if (path_saves_ && !path.empty() && !has_ending(path, kind.ending))
     {
-        path += ".csv";
-    }
-    if (path_saves_ == SaveKind::Scene && !path.empty() && !is_scene_path(path))
-    {
-        path += ".mscene";
+        path += kind.ending;
     }
     const bool replaces = path_saves_ && !path_replaces_.empty() && path == path_replaces_;
     if (replaces)
@@ -244,6 +245,10 @@ void Interface::confirm_dialog(const RunView* run, Actions& actions)
     {
         parts.emplace_back("the changed settings");
     }
+    if (quitting && desk_.unsaved()) // it stays when another scene is opened
+    {
+        parts.emplace_back("the script you wrote");
+    }
     if (discards_copies_)
     {
         parts.emplace_back("the kept copies");
@@ -267,11 +272,16 @@ void Interface::confirm_dialog(const RunView* run, Actions& actions)
         ImGui::Spacing();
         widgets::wrapped("Error: " + said_.text, palette::error); // why this is asked again
     }
+    if (quitting && desk_.unsaved() && script_said_.unsaved)
+    {
+        ImGui::Spacing();
+        widgets::wrapped("Error: " + script_said_.text, palette::error);
+    }
     ImGui::Spacing();
     const char* const leave = quitting                                            ? "Quit without saving"
                               : waiting != nullptr && waiting->path.empty() ? "Begin it"
                                                                             : "Open it";
-    const bool can_save = unsaved_ && run != nullptr;
+    const bool can_save = (unsaved_ && run != nullptr) || (quitting && desk_.unsaved());
     const float gap = ImGui::GetStyle().ItemSpacing.x;
     const float all = (can_save ? widgets::button_width("Save first") + gap : 0.0F) +
                       widgets::button_width(leave) + gap + widgets::button_width("Cancel");
@@ -282,7 +292,7 @@ void Interface::confirm_dialog(const RunView* run, Actions& actions)
         if (widgets::button("Save first"))
         {
             after_saving_ = true;
-            save(*run, actions);
+            unsaved_ && run != nullptr ? save(*run, actions) : save_script(actions);
         }
         if (in_a_row)
         {
@@ -314,6 +324,49 @@ void Interface::confirm_dialog(const RunView* run, Actions& actions)
     {
         quit_asked_ = false;
         picker_.decline();
+    }
+    ImGui::EndPopup();
+}
+
+// Before another script takes the place of one that is in no file.
+void Interface::script_dialog(Actions& actions)
+{
+    if (!begin_dialog("Leave the script?", next_script_.has_value() && !after_saving_,
+                      ImVec2(560.0F, 0.0F), scale_))
+    {
+        return;
+    }
+    widgets::wrapped("Put another script in its place and leave the one you wrote?", palette::text);
+    if (script_said_.unsaved)
+    {
+        ImGui::Spacing();
+        widgets::wrapped("Error: " + script_said_.text, palette::error);
+    }
+    ImGui::Spacing();
+    const float gap = ImGui::GetStyle().ItemSpacing.x;
+    push_right(widgets::button_width("Save first") + widgets::button_width("Leave it") +
+               widgets::button_width("Cancel") + 2.0F * gap);
+    const bool save_it = widgets::button("Save first");
+    widgets::same_line_if_fits(widgets::button_width("Leave it"));
+    const bool leave = widgets::button("Leave it");
+    widgets::same_line_if_fits(widgets::button_width("Cancel"));
+    if (ImGui::IsWindowAppearing())
+    {
+        widgets::focus_next_item(); // the safe answer
+    }
+    const bool cancel = widgets::button("Cancel", true, widgets::ButtonKind::Primary);
+    if (save_it)
+    {
+        after_saving_ = true;
+        save_script(actions);
+    }
+    else if (leave)
+    {
+        load_script(std::move(next_script_->text), std::move(next_script_->path));
+    }
+    else if (cancel)
+    {
+        next_script_.reset();
     }
     ImGui::EndPopup();
 }
@@ -378,7 +431,8 @@ void Interface::help_dialog()
         Key{"Ctrl+N", "New scene"},
         Key{"Ctrl+T", "Scenes"},
         Key{"Ctrl+O", "Open a file"},
-        Key{"Ctrl+S", "Save the scene (Ctrl+Shift+S: as a new file)"},
+        Key{"Ctrl+S", "Save the scene (Ctrl+Shift+S: as a new file), or the script you type in"},
+        Key{"Ctrl+Enter", "Add what the script makes"},
         Key{"Ctrl+Plus", "Everything larger (Ctrl+Minus: smaller, Ctrl+0: standard)"},
         Key{"F1", "This help"},
         Key{"Ctrl+Q", "Quit"},

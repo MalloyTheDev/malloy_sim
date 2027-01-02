@@ -5,6 +5,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -65,9 +66,40 @@ run_layer::TemplateInfo scene_info(const std::string& path)
 }
 } // namespace
 
+bool came_with_the_program(const std::string& path, const std::string& within)
+{
+    const auto as_path = [](const std::string& text) {
+        return std::filesystem::path{std::u8string{text.begin(), text.end()}};
+    };
+    std::error_code unknown;
+    if (within.empty())
+    {
+        return false;
+    }
+    const std::filesystem::path here = std::filesystem::absolute(as_path(path), unknown);
+    const std::filesystem::path folder = as_path(within);
+    if (std::filesystem::equivalent(here.parent_path(), folder, unknown))
+    {
+        return true;
+    }
+    const auto text = [](const std::filesystem::path& file) {
+        std::ostringstream all;
+        all << std::ifstream{file, std::ios::binary}.rdbuf();
+        return all.str();
+    };
+    const std::filesystem::path shipped = folder / here.filename();
+    const auto size = std::filesystem::file_size(here, unknown);
+    return !unknown && std::filesystem::file_size(shipped, unknown) == size && !unknown &&
+           text(here) == text(shipped);
+}
+
 bool is_scene_path(const std::string& path)
 {
-    constexpr std::string_view ending = ".mscene";
+    return has_ending(path, ".mscene");
+}
+
+bool has_ending(const std::string& path, std::string_view ending)
+{
     return path.size() > ending.size() &&
            std::equal(ending.begin(), ending.end(), path.end() - static_cast<std::ptrdiff_t>(ending.size()),
                       [](char a, char b) {

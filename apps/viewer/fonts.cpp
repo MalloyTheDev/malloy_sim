@@ -89,6 +89,13 @@ void add_fonts()
         fonts.AddFontFromMemoryTTF(const_cast<unsigned char*>(source.data),
                                    static_cast<int>(source.size), 0.0F, &config);
     }
+    fonts.AddFontDefaultVector();
+    // What it has no letter for, as in a comment in another language, comes from Inter.
+    ImFontConfig rest;
+    rest.MergeMode = true;
+    rest.FontDataOwnedByAtlas = false;
+    fonts.AddFontFromMemoryTTF(const_cast<unsigned char*>(sources.front().data),
+                               static_cast<int>(sources.front().size), 0.0F, &rest);
 }
 
 ImFont* font(Weight weight)

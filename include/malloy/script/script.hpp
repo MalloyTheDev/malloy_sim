@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -60,6 +61,9 @@ struct Limits
     std::size_t text{std::size_t{64} << 10U};   // one piece of text
     std::size_t source{std::size_t{256} << 10U};
     std::size_t objects{10'000};
+    // For a run on another thread whose answer nobody waits for any more: it ends soon after
+    // this becomes true, with an error.
+    const std::atomic<bool>* stop{nullptr};
 };
 
 // An object that a script made. The ends of a spring are places in the list of all of

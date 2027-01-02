@@ -24,6 +24,7 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -34,6 +35,7 @@
 #include <malloy/math/vec3.hpp>
 #include <malloy/scenario/load.hpp>
 #include <malloy/scenario/run.hpp>
+#include <malloy/scene/starts.hpp>
 
 #include "file_dialog.hpp"
 #include "fonts.hpp"
@@ -550,7 +552,7 @@ bool run(const char* name, Script script, viewer::Options options = {},
     std::streambuf* const cerr_was = std::cerr.rdbuf(errors.rdbuf());
     int code = 0;
     {
-        viewer::Program program{options, viewer::Interface{templates, scenes}};
+        viewer::Program program{options, viewer::Interface{templates, scenes, MALLOY_SCRIPT_DIR}};
         fake.program = &program;
         code = viewer::run_interactive(program);
     }
@@ -1309,7 +1311,7 @@ Script opening_files()
     key(ImGuiMod_Ctrl | ImGuiKey_O);
     co_await settle();
     EXPECT(ui().path_open());
-    EXPECT(shows("Type or paste the path of a scene or a scenario"));
+    EXPECT(shows("Type or paste the path of a scene, a scenario or a script"));
     // Keys are text now, and not shortcuts.
     type("r n");
     key(ImGuiKey_N);
@@ -3015,7 +3017,7 @@ Script tools_of_the_world()
 
     // In a small window the tools are in the menu.
     fake.width = 560.0F;
-    fake.height = 700.0F;
+    fake.height = 760.0F;
     co_await settle();
     EXPECT(!find("Move"));
     click("Menu");
@@ -3689,6 +3691,448 @@ Script scene_files()
     EXPECT(ui().picker().chosen() != nullptr);
 }
 
+// A script runs beside the window: time for it, while the window goes on.
+bool script_back()
+{
+    std::this_thread::sleep_for(std::chrono::milliseconds{2});
+    return ui().desk().current();
+}
+
+// The Script tab: what a script makes comes into the scene as one change, again with other
+// numbers at the same step, and out with Undo.
+Script script_tab()
+{
+    co_await settle();
+    click("Script");
+    co_await settle();
+    EXPECT(ui().tab() == viewer::Tab::Script);
+    for (int i = 0; i < 2000 && !script_back(); ++i)
+    {
+        co_await frames(1);
+    }
+    co_await settle();
+    EXPECT(shows("It makes 12 things, which come into the scene when you add them."));
+    EXPECT(shows("Boxes"));
+    EXPECT(!shows("Not saved"));
+
+    key(ImGuiKey_Space); // at a later step than 0
+    co_await frames(20);
+    key(ImGuiKey_Space);
+    co_await settle();
+    const std::uint64_t when = shown_step();
+    EXPECT(when > 0);
+    click("Add to the scene");
+    co_await settle();
+    EXPECT(shows("Added 12 things. Undo takes them out again."));
+    EXPECT(shows("It makes 12 things.") && !shows("which come into"));
+    EXPECT(shown_step() == when);
+    click("Build");
+    co_await settle();
+    EXPECT(shows("and 11 more step " + std::to_string(when)));
+    click("Script");
+    co_await settle();
+    key(ImGuiKey_N);
+    co_await settle();
+    EXPECT(shown_step() == when + 1);
+
+    // Another number, and again at the step where the first ones came.
+    set_number("##number Boxes", "20");
+    co_await settle();
+    EXPECT(ui().desk().chosen());
+    click("Make it again");
+    for (int i = 0; i < 2000 && !shows("Added 20 things"); ++i)
+    {
+        script_back();
+        co_await frames(1);
+    }
+    EXPECT(shows("Added 20 things"));
+    EXPECT(shown_step() == when);
+    click("Build");
+    co_await settle();
+    EXPECT(shows("and 19 more step " + std::to_string(when)));
+    EXPECT(!shows("and 11 more"));
+    click("Undo");
+    co_await settle();
+    EXPECT(!shows("What you changed (") && !shows("and 11 more"));
+    EXPECT(shown_step() == when);
+    click("Script");
+    co_await settle();
+    EXPECT(!find("Make it again") && find("Add to the scene"));
+    click("Numbers of the script");
+    co_await settle();
+    EXPECT(!ui().desk().chosen());
+}
+
+// What is typed is checked when the hands rest, Esc leaves it as it is, and it is asked about
+// before it is lost.
+Script writing_a_script(std::string folder)
+{
+    co_await settle();
+    ui().show(viewer::Tab::Script);
+    co_await settle();
+    for (int i = 0; i < 2000 && !script_back(); ++i)
+    {
+        co_await frames(1);
+    }
+    click("##script");
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_Home);
+    type("x = = 1 ");
+    co_await settle();
+    EXPECT(!playing() && !shows("Line 1:")); // not yet, and a space is no Play here
+    co_await frames(30);
+    for (int i = 0; i < 2000 && !script_back(); ++i)
+    {
+        co_await frames(1);
+    }
+    co_await settle();
+    EXPECT(shows("Line 1: "));
+    EXPECT(shows("Not saved"));
+    EXPECT(find("Show it").has_value());
+    key(ImGuiMod_Ctrl | ImGuiKey_Enter); // which is not added
+    co_await frames(30);
+    EXPECT(!shows("Added "));
+    click("##script");
+    co_await settle();
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(ui().desk().text.starts_with("x = = 1 --"));
+    EXPECT(ui().tab() == viewer::Tab::Script);
+
+    // An example takes its place once that is settled.
+    click("Examples");
+    co_await settle();
+    EXPECT(shows("Not for this scene. Particles in a grid"));
+    EXPECT(!shows("Not for this scene. Dominoes"));
+    click("Domino ring");
+    co_await settle();
+    EXPECT(shows("leave the one you wrote?"));
+    EXPECT(ui().desk().text.starts_with("x = = 1 --"));
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(!shows("leave the one you wrote?"));
+    click("Examples");
+    co_await settle();
+    click("Domino ring");
+    co_await settle();
+    click("Leave it");
+    co_await settle();
+    for (int i = 0; i < 2000 && !script_back(); ++i)
+    {
+        co_await frames(1);
+    }
+    co_await settle();
+    EXPECT(shows("domino_ring.lua"));
+    EXPECT(ui().desk().result()->ok());
+    EXPECT(shows("Dominoes"));
+    EXPECT(!ui().desk().unsaved());
+
+    // A file of a person's own. What came with the program is not written over.
+    click("##script");
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_A);
+    type("box { mass = 1, size = {1, 1, 1}, at = {5, 0, 3} }");
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_S);
+    co_await settle();
+    EXPECT(ui().path_open() && shows("Save the script"));
+    fill_in("##path", folder + "/mine");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(!ui().path_open());
+    EXPECT(ui().desk().path() == folder + "/mine.lua");
+    EXPECT(!ui().desk().unsaved());
+    EXPECT(viewer::read_script(folder + "/mine.lua").text == ui().desk().text);
+    click("##script");
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_Enter);
+    for (int i = 0; i < 2000 && !shows("Added 1 thing."); ++i)
+    {
+        script_back();
+        co_await frames(1);
+    }
+    EXPECT(shows("Added 1 thing."));
+
+    // Typed on, and then the window is to close: first the scene, and then the script.
+    click("##script");
+    co_await settle();
+    type("-");
+    co_await settle();
+    EXPECT(ui().desk().unsaved());
+    key(ImGuiMod_Ctrl | ImGuiKey_Q);
+    co_await settle();
+    EXPECT(ui().asks_to_quit());
+    EXPECT(shows("the change you made and the script you wrote?"));
+    click("Save first");
+    co_await settle();
+    fill_in("##path", folder + "/scripted");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(ui().asks_to_quit());
+    EXPECT(shows("Quit and leave the script you wrote?"));
+    click("Save first");
+    co_await frames(10);
+}
+
+// Making it again while it plays and after going back, what is refused, and keys that come at
+// another time than they are meant for.
+Script script_again(std::string folder)
+{
+    const auto done = [] {
+        script_back();
+        return ui().desk().current();
+    };
+    co_await settle();
+    ui().show(viewer::Tab::Script);
+    for (int i = 0; i < 2000 && !done(); ++i)
+    {
+        co_await frames(1);
+    }
+    key(ImGuiKey_Space);
+    co_await frames(20);
+    click("Add to the scene");
+    co_await settle();
+    EXPECT(playing()); // it goes on
+    EXPECT(shows("Added 12 things"));
+    click("Add more");
+    co_await settle();
+    key(ImGuiKey_Space);
+    co_await settle();
+    click("Build");
+    co_await settle();
+    EXPECT(shows("What you changed (2)"));
+    click("Script");
+    co_await settle();
+    const std::uint64_t stood = shown_step();
+
+    // A number that is put back by hand is the script's own again.
+    set_number("##number Boxes", "20");
+    co_await settle();
+    EXPECT(ui().desk().chosen());
+    set_number("##number Boxes", "12");
+    co_await settle();
+    EXPECT(!ui().desk().chosen());
+
+    // One that the world refuses leaves the run as it was, its later steps included.
+    std::ofstream{folder + "/far.lua"}
+        << "local mass = param('Mass', 1)\nbox {mass = mass, size = {1, 1, 1}, at = {1e300, 0, 0}}\n";
+    fake.dropped = {folder + "/far.lua"};
+    co_await frames(3);
+    for (int i = 0; i < 2000 && !done(); ++i)
+    {
+        co_await frames(1);
+    }
+    co_await settle();
+    EXPECT(shows("far.lua"));
+    click("Make it again");
+    co_await settle();
+    EXPECT(shows("Line 2: "));
+    EXPECT(!shows("Added "));
+    EXPECT(shown_step() == stood);
+    EXPECT(find("Make it again").has_value());
+
+    // While what it added is still ahead, there is nothing to take the place of.
+    key(ImGuiKey_R);
+    co_await settle();
+    EXPECT(!find("Make it again") && find("Add to the scene"));
+
+    // An error in the text leaves the boxes where they are.
+    click("##script");
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_Home);
+    type("if ");
+    co_await frames(30);
+    for (int i = 0; i < 2000 && !done(); ++i)
+    {
+        co_await frames(1);
+    }
+    co_await settle();
+    EXPECT(shows("Line "));
+    EXPECT(find("##number Mass").has_value());
+    set_number("##number Mass", "3");
+    co_await settle();
+    EXPECT(shows("Mass 3"));
+    click("Numbers of the script");
+    co_await settle();
+    EXPECT(shows("Mass 1"));
+
+    // The keys wait while the question is up.
+    fake.dropped = {std::string{MALLOY_SCRIPT_DIR} + "/../scripts/domino_ring.lua"};
+    co_await frames(3);
+    EXPECT(shows("leave the one you wrote?"));
+    key(ImGuiKey_F1);
+    key(ImGuiMod_Ctrl | ImGuiKey_S);
+    co_await settle();
+    EXPECT(!ui().help_open() && !ui().path_open());
+    EXPECT(shows("leave the one you wrote?"));
+    key(ImGuiMod_Ctrl | ImGuiKey_Enter); // on Cancel, which has the keyboard
+    co_await settle();
+    EXPECT(!shows("leave the one you wrote?") && !shows("Added "));
+    fake.dropped = {std::string{MALLOY_SCRIPT_DIR} + "/../scripts/domino_ring.lua"};
+    co_await frames(3);
+    click("Leave it");
+    co_await settle();
+    EXPECT(shows("domino_ring.lua"));
+
+    // What came with the program is not written over, whatever its path looks like.
+    click("##script");
+    co_await settle();
+    type("-");
+    key(ImGuiMod_Ctrl | ImGuiKey_S);
+    co_await settle();
+    EXPECT(ui().path_open());
+    key(ImGuiKey_Escape);
+    co_await settle();
+
+    // To be added when it has run, and then it was left: nothing comes into another scene.
+    click("##script");
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_A);
+    type("for i = 1, 4.5e7 do end box {mass = 1, size = {1, 1, 1}, at = {9, 0, 3}}");
+    key(ImGuiMod_Ctrl | ImGuiKey_Enter);
+    co_await frames(2);
+    EXPECT(ui().desk().running());
+    ui().show(viewer::Tab::World);
+    co_await frames(2);
+    ui().show(viewer::Tab::Script);
+    for (int i = 0; i < 20000 && !done(); ++i)
+    {
+        co_await frames(1);
+    }
+    co_await settle();
+    EXPECT(shows("It makes 1 thing, which") || shows("It makes 1 thing."));
+    EXPECT(!shows("Added "));
+
+    // Nor in place of another change that was made while it ran.
+    key(ImGuiMod_Ctrl | ImGuiKey_Enter);
+    for (int i = 0; i < 20000 && !shows("Added 1 thing"); ++i)
+    {
+        script_back();
+        co_await frames(1);
+    }
+    EXPECT(shows("Added 1 thing"));
+    click("##script");
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_Home);
+    type(" ");
+    key(ImGuiMod_Ctrl | ImGuiKey_Enter);
+    co_await frames(3);
+    EXPECT(ui().desk().running());
+    key(ImGuiKey_Escape); // out of the text, for Undo to be of the scene
+    click("Undo");
+    for (int i = 0; i < 20000 && !done(); ++i)
+    {
+        co_await frames(1);
+    }
+    co_await settle();
+    EXPECT(shows("The scene was changed while it ran, so nothing was added."));
+
+    // F6 comes to the text.
+    ui().select(no_id);
+    for (int i = 0; i < 8 && focused() != "##script"; ++i)
+    {
+        key(ImGuiKey_F6);
+        co_await settle();
+    }
+    EXPECT(focused() == "##script");
+
+    // A place that is gone: the question says why it is asked again.
+    key(ImGuiMod_Ctrl | ImGuiKey_S);
+    co_await settle();
+    fill_in("##path", folder + "/nowhere/mine");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(shows("The script could not be saved."));
+    ui().show(viewer::Tab::World);
+    key(ImGuiMod_Ctrl | ImGuiKey_Q);
+    co_await settle();
+    EXPECT(ui().asks_to_quit() && shows("Error: The script could not be saved."));
+    key(ImGuiKey_Escape);
+    co_await settle();
+}
+
+// A script file that cannot be read says why, also when it is the first thing that the tab has.
+Script unreadable_script(std::string folder)
+{
+    co_await settle();
+    std::ofstream{folder + "/binary.lua", std::ios::binary} << std::string(20, '\0');
+    fake.dropped = {folder + "/binary.lua"};
+    co_await frames(4);
+    EXPECT(ui().tab() == viewer::Tab::Script);
+    EXPECT(shows("The script could not be opened. This is no text"));
+}
+
+// What a script read of a scene is read again from the next one.
+Script script_of_another_scene(std::string folder)
+{
+    co_await settle();
+    std::ofstream{folder + "/units.lua"} << "print('units: ' .. scene.units)\n";
+    fake.dropped = {folder + "/units.lua"};
+    for (int i = 0; i < 2000 && !shows("units: none"); ++i)
+    {
+        script_back();
+        co_await frames(1);
+    }
+    EXPECT(shows("units: none"));
+    ui().request(folder + "/si.mscene");
+    for (int i = 0; i < 2000 && !shows("units: SI"); ++i)
+    {
+        script_back();
+        co_await frames(1);
+    }
+    EXPECT(shows("units: SI"));
+    EXPECT(shows("units.lua"));
+}
+
+// The window closes at once while a script runs that only the clock would stop.
+Script closing_while_it_runs(std::string folder)
+{
+    co_await settle();
+    std::ofstream{folder + "/slow.lua"}
+        << "local s = 'x'\nfor i = 1, 15 do s = s .. s end\n"
+           "local t\nwhile true do t = s .. 'y' end\n";
+    fake.dropped = {folder + "/slow.lua"};
+    co_await frames(3);
+    EXPECT(ui().desk().running());
+    // Another one does not wait for it.
+    std::ofstream{folder + "/quick.lua"} << "print('quick')\n";
+    fake.dropped = {folder + "/quick.lua"};
+    for (int i = 0; i < 500 && !shows("quick\n"); ++i)
+    {
+        script_back();
+        co_await frames(1);
+    }
+    EXPECT(ui().desk().result() && ui().desk().result()->output.size() == 1);
+    fake.dropped = {folder + "/slow.lua"};
+    co_await frames(3);
+    EXPECT(ui().desk().running());
+    key(ImGuiMod_Ctrl | ImGuiKey_Q);
+    co_await frames(10);
+}
+
+// One that never ends is stopped, and the window goes on while it runs.
+Script endless_script(std::string folder)
+{
+    co_await settle();
+    std::ofstream{folder + "/endless.lua"} << "print('begun')\nwhile true do end\n";
+    fake.dropped = {folder + "/endless.lua"};
+    co_await frames(3);
+    EXPECT(ui().tab() == viewer::Tab::Script);
+    EXPECT(!ui().desk().current() || !ui().desk().result()->ok());
+    key(ImGuiKey_Space);
+    co_await frames(10);
+    EXPECT(playing() && shown_step() > 0);
+    for (int i = 0; i < 20000 && !script_back(); ++i)
+    {
+        co_await frames(1);
+    }
+    co_await settle();
+    EXPECT(ui().desk().current());
+    EXPECT(shows("begun"));
+    EXPECT(!ui().desk().result()->ok());
+    EXPECT(ui().desk().result()->made.empty());
+}
+
 // Build: the list and the numbers are always there, the tools are at the left, and what was
 // changed is a way back to its step.
 Script building()
@@ -3944,6 +4388,63 @@ Script beginning_in_a_small_window()
     EXPECT(fake.title == "MalloySim - The Sun and four planets");
 }
 
+// The script to start from goes into each kind of scene as it is, and the scene runs on.
+bool first_scripts_work()
+{
+    bool good = true;
+    const auto check = [&good](const malloy::scene::Scene& scene, const std::string& name) {
+        malloy::scene::Timeline::Begun begun = malloy::scene::Timeline::begin(scene);
+        if (!begun.run)
+        {
+            std::cerr << name << ": " << describe(begun.problems.front()) << '\n';
+            good = false;
+            return;
+        }
+        const malloy::script::Result result =
+            malloy::script::run_script(viewer::first_script(scene), scene);
+        std::string wrong = result.ok() ? "" : describe(result.errors.front());
+        if (wrong.empty() && result.made.empty())
+        {
+            wrong = "it makes nothing";
+        }
+        if (wrong.empty())
+        {
+            const malloy::script::Added added = add_to(*begun.run, result.made);
+            wrong = added.ok() ? "" : describe(added.errors.front());
+        }
+        for (int i = 0; i < 20 && wrong.empty(); ++i)
+        {
+            wrong = begun.run->step().status == malloy::sim_core::StepStatus::Ok ? ""
+                                                                                 : "a step failed";
+        }
+        if (!wrong.empty())
+        {
+            std::cerr << "first_script() for " << name << ": " << wrong << '\n';
+            good = false;
+        }
+    };
+    for (const malloy::scene::Beginning& beginning : malloy::scene::beginnings())
+    {
+        check(*malloy::scene::begin_with(beginning.id), std::string{beginning.id});
+    }
+    for (const fs::directory_entry& file : fs::directory_iterator{scenario_dir})
+    {
+        const auto loaded = malloy::scenario::load_scenario_file(file.path().string());
+        const viewer::Playback::Begun begun =
+            viewer::Playback::begin(loaded.scenario, std::nullopt, 0.0);
+        if (begun.run) // a 3D one
+        {
+            check(begun.run->scene().start(), file.path().filename().string());
+        }
+    }
+    for (const fs::directory_entry& file : fs::directory_iterator{MALLOY_SCENE_DIR})
+    {
+        check(malloy::scene::open_scene_file(file.path().string()).file.record.start,
+              file.path().filename().string());
+    }
+    return good;
+}
+
 // The picture of a file that changes is made again, and one of another size once that size
 // stays. The old one is there until then, and goes when nobody asks.
 bool pictures_follow(const std::filesystem::path& file)
@@ -4054,6 +4555,34 @@ int main()
         transfer.path = std::string{MALLOY_SCENE_DIR} + "/orbit_transfer.mscene";
         transfer.paused = true;
         check("known_path", known_path(), transfer);
+        check("script_tab", script_tab(), with_file("box_stack.scn"));
+        good = run("writing_a_script", writing_a_script(folder.string()),
+                   with_file("box_stack.scn"), scenario_dir, nullptr, true) &&
+               good;
+        check("endless_script", endless_script(folder.string()), with_file("box_stack.scn"));
+        check("script_again", script_again(folder.string()), with_file("box_stack.scn"));
+        check("unreadable_script", unreadable_script(folder.string()), with_file("box_stack.scn"));
+        {
+            auto file = malloy::scene::open_scene_file(transfer.path).file;
+            file.record.start.units = malloy::scenario::Units::SI;
+            file.prints.clear();
+            file.checks.clear();
+            good = malloy::scene::save_scene((folder / "si.mscene").string(), file, true).empty() &&
+                   good;
+        }
+        check("script_of_another_scene", script_of_another_scene(folder.string()), transfer);
+        {
+            const auto begun = std::chrono::steady_clock::now();
+            good = run("closing_while_it_runs", closing_while_it_runs(folder.string()),
+                       with_file("box_stack.scn"), scenario_dir, nullptr, true) &&
+                   good;
+            const std::chrono::duration<double> taken = std::chrono::steady_clock::now() - begun;
+            if (taken.count() > 4.0) // the limit for one script is 5
+            {
+                std::cerr << "closing_while_it_runs took " << taken.count() << " s\n";
+                good = false;
+            }
+        }
         check("leaving_a_small_window", leaving_a_small_window(), with_file("box_stack.scn"));
         viewer::Options parted;
         {
@@ -4091,6 +4620,7 @@ int main()
                    MALLOY_SCENE_DIR) &&
                good;
         good = pictures_follow(folder / "pictured.scn") && good;
+        good = first_scripts_work() && good;
     }
     const auto with_text = [&folder](const char* name, const std::string& text) {
         std::ofstream{folder / name} << text;

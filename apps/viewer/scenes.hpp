@@ -2,6 +2,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <malloy/scenario/load.hpp>
@@ -53,11 +54,15 @@ LoadedFile load_file(const std::string& path);
 std::vector<malloy::scenario::TemplateInfo> list_scene_files(const std::string& directory);
 
 // The first paragraph of a scene's notes, on one line.
+std::string first_paragraph(const std::string& notes);
+
+// Whether a name ends so, in whatever case. `ending` is in lower case.
+bool has_ending(const std::string& path, std::string_view ending);
+
 // Whether a name ends as the name of a scene file does.
 bool is_scene_path(const std::string& path);
 
-std::string first_paragraph(const std::string& notes);
-
-// Whether a name ends as the name of a scene file does, in whatever case.
-bool is_scene_path(const std::string& path);
+// Whether a file is in a folder that comes with the program, or is an unchanged copy of one in
+// it. Each build makes those folders anew, so nothing of a person's is saved there.
+bool came_with_the_program(const std::string& path, const std::string& folder);
 } // namespace viewer

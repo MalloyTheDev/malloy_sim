@@ -5,7 +5,8 @@
 Accepted. The owner approved scripts in Lua 5.5.1 on 2027-01-01 (ADR 0018), and one scene
 for every science later that day (ADR 0013, section 3). This record says how the two meet.
 
-What is built is the library `malloy_script` and four scripts. No screen runs them yet.
+What is built is the library `malloy_script`, four scripts, and the Script tab of the window
+(`docs/11`, section 7.7).
 The scope report is `docs/research/scenario-making/SCOPE.md`, part three.
 
 ## Context

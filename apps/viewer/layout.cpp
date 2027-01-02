@@ -38,7 +38,7 @@ Layout make_layout(const LayoutInput& input)
     out.timeline = Rect{0.0F, line_at, width, std::min(line, height - line_at)};
 
     const float groups = std::min(px(top_gap + top_height), floor);
-    const bool lab = input.tab == Tab::Lab;
+    const bool lab = input.tab == Tab::Lab || input.tab == Tab::Script;
     const bool build = input.tab == Tab::Build;
     const float strip = lab || build ? std::min(px(strip_height), floor) : 0.0F;
     out.top = lab || build ? strip : groups;
@@ -56,7 +56,7 @@ Layout make_layout(const LayoutInput& input)
     const float low = out.low;
 
     // A drawer begins at the top of the window in the world. In a narrow window it
-    // leaves the groups at the top free, and so it does in the lab.
+    // leaves the groups at the top free, and so it does under a solid top.
     const float drawer_top =
         lab || build || out.narrow ? std::max(groups + px(top_gap), strip) : 0.0F;
     const float drawer_height = std::max(low - std::min(drawer_top, low), 0.0F);
@@ -109,7 +109,7 @@ Layout make_layout(const LayoutInput& input)
         }
         return out;
     }
-    // The lab: the world at the left and the numbers at the right, or under it where
+    // The lab and the script: the world at the left and they at the right, or under it where
     // there is no room beside it. A drawer stands beside both while they have room.
     const float room = floor - strip;
     if (!out.narrow)

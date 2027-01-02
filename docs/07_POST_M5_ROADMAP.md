@@ -89,7 +89,7 @@ The steps are not milestone numbers: a milestone gets its number when it starts.
 | 5 | Everyday pressure: tanks, pipes, pumps | |
 | 6 | Continuum heat, and hot metal in water | |
 | 6b | Rates: one solver library for amounts that change each other. The first three packs are a heartbeat, a crop, and an outbreak with births and deaths (ADR 0021) | |
-| 7 | Nodes, scripts and imported models that fill a scene | Scripts are in the library `malloy_script` (ADR 0025). |
+| 7 | Nodes, scripts and imported models that fill a scene | Scripts are in, in the library `malloy_script` and the Script tab (ADR 0025). |
 | 8 | A steady force and turning push on one body, solved with its contacts (`CLAUDE.md` rule 5) | |
 | 9 | The car on four wheels, and boats that float | |
 | 10 | The tides of a planet, then ponds and floods | |
@@ -151,8 +151,8 @@ are done.
 
 Making scenarios in the app is under way beside it, approved by the owner on
 2027-01-01 (ADR 0018, `docs/research/scenario-making/SCOPE.md`). Its library part
-is in the repository, and so is the library for scripts (ADR 0025). The screens are
-approved and not built.
+is in the repository, and so is the library for scripts (ADR 0025). In the window a scene
+begins on the start screen, is filled by hand or with a script, and is saved.
 
 Changing a simulation while it runs was approved later that day (ADR 0020,
 `docs/research/live-changes/SCOPE.md`). The worlds have the calls for it, and the
@@ -450,7 +450,7 @@ immovable 3D bodies                     [candidate, #74]
 a per-point iterative contact solver    [done, M40: resting boxes and short stacks, ADR 0011]
 rendering in 3D         [done, M41: malloy_viewer over the run layer and malloy_view3d, ADR 0012]
 a GUI, UI and UX        [under way, #81: the GUI is in (ADR 0017); its checks on a Windows display are not done]
-making scenarios in the app             [under way, ADR 0018: the libraries for drafts and scripts are in; the screens are not built]
+making scenarios in the app             [under way, ADR 0018: new scenes, adding, saving and scripts are in the window]
 the libraries as a CMake package        [in, #82: ten libraries, ADR 0019; no release yet]
 ```
 

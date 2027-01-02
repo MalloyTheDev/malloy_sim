@@ -95,6 +95,9 @@ int run_layout()
     MALLOY_CHECK_TRUE(numbers.view.y == 52.0F && numbers.view.w == 563.0F);
     MALLOY_CHECK_TRUE(numbers.lab.x == 563.0F && numbers.lab.w == 717.0F);
     MALLOY_CHECK_EQ(numbers.lab.h, 610.0F);
+    lab.tab = Tab::Script; // the same places
+    MALLOY_CHECK_EQ(viewer::make_layout(lab).lab.w, 717.0F);
+    lab.tab = Tab::Lab;
     // A drawer there stands beside both while there is room, and over them if not.
     lab.right_open = true;
     const Layout beside = viewer::make_layout(lab);

@@ -10,8 +10,9 @@ Evidence is marked **run** (run locally), **read** (in this repository),
 **reported** (in upstream documentation, not run), or **inferred**.
 
 **State on 2027-01-01:** part one, the library, is in the repository. Nothing
-in the viewer or the terminal app uses a draft yet. Parts two and three are
-approved and not built. Section 9 has the details.
+in the viewer or the terminal app uses a draft yet. Since 2027-01-02 a scene is made in the
+window on the start screen and with the shelf, and scripts run in its Script tab
+(`docs/11`, sections 4, 7.5 and 7.7). Section 9 has the details.
 
 ## 1. Need and consumer
 
@@ -221,8 +222,8 @@ accepted when the limits of section 6 hold on Lua 5.5.1 with MSVC, GCC and clang
 | Part | State |
 |---|---|
 | 1. Writer, drafts, undo, named errors, warnings | In the repository. No screen uses it. |
-| 2. The draft screen | Approved, not built. |
-| 3. Scripts | In the library `malloy_script`, for a scene and not a draft (ADR 0025). No screen runs them. |
+| 2. The draft screen | Not built. The window makes a scene by adding to a new one and saves a scene file. |
+| 3. Scripts | In the library `malloy_script`, for a scene and not a draft (ADR 0025), and in the Script tab of the window. |
 | Changing a running simulation | Approved after this report: `docs/research/live-changes/SCOPE.md`. |
 
 Until part two lands, a body is changed by editing the file and choosing

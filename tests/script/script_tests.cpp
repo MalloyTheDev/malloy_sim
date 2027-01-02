@@ -1,3 +1,4 @@
+#include <atomic>
 #include <chrono>
 #include <clocale>
 #include <cmath>
@@ -855,6 +856,25 @@ int test_countries()
     return 0;
 }
 
+// A run that nobody waits for any more ends soon, and says that it did not get to its end.
+int test_stopping()
+{
+    std::atomic<bool> stop{false};
+    malloy::script::Limits limits;
+    limits.seconds = 30.0;
+    limits.stop = &stop;
+    const std::string source =
+        "local s = 'x'\nfor i = 1, 15 do s = s .. s end\nlocal t\nwhile true do t = s .. 'y' end";
+    MALLOY_CHECK_TRUE(run_script("ball{mass = 1, radius = 1}", blank(), {}, limits).ok());
+    stop = true; // as another thread would
+    const auto begun = std::chrono::steady_clock::now();
+    const Result result = run_script(source, blank(), {}, limits);
+    const std::chrono::duration<double> taken = std::chrono::steady_clock::now() - begun;
+    MALLOY_CHECK_TRUE(!result.ok());
+    MALLOY_CHECK_TRUE(taken.count() < 10.0);
+    return 0;
+}
+
 } // namespace
 
 int main()
@@ -862,7 +882,7 @@ int main()
     if (test_objects() != 0 || test_reading_back() != 0 || test_parameters() != 0 ||
         test_mistakes() != 0 || test_language() != 0 || test_countries() != 0 ||
         test_limits() != 0 || test_adding() != 0 || test_shipped_scripts() != 0 ||
-        test_the_guide() != 0 || test_broken_scripts() != 0)
+        test_the_guide() != 0 || test_broken_scripts() != 0 || test_stopping() != 0)
     {
         return 1;
     }

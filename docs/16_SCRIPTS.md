@@ -9,7 +9,26 @@ A script only makes objects. It does not set the gravity, run the scene or compu
 physics. What it made is added as one change, which one undo takes back.
 
 `scripts/` has four to start from: a ring of dominoes, planets on circular orbits, a chain
-of beads, and a gas. No screen runs scripts yet. A program does it with two calls:
+of beads, and a gas.
+
+## In the window
+
+Open a scene and choose the **Script** tab. It has a short script that fits the scene to begin
+with, and **Examples** has the four of `scripts/`.
+
+![The Script tab: a ring of 24 dominoes round a stack of boxes, beside the script that made it](images/script.png)
+
+- The script runs by itself when you stop typing, beside the window. Under the text it says how
+  many things it makes, or which line is wrong. Nothing is in the scene yet.
+- **Add to the scene** puts them in, at the step where the scene stands. Undo takes them out.
+- **Make it again** is there while that was the last change, and the scene is not before it. Change a number in its box, or
+  the text, and it puts the new things in place of the old ones.
+- **Save script** writes the text to a `.lua` file. A scene file keeps what was made, and not
+  the script.
+
+## In a program
+
+Two calls do the same:
 
 ```cpp
 const script::Result made = script::run_script(text, run.now());

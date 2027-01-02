@@ -30,10 +30,9 @@ Not built:
 
 - check evaluation (#64), contacts (section 8, #101) and the universe builder
   (section 12, #107);
-- making scenarios in the window, with fields or with a script. The owner approved
-  both on 2027-01-01. ADR 0018 and `docs/research/scenario-making/SCOPE.md` say
-  what they are, and ADR 0025 what a script does; the libraries are in, the screens are
-  not;
+- a draft of a scenario in fields (ADR 0018, `docs/research/scenario-making/SCOPE.md`). The
+  library is in. In the window a scene is made by adding things to a new one (section 4, 7.5),
+  by hand or with a script (section 7.7), and saved as a scene file;
 - declaring units in a scenario, planned under #107 (section 6.1);
 - the optional details in sections 6.4 and 6.5, each marked there.
 
@@ -167,7 +166,7 @@ science needs more than a frame, that one thread may be a thread of its own
 | 0011 | Contacts are solved per point. Warm-start records are not a full contact report. |
 | 0013 | The GUI needed its own authorization, given on 2027-01-01. One scene will hold every science. |
 | 0017, 0023 | The toolkit is Dear ImGui through rlImGui, in `malloy_viewer` only. The font is Inter, compiled in and never loaded from a file. |
-| 0018 | Scenarios are made as drafts, which run only by being written and read back. A script only builds a draft. No draft edits a running world. |
+| 0018 | Scenarios are made as drafts, which run only by being written and read back. ADR 0025 later had a script fill a scene and not a draft. No draft edits a running world. |
 | 0016 | A scene is in SI or has no units. Nothing is converted. A `.scn` file opens as a scene without units. |
 | 0020, 0022 | A running world can be changed between steps, and a scene records the changes, goes back and undoes them. The GUI does all of that, and adding things is to come. |
 
@@ -175,14 +174,15 @@ science needs more than a frame, that one thread may be a thread of its own
 
 One main window holds everything. The world fills it, and the rest lies over it:
 
-1. **Top**: the menu and the scene's name at the left; the tabs **World**, **Build** and
-   **Lab** in the middle; **Undo** and **Redo** at the right, beside an open drawer.
+1. **Top**: the menu and the scene's name at the left; the tabs **World**, **Build**,
+   **Lab** and **Script** in the middle; **Undo** and **Redo** at the right, beside an open drawer.
 2. **World** tab: the world, with the names of things, notices at the upper left, and a
    short legend of what the world does not say by itself at the lower left.
 3. **Build** tab: the same world with its tools at the left, the list of things and the
    numbers of one of them at the right, and a tall timeline (section 7.6).
 4. **Lab** tab: the world at the left, and at the right a graph, what theory says
    (section 6.8) and the readouts of section 6.4, of the same run at the same step.
+   The **Script** tab has the script at the right in the same place (section 7.7).
 5. **Bar**: the timeline along its upper edge, with a mark where something was changed, the
    run controls, the time and the step,
    the speed, the tools and **Add** (section 7.5), and at the right end Things in this scene,
@@ -357,7 +357,7 @@ Deriving descriptions from comments changes no file format.
 
 1. The user selects a template and presses **Open this scene**, or chooses **Open a
    file** there or in the menu. Opening a file
-   uses the Windows common file dialog, filtered to scenes and scenarios with an "All files"
+   uses the Windows common file dialog, filtered to scenes, scenarios and scripts with an "All files"
    option, and passes UTF-8 paths. On Linux, and if the Windows dialog cannot be
    shown, a text field asks for the path. Dropping one file onto the window does
    the same as opening it; dropping several is refused. A question or a refusal
@@ -452,9 +452,7 @@ times:
 - **Put back** puts the file's values back into the form. A run with changed settings
   keeps them until the form is used again.
 - The file on disk is not changed until the scene is saved, and the GUI writes no scenario
-  file. Making scenes from nothing in the app is approved and not built yet; ADR 0018
-  and `docs/research/scenario-making/SCOPE.md` specify it. This form is then used
-  for a new scene's settings as well.
+  file. A new scene (the start screen, section 4) has the same form for its settings.
 - A run that was started with other settings says **Settings changed from the file** over
   the world, and **Modified from file** in **Copy run details**, which also lists each
   changed setting with the file's value. Settings changed back to the file's values are not
@@ -1051,6 +1049,43 @@ nothing by itself: each part is the one of the world, in a place of its own.
 Not built, and shown in the approved drawing: a handle for the size of a thing, hiding
 things, and the outline of where a thing would be without a change.
 
+### 7.7 Script
+
+A script in Lua that makes things for the scene (ADR 0025, `docs/16`), beside the world it
+adds them to. The world stands at the left as in the lab.
+
+- **To begin with** there is a short script that fits the science of the scene
+  (`first_script()`). It gives way to another one when a scene that needs another is opened,
+  unless something was written. **Examples** lists it and what is in `scripts/` beside the program,
+  each with the comment that it begins with. One that does not run for this scene is disabled
+  and says so.
+- **The boxes** over the text are the script's `param()` numbers, which drag and type as the
+  numbers of a thing do. One that differs from the script has an amber edge. **Numbers of the
+  script** puts them back.
+- **The text** has the numbers of its lines. Esc leaves it as it is, and so does Tab, which
+  goes on to the next control.
+- **It runs by itself** 0.35 seconds after the last key, after a change of a box, and when a
+  setting of the scene changes, or its units, which it may have read. It gets a copy of the scene and runs on
+  another thread, so the window and the run go on. `Limits` stop it after 5 seconds at most.
+  When something changed while it ran, that run is stopped and another one begins, so only a
+  run of what is there now can be added. Closing the window stops it too.
+- **Under the text** is how many things it makes, or the error with its line, which is marked
+  in the text, and **Show it** scrolls there. Then come the lines that it printed. After 0.3
+  seconds it says that it is running and for how long. A script with an error can stop before
+  it has named its numbers, and their boxes then stay as they were.
+- **Add to the scene** (Ctrl+Enter) adds all of it at this step, as one change, or none of it
+  and why. Pressed while the script still has to run, it waits for that, until the text is
+  changed or the tab, the script or the scene is left. It also waits while a question is up.
+- **Make it again** has its place while the last change is what the script added, and the run
+  is not before it. It undoes
+  that and adds what the script makes now, at the same step. When that is refused the run is as
+  it was. **Add more** adds without taking anything out.
+- **Save script** and Ctrl+S in the text write a `.lua` file, and ask for a new place first
+  for one that came with the program, or an unchanged copy of one. **Open**, Ctrl+O and a dropped file take one. The script stays when another
+  scene is opened, so only Quit, and another script in its place, ask about one that is not
+  saved.
+- A scene file has what was made and not the script.
+
 ## 8. Contacts and solver statistics (depends on #101)
 
 **Proposed, pending ADR 0014 and Brendan's sign-off (#101).** This API does not
@@ -1220,7 +1255,8 @@ The **Help** dialog lists these keys.
 | Ctrl+Y, Ctrl+Shift+Z | Redo | |
 | Delete | Delete the selected thing | Undo brings it back. |
 | Ctrl+O | Open file | Pauses the run. |
-| Ctrl+S | Save | Into the scene's own file, or a new one when it has none. |
+| Ctrl+S | Save | Into the scene's own file, or a new one when it has none. In the text of a script it saves the script. |
+| Ctrl+Enter | Add to the scene, or Make it again | In the Script tab (section 7.7). |
 | Ctrl+Shift+S | Save as a new file | |
 | Ctrl+N | New scene | The start screen. The run is paused behind it. |
 | Ctrl+T | Scenes | The run goes on. |
@@ -1297,7 +1333,7 @@ itself. The looks of the world are in `docs/12`, section 11.
 ### Keyboard navigation and assistive technology
 
 - Every control and every sample of a plot is reachable by keyboard. Focus order
-  is the world, the top, the lab, the drawers, the card, the bar and the timeline.
+  is the world, the top, the lab or the script, the drawers, the card, the bar and the timeline.
 - Show a focus indicator at least 2 logical pixels wide, distinct from the
   selection highlight. Focusing a control scrolls it into view.
 - Arrow keys move between tabs, and from row to row of the numbers, which scrolls
@@ -1337,6 +1373,8 @@ itself. The looks of the world are in `docs/12`, section 11.
 | The steps come out otherwise | "By step N this run is no longer what it was when it was saved. This computer, or this version, computes it a little differently." | Everything. |
 | A change is refused | The number stays as it was typed, with a red edge and "Error: <what it must be>." The run is as it was. | Type another, undo, select. |
 | A run was kept | "The later changes are gone from this run. It is kept as it was under Kept copies, in the menu." It stands for eight seconds. | Kept copies, in the menu. |
+| A script has an error | "Line N: <why>" in red under its text, and the line is marked. Nothing of it can be added. | Show it, change the text. |
+| A script takes long | "It is running, for N s so far. It is stopped after 5 s." | Everything. |
 | No selection | No drawer for it. The list of things says "Click to select. Double click for its numbers." | Select. |
 | No OpenGL | The window cannot open. Keep the existing stderr message and exit code. | None in the window. |
 
@@ -1582,7 +1620,7 @@ the window.
 | Shared `# check` evaluator | Checks tab | #64 | Open: there is no tab until then |
 | Detailed validation errors | Error messages | #71 | In the run layer: `LoadResult::reasons` has the line, the object and the reason. Open in the window: it shows "Invalid settings" or "Invalid state" |
 | Detailed step errors | Error messages | #71 | Open: a failed step is "Invalid settings" or "Invalid state" |
-| Making scenes from nothing, and scripts | Making scenarios in the app | ADR 0018, 0025 | Open: the libraries are in, and no screen uses them |
+| Making scenes from nothing, and scripts | Making scenarios in the app | ADR 0018, 0025 | Closed: the start screen, the shelf and the Script tab |
 | A scenario file cannot declare units | Unit labels | #107 | Open: every label is in normalized base units. A scene has units (ADR 0016), and no screen shows one |
 | Contact geometry and solver statistics | Contacts tab | #101, proposed ADR 0014 | Open |
 | Validation of edited settings against the parser's limits | Settings | #81 | Closed: `limit_error()` and `with_settings()` |

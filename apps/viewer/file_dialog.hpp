@@ -16,13 +16,14 @@ enum class FileDialogResult
 
 // Shows the dialog over `owner` (the window handle raylib gives, an HWND on
 // Windows) and blocks until it is closed. `path` is UTF-8 and set only for
-// Chosen. Scenes and scenarios are listed first, and any file can be picked.
+// Chosen. Scenes, scenarios and scripts are listed first, and any file can be picked.
 FileDialogResult open_file_dialog(void* owner, std::string& path);
 
 enum class FileType
 {
     Scene, // .mscene
     Table, // .csv
+    Script, // .lua
 };
 
 // The same for a file to be saved. `path` holds the file name to begin with. The system

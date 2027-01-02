@@ -25,6 +25,7 @@ enum class Tab
     World,
     Build,
     Lab,
+    Script,
 };
 
 struct LayoutInput
@@ -35,14 +36,14 @@ struct LayoutInput
     Tab tab{Tab::World};
     bool left_open{false}; // the drawers
     bool right_open{false};
-    bool shelf_open{false}; // not in the lab
+    bool shelf_open{false}; // not beside the numbers or the script
     bool start{false};      // the start screen takes all of it
 };
 
 struct Layout
 {
     Rect view;     // of the world that no drawer covers; the picture fills it
-    Rect lab;      // the numbers, in the lab
+    Rect lab;      // what stands beside the world: the numbers of the lab, or the script
     Rect left;     // the drawers, where they are open
     Rect right;
     Rect list;     // in Build: the things of the scene, over `right` with the numbers of one

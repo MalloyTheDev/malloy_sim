@@ -156,6 +156,25 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **The Script tab** (#81, ADR 0025, `docs/11`, section 7.7, `docs/16`). A Lua script is
+  written and run beside the world that it adds things to.
+  - **The text** has the numbers of its lines, and begins with a short script that fits the
+    scene. Examples has four more, and says which do not fit it.
+  - **The numbers a script offers** stand in boxes over it, to drag or to type over.
+  - **It runs beside the window,** whenever the typing stops, so nothing waits for it. What it
+    would make, what it prints or why it stopped is said under the text, and a line with an
+    error is marked.
+  - **Add to the scene** puts all of it in as one change, which Undo takes out again. **Make
+    it again** takes out what was added last and adds what the script makes now, at the same
+    step.
+  - **Files.** A script opens from a `.lua` file and is saved to one. The window asks before
+    one that is in no file is lost.
+  - **A run can be stopped.** `Limits::stop` ends a script whose answer nobody waits for any
+    more, so closing the window or opening another script waits for none.
+  - **Ctrl+Enter** adds from the keyboard. Ctrl+S saves the script while its text is being
+    written, and the scene otherwise.
+  - The letters of one width are Dear ImGui's own font, ProggyForever (MIT), so nothing new
+    is fetched. No physics, report line, template result or file format changes.
 - **Known answers in the lab** (#81): what a run has beside what theory says it must have
   (`docs/11`, section 6.8).
   - **A table** with the measured value, the known answer and how far apart they are: energies
@@ -294,7 +313,6 @@ All notable changes to MalloySim are recorded here. The format follows
     a call that handed Lua a number for a table, an address in formatted text, a list
     with holes that one call would have gone through for years, and a script that took a
     minute to read.
-  - No screen runs scripts yet.
 - **The scene file** (`docs/14_SCENE_FILE.md`, ADR 0022). This is the second part of step 2
   in the order of work.
   - **What it holds.** A scene with its names, notes and units, every change of its run

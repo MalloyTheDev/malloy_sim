@@ -97,7 +97,9 @@ bool Program::carry_out(Actions& actions)
         const SaveKind kind = actions.save_as->kind;
         const FileDialogResult result = save_file_dialog(
             window_handle(), path,
-            kind == SaveKind::Scene ? FileType::Scene : FileType::Table);
+            kind == SaveKind::Scene     ? FileType::Scene
+            : kind == SaveKind::Numbers ? FileType::Table
+                                        : FileType::Script);
         gui.forget_held_keys();
         switch (result)
         {

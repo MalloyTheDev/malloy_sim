@@ -1136,6 +1136,7 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         apps/viewer/gui_dialogs.cpp
         apps/viewer/gui_drawers.cpp
         apps/viewer/gui_lab.cpp
+        apps/viewer/gui_script.cpp
         apps/viewer/gui_graph.cpp
         apps/viewer/gui_shelf.cpp
         apps/viewer/gui_build.cpp
@@ -1152,6 +1153,7 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         apps/viewer/plot.cpp
         apps/viewer/program.cpp
         apps/viewer/scenes.cpp
+        apps/viewer/script_desk.cpp
         apps/viewer/self_test.cpp
         apps/viewer/session.cpp
         apps/viewer/gallery.cpp
@@ -1180,6 +1182,9 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
     if(MSVC)
         target_compile_options(viewer_fonts PRIVATE /guard:cf)
     endif()
+    # A script runs on a thread of its own.
+    set(THREADS_PREFER_PTHREAD_FLAG ON)
+    find_package(Threads REQUIRED)
     add_executable(malloy_viewer
         apps/viewer/main.cpp
         apps/viewer/file_dialog.cpp
@@ -1199,10 +1204,12 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         PRIVATE
             malloy::scenario
             malloy::scene
+            malloy::script
             malloy::view3d
             viewer_fonts
             viewer_toolkit
             raylib
+            Threads::Threads
             malloy::project_options
             malloy::project_warnings
     )
@@ -1228,9 +1235,11 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
             PRIVATE
                 malloy::scenario
                 malloy::scene
+                malloy::script
                 malloy::view3d
                 viewer_fonts
                 viewer_toolkit_hooked
+                Threads::Threads
                 malloy::project_options
                 malloy::project_warnings
         )
@@ -1238,6 +1247,7 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
             PRIVATE
                 MALLOY_SCENARIO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenarios"
                 MALLOY_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenes"
+                MALLOY_SCRIPT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scripts"
         )
         add_test(NAME malloy_viewer_gui_tests COMMAND malloy_viewer_gui_tests)
     endif()
@@ -1252,7 +1262,10 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:malloy_viewer>/scenes"
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/scenes"
                 "$<TARGET_FILE_DIR:malloy_viewer>/scenes"
-        COMMENT "Copying the scenarios and the scenes beside malloy_viewer"
+        COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:malloy_viewer>/scripts"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/scripts"
+                "$<TARGET_FILE_DIR:malloy_viewer>/scripts"
+        COMMENT "Copying the scenarios, the scenes and the scripts beside malloy_viewer"
         VERBATIM
     )
     add_dependencies(malloy_viewer malloy_viewer_templates)

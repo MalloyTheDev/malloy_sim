@@ -209,6 +209,23 @@ enum class FieldState
 };
 bool form_field(const char* id, std::string& value, float width, FieldState state);
 
+// The text of a script, with the numbers of its lines beside it. Esc leaves it as it is.
+struct CodeField
+{
+    const char* id{""};
+    ImVec2 size;
+    std::size_t marked{0}; // a line with an error, from 1, or 0
+    std::size_t show{0};   // a line to scroll to
+    bool focus{false};
+};
+struct CodeEdit
+{
+    bool edited{false};
+    bool active{false}; // the keyboard is in it
+    bool seen{false};   // some of it is in sight, and so what was to be shown is
+};
+CodeEdit code_field(const CodeField& field, std::string& text);
+
 // A number of the running scene: dragging across it changes it while the mouse moves, with
 // Shift ten times finer, and a click, or Enter with the keyboard on it, types one.
 struct NumberField

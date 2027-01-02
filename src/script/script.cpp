@@ -151,6 +151,10 @@ constexpr const char* handles = "handles"; // the handles by the places of their
 
 bool late(const Run& run)
 {
+    if (run.limits.stop != nullptr && run.limits.stop->load(std::memory_order_relaxed))
+    {
+        return true;
+    }
     const std::chrono::duration<double> taken = std::chrono::steady_clock::now() - run.started;
     return taken.count() > run.limits.seconds;
 }

@@ -138,10 +138,11 @@ FileDialogResult open_file_dialog(void* owner, std::string& path)
         return FileDialogResult::Unavailable;
     }
     const std::array<COMDLG_FILTERSPEC, 2> types{
-        COMDLG_FILTERSPEC{L"Scenes and scenarios (*.mscene, *.scn)", L"*.mscene;*.scn"},
+        COMDLG_FILTERSPEC{L"Scenes, scenarios and scripts (*.mscene, *.scn, *.lua)",
+                          L"*.mscene;*.scn;*.lua"},
         COMDLG_FILTERSPEC{L"All files (*.*)", L"*.*"}};
     if (FAILED(dialog->SetFileTypes(static_cast<UINT>(types.size()), types.data())) ||
-        FAILED(dialog->SetTitle(L"Open a scene")))
+        FAILED(dialog->SetTitle(L"Open a file")))
     {
         return FileDialogResult::Unavailable;
     }
@@ -161,12 +162,20 @@ FileDialogResult save_file_dialog(void* owner, std::string& path, FileType type)
     {
         return FileDialogResult::Unavailable;
     }
-    const bool scene = type == FileType::Scene;
-    const COMDLG_FILTERSPEC shown = scene ? COMDLG_FILTERSPEC{L"Scenes (*.mscene)", L"*.mscene"}
-                                          : COMDLG_FILTERSPEC{L"Tables (*.csv)", L"*.csv"};
-    if (FAILED(dialog->SetFileTypes(1, &shown)) ||
-        FAILED(dialog->SetTitle(scene ? L"Save the scene" : L"Save the numbers")) ||
-        FAILED(dialog->SetDefaultExtension(scene ? L"mscene" : L"csv")) ||
+    struct Kind
+    {
+        COMDLG_FILTERSPEC shown;
+        const wchar_t* title;
+        const wchar_t* ending;
+    };
+    const std::array<Kind, 3> kinds{
+        Kind{{L"Scenes (*.mscene)", L"*.mscene"}, L"Save the scene", L"mscene"},
+        Kind{{L"Tables (*.csv)", L"*.csv"}, L"Save the numbers", L"csv"},
+        Kind{{L"Scripts (*.lua)", L"*.lua"}, L"Save the script", L"lua"}};
+    const Kind& kind = kinds[static_cast<std::size_t>(type)];
+    if (FAILED(dialog->SetFileTypes(1, &kind.shown)) ||
+        FAILED(dialog->SetTitle(kind.title)) ||
+        FAILED(dialog->SetDefaultExtension(kind.ending)) ||
         FAILED(dialog->SetFileName(to_wide(path).c_str())))
     {
         return FileDialogResult::Unavailable;

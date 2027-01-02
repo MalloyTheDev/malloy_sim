@@ -80,7 +80,7 @@ docs/research/scenario-making/SCOPE.md). A draft is the values of a scenario fil
 and runs only by being written and read back. The library part is in
 malloy_scenario: the writer, drafts, errors that name the object and the
 reason, and warnings. Lua scripts make objects for a scene, in the library
-malloy_script (ADR 0025). The screens are approved and not built.
+malloy_script (ADR 0025), which the Script tab of the window runs.
 
 Changing a simulation while it runs was approved later that day (ADR 0020,
 docs/research/live-changes/SCOPE.md). Every world has calls to add, remove, replace

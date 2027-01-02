@@ -977,6 +977,79 @@ bool form_field(const char* id, std::string& value, float width, FieldState stat
     return edited;
 }
 
+CodeEdit code_field(const CodeField& f, std::string& value)
+{
+    const Sized sized(small_size, Weight::Code);
+    const float line = ImGui::GetFontSize();
+    const ImVec2 pad = ImGui::GetStyle().FramePadding;
+    const auto lines =
+        static_cast<std::size_t>(std::count(value.begin(), value.end(), '\n')) + 1;
+    const float numbers =
+        ImGui::CalcTextSize(std::to_string(std::max<std::size_t>(lines, 100)).c_str()).x +
+        px(10.0F);
+    const ImVec2 from = ImGui::GetCursorScreenPos();
+    place(from.x + numbers, from.y);
+    if (f.focus)
+    {
+        ImGui::SetKeyboardFocusHere();
+    }
+    // The toolkit's Esc takes back all that was typed since the keyboard came here.
+    const bool leaves = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    const std::string before = leaves ? value : std::string{};
+    CodeEdit edit;
+    edit.edited = ImGui::InputTextMultiline(
+        f.id, value.data(), value.capacity() + 1,
+        ImVec2(std::max(f.size.x - numbers, px(60.0F)), f.size.y),
+        ImGuiInputTextFlags_CallbackResize, grow_string, &value);
+    edit.active = ImGui::IsItemActive();
+    if (leaves && ImGui::IsItemDeactivated())
+    {
+        edit.edited = false;
+        value = before;
+    }
+    // The toolkit makes a window of its own for the text, and none while it is out of sight.
+    const ImVector<ImGuiWindow*>& children = ImGui::GetCurrentWindow()->DC.ChildWindows;
+    const auto own = std::find_if(
+        children.begin(), children.end(),
+        [id = ImGui::GetID(f.id)](const ImGuiWindow* w) { return w->ChildId == id; });
+    edit.seen = own != children.end();
+    if (!edit.seen)
+    {
+        return edit;
+    }
+    ImGuiWindow& inner = **own;
+    if (f.show > 0)
+    {
+        ImGui::SetScrollY(&inner, std::max((static_cast<float>(f.show) - 4.0F) * line, 0.0F));
+    }
+    const float top = from.y + pad.y - inner.Scroll.y;
+    const auto first = static_cast<std::size_t>(std::max(inner.Scroll.y / line, 0.0F));
+    const auto last =
+        std::min(lines, first + static_cast<std::size_t>(f.size.y / line) + 2);
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    list.PushClipRect(from, ImVec2(from.x + numbers, from.y + f.size.y), true);
+    for (std::size_t i = first; i < last; ++i)
+    {
+        const std::string number = std::to_string(i + 1);
+        const float wide = ImGui::CalcTextSize(number.c_str()).x;
+        list.AddText(ImVec2(from.x + numbers - px(8.0F) - wide,
+                            top + static_cast<float>(i) * line),
+                     color(i + 1 == f.marked ? palette::error : palette::secondary),
+                     number.c_str());
+    }
+    list.PopClipRect();
+    if (f.marked > first && f.marked <= last)
+    {
+        const float y = top + static_cast<float>(f.marked - 1) * line;
+        inner.DrawList->PushClipRect(inner.InnerRect.Min, inner.InnerRect.Max);
+        inner.DrawList->AddRectFilled(ImVec2(inner.InnerRect.Min.x, y),
+                                      ImVec2(inner.InnerRect.Max.x, y + line),
+                                      color(palette::error, 0.18F));
+        inner.DrawList->PopClipRect();
+    }
+    return edit;
+}
+
 std::optional<double> read_number(std::string_view text)
 {
     const std::size_t first = text.find_first_not_of(" \t");

@@ -101,8 +101,8 @@ objects for a scene (ADR 0025). A draft is the values of a scenario file and run
 being written and read back, so the parser and `validate()` stay the only judges.
 The library part is in `malloy_scenario`: the writer, drafts, named errors and
 warnings. The scripts are in `malloy_script`, the only library that has Lua
-(`docs/16_SCRIPTS.md`, `docs/research/scenario-making/SCOPE.md`). The screens are NOT
-built.
+(`docs/16_SCRIPTS.md`, `docs/research/scenario-making/SCOPE.md`). The Script tab runs
+them beside the window (`script_desk.hpp`).
 **A running world can be changed between steps** (ADR 0020, approved 2027-01-01).
 Every world has its own calls to add, remove and replace an object, to replace its
 settings and to push an object. A refused call changes nothing, and the same

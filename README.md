@@ -81,7 +81,8 @@ name its file:
 ./out/linux/malloy_viewer scenarios/box_stack.scn
 ```
 
-Six more scenes have cars on a road. **Save**, at the top, keeps a scene with everything you
+The **Script** tab adds many things at once, such as a ring of dominoes, from a few lines of
+Lua whose numbers stand in boxes. Six more scenes have cars on a road. **Save**, at the top, keeps a scene with everything you
 changed on the way.
 
 The window shows 3D scenes. The terminal app runs the 2D ones too, and prints the totals
@@ -176,9 +177,8 @@ target_link_libraries(my_game PRIVATE malloy::rigid)
 [docs/13](docs/13_USING_THE_LIBRARIES.md) shows how to install it and step a world from a
 game loop, and [`examples/inclined_orbits`](examples/inclined_orbits) is a complete
 project to start from. In your own program you can also change a world between steps: add,
-remove or push a body. One library is ahead of the window: `malloy::cars` drives and brakes
-cars on a straight road with hills, with eight real cars to start from. The terminal app runs
-it from the `car_` files in `scenes/`.
+remove or push a body. `malloy::cars` drives and brakes cars on a straight road with hills,
+with eight real cars to start from.
 
 ## Where it is going
 
@@ -190,11 +190,10 @@ physics here first.
 The window can change things while a scene runs, with undo. **None of the following works
 in it yet.** The next pieces, roughly in order:
 
-1. Making scenes in the window, in boxes you fill in or with a Lua script.
-2. Several sciences in one scene, with real materials.
-3. Water pressure in tanks and pipes, then heat.
-4. Things that change each other over time, such as a heartbeat, a crop or an outbreak.
-5. Building with nodes, and importing 3D models.
+1. Several sciences in one scene, with real materials.
+2. Water pressure in tanks and pipes, then heat.
+3. Things that change each other over time, such as a heartbeat, a crop or an outbreak.
+4. Building with nodes, and importing 3D models.
 
 Later come boats and tides, a small factory, a power plant, chemistry and circuits, sound
 and light, and quantum as the last of the physics. Life, medical and social sciences are
@@ -260,5 +259,5 @@ Milestones M1-M41 are done, and the window is being finished now
 ## License
 
 MalloySim is under the [MIT license](LICENSE). The window also contains raylib, Dear
-ImGui, rlImGui and the Inter font. Their versions and licenses are in the
+ImGui, rlImGui, Lua and the Inter font. Their versions and licenses are in the
 [user guide](docs/15_USER_GUIDE.md#software-by-others).

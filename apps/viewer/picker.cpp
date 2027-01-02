@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <system_error>
 #include <utility>
 
@@ -128,29 +126,7 @@ std::string Picker::refusal() const
 
 bool Picker::ships(const std::string& path) const
 {
-    const auto as_path = [](const std::string& text) {
-        return std::filesystem::path{std::u8string{text.begin(), text.end()}};
-    };
-    std::error_code unknown;
-    if (scenes_.empty())
-    {
-        return false;
-    }
-    const std::filesystem::path here = as_path(path);
-    const std::filesystem::path folder = as_path(scenes_);
-    if (std::filesystem::equivalent(here.parent_path(), folder, unknown))
-    {
-        return true;
-    }
-    const auto text = [](const std::filesystem::path& file) {
-        std::ostringstream all;
-        all << std::ifstream{file, std::ios::binary}.rdbuf();
-        return all.str();
-    };
-    const std::filesystem::path shipped = folder / here.filename();
-    const auto size = std::filesystem::file_size(here, unknown);
-    return !unknown && std::filesystem::file_size(shipped, unknown) == size && !unknown &&
-           text(here) == text(shipped);
+    return came_with_the_program(path, scenes_);
 }
 
 void Picker::request(const std::string& path, bool discards_progress)

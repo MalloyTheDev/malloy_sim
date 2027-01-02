@@ -142,8 +142,9 @@ Making scenarios in the app is under way beside it. The owner approved the desig
 on 2027-01-01 (ADR 0018): fields to edit, with Save, and then scripts that build a
 starting scenario. The library part is in the repository: it writes scenario
 files, holds a draft, and names the object and the reason when a
-scenario is refused. The scripts are a library too: one makes objects for a scene
-(ADR 0025, `docs/16_SCRIPTS.md`). The screens are not built yet. The scope
+scenario is refused. Scripts are a library too: one makes objects for a scene
+(ADR 0025, `docs/16_SCRIPTS.md`), and the window has a tab for them. A new scene begins on
+the start screen and is filled in the window. The scope
 report is `docs/research/scenario-making/SCOPE.md`.
 
 The libraries can be used in other projects since the same day: they install as one

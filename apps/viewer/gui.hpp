@@ -20,6 +20,7 @@
 #include "hands.hpp"
 #include "layout.hpp"
 #include "picker.hpp"
+#include "script_desk.hpp"
 #include "playback.hpp"
 #include "stage.hpp"
 #include "world_picture.hpp"
@@ -60,6 +61,7 @@ struct RunView
     Detail detail{Detail::Simple}; // how the last picture was drawn
     bool can_draw_full{true};      // false where OpenGL refuses the full look
     const std::vector<ShelfItem>* to_add{nullptr};
+    bool script_last{false}; // the last change is what the script added
 };
 
 // What a file is for.
@@ -67,6 +69,7 @@ enum class SaveKind
 {
     Scene,
     Numbers, // the recorded ones, as a table
+    Script,
 };
 
 // A file name to begin with, for the dialog that asks where it goes.
@@ -141,6 +144,13 @@ struct Actions
         std::optional<malloy::math::Vec2> at;
     };
     std::optional<Put> put;
+    // What the script made, to be added as one change, or in place of what it added last.
+    struct AddScript
+    {
+        std::vector<malloy::script::Made> made;
+        bool again{false};
+    };
+    std::optional<AddScript> add_script;
 };
 
 // With more bodies than this no names stand over the world: nobody could read them.
@@ -177,7 +187,7 @@ class Interface
 public:
     using Id = malloy::scene::Id;
 
-    explicit Interface(std::string scenarios, std::string scenes = {});
+    explicit Interface(std::string scenarios, std::string scenes = {}, std::string scripts = {});
 
     // Before the toolkit starts a frame: the look follows the display's scale and the
     // person's own.
@@ -205,6 +215,9 @@ public:
 
     // And of a thing that was to be added: the first of what it became, or why it is not there.
     void take_put(Id first, const std::vector<malloy::scene::Problem>& problems);
+    // And of what the script made: how many things are there now, or why none.
+    void take_script(std::size_t added, std::vector<malloy::script::Error> errors);
+    const ScriptDesk& desk() const { return desk_; }
     // How wide the pictures on the shelf are, in window pixels, or 0 while it is not there.
     int shelf_picture_side() const;
 
@@ -261,6 +274,7 @@ private:
         Card,
         Shelf,
         Lab,
+        Script,
         Start,
         Bar,
     };
@@ -410,6 +424,20 @@ private:
     void speeds_of(const Playback& now, const malloy::scene::SpeedRecord::Spread& spread);
     void numbers(const RunView& run, Actions& actions);
 
+    // gui_script.cpp
+    void script(const RunView& run, Actions& actions);
+    void script_header(const RunView& run, Actions& actions);
+    void script_choices(const RunView& run);
+    void script_numbers();
+    void script_said(const RunView& run, float height);
+    void script_foot(const RunView& run, Actions& actions);
+    void tend_script(const RunView& run);
+    void load_script(std::string text, std::string path);
+    void open_script(std::string text, std::string path); // or asks first
+    void open_script_file(const std::string& path);
+    void save_script(Actions& actions);
+    void script_dialog(Actions& actions);
+
     // gui_dialogs.cpp
     void dialogs(const RunView* run, Actions& actions);
     void path_dialog(Actions& actions);
@@ -423,6 +451,24 @@ private:
     void help_dialog();
 
     Picker picker_;
+    ScriptDesk desk_;
+    std::string scripts_;         // where the examples are
+    struct Example
+    {
+        std::string path;
+        std::string words; // what it says of itself
+        bool fits{false};  // this scene
+    };
+    std::vector<Example> examples_; // as they were when the list was opened
+    int script_runs_{-1};         // the scene that it was last looked at for
+    std::uint64_t script_version_{0};
+    bool script_typing_{false};   // the keyboard is in its text
+    // To be added as soon as it has run: true in place of what it added last.
+    std::optional<bool> script_wanted_;
+    bool script_back_{false};     // the keyboard goes back into its text
+    std::size_t script_show_{0};  // a line to scroll to
+    float script_foot_{0.0F};     // how high what is under its text was in the frame before
+    std::vector<malloy::script::Error> script_errors_; // why what it made was not added
     Layout layout_;
     Rect legend_; // where the lines about colors and looks stand in the world
     Tab tab_{Tab::World};
@@ -488,6 +534,13 @@ private:
     };
     Said said_;         // about the last scene that was written, or what was added
     Said numbers_said_; // about the last table of numbers
+    Said script_said_;  // about the last script that was saved, or what it added
+    struct NextScript
+    {
+        std::string text;
+        std::string path;
+    };
+    std::optional<NextScript> next_script_; // waits for what becomes of the one that is there
     bool help_open_{false};
 
     std::optional<Part> focus_request_;

@@ -50,6 +50,8 @@ private:
     std::optional<std::size_t> followed(malloy::scene::Id selection);
     RunView run_view() const;
     void apply(Actions actions, Interface& gui, const ViewSize& size, double now);
+    bool script_is_last() const;
+    void add_script(Actions::AddScript wanted, Interface& gui, double now);
     void put(const Actions::Put& wanted, Interface& gui, const ViewSize& size);
     void finish_frame(Program& program, std::vector<std::uint8_t>* pixels = nullptr);
     void build_frame();
@@ -74,6 +76,7 @@ private:
     malloy::scenario::Scenario file_; // as it was opened, or last saved
     std::vector<malloy::scene::Check> checks_; // that came with the file, to go back into it
     std::uint64_t saved_tick_{0};              // where it stood then
+    std::uint64_t script_group_{0};   // the change with which a script's things came, or 0
     bool modified_{false};            // whether the run was started with other settings
     Playback run_;
     bool behind_{false}; // whether the last frame ran late; the next one says so
