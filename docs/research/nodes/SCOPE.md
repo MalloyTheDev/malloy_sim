@@ -36,7 +36,7 @@ approved on 2027-01-02 (ADR 0027).
 |---|---|
 | The node panel | In `malloy_viewer` since 2027-01-02, with imgui-node-editor: a graph is shown, changed and built. Making a node of one's own in it comes next |
 | Importing models | A library of its own, `malloy_gltf` (ADR 0030, `docs/research/gltf/SCOPE.md`). Its place in a scene and on a screen comes after the panel |
-| Trying many: one run many times with one thing different | The end of step 7. It needs the watch nodes |
+| Trying many: one run many times with one thing different | The end of step 7. The library part is in `malloy_scene` since 2027-01-02 (ADR 0032). Its panel and the watch nodes are not built |
 | Live nodes, and a typed formula as a force | Step 8, with the force on one body |
 | Nodes for shapes, materials and textures | Step 14 |
 | An ocean node | Step 10, with the ocean |

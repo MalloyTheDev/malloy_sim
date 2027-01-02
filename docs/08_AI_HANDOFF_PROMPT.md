@@ -25,7 +25,7 @@ Before doing anything, read:
 - docs/06_CMAKE_AND_VSCODE_WORKFLOW.md
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
-- docs/decisions/ (ADRs 0001-0031; 0014 and 0015 are reserved by open issues
+- docs/decisions/ (ADRs 0001-0032; 0014 and 0015 are reserved by open issues
   #101 and #109 and have no file, and ADR 0029 settles #109)
 
 Current status:
@@ -100,6 +100,10 @@ opens no other file, and weighs a part only when its surface is closed. It is th
 tinygltf and Wuffs. A scene holds such models by the hash of their files, which lie in a folder
 beside the scene file, and a body of any shape touches as one box around its balance point (ADR
 0031). malloy_scene and malloy_gltf do not know each other. No screen opens or draws a model yet.
+
+Trying one scene many times belongs to it too (ADR 0032, malloy/scene/try_many.hpp). Each run is a
+copy with one number changed, and its result is what its record gives when it is opened. The
+library starts no thread. The window's part is not built.
 
 Changing a simulation while it runs was approved later that day (ADR 0020,
 docs/research/live-changes/SCOPE.md). Every world has calls to add, remove, replace

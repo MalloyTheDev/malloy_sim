@@ -108,9 +108,10 @@ when the user applies it and then begins a new run (section 4). If the proposed
 contact reporting of #101 is added, turning that read-only reporting on or off
 must not change any computed physical result.
 
-All stepping stays on one thread, between frames. Once the scene is built, and a
+All stepping of the run stays on one thread, between frames. Once the scene is built, and a
 science needs more than a frame, that one thread may be a thread of its own
-(ADR 0012).
+(ADR 0012). Other whole runs, made from copies, may be stepped on another thread beside it
+(ADR 0032).
 
 ## 2. What exists now
 

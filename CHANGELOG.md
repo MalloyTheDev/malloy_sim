@@ -176,6 +176,18 @@ All notable changes to MalloySim are recorded here. The format follows
     SHA-256, and approved by the owner on 2027-01-02.
   - **Tests.** `tests/viewer/node_tests.cpp` is new, and the whole window is run with new
     scripts for all of this. `malloy_layering_tests` refuses the new header in every library.
+- **One scene tried many times** (ADR 0032). This is the library part of the end of step 7 of the order of
+  work, which the owner approved on 2027-01-02.
+  - **Not finished.** No window asks for it or draws the results yet.
+  - **One number is different in each run:** a value of an object, a setting, the angle or the speed of a
+    throw, the timestep or the seed. Or each run has changes of its own, as when nodes build with another
+    input.
+  - **A run ends** after so many steps, or when a number comes to a value, found between two steps. What is
+    read is a value at the end, or the largest or the smallest on the way.
+  - **The run that is watched is not touched.** Every run is a copy. Its result is what its record gives when it
+    is opened, to the last bit.
+  - **A rule changed:** another thread may step other whole runs, made from copies. One thread still steps
+    a run, and no library starts one.
 - **Models in a scene** (ADR 0031, `docs/14`). This is the scene's part of importing models, in step 7
   of the order of work, which the owner approved on 2027-01-02.
   - **Not finished.** Nothing is drawn yet. No window picks a file or shows a model.

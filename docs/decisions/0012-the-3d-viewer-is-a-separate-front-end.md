@@ -13,6 +13,9 @@ The new rule is:
 > finished copy that carries its step number, and it alters a run only by handing a
 > change to the scene. A scene runs until somebody stops it.
 
+**Added on 2027-01-02:** another thread may step other whole runs, made from copies (ADR 0032). The
+rule for the run itself stays.
+
 Each part takes effect in the commit that builds it. Until then the viewer works as
 described below: one thread for steps and frames, reading the world between steps,
 and a stop at the scenario's `steps`. The terminal app does not

@@ -29,7 +29,10 @@ calls for it:
 a graphics library (Raylib, SDL, GLFW, SFML), a GUI toolkit (Dear ImGui) or
 window, input or drawing code anywhere but `malloy_viewer`, quantum, ECS,
 serialization beyond scenario and scene files, CLI parser, logging framework, asset
-manager, threading beyond the one thread that steps a run, or a package manager.
+manager, threading beyond what the next paragraph allows, or a package manager.
+One thread steps a run. Another may step other whole runs, made from copies, and may run a
+script, read a file and build a shape (approved on 2027-01-02, ADR 0032). It gets a copy and hands
+back a finished thing. No two threads touch one run, and no library starts a thread.
 A scene folder that holds its models and materials is part of the scene file, not an
 asset manager. Scenes were approved on 2027-01-01 (ADR 0013).
 (The pure render model and camera mathematics in `malloy_view3d` belong there:

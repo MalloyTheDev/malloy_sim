@@ -96,8 +96,7 @@ has it. Until then such a surface has its plain color, and a note says so.
 
 **Reading will happen off the window's thread** when the viewer gets it. The owner approved one
 thread that reads models and builds shapes. It hands over a finished model and never touches a run.
-`docs/09` allows no thread but the one that steps a run, and gets this one with the code
-that uses it. The library itself starts no thread.
+`docs/09` has the rule (ADR 0032). The library itself starts no thread.
 
 ## Alternatives rejected
 

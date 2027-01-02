@@ -99,6 +99,10 @@ std::string save_scene(const std::string& path, const SceneFile& file, bool repl
 // angular_momentum_x. Nothing when there is no such row, or no number in it now.
 std::optional<Real> measure(const Timeline& run, Id id, const std::string& quantity);
 
+// The same of several names at once, for a state that is in no Timeline. In the order of the names.
+std::vector<std::optional<Real>> measure(const Worlds& worlds, const Names& names, Id id,
+                                         const std::vector<std::string>& quantities);
+
 // Every name that measure() knows at this moment, for an error or a list.
 std::vector<std::string> measurable(const Timeline& run, Id id);
 

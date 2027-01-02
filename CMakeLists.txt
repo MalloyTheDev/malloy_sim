@@ -218,6 +218,7 @@ add_library(malloy_scene STATIC
     src/scene/sizes.cpp
     src/scene/answers.cpp
     src/scene/starts.cpp
+    src/scene/try_many.cpp
     src/scene/model_files.cpp
     src/scene/sha256.cpp
 )
@@ -765,6 +766,7 @@ if(MALLOY_BUILD_TESTS)
         tests/scene/pipe_tests.cpp
         tests/scene/ready_tests.cpp
         tests/scene/starts_tests.cpp
+        tests/scene/try_many_tests.cpp
         tests/scene/answers_tests.cpp
         tests/scene/sizes_tests.cpp
         tests/scene/recipe_tests.cpp

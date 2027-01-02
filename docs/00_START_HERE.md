@@ -70,7 +70,7 @@ alternative to them. See
 17. `docs/15_USER_GUIDE.md`
 18. `docs/16_SCRIPTS.md`
 19. `docs/17_NODES.md`
-20. `docs/decisions/` (ADRs 0001-0031; 0014 and 0015 are reserved by open issues #101 and #109 and have no file, and ADR 0029 settles #109)
+20. `docs/decisions/` (ADRs 0001-0032; 0014 and 0015 are reserved by open issues #101 and #109 and have no file, and ADR 0029 settles #109)
 
 `CHANGELOG.md` is the record of what each milestone actually shipped, and the
 open GitHub issues are the record of known defects and milestone candidates.
@@ -191,6 +191,10 @@ or from a formula. Saying yes to a script in a node comes next.
 is in (ADR 0030, `docs/research/gltf/SCOPE.md`): one-file glTF with its parts, looks and PNG pictures,
 and the mass of a part whose surface is closed. A scene can hold such models, each as a file in a
 folder beside it (ADR 0031), and have bodies that are made from them. No app opens or draws one yet.
+
+**One scene tried many times** is the end of that step (ADR 0032). The library part is in: runs of
+their own with one number changed in each, such as a throw at 41 angles, and what came of each. No
+window asks for it yet.
 
 **Models made by hand** (step 7b) were approved on 2027-01-02 (ADR 0028,
 `docs/research/model/SCOPE.md`). The library `malloy_model` is in: a mesh that hand tools and

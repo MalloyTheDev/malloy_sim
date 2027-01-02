@@ -6,6 +6,7 @@
 
 #include <malloy/nodes/rebuild.hpp>
 #include <malloy/scene/file.hpp>
+#include <malloy/scene/try_many.hpp>
 
 #include "../test_check.hpp"
 #include "runs.hpp"
@@ -694,6 +695,50 @@ int test_random_edits()
                                                                std::to_string(opened));
     return 0;
 }
+
+// One input of a node with three values, each in a run of its own: what the nodes come to is a
+// group of changes, made in a copy of the run.
+int test_tried_with_many_values()
+{
+    Document document = plain_dominoes();
+    must(set_value(document, "", 1, 1, 0.2));
+    Timeline run = begun(rigid());
+    const Id recipe = put_recipe(run, document);
+    MALLOY_CHECK_TRUE(build_into(run, recipe).ok());
+    const Id domino = id_of(run, "8#1:7");
+    scene::Plan plan;
+    plan.values = {1.5, 2.5, 4};
+    const Real before = value(run, "8#1:7", "mass");
+    std::vector<std::vector<scene::Change>> changes;
+    for (const Real mass : plan.values)
+    {
+        Timeline copy = run;
+        must(set_value(document, "", 3, 1, mass));
+        MALLOY_CHECK_TRUE(edit(copy, recipe, document));
+        const Rebuilt rebuilt = build_again(copy, recipe);
+        MALLOY_CHECK_TRUE(rebuilt.ok() && rebuilt.changed == 4);
+        changes.push_back(rebuilt.changes);
+    }
+    plan.what = changes;
+    plan.steps = 50;
+    plan.wanted = {{{domino, "mass"}}, {{domino, "position_x"}}};
+    scene::ManyRuns runs = scene::ManyRuns::begin(run.record(), plan).runs.value();
+    while (runs.go_on(1000))
+    {
+    }
+    for (std::size_t i = 0; i < 3; ++i)
+    {
+        MALLOY_CHECK_EQ(runs.tried()[i].problem, std::string{});
+        MALLOY_CHECK_EQ(runs.tried()[i].results[0], plan.values[i]);
+        Timeline opened = std::move(*Timeline::begin(runs.record_of(i).record).run);
+        MALLOY_CHECK_TRUE(opened.refused() == std::nullopt);
+        opened.go_to(50);
+        MALLOY_CHECK_EQ(runs.tried()[i].results[1],
+                        *scene::measure(opened, domino, "position_x"));
+    }
+    MALLOY_CHECK_TRUE(run.tick() == 0 && value(run, "8#1:7", "mass") == before);
+    return 0;
+}
 } // namespace
 
 int hands_tests(); // in hands_tests.cpp
@@ -702,7 +747,8 @@ int rebuild_tests()
 {
     return test_in_a_run() != 0 || test_hands() != 0 || test_counts_and_groups() != 0 ||
                    test_springs() != 0 || test_chains() != 0 || test_what_was_given() != 0 ||
-                   test_refusals() != 0 || hands_tests() != 0 || test_random_edits() != 0
+                   test_refusals() != 0 || hands_tests() != 0 || test_random_edits() != 0 ||
+                   test_tried_with_many_values() != 0
                ? 1
                : 0;
 }

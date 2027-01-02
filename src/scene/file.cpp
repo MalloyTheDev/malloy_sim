@@ -1248,9 +1248,10 @@ std::string row_name(std::string_view label, std::string_view axis)
 }
 
 template <class Visit>
-void visit_numbers(const Timeline& run, Id id, const Visit& visit)
+void visit_numbers(const Worlds& worlds, const Names& names, Id id, const Visit& visit)
 {
-    for (const scenario::Quantity& row : id == no_id ? run.readouts() : run.inspect(id))
+    for (const scenario::Quantity& row :
+         id == no_id ? worlds.readouts(names) : worlds.inspect(id, names))
     {
         for (const scenario::Component& part : row.components)
         {
@@ -1467,22 +1468,31 @@ std::string save_scene(const std::string& path, const SceneFile& file, bool repl
     return scenario::save_text(path, text, replace);
 }
 
-std::optional<Real> measure(const Timeline& run, Id id, const std::string& quantity)
+std::vector<std::optional<Real>> measure(const Worlds& worlds, const Names& names, Id id,
+                                         const std::vector<std::string>& quantities)
 {
-    std::optional<Real> out;
-    visit_numbers(run, id, [&](const std::string& name, Real value) {
-        if (!out && name == quantity)
+    std::vector<std::optional<Real>> out(quantities.size());
+    visit_numbers(worlds, names, id, [&](const std::string& name, Real value) {
+        for (std::size_t i = 0; i < quantities.size(); ++i)
         {
-            out = value;
+            if (!out[i] && name == quantities[i])
+            {
+                out[i] = value;
+            }
         }
     });
     return out;
 }
 
+std::optional<Real> measure(const Timeline& run, Id id, const std::string& quantity)
+{
+    return measure(run.worlds(), run.names(), id, {quantity}).front();
+}
+
 std::vector<std::string> measurable(const Timeline& run, Id id)
 {
     std::vector<std::string> out;
-    visit_numbers(run, id, [&](const std::string& name, Real) { out.push_back(name); });
+    visit_numbers(run.worlds(), run.names(), id, [&](const std::string& name, Real) { out.push_back(name); });
     return out;
 }
 

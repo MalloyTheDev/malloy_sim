@@ -141,6 +141,7 @@ Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` a
 - `sizes.hpp`: how large a box or a ball is, and the changes that pull one side of it, or make all of it larger, while the rest stays where it was.
 - `file.hpp`: the scene file (`docs/14_SCENE_FILE.md`), read with limits and written so that every number comes back, and the checks a file can hold.
 - `model_files.hpp` (ADR 0031): the files of the models in the folder `models` beside the scene file: a name for one, its SHA-256, saving and opening, and nothing outside that folder. Also `make_body()`, from the mass and the points of a model to a body and what it is drawn as.
+- `try_many.hpp` (ADR 0032): one scene run many times with one number changed each time, and what came of each run. It works on copies and starts no thread.
 
 A front end keeps an `Id` and asks for the rest. It never holds an index, and never changes what `Timeline::worlds()` shows it.
 

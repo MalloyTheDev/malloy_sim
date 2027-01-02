@@ -330,6 +330,7 @@ int answers_tests();  // in answers_tests.cpp
 int sizes_tests();    // in sizes_tests.cpp
 int recipe_tests();   // in recipe_tests.cpp
 int model_tests();    // in model_tests.cpp
+int try_many_tests(); // in try_many_tests.cpp
 
 int main()
 {
@@ -337,7 +338,8 @@ int main()
         test_templates_as_scenes() != 0 || test_problems() != 0 || worlds_tests() != 0 ||
         timeline_tests() != 0 || file_tests() != 0 || car_tests() != 0 || pipe_tests() != 0 ||
         ready_tests() != 0 || starts_tests() != 0 || answers_tests() != 0 || sizes_tests() != 0 ||
-        recipe_tests() != 0 || model_tests() != 0)
+        recipe_tests() != 0 || model_tests() != 0 ||
+        try_many_tests() != 0)
     {
         return 1;
     }

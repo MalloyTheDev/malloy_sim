@@ -699,6 +699,24 @@ It is in `malloy_scene_tests` (`model_tests.cpp`) but for the last point, and th
 
 No test draws a model, since nothing does yet.
 
+## What trying many (ADR 0032) is tested against
+
+`tests/scene/try_many_tests.cpp`, and one test with nodes in `tests/nodes/rebuild_tests.cpp`.
+
+- **Throws at 51 angles.** How far, how high, how long and how fast at the end, against the closed form of
+  what the steps add up to. They may be off by what a straight line between two steps leaves out, g dt^2 / 8 of
+  height, and no more. The farthest is the one at 45 degrees.
+- **Braking from ten speeds,** with the scene that ships. The brakes are a change on the way. The distances
+  are v x 1 s + v^2 / (2 x grip x g) within 1e-9 m.
+- **Four timesteps of one orbit.** Each half brings the error down to a quarter.
+- **The same when opened.** For every science, from the start and from later, with changes before and after:
+  a result is bit for bit what the record of that run gives when it is opened, and does not depend on how many
+  steps are asked for at once.
+- **Everything that is offered.** Each number of each object and science is tried with the value that it
+  has, and gives the run as it was.
+- **What goes wrong.** Plans that are refused, values that a run refuses while the others go on, runs that never
+  come to their end, steps that fail before and after the number is set, and changes that are not taken.
+
 ## Test helpers
 
 Use `MALLOY_CHECK_TRUE`, `MALLOY_CHECK_FALSE`, `MALLOY_CHECK_EQ`,
