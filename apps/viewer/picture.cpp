@@ -338,6 +338,7 @@ CameraSetup camera_setup(const view3d::Camera& camera)
     setup.fovy_degrees = camera.fovy * 180.0 / kPi;
     setup.near_plane = camera.near_plane;
     setup.far_plane = camera.far_plane;
+    setup.lift = camera.lift;
     return setup;
 }
 } // namespace viewer

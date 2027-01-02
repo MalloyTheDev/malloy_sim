@@ -708,6 +708,7 @@ out vec4 color;
 uniform sampler2D depth_map;
 uniform vec2 near_far;
 uniform vec2 half_angle; // tangents, across and up
+uniform float lift;
 uniform float reach;
 
 float depth_at(vec2 u)
@@ -719,7 +720,7 @@ float depth_at(vec2 u)
 vec3 place_at(vec2 u)
 {
     float z = depth_at(u);
-    return vec3((u * 2.0 - 1.0) * half_angle * z, -z);
+    return vec3((u * 2.0 - 1.0 - vec2(0.0, lift)) * half_angle * z, -z);
 }
 
 void main()

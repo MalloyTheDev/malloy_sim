@@ -83,6 +83,16 @@ struct PickView
 // has no view direction. Linear in the frame, and it allocates nothing.
 std::optional<Pick> pick(const Frame& frame, const PickView& view, Real ndc_x, Real ndc_y);
 
+// Where to put a thing that is let go of over the picture. First the place on what the
+// pointer is on, as pick() finds it.
+std::optional<Vec3> place_on_thing(const Frame& frame, const PickView& view,
+                                   const math::Vec2& pointer);
+// Then the place on the plane through `through` that `up` stands on. Seen from the side that
+// plane is no help, since a pixel would be a mile, and it is the one that faces the eye:
+// where the first is more than ten times as far away as `through`, or behind the eye.
+std::optional<Vec3> place_on_level(const PickView& view, const math::Vec2& pointer,
+                                   const Vec3& through, const Vec3& up);
+
 // The outline that marks a selected object, in NDC, for a viewer to stroke
 // twice (a wide dark line, then a narrow light one). Closed outlines are convex
 // and run counter-clockwise, and the last point does not repeat the first. A

@@ -233,97 +233,6 @@ Object blank_object(ObjectKind kind)
     return object;
 }
 
-// The first cell of a grid over the walls that no particle is near, or the
-// middle when they are all taken.
-void place_in_walls(Object& object, const Draft& draft)
-{
-    const bool three = object.kind == ObjectKind::Particle3;
-    Vec3 low{};
-    Vec3 high{};
-    if (three)
-    {
-        low = draft.settings.particle3d_settings.bounds.min;
-        high = draft.settings.particle3d_settings.bounds.max;
-    }
-    else
-    {
-        const collide::Aabb& box = draft.settings.particle_settings.bounds;
-        low = Vec3{box.min.x, box.min.y, 0.0};
-        high = Vec3{box.max.x, box.max.y, 0.0};
-    }
-    const Vec3 middle = (low + high) * Real{0.5};
-    const std::span<Real> position = values_of(object, "px");
-    const auto put = [&](const Vec3& p) {
-        position[0] = p.x;
-        position[1] = p.y;
-        if (three)
-        {
-            position[2] = p.z;
-        }
-    };
-    put(middle);
-
-    const Real pitch = Real{2.5} * clearance(object);
-    const auto cells = [&](Real length) {
-        // At most 32 a side, so that this stays quick in a large box, and one when
-        // the walls are not in order and every comparison is false.
-        const Real fit = length / pitch;
-        return fit >= Real{32} ? 32 : fit >= Real{1} ? static_cast<int>(fit) : 1;
-    };
-    const int nx = cells(high.x - low.x);
-    const int ny = cells(high.y - low.y);
-    const int nz = three ? cells(high.z - low.z) : 1;
-    const Vec3 first = middle - Vec3{static_cast<Real>(nx - 1), static_cast<Real>(ny - 1),
-                                     static_cast<Real>(nz - 1)} *
-                                    (Real{0.5} * pitch);
-
-    // Each particle takes the cells whose middles its bounding box, grown by the
-    // new object's size, covers.
-    std::vector<bool> taken(static_cast<std::size_t>(nx) * ny * nz);
-    std::size_t left = taken.size();
-    for (const Object& other : draft.bodies)
-    {
-        if (left == 0)
-        {
-            return; // no room: it stays in the middle
-        }
-        const Vec3 from_first = vector_of(other, "px") - first;
-        const Real near = clearance(other) + clearance(object);
-        const auto low_cell = [&](Real x) {
-            return static_cast<int>(std::ceil(std::clamp((x - near) / pitch, Real{0}, Real{32})));
-        };
-        const auto high_cell = [&](Real x, int count) {
-            return static_cast<int>(
-                std::floor(std::clamp((x + near) / pitch, Real{-1}, static_cast<Real>(count - 1))));
-        };
-        if (!math::is_finite(from_first) || !math::is_finite(near))
-        {
-            continue;
-        }
-        for (int z = low_cell(from_first.z); z <= high_cell(from_first.z, nz); ++z)
-        {
-            for (int y = low_cell(from_first.y); y <= high_cell(from_first.y, ny); ++y)
-            {
-                for (int x = low_cell(from_first.x); x <= high_cell(from_first.x, nx); ++x)
-                {
-                    const std::size_t cell = (static_cast<std::size_t>(z) * ny + y) * nx + x;
-                    left -= taken[cell] ? 0 : 1;
-                    taken[cell] = true;
-                }
-            }
-        }
-    }
-    const auto free = std::find(taken.begin(), taken.end(), false);
-    if (free != taken.end())
-    {
-        const int i = static_cast<int>(free - taken.begin());
-        const Vec3 p = first + Vec3{static_cast<Real>(i % nx), static_cast<Real>(i / nx % ny),
-                                    static_cast<Real>(i / (nx * ny))} *
-                                   pitch;
-        put(Vec3{round_to_digits(p.x, 12), round_to_digits(p.y, 12), round_to_digits(p.z, 12)});
-    }
-}
-
 // Lifts an unturned rigid body onto any plane it would start inside.
 void place_on_planes(Object& object, const Draft& draft)
 {
@@ -1052,6 +961,95 @@ std::vector<ObjectKind> kinds(ScenarioType type)
     return {};
 }
 
+void place_between_walls(Object& object, const Draft& draft)
+{
+    const bool three = object.kind == ObjectKind::Particle3;
+    Vec3 low{};
+    Vec3 high{};
+    if (three)
+    {
+        low = draft.settings.particle3d_settings.bounds.min;
+        high = draft.settings.particle3d_settings.bounds.max;
+    }
+    else
+    {
+        const collide::Aabb& box = draft.settings.particle_settings.bounds;
+        low = Vec3{box.min.x, box.min.y, 0.0};
+        high = Vec3{box.max.x, box.max.y, 0.0};
+    }
+    const Vec3 middle = (low + high) * Real{0.5};
+    const std::span<Real> position = values_of(object, "px");
+    const auto put = [&](const Vec3& p) {
+        position[0] = p.x;
+        position[1] = p.y;
+        if (three)
+        {
+            position[2] = p.z;
+        }
+    };
+    put(middle);
+
+    const Real pitch = Real{2.5} * clearance(object);
+    const auto cells = [&](Real length) {
+        // At most 32 a side, so that this stays quick in a large box, and one when
+        // the walls are not in order and every comparison is false.
+        const Real fit = length / pitch;
+        return fit >= Real{32} ? 32 : fit >= Real{1} ? static_cast<int>(fit) : 1;
+    };
+    const int nx = cells(high.x - low.x);
+    const int ny = cells(high.y - low.y);
+    const int nz = three ? cells(high.z - low.z) : 1;
+    const Vec3 first = middle - Vec3{static_cast<Real>(nx - 1), static_cast<Real>(ny - 1),
+                                     static_cast<Real>(nz - 1)} *
+                                    (Real{0.5} * pitch);
+
+    // Each particle takes the cells whose middles its bounding box, grown by the
+    // new object's size, covers.
+    std::vector<bool> taken(static_cast<std::size_t>(nx) * ny * nz);
+    std::size_t left = taken.size();
+    for (const Object& other : draft.bodies)
+    {
+        if (left == 0)
+        {
+            return; // no room: it stays in the middle
+        }
+        const Vec3 from_first = vector_of(other, "px") - first;
+        const Real near = clearance(other) + clearance(object);
+        const auto low_cell = [&](Real x) {
+            return static_cast<int>(std::ceil(std::clamp((x - near) / pitch, Real{0}, Real{32})));
+        };
+        const auto high_cell = [&](Real x, int count) {
+            return static_cast<int>(
+                std::floor(std::clamp((x + near) / pitch, Real{-1}, static_cast<Real>(count - 1))));
+        };
+        if (!math::is_finite(from_first) || !math::is_finite(near))
+        {
+            continue;
+        }
+        for (int z = low_cell(from_first.z); z <= high_cell(from_first.z, nz); ++z)
+        {
+            for (int y = low_cell(from_first.y); y <= high_cell(from_first.y, ny); ++y)
+            {
+                for (int x = low_cell(from_first.x); x <= high_cell(from_first.x, nx); ++x)
+                {
+                    const std::size_t cell = (static_cast<std::size_t>(z) * ny + y) * nx + x;
+                    left -= taken[cell] ? 0 : 1;
+                    taken[cell] = true;
+                }
+            }
+        }
+    }
+    const auto free = std::find(taken.begin(), taken.end(), false);
+    if (free != taken.end())
+    {
+        const int i = static_cast<int>(free - taken.begin());
+        const Vec3 p = first + Vec3{static_cast<Real>(i % nx), static_cast<Real>(i / nx % ny),
+                                    static_cast<Real>(i / (nx * ny))} *
+                                   pitch;
+        put(Vec3{round_to_digits(p.x, 12), round_to_digits(p.y, 12), round_to_digits(p.z, 12)});
+    }
+}
+
 std::optional<Object> new_object(ObjectKind kind, const Draft& draft)
 {
     Object made = blank_object(kind);
@@ -1071,7 +1069,7 @@ std::optional<Object> new_object(ObjectKind kind, const Draft& draft)
     }
     if (kind == ObjectKind::Particle || kind == ObjectKind::Particle3)
     {
-        place_in_walls(made, draft);
+        place_between_walls(made, draft);
         return made;
     }
     if (entity_kind(kind) == EntityKind::Plane || kind == ObjectKind::Car)
@@ -1117,7 +1115,7 @@ std::optional<Entity> duplicate(Draft& draft, const Entity& entity)
         copy.kind == ObjectKind::Particle || copy.kind == ObjectKind::Particle3;
     if (particle && !values_of(copy, "px").empty())
     {
-        place_in_walls(copy, draft);
+        place_between_walls(copy, draft);
         return add(draft, std::move(copy));
     }
     if (const std::span<Real> position = values_of(copy, "px"); !position.empty())

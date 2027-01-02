@@ -246,4 +246,27 @@ math::Vec3 total_angular_momentum(const std::vector<Body3D>& bodies)
     }
     return angular;
 }
+
+math::Vec3 circular_velocity(const Body3D& center, math::Real mass, const math::Vec3& position,
+                             const math::Vec3& axis, const NBodySettings& settings)
+{
+    const math::Vec3 away = position - center.position;
+    const math::Real r = math::length(away);
+    const math::Vec3 out = math::normalize(away);
+    // Each pulls on the other, so what bends the path between them is the sum of both.
+    const math::Real softened = std::hypot(r, settings.softening);
+    const math::Real speed = std::sqrt(settings.g * (center.mass + mass) / softened) * (r / softened);
+    if (!(r > math::Real{0}) || !math::is_finite(speed))
+    {
+        return center.velocity;
+    }
+    math::Vec3 ahead = math::cross(math::normalize(axis), out);
+    if (!(math::length(ahead) > math::Real{1e-9}))
+    {
+        // The axis points at the body, or there is none: any plane leans as much.
+        const bool along_x = std::abs(out.x) > math::Real{0.8};
+        ahead = math::cross(along_x ? math::Vec3{0.0, 0.0, 1.0} : math::Vec3{1.0, 0.0, 0.0}, out);
+    }
+    return center.velocity + math::normalize(ahead) * speed;
+}
 } // namespace malloy::nbody

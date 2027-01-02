@@ -34,6 +34,7 @@ namespace widgets
 {
 class Flow;
 }
+struct ShelfItem; // shelf.hpp
 
 // What there is to show of the current run. The pointers are good for the call they
 // are given to.
@@ -57,6 +58,7 @@ struct RunView
     bool following{false}; // the camera looks at the selected object
     Detail detail{Detail::Simple}; // how the last picture was drawn
     bool can_draw_full{true};      // false where OpenGL refuses the full look
+    const std::vector<ShelfItem>* to_add{nullptr};
 };
 
 // Where to put a scene, and whether a file that is there may go.
@@ -116,6 +118,13 @@ struct Actions
     double zoom{0.0};
 
     std::optional<malloy::math::Vec2> click; // in the world, in NDC
+    // A thing from the shelf, and where it was let go of in the world, if it was dragged there.
+    struct Put
+    {
+        std::string id;
+        std::optional<malloy::math::Vec2> at;
+    };
+    std::optional<Put> put;
 };
 
 // With more bodies than this no names stand over the world: nobody could read them.
@@ -178,6 +187,11 @@ public:
     // What became of the change that was asked for: why it was not made, or nothing.
     void take_answer(const std::vector<malloy::scene::Problem>& problems);
 
+    // And of a thing that was to be added: the first of what it became, or why it is not there.
+    void take_put(Id first, const std::vector<malloy::scene::Problem>& problems);
+    // How wide the pictures on the shelf are, in window pixels, or 0 while it is not there.
+    int shelf_picture_side() const;
+
     // Loading. request() is for a path from outside the drawer: the command line, the
     // system's dialog, a dropped file. A file that fails opens the drawer with the
     // reason.
@@ -203,6 +217,8 @@ public:
     const Picker& picker() const { return picker_; }
     Tab tab() const { return tab_; }
     bool scenes_open() const { return scenes_open_; }
+    bool shelf_open() const { return shelf_open_; }
+    bool carries() const { return carried_.has_value(); }
     bool help_open() const { return help_open_; }
     bool path_open() const { return path_open_; }
     bool asks_to_quit() const { return quit_asked_; }
@@ -222,6 +238,7 @@ private:
         Left,
         Right,
         Card,
+        Shelf,
         Lab,
         Bar,
     };
@@ -325,6 +342,12 @@ private:
         return discards_progress_ || discards_settings_ || unsaved_ ||
                discards_copies_;
     }
+
+    // gui_shelf.cpp
+    void open_shelf(bool open);
+    void shelf(const RunView& run, Actions& actions);
+    void shelf_header(const RunView& run, const std::vector<std::string>& groups);
+    void carry(Actions& actions);
 
     // gui_lab.cpp
     void lab(const RunView* run);
@@ -455,6 +478,20 @@ private:
     std::pair<int, std::uint64_t> live_of_{-1, 0};
     std::uint64_t version_{0};
 
+    bool shelf_open_{false};
+    std::string shelf_group_; // the one that is shown alone, or none
+    bool shelf_finding_{false};
+    bool shelf_just_finding_{false};
+    std::string shelf_find_;
+    struct Carried
+    {
+        std::string id;
+        std::string name;
+        std::uint64_t picture{0};
+    };
+    std::optional<Carried> carried_; // from the shelf into the world
+    bool tile_done_{false}; // it was taken back with Esc, and the button is still down
+
     bool played_{false}; // whether a run has been started by now
     // Whether a body of this scene has no collision shape, found once a run.
     std::optional<bool> shapeless_;
@@ -471,6 +508,7 @@ private:
     bool dragging_{false}; // a press in the world that has moved 4 pixels
     Tool tool_{Tool::Select};
     bool tools_in_bar_{true};
+    bool add_in_bar_{true};
     malloy::view3d::Handle under_pointer_{malloy::view3d::Handle::None};
     ToolMarks tool_marks_; // as they were last drawn, which is what a person aims at
 };

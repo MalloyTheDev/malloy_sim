@@ -34,6 +34,7 @@ struct LayoutInput
     Tab tab{Tab::World};
     bool left_open{false}; // the drawers
     bool right_open{false};
+    bool shelf_open{false}; // in the world only
 };
 
 struct Layout
@@ -42,6 +43,7 @@ struct Layout
     Rect lab;      // the numbers, in the lab
     Rect left;     // the drawers, where they are open
     Rect right;
+    Rect shelf;    // of things to add, over the lower edge of the view
     Rect timeline; // what takes a press; the line itself is thinner
     Rect bar;      // under the timeline, to the bottom of the window
     float top{0.0F};    // where the groups at the top end
@@ -58,6 +60,8 @@ inline constexpr float bar_height = 52.0F;      // logical pixels, as the rest
 inline constexpr float timeline_height = 6.0F;  // of the line
 inline constexpr float timeline_reach = 14.0F;  // of what takes a press
 inline constexpr float drawer_width = 300.0F;
+inline constexpr float shelf_height = 178.0F;
+inline constexpr float least_shelf = 90.0F; // or it is not shown
 inline constexpr float top_gap = 8.0F;          // over the groups at the top
 inline constexpr float top_height = 36.0F;
 inline constexpr float strip_height = 52.0F;    // of the solid top in the lab

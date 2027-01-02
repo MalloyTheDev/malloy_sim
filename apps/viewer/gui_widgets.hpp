@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <span>
@@ -78,6 +79,7 @@ void words_at(float x, float middle, std::string_view s, float size, const Rgb& 
               Weight weight = Weight::Regular);
 // Words for the item just made, when the pointer rests on it.
 void tip(const char* words);
+void tip(const char* words, const std::optional<ImVec2>& over); // the middle of its lower edge
 
 // Puts the cursor at a place in the window.
 void place(float x, float y);
@@ -143,6 +145,24 @@ bool icon_button(const IconButton& button);
 bool toggle(const char* label, bool& value, const char* note = nullptr);
 // One of a few that stand side by side. The chosen one is marked.
 bool choice(const char* label, bool chosen, float width);
+// One of the groups of a list, to show that one alone.
+inline constexpr float chip_height = 30.0F;
+float chip_width(const char* label); // with the space to the next one
+bool chip(const char* label, bool chosen);
+// A picture with its name under it, in up to two lines.
+struct Tile
+{
+    const char* name{""};
+    const char* note{""};
+    std::uint64_t picture{0}; // as the window numbers it, or 0 while there is none
+    float width{104.0F};
+    float side{76.0F}; // of the picture
+    bool held{false};
+};
+bool tile(const Tile& tile);
+// The blue button at the end of the tools.
+float add_button_width();
+bool add_button(bool on, bool enabled, const char* key);
 // A row of a menu: an icon, a name, and a key or a state at the right.
 bool menu_row(const char* label, Icon icon, const std::string& right = {}, bool enabled = true);
 // A short message with an edge of its color, over the world. Returns its height.

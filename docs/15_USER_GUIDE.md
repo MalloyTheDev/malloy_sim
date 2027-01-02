@@ -33,6 +33,11 @@ You can also drop a file on the window.
   its handles. Time holds until you let go. Throw draws an arrow out of the thing, and while
   you aim a dashed line shows the way it will take. Shift goes in steps, and Esc puts the
   thing back.
+- **Add,** the blue button in the bar, opens a shelf of things for this kind of scene: boxes
+  and balls, planets and moons, balls on springs, charges, or real cars and pieces of road.
+  Click one to put it near the middle of the view, or drag it where you want it. A planet
+  starts on a round path about the heaviest body, and a moon goes round the body you clicked.
+  Rest the pointer on a picture to read how large and heavy the thing is.
 - **Save,** at the top, writes the scene with everything you changed, and the step you are at,
   into a scene file (`.mscene`). Open it later and go on from there, or go back and undo.
   "Not saved" stands beside the name while something is in no file, and the window asks
@@ -70,6 +75,7 @@ You can also drop a file on the window.
 | A | Keep everything in view, on or off |
 | T | Trails on or off, for gravity and charges |
 | 5, 6, 7, 8 | Select, Move, Turn and Throw |
+| Shift+A | Open or close the shelf of things to add |
 | Drag a number, or click it | Change it, or type it |
 | Ctrl+Z, Ctrl+Y | Undo and redo |
 | Delete | Take the selected thing out |
@@ -82,8 +88,8 @@ The letters, numbers, brackets and Space can be switched off in the menu.
 [docs/11](11_GUI_SPEC.md), section 9, is the full list, with moving the view by keyboard.
 
 A run stops at the `steps` of its scene, and Play goes on from there. A 2D scene is
-refused with a pointer to the terminal app. Adding things while a scene runs is planned and
-not built yet (ADR 0020). What you undid, and kept copies, are not in a saved file, and
+refused with a pointer to the terminal app. Beginning with an empty scene in the window is
+planned and not built yet. What you undid, and kept copies, are not in a saved file, and
 **Copy run details** in the lab copies what you changed as text.
 
 The window has been tried by hand on Linux only so far, with software OpenGL. Display

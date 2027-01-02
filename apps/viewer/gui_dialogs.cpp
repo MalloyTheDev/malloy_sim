@@ -320,6 +320,7 @@ void Interface::help_dialog()
         Key{"6", "Move"},
         Key{"7", "Turn (solid bodies)"},
         Key{"8", "Throw"},
+        Key{"Shift+A", "Add"},
     };
     constexpr std::array mouse{
         Key{"Click", "Select a thing, or nothing"},
@@ -383,6 +384,7 @@ void Interface::help_dialog()
         Mark{Icon::Move, "Move", "Drag the selected thing somewhere else"},
         Mark{Icon::Turn, "Turn", "Drag a ring round it"},
         Mark{Icon::Throw, "Throw", "Drag an arrow out of it: how fast, and which way"},
+        Mark{Icon::Add, "Add", "New things for this scene. Click one, or drag it into the world"},
         Mark{Icon::Things, "Things in this scene", "A list of everything in it"},
         Mark{Icon::Shown, "What is shown", "Names, trails, sizes, and how it is drawn"},
         Mark{Icon::Camera, "Camera", "Fit, follow, and where to look from"},

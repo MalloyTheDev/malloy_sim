@@ -156,6 +156,20 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **Adding things to the running scene** (#81, ADR 0020, ADR 0022), the second part of the
+  fourth piece of the approved screens (`docs/11`, section 7.5).
+  - **The shelf.** Add, the blue button in the bar, or Shift+A, shows what there is for the
+    kind of scene that is open, with a picture of each: nine solid things, eight bodies for
+    space, balls for a gas, balls on springs, charges, nine cars and four pieces of road. A
+    click puts one where there is room, and a drag puts it where it is let go of. Each is one
+    change, so Undo, scene files and the run treat it as any other.
+  - **Where they go** is worked out in `malloy_scene` (`ready.hpp`) and not in the window.
+    Solid things rest on the floor or on each other, particles go where no other one is, and a
+    body in space starts on a round path, about a planet when it is near one.
+  - **Guesses say so.** The real cars say what the EPA publishes and what is a guess.
+  - `nbody::circular_velocity()` is new in `malloy_nbody`, and `place_between_walls()` in
+    `malloy_scenario` was a part of `new_object()`. No run of a file changes.
+
 - **Cars on a road in the window, and scene files that open and save** (#81, ADR 0022, ADR
   0024). It is the first half of the fourth piece of the approved screens (`docs/11`).
   - **Scene files.** The window opens an `.mscene` file with its names, its units and every

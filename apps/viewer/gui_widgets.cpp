@@ -310,7 +310,31 @@ void words_at(float x, float middle, std::string_view s, float size, const Rgb& 
 
 void tip(const char* words)
 {
-    ImGui::SetItemTooltip("%s", words);
+    tip(words, std::nullopt);
+}
+
+void tip(const char* words, const std::optional<ImVec2>& over)
+{
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+    {
+        return;
+    }
+    const float screen = ImGui::GetIO().DisplaySize.x;
+    const float room = std::min(px(420.0F), screen - px(40.0F));
+    if (over)
+    {
+        const float half = std::min(text_width(words, text_size), room) * 0.5F + px(12.0F);
+        ImGui::SetNextWindowPos(
+            ImVec2(std::clamp(over->x, half, std::max(screen - half, half)), over->y),
+            ImGuiCond_Always, ImVec2(0.5F, 1.0F));
+    }
+    if (ImGui::BeginTooltip())
+    {
+        ImGui::PushTextWrapPos(room);
+        ImGui::TextUnformatted(words);
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
 }
 
 void place(float x, float y)
@@ -603,6 +627,131 @@ bool choice(const char* label, bool chosen, float width)
     const bool pressed = button(label, true, ButtonKind::Plain, Icon::None, width);
     ImGui::PopStyleColor(2);
     return pressed;
+}
+
+namespace
+{
+// Words that are a part of the item just made, and no item of their own.
+void words_on_item(float x, float middle, std::string_view s, float size, const Rgb& c,
+                   Weight weight = Weight::Regular)
+{
+    const Sized sized(size, weight);
+    const ImVec2 at(x, std::round(middle - ImGui::GetTextLineHeight() * 0.5F));
+    ImGui::GetWindowDrawList()->AddText(at, color(c), begin_of(s), end_of(s));
+    ImGui::LogRenderedText(&at, begin_of(s), end_of(s));
+}
+} // namespace
+
+float chip_width(const char* label)
+{
+    return std::round(text_width(label, text_size, Weight::Medium) + px(26.0F));
+}
+
+bool chip(const char* label, bool chosen)
+{
+    const float gap = px(4.0F);
+    const ImVec2 size(chip_width(label) - gap, px(chip_height));
+    const Pressed p = press_area(label, size, true);
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    const float round = size.y * 0.5F;
+    if (chosen || p.lit)
+    {
+        list.AddRectFilled(p.from, p.to, color(chosen ? palette::selected : palette::hovered),
+                           round);
+    }
+    if (chosen)
+    {
+        list.AddRect(p.from, p.to, color(palette::focus), round, ImDrawFlags_None, px(1.25F));
+    }
+    words_on_item(p.from.x + (size.x - text_width(label, text_size, Weight::Medium)) * 0.5F,
+             p.from.y + size.y * 0.5F, label, text_size,
+             chosen ? palette::text : palette::secondary, Weight::Medium);
+    return p.clicked;
+}
+
+bool tile(const Tile& t)
+{
+    const float wide = px(t.width);
+    const float side = px(t.side);
+    const float line = line_height(small_size);
+    const ImVec2 size(wide, px(6.0F) + side + px(4.0F) + 2.0F * line);
+    const Pressed p = press_area(t.name, size, true);
+    tip(t.note, ImVec2((p.from.x + p.to.x) * 0.5F, p.from.y - px(6.0F)));
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    if (p.lit || t.held)
+    {
+        list.AddRectFilled(ImVec2(p.from.x + px(2.0F), p.from.y), ImVec2(p.to.x - px(2.0F), p.to.y),
+                           color(palette::hovered), px(8.0F));
+    }
+    const ImVec2 from(p.from.x + (wide - side) * 0.5F, p.from.y + px(6.0F));
+    const ImVec2 to(from.x + side, from.y + side);
+    if (t.picture != 0)
+    {
+        list.AddImageRounded(static_cast<ImTextureID>(t.picture), from, to, ImVec2(0.0F, 0.0F),
+                             ImVec2(1.0F, 1.0F), IM_COL32_WHITE, px(8.0F));
+    }
+    else
+    {
+        list.AddRectFilled(from, to, color(palette::control), px(8.0F));
+    }
+    list.AddRect(from, to, color(p.lit || t.held ? palette::focus : palette::line), px(8.0F),
+                 ImDrawFlags_None, px(1.25F));
+
+    // The name, broken between two words where it is too long for one line.
+    const std::string name{words_of(t.name)};
+    const float room = wide - px(6.0F);
+    std::string first = name;
+    std::string second;
+    while (text_width(first, small_size) > room && first.find(' ') != std::string::npos)
+    {
+        const std::size_t space = first.rfind(' ');
+        second = first.substr(space + 1) + (second.empty() ? "" : " ") + second;
+        first.resize(space);
+    }
+    float y = to.y + px(4.0F) + line * 0.5F;
+    for (const std::string& words : {elided(first, room, small_size), elided(second, room, small_size)})
+    {
+        if (!words.empty())
+        {
+            words_on_item(p.from.x + (wide - text_width(words, small_size)) * 0.5F, y, words,
+                          small_size,
+                          p.lit || t.held ? palette::text : palette::secondary);
+        }
+        y += line;
+    }
+    return p.clicked;
+}
+
+float add_button_width() { return std::round(px(54.0F) + text_width("Add", text_size, Weight::SemiBold)); }
+
+bool add_button(bool on, bool enabled, const char* key)
+{
+    const ImVec2 size(add_button_width(), px(bar_button));
+    const Pressed p = press_area("Add", size, enabled);
+    const std::string words = std::string{"Add"} + (key != nullptr ? std::string{" ("} + key + ")" : "") +
+                              ". Puts a new thing into this scene";
+    if (!on)
+    {
+        tip(words.c_str());
+    }
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    list.AddRectFilled(p.from, p.to,
+                       color(!enabled ? palette::panel
+                             : ImGui::IsItemActive() ? palette::primary_pressed
+                             : p.lit ? palette::primary_hovered
+                                     : palette::primary),
+                       px(6.0F));
+    if (on || !enabled)
+    {
+        list.AddRect(p.from, p.to, color(on ? palette::focus : palette::line), px(6.0F),
+                     ImDrawFlags_None, px(1.5F));
+    }
+    const Rgb ink = enabled ? palette::primary_text : palette::disabled;
+    const float mark = px(16.0F);
+    const float middle = p.from.y + size.y * 0.5F;
+    draw_icon(list, Icon::Add, ImVec2(p.from.x + px(14.0F), middle - mark * 0.5F), mark, color(ink));
+    words_on_item(p.from.x + px(38.0F), middle, "Add", text_size, ink, Weight::SemiBold);
+    return p.clicked;
 }
 
 bool menu_row(const char* label, Icon icon, const std::string& right, bool enabled)

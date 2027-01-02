@@ -49,6 +49,7 @@ struct CameraSetup
     double fovy_degrees{45.0};
     double near_plane{0.01};
     double far_plane{100.0};
+    double lift{0.0}; // how much higher everything is shown, in halves of the height
 };
 
 struct WindowOptions
@@ -127,6 +128,12 @@ struct Shot
     const WorldPicture* world{nullptr};
     float resolution{1.0F}; // of the full look, against the size it is shown at
 };
+
+// A picture for the interface to show, by the number that this returns: the scene alone, drawn
+// in a corner of the window before the frame is, which covers it again. 0 when there is no
+// room or no memory for it. close_window() drops those that are left.
+std::uint64_t make_still(const Shot& shot, int width, int height, Rgb background);
+void drop_still(std::uint64_t still); // and nothing for 0
 
 // Draws one frame and presents it: the scene in `viewport`, and the interface
 // over it when asked. When `pixels` is given, the back buffer is read into it

@@ -19,7 +19,8 @@ what is in:
   fills the window, and the rest lies over it. They are built one piece at a time. In so
   far: the full look of the world, the frame of section 3, whose run can go back to any
   step, changing things while the scene runs, with Undo, moving, turning and throwing
-  them with the mouse, opening and saving scene files, and cars on their road.
+  them with the mouse, opening and saving scene files, cars on their road, and adding
+  ready-made things to the running scene.
 
 **The milestone is not complete.** The interface has been run by hand only on
 Linux, on a virtual display with software OpenGL. Its checks on a Windows
@@ -29,8 +30,7 @@ Not built:
 
 - check evaluation (#64), contacts (section 8, #101) and the universe builder
   (section 12, #107);
-- adding things to the running scene, and the start screen with the kinds of world. The
-  libraries can (ADR 0020, 0022);
+- the start screen with the kinds of world. The libraries can begin an empty one (ADR 0022);
 - making scenarios in the window, with fields or with a script. The owner approved
   both on 2027-01-01. ADR 0018 and `docs/research/scenario-making/SCOPE.md` say
   what they are, and ADR 0025 what a script does; the libraries are in, the screens are
@@ -144,10 +144,11 @@ science needs more than a frame, that one thread may be a thread of its own
 | `session` | One scene in the window: input to run controls and camera, and each frame |
 | `playback` | The run: play, pause, step, going to a step, speed, changes, undo, kept copies, trails and plot samples, on a `scene::Timeline`. Also when the values on show are read again (section 6.2) |
 | `headless.hpp` | `--headless`: the scenario's own world, never a scene made from it, so that its lines stay the terminal app's |
-| `gui`, `gui_drawers`, `gui_lab`, `gui_dialogs`, `gui_widgets` | The interface, with Dear ImGui: the frame and the bar, the drawers and cards, the lab, the dialogs, and the controls they are made of. It reads the run and returns what the user asked for; it changes nothing itself |
+| `gui`, `gui_tools`, `gui_shelf`, `gui_drawers`, `gui_lab`, `gui_dialogs`, `gui_widgets` | The interface, with Dear ImGui: the frame and the bar, the tools, the shelf, the drawers and cards, the lab, the dialogs, and the controls they are made of. It reads the run and returns what the user asked for; it changes nothing itself |
 | `icons`, `fonts`, `fonts/` | Our own icons, drawn from lines, and Inter in three weights, which the build compiles in (ADR 0023) |
 | `scenes` | Reading the two kinds of file as one thing to start from, and listing scene files |
 | `layout`, `picker`, `plot`, `stage`, `palette.hpp` | Where things go, choosing a scene, plot arithmetic, the camera, and colors. No toolkit, so they are tested without one |
+| `shelf`, `stills` | What can be added to the scene that is open, and the small picture of each |
 | `world_picture`, `picture` | What the full look and the simple look draw, as plain data, from one frame |
 | `land` | The land round a road, its trees, and the shape of a car, as plain data |
 | `window`, `world_look`, `road_look`, `gl_parts`, `file_dialog` | raylib, the full look and its shaders (`world_shaders.hpp`, `road_shaders.hpp`), and the system's dialogs for opening and saving |
@@ -183,14 +184,16 @@ One main window holds everything. The world fills it, and the rest lies over it:
    right, of the same run at the same step.
 4. **Bar**: the timeline along its upper edge, with a mark where something was changed, the
    run controls, the time and the step,
-   the speed, and at the right end Things in this scene, What is shown, Camera and Help.
+   the speed, the tools and **Add** (section 7.5), and at the right end Things in this scene,
+   What is shown, Camera and Help.
 5. **Drawers**: **Scenes** at the left (section 4). At the right **Things in this scene**,
    or the selected thing with its own name as the title (section 7).
 6. **Cards** over the world, one at a time: **What is shown**, **Camera**, **Scene
    settings** (section 4) and **Kept copies** (section 5).
-7. **Menu**: Scenes, Open a file, Scene settings, Kept copies, Size of everything,
+7. **Shelf** of things to add, over the lower edge of the world (section 7.5).
+8. **Menu**: Scenes, Open a file, Scene settings, Kept copies, Size of everything,
    Single-key shortcuts, Help, Quit.
-8. **Help**: how to start, what the icons of the bar are called, keys, mouse, units.
+9. **Help**: how to start, what the icons of the bar are called, keys, mouse, units.
 
 The scene keeps running whatever is opened or closed over it. There are no detachable
 windows, and nothing of the layout is saved when the viewer closes. A **Checks** tab waits
@@ -212,7 +215,7 @@ for #64 and **Contacts** for #101; neither is shown until it has something to sa
 |                                                      | y   | Speed        ... L / T |
 | (legend)                                             |/_x  |                        |
 |=====O------------------------------------------------------------------------------|
-| [|<] (>) [>|]  0.004 T  | [<<]  1 T a second  [>>]    [S][M][T][W]   [L][V][C][?]  |
+| [|<] (>) [>|]  0.004 T  | [<<]  1 T a second  [>>]    [S][M][T][W][+ Add] [L][V][C][?]|
 |                step 2   |                                                          |
 +------------------------------------------------------------------------------------+
 ```
@@ -250,7 +253,7 @@ numbers while 640 logical pixels are left for them, and over them otherwise.
 - Below 700 What is shown, Camera and Help are only in the menu, and the tabs are one
   line there, **Show the lab** or **Show the world**. Undo and Redo are lines of the menu
   too. The speed is left out of
-  the bar when it has no room, and its keys still work. The tools go to the menu then.
+  the bar when it has no room, and its keys still work. The tools go to the menu then, and Add after them.
 - A drawer that would leave less than 240 logical pixels of the world covers all of it.
 - The scene's name is shortened rather than cut off. The three parts of a vector stand
   under each other where they do not fit side by side.
@@ -906,6 +909,39 @@ and the rest change at once. The file's description stands under the form.
 | Electric field (world) | M L / (Q T^2) | V/m | `efield3` | On load, and when changed |
 | Magnetic field (world) | M / (Q T) | T (tesla) | `bfield3` | On load, and when changed |
 
+### 7.5 Adding things
+
+**Add**, at the end of the tools, opens a shelf over the lower edge of the world with what
+there is for this kind of scene, in groups. Each has a picture, its name, and in the tooltip
+its size, its weight and what about it is a guess.
+
+- **A click**, or Enter, puts one where there is room near the middle of the view.
+- **A drag** puts it where it is let go of. It hangs at the pointer until then. Esc takes it
+  back, and so does letting go of it over the shelf.
+- It is a change like any other: one Undo takes it back, a scene file has it, and the run
+  goes on meanwhile. It is selected, and its numbers are at the right, except in a narrow
+  window, where they would hide the shelf.
+- **The groups** show one kind alone, and the search finds a thing by its name or its group.
+
+| Scene | What there is | Where it goes |
+|---|---|---|
+| Solid bodies | Box, Small box, Ball, Heavy ball, Plank, Tower; Floor, Slope, Wall | On the floor, or on what stands there. With a drag on what is under the pointer |
+| Gravity | Ocean world, Red world, Cloud world, Ringed giant, Ice giant; Star; Moon, Comet | On a round path about the heaviest body, or about a lighter one in whose Hill sphere it is, the way the others go round. A click finds a distance at which no other body is. Moon goes round the selected body, and Comet starts with half the speed. Star and the heaviest body go round each other, which gives that one a push in the same change |
+| Gas | Ball, Big ball, Fast ball | Between the walls, where no other one is |
+| Springs | Ball on a spring, Chain; Ball, Heavy ball | The spring holds on to the selected ball, or to the nearest |
+| Charges | Positive charge, Negative charge, Neutral particle | Free of the others |
+| Road | Ordinary car, and the eight real ones of `real_cars()`; Level road, Uphill, Downhill, Steep hill | 7 m from any other car, and at the end of the road |
+
+In a scene with units a solid thing is a round number of meters large, and of wood or steel.
+Without units things are as large, as heavy and as strong as the middle one of those that the
+run began with. A body in space is as heavy beside the heaviest one as the planet it is
+named after is beside the Sun, in round numbers.
+
+What a thing is and where it goes is in `malloy_scene` (`ready.hpp`), so a script or a test
+can add the same. The round path is `nbody::circular_velocity()`. The pictures are drawn by
+the window itself, in the look that the world has, one in a frame while the shelf is open
+(`stills`, `shelf`). While it is open the scene is shown in the part of the world above it.
+
 ## 8. Contacts and solver statistics (depends on #101)
 
 **Proposed, pending ADR 0014 and Brendan's sign-off (#101).** This API does not
@@ -1069,6 +1105,7 @@ The **Help** dialog lists these keys.
 | 1, 2, 3, 4 | Look from the top, the front, the side, or a corner | The Camera card. Keep everything in view and Follow stay as they are. |
 | A | Keep everything in view, on or off | |
 | 5, 6, 7, 8 | Select, Move, Turn, Throw | Section 7.3. |
+| Shift+A | Add: open or close the shelf | Section 7.5. In it the arrow keys choose and Enter adds. |
 | T | Trails, on or off | Enabled for nbody3d and charges3d only, the types that leave trails. |
 | Ctrl+Z | Undo | Also while the run plays. |
 | Ctrl+Y, Ctrl+Shift+Z | Redo | |
@@ -1081,7 +1118,7 @@ The **Help** dialog lists these keys.
 | F6 / Shift+F6 | Move focus to the next / previous part of the window | |
 | Tab / Shift+Tab | Move focus to the next / previous control | |
 | Enter | Activate the focused control | In the list of scenes and its search field, opens the chosen one. |
-| Esc | Close one thing at a time: a dialog or menu, then a card, then Scenes, then the list of things, then the tool. Otherwise clear the selection | It does not quit. Quit with the window close button or Ctrl+Q. |
+| Esc | Close one thing at a time: a dialog or menu, then a card, then Scenes, then the shelf, then the list of things, then the tool. Otherwise clear the selection | It does not quit. Quit with the window close button or Ctrl+Q. |
 | Ctrl+Q | Quit | Works in a dialog and in a text field too. Asks when something is not saved. |
 | Ctrl+= / Ctrl+- | Increase / decrease UI scale | |
 | Ctrl+0 | Size of everything back to 100 percent | |
@@ -1089,6 +1126,8 @@ The **Help** dialog lists these keys.
 | Left click in the world | Select or clear selection | |
 | Right drag, or Shift + left drag | Move the view; ends Keep everything in view and Follow | |
 | Wheel over the world | Come closer or go back; ends Keep everything in view | Wheel over a drawer scrolls that drawer only. |
+| Left click on a thing of the shelf | Add it | Near the middle of the view. |
+| Left drag from the shelf into the world | Put it there | Esc takes it back. |
 | Left drag on a handle | Move, turn or throw the selected thing | With Shift in steps. Esc puts it back. |
 | Press or drag on the timeline | Go to that step | |
 | Left drag on a number of a thing or a setting | Change it | With Shift ten times finer. |
@@ -1420,7 +1459,7 @@ the window.
 | Moving, turning and throwing things with the mouse, and where a thrown one goes | World | ADR 0020, 0022 | Closed: `handles.hpp`, `scene::Forecast`, `hands.hpp` |
 | Opening and saving scene files | Scenes | ADR 0022 | Closed: `scenes.hpp`, `save_scene()` |
 | Cars on their road | World | ADR 0024 | Closed: `view3d/road.hpp`, `land`, `road_look` |
-| Adding things to the running scene | World | ADR 0020, 0022 | Open: the library is in, and no screen uses it |
+| Adding things to the running scene | World | ADR 0020, 0022 | Closed: `scene/ready.hpp`, `shelf` |
 | Template discovery, names and descriptions | Scenes | #81 | Closed: `list_templates()`, `title()`, `describe()`, `matches()` |
 | Shipping templates with the viewer | Scenes | #81 | Closed for a build: copied beside the executable. The package of #82 holds the libraries only |
 | Readout rows, number format and unit labels in one place | Everywhere | #81 | Closed: `quantities()`, `settings()`, `format_number()`, `unit_label()` |

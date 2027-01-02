@@ -105,6 +105,26 @@ int run_layout()
     lab.width = 1240;
     MALLOY_CHECK_FALSE(overlap(viewer::make_layout(lab).lab, viewer::make_layout(lab).right));
 
+    // The shelf lies over the lower edge of the world, between the drawers, and only there.
+    LayoutInput shelf = window(1280, 720, 1);
+    shelf.shelf_open = true;
+    const Layout over = viewer::make_layout(shelf);
+    MALLOY_CHECK_TRUE(over.shelf.x == 8.0F && over.shelf.w == 1264.0F);
+    MALLOY_CHECK_TRUE(over.shelf.h == 178.0F && over.shelf.y == 476.0F);
+    MALLOY_CHECK_TRUE(over.view.h == full.view.h);
+    shelf.right_open = true;
+    MALLOY_CHECK_EQ(viewer::make_layout(shelf).shelf.w, 964.0F);
+    shelf.tab = Tab::Lab;
+    MALLOY_CHECK_TRUE(viewer::make_layout(shelf).shelf.empty());
+    shelf.tab = Tab::World;
+    shelf.width = 480; // where the drawer covers all of the world
+    MALLOY_CHECK_TRUE(viewer::make_layout(shelf).shelf.empty());
+    shelf.right_open = false;
+    shelf.height = 360;
+    MALLOY_CHECK_TRUE(viewer::make_layout(shelf).shelf.h == 178.0F);
+    shelf.height = 200; // and where it would be too low for a picture
+    MALLOY_CHECK_TRUE(viewer::make_layout(shelf).shelf.empty());
+
     // At twice the scale a window of twice the size has the same layout.
     both = window(2560, 1440, 2);
     both.left_open = both.right_open = true;
@@ -151,20 +171,23 @@ int run_layout()
         {
             for (float h = 0; h <= 1600; h += 89)
             {
-                for (const int open : {0, 1, 2, 3, 4, 5, 6, 7})
+                for (int open = 0; open < 16; ++open)
                 {
                     LayoutInput in = window(w, h, scale);
                     in.left_open = (open & 1) != 0;
                     in.right_open = (open & 2) != 0;
                     in.tab = (open & 4) != 0 ? Tab::Lab : Tab::World;
+                    in.shelf_open = (open & 8) != 0;
                     const Layout l = viewer::make_layout(in);
                     for (const Rect* r :
-                         {&l.view, &l.lab, &l.left, &l.right, &l.timeline, &l.bar})
+                         {&l.view, &l.lab, &l.left, &l.right, &l.shelf, &l.timeline, &l.bar})
                     {
                         MALLOY_CHECK_TRUE(inside(*r, w, h));
                         MALLOY_CHECK_TRUE(r == &l.bar || r == &l.timeline || !overlap(*r, l.bar));
                     }
                     MALLOY_CHECK_FALSE(overlap(l.view, l.lab));
+                    MALLOY_CHECK_FALSE(overlap(l.shelf, l.left) || overlap(l.shelf, l.right));
+                    MALLOY_CHECK_TRUE(l.shelf.empty() || l.shelf.y >= l.top);
                     MALLOY_CHECK_TRUE(l.left.w == w || !overlap(l.left, l.right));
                     if (in.tab == Tab::World && l.right.w < w && l.left.w < w)
                     {
@@ -950,9 +973,9 @@ int run_world_picture()
     // A look goes with the body, and not with its place.
     MALLOY_CHECK_TRUE(viewer::world_surfaces(bodies, {5, 2})[1] == Surface::Ocean);
     MALLOY_CHECK_TRUE(viewer::world_surfaces(bodies, {2, 5})[0] == Surface::Ocean);
-    bodies.points[1].weight = 1e-4;
-    bodies.points.push_back(view3d::Point{{0, 1, 0}, 1e-4, 2, view3d::Role::Mass});
-    bodies.points.push_back(view3d::Point{{0, 2, 0}, 1e-7, 3, view3d::Role::Mass});
+    bodies.points[1].weight = 1e-2;
+    bodies.points.push_back(view3d::Point{{0, 1, 0}, 1e-2, 2, view3d::Role::Mass});
+    bodies.points.push_back(view3d::Point{{0, 2, 0}, 1e-4, 3, view3d::Role::Mass});
     const std::vector<Surface> looks = viewer::world_surfaces(bodies);
     MALLOY_CHECK_TRUE(looks[0] == Surface::Star && looks[1] == Surface::Ocean &&
                       looks[2] == Surface::Desert && looks[3] == Surface::Rock);
@@ -991,12 +1014,47 @@ int run_world_picture()
     }
     without.points[0].weight = bodies.points[1].weight;
     viewer::WorldLooks alone;
-    bodies.points[2].weight = 1e-6;
+    bodies.points[2].weight = 1e-4;
     alone.begin(bodies, ids);
-    without.points[1].weight = 1e-6;
+    without.points[1].weight = 1e-4;
     alone.update(without, {2, 3, 4});
     MALLOY_CHECK_TRUE(alone.surfaces()[0] == Surface::Ocean);
-    bodies.points[2].weight = 1e-4;
+    bodies.points[2].weight = 1e-2;
+    {
+        // Beside a star as the planets of ours are beside the Sun: each has the look of the
+        // one that is about as heavy. Two stars of a kind are stars together.
+        view3d::Frame ours;
+        for (const double share : {1.0, 9.5e-4, 4.4e-5, 3.0e-6, 2.4e-6, 3.2e-7, 3.7e-8})
+        {
+            ours.points.push_back(
+                view3d::Point{{share, 0, 0}, 5.0 * share, ours.points.size(), view3d::Role::Mass});
+        }
+        const std::vector<Surface> known{Surface::Star,  Surface::Giant,  Surface::Ice,
+                                         Surface::Ocean, Surface::Cloud, Surface::Desert,
+                                         Surface::Rock};
+        MALLOY_CHECK_TRUE(viewer::world_surfaces(ours) == known);
+        ours.points.push_back(view3d::Point{{9, 0, 0}, 4.0, 7, view3d::Role::Mass});
+        MALLOY_CHECK_TRUE(viewer::world_surfaces(ours)[7] == Surface::Star);
+        MALLOY_CHECK_TRUE(viewer::world_surfaces(ours)[0] == Surface::Star);
+        MALLOY_CHECK_TRUE(viewer::world_surfaces(ours)[3] == Surface::Ocean);
+
+        // One that was given a look keeps it, whatever its mass would say, and takes none
+        // from the rest.
+        view3d::Frame more = bodies;
+        viewer::WorldLooks added;
+        added.begin(more, ids);
+        more.points.push_back(view3d::Point{{3, 0, 0}, 2.9e-4, 4, view3d::Role::Mass});
+        added.give(5, Surface::Giant);
+        added.update(more, {1, 2, 3, 4, 5});
+        MALLOY_CHECK_TRUE(added.surfaces()[4] == Surface::Giant);
+        added.update(more, {1, 2, 3, 4, 5});
+        MALLOY_CHECK_TRUE(added.surfaces()[4] == Surface::Giant);
+        MALLOY_CHECK_TRUE(std::equal(looks.begin(), looks.end(), added.surfaces().begin()));
+        // Taken back, and put there again.
+        added.update(bodies, ids);
+        added.update(more, {1, 2, 3, 4, 5});
+        MALLOY_CHECK_TRUE(added.surfaces()[4] == Surface::Giant);
+    }
     for (std::size_t i = 4; i < 100; ++i)
     {
         bodies.points.push_back(

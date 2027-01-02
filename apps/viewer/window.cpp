@@ -6,6 +6,8 @@
 #include <cstring>
 #include <iostream>
 #include <memory>
+#include <set>
+#include <utility>
 #include <vector>
 
 #include "fonts.hpp"
@@ -33,6 +35,7 @@ namespace
 // The full look, once it has been asked for. It lives until the window closes.
 std::unique_ptr<WorldLook> world_look;
 bool world_look_tried = false;
+std::set<std::uint64_t> stills; // textures of make_still()
 bool world_look_works = false;
 
 Color color_of(const Rgb& c)
@@ -268,6 +271,10 @@ bool open_window(const std::string& title, const WindowOptions& options)
 
 void close_window()
 {
+    for (const std::uint64_t still : std::exchange(stills, {}))
+    {
+        rlUnloadTexture(static_cast<unsigned int>(still));
+    }
     world_look.reset(); // while there is an OpenGL context to free it in
     world_look_tried = false;
     world_look_works = false;
@@ -430,7 +437,8 @@ void draw_list(const CameraSetup& setup, const DrawList& list, const Viewport& v
     const double right = top * width / height;
     rlMatrixMode(RL_PROJECTION);
     rlLoadIdentity();
-    rlFrustum(-right, right, -top, top, setup.near_plane, setup.far_plane);
+    rlFrustum(-right, right, -top * (1.0 + setup.lift), top * (1.0 - setup.lift), setup.near_plane,
+              setup.far_plane);
     rlMatrixMode(RL_MODELVIEW);
 
     // One batch per primitive kind: rlVertex3f flushes the batch itself when
@@ -470,10 +478,11 @@ void draw_list(const CameraSetup& setup, const DrawList& list, const Viewport& v
 }
 } // namespace
 
-double present(const Shot& shot, const Viewport& viewport, Rgb background, bool interface_too,
-               std::vector<std::uint8_t>* pixels)
+namespace
 {
-    const double start = GetTime();
+// Over a fresh ground, in the look that was asked for.
+void draw_scene(const Shot& shot, const Viewport& viewport, Rgb background)
+{
     BeginDrawing();
     ClearBackground(color_of(background));
     if (shot.world == nullptr || !can_draw_world(shot.world->place))
@@ -486,6 +495,50 @@ double present(const Shot& shot, const Viewport& viewport, Rgb background, bool 
         std::cerr << "malloy_viewer: the full look could not be drawn at this size, so the "
                      "simple picture is used\n";
     }
+}
+} // namespace
+
+std::uint64_t make_still(const Shot& shot, int width, int height, Rgb background)
+{
+    if (width < 1 || height < 1 || width > GetRenderWidth() || height > GetRenderHeight())
+    {
+        return 0;
+    }
+    // In the corner that OpenGL counts from, which is the lower left one.
+    draw_scene(shot, Viewport{0, GetRenderHeight() - height, width, height}, background);
+    rlDrawRenderBatchActive();
+    unsigned char* const pixels = rlReadScreenPixels(width, height);
+    if (pixels == nullptr)
+    {
+        return 0;
+    }
+    const unsigned int texture =
+        rlLoadTexture(pixels, width, height, RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8, 1);
+    MemFree(pixels);
+    if (texture != 0)
+    {
+        rlTextureParameters(texture, RL_TEXTURE_MIN_FILTER, RL_TEXTURE_FILTER_LINEAR);
+        rlTextureParameters(texture, RL_TEXTURE_MAG_FILTER, RL_TEXTURE_FILTER_LINEAR);
+        rlTextureParameters(texture, RL_TEXTURE_WRAP_S, RL_TEXTURE_WRAP_CLAMP);
+        rlTextureParameters(texture, RL_TEXTURE_WRAP_T, RL_TEXTURE_WRAP_CLAMP);
+        stills.insert(texture);
+    }
+    return texture;
+}
+
+void drop_still(std::uint64_t still)
+{
+    if (stills.erase(still) > 0)
+    {
+        rlUnloadTexture(static_cast<unsigned int>(still));
+    }
+}
+
+double present(const Shot& shot, const Viewport& viewport, Rgb background, bool interface_too,
+               std::vector<std::uint8_t>* pixels)
+{
+    const double start = GetTime();
+    draw_scene(shot, viewport, background);
 
     if (interface_too)
     {

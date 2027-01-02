@@ -1354,6 +1354,53 @@ int test_templates()
     MALLOY_CHECK_TRUE(count >= 15);
     return 0;
 }
+// Where a thing goes that is let go of over the picture.
+int test_places()
+{
+    const PickView view = skew_view();
+    const auto seen = [&view](const Vec3& p) {
+        const Vec3 at = project(view.camera, view.aspect, p);
+        return Vec2{at.x, at.y};
+    };
+    // On a ball: on the side of it that one sees, under the pointer.
+    Frame frame;
+    frame.spheres.push_back(Sphere{view.camera.target, 0.5, 0, Role::Body, {}});
+    const std::optional<Vec3> on = place_on_thing(frame, view, seen(view.camera.target));
+    MALLOY_CHECK_TRUE(on.has_value());
+    MALLOY_CHECK_NEAR(malloy::math::distance(*on, view.camera.target), 0.5, 1e-9);
+    MALLOY_CHECK_TRUE(malloy::math::distance(*on, view.camera.position) <
+                      malloy::math::distance(view.camera.target, view.camera.position));
+    MALLOY_CHECK_FALSE(place_on_thing(frame, view, Vec2{0.99, 0.99}).has_value());
+
+    // On a level plane through a place: what is seen there comes back.
+    for (const Vec3& offset : {Vec3{}, Vec3{0.3, -0.2, 0.0}, Vec3{-0.4, 0.5, 0.0}})
+    {
+        const Vec3 p = view.camera.target + offset;
+        const auto back = place_on_level(view, seen(p), view.camera.target, Vec3{0, 0, 1});
+        MALLOY_CHECK_TRUE(back.has_value());
+        MALLOY_CHECK_NEAR(malloy::math::distance(*back, p), 0.0, 1e-9);
+    }
+    // Seen from the side, or without an up, it is the plane that faces the eye: everything on
+    // that is as far ahead as the place itself.
+    PickView side = view;
+    side.camera.target = Vec3{0, 0, 2};
+    side.camera.position = Vec3{5, 0, 2};
+    side.camera.up = Vec3{0, 0, 1};
+    for (const Vec3& up : {Vec3{0, 0, 1}, Vec3{}})
+    {
+        for (const Vec2& at : {Vec2{0, 0}, Vec2{0.5, 0.7}, Vec2{-0.5, -0.01}})
+        {
+            const auto p = place_on_level(side, at, side.camera.target, up);
+            MALLOY_CHECK_TRUE(p.has_value());
+            MALLOY_CHECK_NEAR(p->x, 0.0, 1e-9);
+        }
+    }
+    // Nothing behind the eye, or for what is no place.
+    MALLOY_CHECK_FALSE(place_on_level(side, Vec2{0, 0}, Vec3{9, 0, 2}, Vec3{0, 0, 1}).has_value());
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    MALLOY_CHECK_FALSE(place_on_level(side, Vec2{nan, 0}, Vec3{}, Vec3{0, 0, 1}).has_value());
+    return 0;
+}
 } // namespace
 
 int test_picking()
@@ -1376,6 +1423,7 @@ int test_picking()
         {"labels", test_labels},
         {"body centers", test_body_centers},
         {"view axes", test_view_axes},
+        {"places", test_places},
         {"templates", test_templates},
     };
     int failures = 0;

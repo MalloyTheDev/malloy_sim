@@ -26,6 +26,8 @@ struct Ground
 // the Tab key walks through all of them as one window. ImGui::EndChild() ends it.
 bool begin_region(const char* id, const Rect& r, const Ground& ground);
 
+bool any_popup(); // a menu, or a dialog
+
 struct NamedAngle
 {
     const char* name;

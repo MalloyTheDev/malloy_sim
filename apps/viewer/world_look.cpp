@@ -588,7 +588,9 @@ struct WorldLook::State
                               Vector3{camera.up[0], camera.up[1], camera.up[2]});
         const double top = camera.near_plane * static_cast<double>(v.tangent_y);
         const double right = camera.near_plane * static_cast<double>(v.tangent_x);
-        v.projection = MatrixFrustum(-right, right, -top, top, camera.near_plane,
+        v.lift = static_cast<float>(camera.lift);
+        v.projection = MatrixFrustum(-right, right, -top * (1.0 + camera.lift),
+                                     top * (1.0 - camera.lift), camera.near_plane,
                                      camera.far_plane);
         v.both = MatrixMultiply(v.view, v.projection);
         return v;
@@ -1024,6 +1026,7 @@ struct WorldLook::State
         {
             contact.set("near_far", Vector2{v.near_plane, v.far_plane});
             contact.set("half_angle", Vector2{v.tangent_x, v.tangent_y});
+            contact.set("lift", v.lift);
             contact.set("reach", 0.12F);
             rlEnableShader(contact.id());
             contact.picture("depth_map", light.depth, 0);

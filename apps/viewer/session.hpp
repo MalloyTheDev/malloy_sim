@@ -50,6 +50,7 @@ private:
     std::optional<std::size_t> followed(malloy::scene::Id selection);
     RunView run_view() const;
     void apply(Actions actions, Interface& gui, const ViewSize& size, double now);
+    void put(const Actions::Put& wanted, Interface& gui, const ViewSize& size);
     void finish_frame(Program& program, std::vector<std::uint8_t>* pixels = nullptr);
     void build_frame();
     void keep_axes_of(malloy::scene::Id chosen);
@@ -57,7 +58,6 @@ private:
     std::optional<malloy::view3d::Outline> outline_of(const malloy::scenario::Entity& seat,
                                                       const ViewSize& size) const;
     Overlay overlay_of(const Interface& gui, const ViewSize& size) const;
-    Place place() const; // what kind of world it is, for the full look
     WorldPicture full_picture(const TrailList& trails, const ViewSize& size);
     void draw(const TrailList& trails, const ViewSize& size, Program& program,
               std::vector<std::uint8_t>* pixels);

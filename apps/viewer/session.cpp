@@ -81,7 +81,8 @@ Ending Session::run_interactive(Program& program, bool play)
         // Where somebody left it, past the end as well, if nothing was said about a stop.
         run_.go_to(std::min(saved_tick_, options_.stop_at.value_or(saved_tick_)), program.clock());
     }
-    drawn_ = program.detail(place());
+    drawn_ = program.detail(place_of(run_.worlds()));
+    program.shelf.stock(run_);
     bool started = false;
     while (program.next_frame())
     {
@@ -92,7 +93,8 @@ Ending Session::run_interactive(Program& program, bool play)
         {
             shown_.hold(run_, hands_.shown(run_));
         }
-        const RunView view = run_view();
+        RunView view = run_view();
+        view.to_add = &program.shelf.items();
         Actions actions = gui.update(&view, program.rate.tick(wall_seconds()));
         if (!program.carry_out(actions))
         {
@@ -286,7 +288,7 @@ RunView Session::run_view() const
     view.auto_fit = stage_.auto_fit();
     view.following = stage_.following();
     view.detail = drawn_;
-    view.can_draw_full = can_draw_world(place());
+    view.can_draw_full = can_draw_world(place_of(run_.worlds()));
     return view;
 }
 
@@ -309,6 +311,10 @@ void Session::apply(Actions actions, Interface& gui, const ViewSize& size, doubl
     if (actions.end_field)
     {
         run_.end_field();
+    }
+    if (actions.put)
+    {
+        put(*actions.put, gui, size);
     }
     if (actions.grip)
     {
@@ -395,13 +401,72 @@ void Session::apply(Actions actions, Interface& gui, const ViewSize& size, doubl
     }
 }
 
+// A thing from the shelf: where it was let go of, or near the middle of the view.
+void Session::put(const Actions::Put& wanted, Interface& gui, const ViewSize& size)
+{
+    const malloy::scene::Worlds& worlds = run_.worlds();
+    malloy::scene::Spot spot{stage_.middle(), false, gui.selection()};
+    if (wanted.at)
+    {
+        // On what is under the pointer if that can carry something, and otherwise at the
+        // height where most things go round or stand. In between springs and charges no
+        // height is better than another, so there it is as far away as the middle.
+        const view3d::PickView view = pick_view(look_, size);
+        view3d::Vec3 through = spot.at;
+        view3d::Vec3 up = malloy::scene::up_in(worlds);
+        if (const auto* const space = worlds.nbody(); space != nullptr && !space->bodies().empty())
+        {
+            const std::optional<Id> center = malloy::scene::held_by(worlds, through);
+            through = malloy::scene::motion_of(worlds, *center)->position;
+        }
+        if (worlds.springs() != nullptr || worlds.charges() != nullptr)
+        {
+            up = view3d::Vec3{};
+        }
+        std::optional<view3d::Vec3> place;
+        if (worlds.rigid() != nullptr)
+        {
+            place = view3d::place_on_thing(
+                drawn_ == Detail::Simple
+                    ? frame_
+                    : without_unseen_planes(frame_, look_.camera.position),
+                view, *wanted.at);
+        }
+        place = place ? place : view3d::place_on_level(view, *wanted.at, through, up);
+        if (!place)
+        {
+            return;
+        }
+        spot.at = *place;
+        spot.exact = true;
+    }
+    malloy::scene::Making made = run_.ready(wanted.id, spot);
+    if (const std::optional<Surface> surface = surface_of(wanted.id))
+    {
+        looks_.give(made.first, *surface);
+    }
+    if (worlds.cars() != nullptr)
+    {
+        paints_[made.first] = paint_of(wanted.id); // as its picture has it
+    }
+    const std::vector<malloy::scene::Problem> problems =
+        made.changes.empty() ? std::vector<malloy::scene::Problem>{}
+                             : run_.change(std::move(made.changes), {});
+    gui.take_put(made.first, problems);
+}
+
 // The picture of the current state with the interface over it.
 void Session::finish_frame(Program& program, std::vector<std::uint8_t>* pixels)
 {
     Interface& gui = program.gui;
     const ViewSize size = view_size(gui);
     stage_.set_true_size(gui.true_size());
-    drawn_ = program.detail(place());
+    const Layout& layout = gui.layout();
+    stage_.set_covered(layout.shelf.empty() ? 0.0
+                                            : static_cast<double>((layout.view.y + layout.view.h -
+                                                                   layout.shelf.y) /
+                                                                  layout.view.h));
+    drawn_ = program.detail(place_of(run_.worlds()));
     build_frame();
     if (drawn_ != Detail::Simple)
     {
@@ -412,6 +477,10 @@ void Session::finish_frame(Program& program, std::vector<std::uint8_t>* pixels)
     {
         look_ = stage_.look_at(frame_, size, along_with);
         fit_to_road();
+    }
+    if (const int side = gui.shelf_picture_side(); side > 0)
+    {
+        program.shelf.draw_next(side, drawn_);
     }
     Overlay overlay = overlay_of(gui, size);
     gui.draw_overlay(overlay, run_view());
@@ -536,17 +605,10 @@ void Session::keep_axes_of(Id chosen)
     });
 }
 
-Place Session::place() const
-{
-    return run_.worlds().nbody() != nullptr  ? Place::Space
-           : run_.worlds().cars() != nullptr ? Place::Road
-                                             : Place::Workshop;
-}
-
 WorldPicture Session::full_picture(const TrailList& trails, const ViewSize& size)
 {
     WorldChoices choices;
-    choices.place = place();
+    choices.place = place_of(run_.worlds());
     if (const auto* const cars = hands_.shown(run_).cars())
     {
         choices.cars = cars;
@@ -630,7 +692,8 @@ bool Session::checked_interface(Program& program)
         gui.prepare(1.0F);
         begin_interface();
         shown_.refresh(run_, gui.selection(), program.clock());
-        const RunView view = run_view();
+        RunView view = run_view();
+        view.to_add = &program.shelf.items();
         gui.update(&view, 60.0);
         finish_frame(program, pixels);
     };
@@ -665,7 +728,7 @@ bool Session::checked_interface(Program& program)
 // without them shows.
 bool Session::checked_look()
 {
-    if (!can_draw_world(place()))
+    if (!can_draw_world(place_of(run_.worlds())))
     {
         std::cerr << "self-test: the full look cannot be drawn\n";
         return false;

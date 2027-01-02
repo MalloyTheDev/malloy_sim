@@ -167,8 +167,11 @@ malloy::view3d::Frame without_unseen_planes(malloy::view3d::Frame frame,
                                             const malloy::math::Vec3& eye);
 
 // The look of each point of a frame that stands for a mass, by its body: the
-// heaviest is a star when it outweighs every other at least twenty times, small
-// ones are rocks, and the rest take turns in the order of the list.
+// heaviest is a star when it outweighs every other at least twenty times, but for
+// up to three that are about as heavy and stars as well, small
+// ones are rocks, and the rest take turns in the order of the list. Where a star has worlds
+// as light beside it as the Earth is beside the Sun, each has the look of the planet of ours
+// that is about as heavy.
 std::vector<Surface> world_surfaces(const malloy::view3d::Frame& frame,
                                     const std::vector<malloy::scene::Id>& ids = {});
 
@@ -179,6 +182,8 @@ class WorldLooks
 {
 public:
     void begin(const malloy::view3d::Frame& frame, const std::vector<malloy::scene::Id>& ids);
+    // What a body that is about to be there looks like.
+    void give(malloy::scene::Id id, Surface surface) { given_[id] = surface; }
     // Something was changed.
     void update(const malloy::view3d::Frame& frame, const std::vector<malloy::scene::Id>& ids);
     const std::vector<Surface>& surfaces() const { return surfaces_; } // by body
@@ -191,6 +196,7 @@ private:
         bool star{false}; // when nothing is heavier
     };
     std::map<malloy::scene::Id, Known> known_;
+    std::map<malloy::scene::Id, Surface> given_;
     std::vector<Surface> surfaces_;
 };
 Rgb surface_color(Surface surface); // of its trail, and wherever it is named

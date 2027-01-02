@@ -421,6 +421,36 @@ std::optional<Outline> spring_outline(const Frame& frame, const PickView& view,
 }
 } // namespace
 
+std::optional<Vec3> place_on_thing(const Frame& frame, const PickView& view,
+                                   const Vec2& pointer)
+{
+    const std::optional<Pick> hit = pick(frame, view, pointer.x, pointer.y);
+    const std::optional<Ray> ray = ray_under(view, pointer);
+    return hit && ray ? std::optional{ray->origin + ray->direction * hit->depth} : std::nullopt;
+}
+
+std::optional<Vec3> place_on_level(const PickView& view, const Vec2& pointer, const Vec3& through,
+                                   const Vec3& up)
+{
+    const std::optional<Ray> ray = ray_under(view, pointer);
+    const std::optional<Basis> basis = basis_of(view.camera);
+    if (!ray || !basis)
+    {
+        return std::nullopt;
+    }
+    const Real far = math::dot(through - ray->origin, basis->forward);
+    const auto meets = [&](const Vec3& normal) {
+        return math::dot(through - ray->origin, normal) / math::dot(ray->direction, normal);
+    };
+    const Real level = meets(up);
+    // Written so that it is also false for a plane that the ray runs along.
+    const bool near = level > view.camera.near_plane && level <= Real{10} * far;
+    const Real depth = near ? level : far;
+    const Vec3 place = ray->origin + ray->direction * depth;
+    return depth > view.camera.near_plane && math::is_finite(place) ? std::optional{place}
+                                                                     : std::nullopt;
+}
+
 std::optional<Pick> pick(const Frame& frame, const PickView& view, Real ndc_x, Real ndc_y)
 {
     const std::optional<Basis> basis = basis_of(view.camera);
@@ -428,10 +458,7 @@ std::optional<Pick> pick(const Frame& frame, const PickView& view, Real ndc_x, R
     {
         return std::nullopt;
     }
-    const Real t = std::tan(view.camera.fovy * Real{0.5});
-    const Ray ray{view.camera.position, basis->forward +
-                                            basis->right * (ndc_x * view.aspect * t) +
-                                            basis->up * (ndc_y * t)};
+    const Ray ray = *ray_under(view, Vec2{ndc_x, ndc_y});
     const Real near = view.camera.near_plane;
     const Vec2 scale = pixels_per_ndc(view);
     // A projected position measured in pixels from the pointer.

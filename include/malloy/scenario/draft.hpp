@@ -165,6 +165,10 @@ std::vector<ObjectKind> kinds(ScenarioType type);
 // to give while the draft has fewer than two.
 std::optional<Object> new_object(ObjectKind kind, const Draft& draft);
 
+// Moves a particle to the first cell of a grid over the walls that no other one is near, or
+// to the middle when they are all taken.
+void place_between_walls(Object& particle, const Draft& draft);
+
 // Puts an object at the end of its list, since the order of a file is the order
 // its world computes in, and returns where it went.
 Entity add(Draft& draft, Object object);

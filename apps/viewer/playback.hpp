@@ -11,6 +11,7 @@
 #include <malloy/scenario/history.hpp>
 #include <malloy/scenario/quantity.hpp>
 #include <malloy/scenario/scenario.hpp>
+#include <malloy/scene/ready.hpp>
 #include <malloy/scene/timeline.hpp>
 #include <malloy/view3d/view3d.hpp>
 
@@ -115,6 +116,11 @@ public:
     std::vector<malloy::scene::Problem> change(std::vector<malloy::scene::Change> group,
                                                const std::string& field);
     void end_field() { scene_.end_field(); }
+    // What to change for a ready-made thing. Only its numbers are new to the run.
+    malloy::scene::Making ready(const std::string& id, const malloy::scene::Spot& spot)
+    {
+        return malloy::scene::make_ready(scene_, id, spot);
+    }
     // To just before the last change, and back to just after it. A run that was playing
     // plays on from there.
     void undo(double now);

@@ -90,7 +90,7 @@ with a graph and the readouts. It runs on `scene::Timeline` (ADR 0022) and never
 index into a world. Its checks on a Windows
 display are still to do, and the milestone is not complete until they are. The
 settings and the things of a running scene can be changed in it, with Undo, and things can
-be moved, turned and thrown with the mouse, by the owner's decisions of 2027-01-01. It
+be added, moved, turned and thrown with the mouse, by the owner's decisions of 2027-01-01. It
 opens scene files and saves into them, and writes no scenario file
 (`docs/11_GUI_SPEC.md`, `docs/research/issue-81/SCOPE.md`).
 
@@ -106,8 +106,8 @@ built.
 Every world has its own calls to add, remove and replace an object, to replace its
 settings and to push an object. A refused call changes nothing, and the same
 changes at the same ticks give the same run. Push a body with an impulse, never by
-replacing it. In the app only the scene makes these calls. The viewer changes, throws and
-removes things and changes settings; adding has no screen yet
+replacing it. In the app only the scene makes these calls. The viewer adds, changes, throws
+and removes things and changes settings; what it adds is in `scene/ready.hpp`
 (`docs/research/live-changes/SCOPE.md`).
 
 **One scene will hold every science.** The owner approved this on 2027-01-01 (ADR
@@ -118,7 +118,7 @@ own, `malloy_scene`, above every domain (ADR 0022,
 At first a scene is one place with one clock. **Built:** a scene with ONE science, its
 units (ADR 0016), the list of changes, going back, undo, and the scene file
 (`docs/14_SCENE_FILE.md`), which the terminal app runs. **NOT built:** several sciences
-in one scene, links, materials, and the screens that add things and build. A run is
+in one scene, links, materials, and the screens that build. A run is
 changed only through `scene::Timeline`. Do not add a second list of changes or a second undo.
 
 **Sciences that share a kind of math will be packs.** The owner approved this on
@@ -133,7 +133,7 @@ speed are one number each, and `CarWorld` alone moves it. Cars touch nothing, an
 number of a real car is published or is a named guess. Cars run in a scene, with changes and
 undo, from six scene files (`scenes/car_*.mscene`), which are its templates for rule 16. No
 scenario file can name them (`ScenarioType::Cars` is for the scene alone). The viewer draws
-them and changes them; it does not add any yet.
+them, changes them and adds them.
 
 **Its libraries are foundations.** The domain libraries are meant to be reused
 as the base of other science projects, linked on their own. That is one more
@@ -236,7 +236,7 @@ capability (foundation, scientific domain, pack, application) before it is sched
 The order of work has 24 numbered steps and a 6b, the last six as a direction only,
 listed in `docs/07_POST_M5_ROADMAP.md`. Step 1 is in (ADR 0020). Step 2, the
 scene, is under way. Step 4, the car on a straight road, has its library, its scene files and
-its picture in the viewer (ADR 0024), and no screen that adds a car yet.
+its place in the viewer, which draws, changes and adds cars and road (ADR 0024).
 The order is not authorization: each milestone or numerical fix still needs its own
 scope report. Milestones are planned by the project lead without per-milestone owner
 approval. These still escalate to the owner, unchanged: spending or paid compute,

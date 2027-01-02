@@ -78,6 +78,7 @@ ViewAngles sanitized(const ViewAngles& in)
         a.pitch = defaults.pitch;
     }
     a.pitch = std::clamp(a.pitch, -pitch_limit, pitch_limit);
+    a.covered = math::is_finite(a.covered) ? std::clamp(a.covered, Real{0}, Real{0.9}) : Real{0};
     return a;
 }
 
@@ -574,7 +575,11 @@ OrbitView fit_view(const Bounds& bounds_in, const ViewAngles& angles_in)
 
     const Real half_y = a.fovy * Real{0.5};
     const Real half_x = std::atan(a.aspect * std::tan(half_y));
-    const Real theta = std::min(half_y, half_x);
+    // The free part of the height is as good as a lower picture.
+    const Real free_y = a.covered > Real{0}
+                            ? std::atan((Real{1} - a.covered) * std::tan(half_y))
+                            : half_y;
+    const Real theta = std::min(free_y, half_x);
     const Real framed = bounds.radius * (Real{1} + a.margin);
     const OrbitView view{bounds.center, a.yaw, a.pitch, framed / std::sin(theta), a.fovy};
     if (!math::is_finite(view.distance) || !(view.distance > Real{0}) ||
@@ -681,8 +686,8 @@ Vec3 project(const Camera& camera, Real aspect, const Vec3& p)
     const Vec3 rel = p - camera.position;
     const Real depth = math::dot(f, rel);
     const Real t = std::tan(camera.fovy * Real{0.5});
-    return Vec3{math::dot(s, rel) / (depth * aspect * t), math::dot(u, rel) / (depth * t),
-                depth};
+    return Vec3{math::dot(s, rel) / (depth * aspect * t),
+                math::dot(u, rel) / (depth * t) + camera.lift, depth};
 }
 
 Real world_size_of_pixels(const Camera& camera, Real viewport_height_pixels, Real depth,

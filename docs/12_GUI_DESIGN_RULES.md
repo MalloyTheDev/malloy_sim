@@ -19,18 +19,21 @@ see correct science. Someone who writes scripts uses the same screens.
 - **Top:** the menu and the scene's name at the left, the tabs in the middle, Undo and Redo
   at the right.
 - **The bar at the bottom,** from the left: Start, Play or Pause, One step, the time,
-  Slower, the speed, Faster, and at its right end Things in this scene, What is shown,
+  Slower, the speed, Faster, the tools and Add, and at its right end Things in this scene, What is shown,
   Camera, Help. Its upper edge is the **timeline**.
 - **Drawers** at the sides: Scenes at the left, and at the right the things in the scene
   or the one that is selected. The world moves over for an open drawer, so what it is
   fitted to stays in sight.
 - **Cards** over the world for what is set now and then: What is shown, Camera, Scene
   settings, Kept copies. One at a time, near what opens it.
+- **The shelf** of things to add lies over the lower edge of the world, and the scene is shown
+  in the part above it.
 - **The lab** has the world at the left and the graph and the numbers at the right, or
   under it in a narrow window.
 - The world gives way last: 240 logical pixels of its width stay beside a drawer, and a
   drawer that would leave less covers it.
-- At most one primary (blue) button at a time in a drawer, a card or a dialog.
+- At most one primary (blue) button at a time in a drawer, a card or a dialog, and Add in the
+  bar.
 - A button that changes meaning stays in its place and keeps its width.
 - A switch, a tab or a button exists only where it does something.
 
@@ -51,6 +54,8 @@ see correct science. Someone who writes scripts uses the same screens.
 | Smallest target | 24 x 24 |
 | Drawer | 300 wide |
 | Card | 296 wide, Scene settings 330 |
+| Shelf | 178 high, 8 from the edges; a tile 104 wide with a picture of 76 x 76 |
+| One of its groups | 30 high, with round ends |
 | Corners | 6 on controls, 8 on cards |
 
 No other spacing between controls or groups. Inside a control or a row of numbers 2 to 6
@@ -125,7 +130,8 @@ message and in `docs/11`. A new control is added here first.
 | Where | Icon alone | With its word |
 |---|---|---|
 | Top | Menu, Undo, Redo, Save (in the menu of a narrow window, with their words) | World, Lab (in the menu of a narrow window: Show the lab, Show the world) |
-| Bar | Start, Play, Pause, One step, Slower, Faster, Things in this scene, What is shown, Camera, Help | |
+| Bar | Start, Play, Pause, One step, Slower, Faster, Things in this scene, What is shown, Camera, Help, Select, Move, Turn, Throw | Add |
+| Shelf | Find a thing to add, Close the shelf | All and the names of the groups, and of each thing: `docs/11`, section 7.5 |
 | Bar, no buttons | | Timeline, Speed |
 | Drawers, by title | Close | Scenes, Things in this scene; the selected thing has its own name as the title |
 | Scenes | Clear search | Open this scene, Open a file, Also list 2D scenes; after an error Copy error, Try again, Dismiss |
@@ -215,7 +221,7 @@ tooltip that begins with the name.
 ## 8. What is to come
 
 Approved and not built: the tabs Build, Nodes and Script, the start screen with the kinds
-of world, adding things to the running scene, and known answers beside measured
+of world, and known answers beside measured
 numbers. None of them has a place on the screen until it works. The plan is in `docs/07`.
 
 When something has to be shown before it works, it is marked "planned", in amber, with
@@ -249,7 +255,7 @@ what is missing, and its button is disabled. The app never shows example numbers
   whatever has the keyboard, at every scale.
 - Why a control is disabled is in visible text near it, or plain from where it stands.
 - A press on a drawer or a card never reaches the world. Esc closes one thing at
-  a time: a dialog or menu, a card, Scenes, the list of things, the tool. Then it clears the
+  a time: a dialog or menu, a card, Scenes, the shelf, the list of things, the tool. Then it clears the
   selection.
 - Nothing flashes. The camera moves by itself only under Keep everything in view or
   Follow.

@@ -70,6 +70,11 @@ public:
     bool true_size() const { return true_size_; }
     void set_true_size(bool on) { true_size_ = on; }
 
+    // The share of the view's height, from below, that the shelf lies over. The scene is
+    // shown in the rest.
+    void set_covered(double part) { covered_ = part; }
+    malloy::view3d::Vec3 middle() const { return view_.target; } // what it looks at
+
     // The camera controls. Movements are in logical pixels, angles in radians.
     // Panning and zooming take the camera from auto-fit; orbiting does not. Only
     // one thing decides where the camera looks: following takes it from
@@ -104,6 +109,7 @@ private:
     std::vector<malloy::view3d::Real> sizes_; // of the points, by body
     std::map<malloy::scene::Id, Sized> sized_; // when they were last chosen or changed
     bool true_size_{false};
+    double covered_{0.0};
 };
 
 // What a click is measured against: the same camera and marker size as the

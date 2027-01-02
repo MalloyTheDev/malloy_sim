@@ -194,6 +194,13 @@ other than the code under test:
   its floor where `RoadProfile` has the road, and the strips join. Every corner of the road
   that is drawn lies on the road of the run, no land and no tree lies on it, and the shapes
   are closed the right way round.
+- **Ready-made things** (`malloy_scene_tests`, `ready_tests.cpp`). Every one goes into an empty
+  scene, one in SI and a busy one, three ways, and one undo gives the same bits back. Then what
+  each is for: a tower stands, a world keeps its distance for a year, a moon stays with its
+  planet, a comet comes back to where its formula says, no particle overlaps another.
+  `circular_velocity()` is held against the force that the world works out.
+- **The shelf** (`malloy_viewer_gui_tests`, the scripts that begin with `adding`). By mouse and
+  by keyboard over a window that counts the pictures it was asked for.
 - **Handles** (`malloy_view3d_tests`). The pointer's places come from `project()`, and the
   expected distance or angle from the points that were projected.
 - **The way ahead** (`malloy_scene_tests`, `test_forecasts` and `test_moving_cars`). For each

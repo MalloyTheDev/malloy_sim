@@ -20,6 +20,7 @@
 #include <iostream>
 #include <optional>
 #include <random>
+#include <set>
 #include <sstream>
 #include <string>
 #include <type_traits>
@@ -116,6 +117,11 @@ struct FakeWindow
     bool full_look{false}; // whether this computer could draw it
     std::optional<viewer::WorldPicture> world; // the last one, when it was asked for
     float resolution{0.0F};
+    std::set<std::uint64_t> stills; // that are there
+    std::uint64_t last_still{0};
+    std::set<std::uint64_t> dropped_now; // in this frame, which may show none of them
+    int stale{0}; // pictures that were shown after they had been dropped
+    int still_worlds{0}; // how many of them were in the full look
     double picture_seconds{0.0}; // that drawing a picture takes
     bool failed{false};
 };
@@ -431,6 +437,19 @@ bool can_draw_world(Place /*place*/)
     return fake.full_look;
 }
 
+std::uint64_t make_still(const Shot& shot, int width, int height, Rgb)
+{
+    fake.failed = fake.failed || width != height || width < 1;
+    fake.still_worlds += shot.world != nullptr ? 1 : 0;
+    fake.stills.insert(++fake.last_still);
+    return fake.last_still;
+}
+void drop_still(std::uint64_t still)
+{
+    fake.failed = fake.failed || fake.stills.erase(still) != 1; // never one that is gone
+    fake.dropped_now.insert(still);
+}
+
 double present(const Shot& shot, const Viewport& viewport, Rgb, bool, std::vector<std::uint8_t>*)
 {
     ImGuiContext& g = *ImGui::GetCurrentContext();
@@ -439,6 +458,15 @@ double present(const Shot& shot, const Viewport& viewport, Rgb, bool, std::vecto
     g.LogBuffer.clear(); // so that finishing the log leaves the clipboard alone
     ImGui::LogFinish();
     ImGui::Render();
+    for (const ImDrawList* const list : ImGui::GetDrawData()->CmdLists)
+    {
+        for (const ImDrawCmd& command : list->CmdBuffer)
+        {
+            const bool font = command.TexRef._TexData != nullptr;
+            fake.stale += !font && fake.dropped_now.contains(command.TexRef._TexID) ? 1 : 0;
+        }
+    }
+    fake.dropped_now.clear();
     if (g.DebugDrawIdConflictsId != 0)
     {
         fake.failed = true;
@@ -2905,6 +2933,254 @@ Script tools_in_space()
     EXPECT(ui().tool() == Tool::Select);
 }
 
+// The shelf: by mouse and by keyboard, a click and a drag.
+Script adding()
+{
+    co_await settle();
+    const Id first = thing("box_stack.scn", EntityKind::Body, 0);
+    EXPECT(!ui().shelf_open());
+    EXPECT(fake.stills.empty()); // nothing is made before it is needed
+    click("Add");
+    co_await frames(12);
+    EXPECT(ui().shelf_open());
+    EXPECT(shows("Things for a workshop"));
+    for (const char* const name : {"Box", "Small box", "Ball", "Heavy ball", "Plank", "Tower",
+                                   "Floor", "Slope", "Wall"})
+    {
+        EXPECT(find(name).has_value());
+    }
+    EXPECT(fake.stills.size() == 9);
+    const double away = eye_distance();
+
+    // A click puts one on what stands in the middle, and its numbers are there at once.
+    click("Box");
+    co_await settle();
+    const Id box = ui().selection();
+    EXPECT(box != no_id && box != first);
+    EXPECT(ui().thing_open());
+    EXPECT(ui().shelf_open());
+    EXPECT(shows("Not saved"));
+    EXPECT(!playing());
+    EXPECT(shows("Position (world)"));
+    EXPECT(eye_distance() > away); // and all of it is in view
+    click("Undo");
+    co_await settle();
+    EXPECT(ui().selection() == no_id);
+    EXPECT(!shows("Not saved"));
+
+    // One kind alone, and what is looked for.
+    click("Ground");
+    co_await settle();
+    EXPECT(!find("Box").has_value() && find("Wall").has_value());
+    click("Find a thing to add");
+    co_await settle();
+    type("heavy");
+    co_await settle();
+    EXPECT(find("Heavy ball").has_value() && !find("Wall").has_value());
+    EXPECT(ui().selection() == no_id); // the letters are no keys
+    type("x");
+    co_await settle();
+    EXPECT(shows("Nothing here is called \"heavyx\"."));
+    click("Find a thing to add");
+    co_await settle();
+    EXPECT(find("Box").has_value() && find("Wall").has_value());
+
+    // A drag: the thing hangs at the pointer, and goes where it is let go of.
+    const ImVec2 ball = find("Ball")->GetCenter();
+    mouse_to(ball.x, ball.y);
+    mouse(ImGuiMouseButton_Left, true);
+    mouse_to(ball.x + 10, ball.y - 10);
+    co_await settle();
+    EXPECT(ui().carries());
+    mouse_to(300, 250);
+    co_await settle();
+    EXPECT(ui().selection() == no_id);
+    mouse(ImGuiMouseButton_Left, false);
+    co_await settle();
+    EXPECT(!ui().carries());
+    const Id dropped = ui().selection();
+    EXPECT(dropped != no_id);
+    EXPECT(shows("Ball"));
+    // Esc takes it back while it is on its way, and it stays so until the button is up.
+    mouse_to(ball.x, ball.y);
+    mouse(ImGuiMouseButton_Left, true);
+    mouse_to(400, 200);
+    co_await settle();
+    EXPECT(ui().carries());
+    key(ImGuiKey_Escape);
+    mouse_to(420, 210);
+    co_await settle();
+    EXPECT(!ui().carries());
+    EXPECT(ui().shelf_open());
+    mouse(ImGuiMouseButton_Left, false);
+    co_await settle();
+    EXPECT(ui().selection() == dropped);
+    // And let go of over the shelf it goes nowhere.
+    mouse_to(ball.x, ball.y);
+    mouse(ImGuiMouseButton_Left, true);
+    mouse_to(ball.x + 120, ball.y);
+    mouse(ImGuiMouseButton_Left, false);
+    co_await settle();
+    EXPECT(ui().selection() == dropped);
+    EXPECT(!ui().carries());
+
+    // The wheel over the shelf moves the shelf and not the world.
+    const double before = eye_distance();
+    fake.input.emplace_back([] { ImGui::GetIO().AddMouseWheelEvent(0.0F, -1.0F); });
+    co_await settle();
+    EXPECT(std::abs(eye_distance() - before) < 1e-9);
+
+    // By keyboard: open it, choose, add, close it.
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(!ui().shelf_open());
+    key(ImGuiMod_Shift | ImGuiKey_A);
+    co_await settle();
+    EXPECT(ui().shelf_open());
+    EXPECT(focused() == "Box");
+    key(ImGuiKey_RightArrow);
+    co_await settle();
+    EXPECT(focused() == "Small box");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(ui().selection() != dropped);
+    EXPECT(shows("Small box"));
+    key(ImGuiKey_F6);
+    co_await settle();
+    EXPECT(focused() != "Small box");
+    key(ImGuiMod_Shift | ImGuiKey_A);
+    co_await settle();
+    EXPECT(!ui().shelf_open());
+
+    // In the lab it leads back to the world.
+    click("Lab");
+    co_await settle();
+    click("Add");
+    co_await settle();
+    EXPECT(ui().tab() == viewer::Tab::World);
+    EXPECT(ui().shelf_open());
+    EXPECT(fake.stills.size() == 9); // the same pictures
+    // The keys speak of the shelf that is seen: in the lab there is none to close.
+    EXPECT(ui().selection() != no_id);
+    click("Lab");
+    co_await settle();
+    key(ImGuiMod_Shift | ImGuiKey_A);
+    co_await settle();
+    EXPECT(ui().tab() == viewer::Tab::World && ui().shelf_open());
+    EXPECT(find("Box").has_value());
+    click("Lab");
+    co_await settle();
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(ui().selection() == no_id);
+    click("World");
+    co_await settle();
+    EXPECT(find("Box").has_value());
+    // Another look, or another size of everything, has pictures of its own.
+    fake.full_look = true;
+    co_await frames(12);
+    EXPECT(fake.stills.size() == 9);
+    EXPECT(fake.still_worlds == 9);
+    fake.scale = 1.5F;
+    co_await frames(14);
+    EXPECT(fake.stills.size() == 9);
+    EXPECT(fake.still_worlds == 18);
+    EXPECT(fake.stale == 0);
+}
+
+// In a small window the numbers of a new thing would hide the shelf, and a smaller one has
+// Add in its menu.
+Script adding_in_a_small_window()
+{
+    fake.width = 620;
+    fake.height = 500;
+    co_await settle();
+    click("Add");
+    co_await settle();
+    EXPECT(ui().shelf_open());
+    click("Box");
+    co_await settle();
+    EXPECT(ui().selection() != no_id);
+    EXPECT(!ui().thing_open());
+    EXPECT(find("Small box").has_value());
+    key(ImGuiKey_Escape);
+    fake.width = 480;
+    fake.height = 360;
+    co_await settle();
+    if (!find("Add"))
+    {
+        click("Menu");
+        co_await settle();
+    }
+    click("Add");
+    co_await settle();
+    EXPECT(ui().shelf_open());
+    EXPECT(find("Box").has_value());
+    // Where there is no height for it, a line says so.
+    key(ImGuiKey_Escape);
+    fake.height = 190;
+    co_await settle();
+    if (!find("Add"))
+    {
+        click("Menu");
+        co_await settle();
+    }
+    click("Add");
+    co_await settle();
+    EXPECT(!ui().shelf_open());
+    EXPECT(shows("The window is too low for the things to add."));
+}
+
+// A body that is added while the run goes on takes its round path from then on.
+Script adding_in_space()
+{
+    fake.full_look = true;
+    co_await settle();
+    key(ImGuiKey_Space);
+    co_await frames(30);
+    key(ImGuiMod_Shift | ImGuiKey_A);
+    co_await frames(10);
+    EXPECT(shows("Things for space"));
+    EXPECT(playing());
+    EXPECT(fake.world->balls.size() == 3);
+    click("Ringed giant");
+    co_await settle();
+    EXPECT(playing());
+    const Id giant = ui().selection();
+    EXPECT(fake.world->balls.size() == 4);
+    EXPECT(fake.world->balls[3].surface == viewer::Surface::Giant);
+    click("Moon"); // round the giant, which is the selected one
+    co_await settle();
+    EXPECT(ui().selection() != giant);
+    EXPECT(fake.world->balls[4].surface == viewer::Surface::Rock);
+    co_await frames(60);
+    EXPECT(playing());
+    const auto& moon = fake.world->balls[4].at;
+    const auto& beside = fake.world->balls[3].at;
+    EXPECT(std::hypot(moon.x - beside.x, moon.y - beside.y, moon.z - beside.z) < 0.3F);
+}
+
+// A car from the shelf stands on the road, and says what about it is a guess.
+Script adding_to_a_road()
+{
+    co_await settle();
+    key(ImGuiMod_Shift | ImGuiKey_A);
+    co_await frames(18);
+    EXPECT(shows("Things for a road"));
+    EXPECT(fake.stills.size() == 13);
+    const Id before = ui().selection();
+    click("2007 Ford Focus 2.0");
+    co_await settle();
+    EXPECT(ui().selection() != before);
+    EXPECT(shows("2007 Ford Focus 2.0"));
+    EXPECT(shows("1360.78 kg") || shows("1360.78"));
+    click("Road");
+    co_await settle();
+    click("Uphill");
+    co_await settle();
+    EXPECT(shows("Grade"));
+}
+
 // What was changed is in no file until it is saved, and nobody loses it by leaving.
 Script saving()
 {
@@ -3299,6 +3575,9 @@ int main()
     check("typing_numbers", typing_numbers(), with_file("box_stack.scn"));
     check("tools_of_the_world", tools_of_the_world(), with_file("box_stack.scn"));
     check("tools_in_space", tools_in_space(), with_file("inclined_orbits.scn"));
+    check("adding", adding(), with_file("box_stack.scn"));
+    check("adding_in_a_small_window", adding_in_a_small_window(), with_file("box_stack.scn"));
+    check("adding_in_space", adding_in_space(), with_file("inclined_orbits.scn"));
 
     const fs::path folder =
         fs::temp_directory_path() / ("malloy_gui_" + std::to_string(std::random_device{}()));
@@ -3340,6 +3619,7 @@ int main()
         road.path = std::string{MALLOY_SCENE_DIR} + "/car_over_a_hill.mscene";
         road.paused = true;
         check("a_road", a_road(), road);
+        check("adding_to_a_road", adding_to_a_road(), road);
         good = run("scene_files", scene_files(), {}, scenario_dir, nullptr, false,
                    MALLOY_SCENE_DIR) &&
                good;

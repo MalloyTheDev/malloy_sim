@@ -8,6 +8,7 @@
 
 #include "gui.hpp"
 #include "picker.hpp"
+#include "shelf.hpp"
 #include "world_picture.hpp"
 #include "window.hpp"
 
@@ -57,6 +58,7 @@ struct Program
     FrameRate rate{};
     std::uint64_t frames{0};
     DetailChooser pace{}; // what this computer keeps up with
+    Shelf shelf{};        // with the pictures of what can be added
 
     // How much to draw of the world: what the person chose, or what the computer
     // can do in time.

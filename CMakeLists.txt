@@ -193,6 +193,7 @@ add_library(malloy_scene STATIC
     src/scene/timeline.cpp
     src/scene/file.cpp
     src/scene/forecast.cpp
+    src/scene/ready.cpp
 )
 add_library(malloy::scene ALIAS malloy_scene)
 target_include_directories(malloy_scene PUBLIC include)
@@ -595,6 +596,7 @@ if(MALLOY_BUILD_TESTS)
         tests/scene/timeline_tests.cpp
         tests/scene/file_tests.cpp
         tests/scene/car_tests.cpp
+        tests/scene/ready_tests.cpp
     )
     target_include_directories(malloy_scene_tests
         PRIVATE
@@ -1128,6 +1130,7 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         apps/viewer/gui_dialogs.cpp
         apps/viewer/gui_drawers.cpp
         apps/viewer/gui_lab.cpp
+        apps/viewer/gui_shelf.cpp
         apps/viewer/gui_tools.cpp
         apps/viewer/gui_widgets.cpp
         apps/viewer/hands.cpp
@@ -1142,7 +1145,9 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         apps/viewer/scenes.cpp
         apps/viewer/self_test.cpp
         apps/viewer/session.cpp
+        apps/viewer/shelf.cpp
         apps/viewer/stage.cpp
+        apps/viewer/stills.cpp
         apps/viewer/world_picture.cpp
     )
     # Inter, in three weights, as arrays in one file that is made here (ADR 0023).

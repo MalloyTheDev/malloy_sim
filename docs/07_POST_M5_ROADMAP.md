@@ -82,10 +82,10 @@ The steps are not milestone numbers: a milestone gets its number when it starts.
 
 | Step | What it brings | State |
 |---|---|---|
-| 1 | Change a running world: add, remove, replace and push things between steps (ADR 0020) | Under way: in the libraries. The viewer changes, throws and removes things and changes settings. Adding has no screen yet |
+| 1 | Change a running world: add, remove, replace and push things between steps (ADR 0020) | Under way: in the libraries. The viewer adds, changes, throws and removes things and changes settings |
 | 2 | One scene: one set of units, materials, one undo and one file for every science (`malloy_scene`, ADR 0022; ADR 0016 for units) | Under way: one science, units, changes, undo and the scene file are in the library, and the viewer runs on it, opens it and saves it. Materials wait for friction and bounce per object in `malloy_rigid` |
 | 3 | A world view and a lab view of the same scene, with the error shown (#64 is a first part) | Under way: both views are in the viewer. Things can be changed in them while the scene runs. What a run is compared with is not in |
-| 4 | A car on a straight road (`malloy_cars`, ADR 0024) | Under way: the library is in, and cars in a scene with six scene files, which the viewer draws and changes. Adding a car in it is not |
+| 4 | A car on a straight road (`malloy_cars`, ADR 0024) | Under way: the library is in, and cars in a scene with six scene files, which the viewer draws, changes and adds to. What a run is compared with is not in |
 | 5 | Everyday pressure: tanks, pipes, pumps | |
 | 6 | Continuum heat, and hot metal in water | |
 | 6b | Rates: one solver library for amounts that change each other. The first three packs are a heartbeat, a crop, and an outbreak with births and deaths (ADR 0021) | |
@@ -156,8 +156,8 @@ approved and not built.
 
 Changing a simulation while it runs was approved later that day (ADR 0020,
 `docs/research/live-changes/SCOPE.md`). The worlds have the calls for it, and the
-scene records the changes and goes back (step 2 above). The viewer changes, throws
-and removes things with them. The screen that adds things is not built. Neither this nor
+scene records the changes and goes back (step 2 above). The viewer adds, changes,
+throws and removes things with them. Neither this nor
 making scenarios has a number.
 
 A car on a straight road (step 4 above) was approved on 2027-01-01 (ADR 0024,

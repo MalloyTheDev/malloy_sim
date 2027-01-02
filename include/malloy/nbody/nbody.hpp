@@ -8,3 +8,4 @@
 #include <malloy/nbody/nbody_settings.hpp>
 #include <malloy/nbody/nbody3d_world.hpp>
 #include <malloy/nbody/nbody_world.hpp>
+#include <malloy/nbody/orbit.hpp>

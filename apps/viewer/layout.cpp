@@ -52,6 +52,14 @@ Layout make_layout(const LayoutInput& input)
     if (!lab)
     {
         out.view = Rect{from, 0.0F, std::max(to - from, 0.0F), floor};
+        const float gap = px(top_gap);
+        const float high = std::min(px(shelf_height), floor - groups - 2.0F * gap);
+        const bool hidden = covers && (left || right);
+        if (input.shelf_open && !hidden && high >= px(least_shelf) &&
+            out.view.w >= px(min_view_width))
+        {
+            out.shelf = Rect{from + gap, floor - gap - high, out.view.w - 2.0F * gap, high};
+        }
         return out;
     }
     // The lab: the world at the left and the numbers at the right, or under it where

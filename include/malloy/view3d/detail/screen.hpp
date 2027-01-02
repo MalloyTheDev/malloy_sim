@@ -42,7 +42,8 @@ inline std::optional<Basis> basis_of(const Camera& camera)
 inline bool usable(const PickView& view)
 {
     const Camera& c = view.camera;
-    return math::is_finite(c.position) && math::is_finite(c.fovy) && c.fovy > Real{0} &&
+    return math::is_finite(c.position) && math::is_finite(c.lift) && math::is_finite(c.fovy) &&
+           c.fovy > Real{0} &&
            c.fovy < pi && math::is_finite(c.near_plane) && c.near_plane > Real{0} &&
            math::is_finite(view.aspect) && view.aspect > Real{0} &&
            math::is_finite(view.viewport_height_pixels) &&
@@ -104,6 +105,7 @@ inline std::optional<Ray> ray_under(const PickView& view, const math::Vec2& ndc)
     }
     const Real up = std::tan(view.camera.fovy * Real{0.5});
     return Ray{view.camera.position,
-               b->forward + b->right * (ndc.x * up * view.aspect) + b->up * (ndc.y * up)};
+               b->forward + b->right * (ndc.x * up * view.aspect) +
+                   b->up * ((ndc.y - view.camera.lift) * up)};
 }
 } // namespace malloy::view3d::detail

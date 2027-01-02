@@ -205,7 +205,8 @@ void Interface::cue(const RunView& run)
     }
     const ImVec2 size(widgets::text_width(words) + 2.0F * px(10.0F),
                       widgets::line_height(widgets::text_size) + 2.0F * px(7.0F));
-    ImVec2 at(r.x + (r.w - size.x) * 0.5F, r.y + r.h - size.y - px(56.0F));
+    const float free = layout_.shelf.empty() ? r.y + r.h - px(56.0F) : layout_.shelf.y - px(10.0F);
+    ImVec2 at(r.x + (r.w - size.x) * 0.5F, free - size.y);
     if (at.x < legend_.x + legend_.w + px(8.0F))
     {
         at.y = std::min(at.y, legend_.y - size.y - px(8.0F)); // not over what colors mean
@@ -322,16 +323,29 @@ void Interface::draw_tool(const ToolMarks& marks)
                         widgets::text_size, Weight::SemiBold);
 }
 
-// In the middle of the bar, or in the menu where there is no room for them.
+// In the middle of the bar, or in the menu where there is no room for them. The button that
+// adds a thing stays longest.
 void Interface::bar_tools(const RunView* run, float x, float y)
 {
     const float side = px(widgets::bar_button);
     const float gap = px(2.0F);
-    const float wide = static_cast<float>(all_tools.size()) * (side + gap) - gap;
+    const float add = widgets::add_button_width();
+    const float tools = static_cast<float>(all_tools.size()) * (side + gap) + px(10.0F);
+    const float from = x + px(10.0F);
     const float end = layout_.bar.w - bar_end_width(layout_) - px(10.0F);
-    float at = std::max(x + px(10.0F), std::round((layout_.bar.w - wide) * 0.5F));
+    add_in_bar_ = run != nullptr && from + add <= end;
+    tools_in_bar_ = run != nullptr && from + tools + add <= end;
+    const float wide = (tools_in_bar_ ? tools : 0.0F) + add;
+    float at = std::max(from, std::round((layout_.bar.w - wide) * 0.5F));
     at = std::min(at, end - wide);
-    tools_in_bar_ = run != nullptr && at >= x + px(10.0F);
+    if (add_in_bar_)
+    {
+        widgets::place(at + wide - add, y);
+        if (widgets::add_button(!layout_.shelf.empty(), true, single_keys_ ? "Shift+A" : nullptr))
+        {
+            open_shelf(layout_.shelf.empty());
+        }
+    }
     if (!tools_in_bar_)
     {
         return;

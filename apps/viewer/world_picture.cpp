@@ -191,6 +191,22 @@ std::size_t look_of(std::size_t source, const std::vector<malloy::scene::Id>& id
 }
 } // namespace
 
+namespace
+{
+// Of our own planets, by their masses as parts of the Sun's: Jupiter and Saturn, Uranus and
+// Neptune, the Earth, Venus, Mars, and then Mercury and the moons.
+Surface like_ours(Real share)
+{
+    return share >= 1e-4     ? Surface::Giant
+           : share >= 1e-5   ? Surface::Ice
+           : share >= 2.7e-6 ? Surface::Ocean
+           : share >= 2e-6   ? Surface::Cloud
+           : share >= 7e-7   ? Surface::Ocean
+           : share >= 2.5e-7 ? Surface::Desert
+                             : Surface::Rock;
+}
+} // namespace
+
 std::vector<Surface> world_surfaces(const view3d::Frame& frame,
                                     const std::vector<malloy::scene::Id>& ids)
 {
@@ -218,19 +234,30 @@ std::vector<Surface> world_surfaces(const view3d::Frame& frame,
         return surfaces;
     }
     std::sort(masses.begin(), masses.end());
+    // A few that are about as heavy can be stars together.
+    constexpr std::size_t most_stars = 4;
+    const auto lights = static_cast<std::size_t>(
+        std::count_if(masses.begin(), masses.end(),
+                      [&](Real mass) { return mass > heaviest->weight / 2; }));
     const bool star =
-        masses.size() > 1 && heaviest->weight >= star_factor * masses[masses.size() - 2];
-    const std::size_t worlds = masses.size() - (star ? 1U : 0U);
+        lights <= most_stars && masses.size() > lights &&
+        heaviest->weight >= star_factor * masses[masses.size() - 1 - lights];
+    const std::size_t worlds = masses.size() - (star ? lights : 0U);
     const Real middle = masses[worlds / 2];
+    const bool as_here = star && masses.front() < Real{1e-5} * heaviest->weight;
     for (const view3d::Point& p : frame.points)
     {
         if (p.role != Role::Mass)
         {
             continue;
         }
-        if (star && &p == heaviest)
+        if (star && p.weight > heaviest->weight / 2)
         {
             surfaces[p.source] = Surface::Star;
+        }
+        else if (as_here && worlds < many)
+        {
+            surfaces[p.source] = like_ours(p.weight / heaviest->weight);
         }
         else if (worlds < many && p.weight >= small_part * middle)
         {
@@ -265,7 +292,13 @@ void WorldLooks::update(const view3d::Frame& frame, const std::vector<malloy::sc
         Surface& mine = surfaces_[p.source];
         bool star = mine == Surface::Star;
         const auto before = known_.find(ids[p.source]);
-        if (before != known_.end())
+        if (const auto given = given_.find(ids[p.source]);
+            before == known_.end() && given != given_.end())
+        {
+            mine = given->second;
+            star = mine == Surface::Star;
+        }
+        else if (before != known_.end())
         {
             const Known& was = before->second;
             const bool same = was.weight == p.weight;

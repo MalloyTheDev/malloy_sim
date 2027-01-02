@@ -809,6 +809,40 @@ int test_fit_camera()
 
 // --- 10. Orbit and resize -------------------------------------------------------
 
+// A picture whose lower part something lies over: the scene fits the rest, and its middle is
+// in the middle of that.
+int test_partly_covered()
+{
+    const Bounds b{Vec3{1, 2, 3}, 2.0};
+    for (const double aspect : {0.6, 1.0, 1.9})
+    {
+        for (const double covered : {0.0, 0.25, 0.6})
+        {
+            ViewAngles angles;
+            angles.aspect = aspect;
+            angles.covered = covered;
+            Camera camera = to_camera(fit_view(b, angles), b);
+            camera.lift = covered;
+            const Vec3 middle = project(camera, aspect, b.center);
+            MALLOY_CHECK_NEAR(middle.x, 0.0, 1e-9);
+            MALLOY_CHECK_NEAR(middle.y, covered, 1e-9);
+            // Its edges, across the view: above what is covered and inside the rest.
+            const Vec3 ahead = malloy::math::normalize(camera.target - camera.position);
+            const Vec3 right = malloy::math::normalize(malloy::math::cross(ahead, camera.up));
+            const Vec3 up = malloy::math::cross(right, ahead);
+            MALLOY_CHECK_TRUE(project(camera, aspect, b.center + up * b.radius).y < 1.0);
+            MALLOY_CHECK_TRUE(project(camera, aspect, b.center - up * b.radius).y >
+                              2.0 * covered - 1.0);
+            MALLOY_CHECK_TRUE(project(camera, aspect, b.center + right * b.radius).x < 1.0);
+        }
+    }
+    ViewAngles plain;
+    ViewAngles bad;
+    bad.covered = std::numeric_limits<double>::quiet_NaN();
+    MALLOY_CHECK_EQ(fit_view(b, bad).distance, fit_view(b, plain).distance);
+    return 0;
+}
+
 int test_orbit_and_resize()
 {
     // A sphere fit is the same in every direction, so orbiting to any yaw and
@@ -1624,6 +1658,7 @@ int main(int argc, char** argv)
         {"project", test_project},
         {"fit_camera", test_fit_camera},
         {"orbit_and_resize", test_orbit_and_resize},
+        {"partly_covered", test_partly_covered},
         {"pacer", test_pacer},
         {"templates_framed", test_templates_framed},
         {"templates_untouched", test_templates_untouched},

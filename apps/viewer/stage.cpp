@@ -58,6 +58,7 @@ view3d::ViewAngles Stage::angles(const ViewSize& size) const
     a.yaw = view_.yaw;
     a.pitch = view_.pitch;
     a.aspect = size.aspect();
+    a.covered = covered_;
     return a;
 }
 
@@ -179,6 +180,7 @@ Look Stage::look_at(const view3d::Frame& frame, const ViewSize& size,
     }
     Look look;
     look.camera = view3d::to_camera(view_, scene);
+    look.camera.lift = covered_;
     look.aspect = size.aspect();
     look.viewport_height = size.height;
     look.point_pixels *= size.scale;

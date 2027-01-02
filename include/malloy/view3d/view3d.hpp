@@ -250,6 +250,7 @@ struct ViewAngles
     Real fovy{0.7853981633974483};  // 45 degrees, vertical, in RADIANS
     Real aspect{16.0 / 9.0};        // width / height
     Real margin{0.1};               // fraction of the radius left clear
+    Real covered{0.0};              // share of the height, from below, that something lies over
 };
 
 // The pitch is held within this of the poles, so the camera basis never
@@ -276,12 +277,17 @@ struct Camera
     Real fovy{0.7853981633974483};
     Real near_plane{0.01};
     Real far_plane{100.0};
+    // How much higher everything is shown, in NDC, from the same eye: with the share of the
+    // height that something lies over (ViewAngles::covered) the target is in the middle of
+    // the rest.
+    Real lift{0.0};
 };
 
 // Frames `bounds`: the sphere of radius R (1 + margin) exactly fills the
 // narrower field of view, dist = R (1 + margin) / sin(theta) with
 // theta = min(fovy / 2, atan(aspect tan(fovy / 2))). A sphere fit is the same
-// in every direction, so orbiting or resizing never clips a body. Non-finite
+// in every direction, so orbiting or resizing never clips a body. Of a picture that is partly
+// covered only the free part counts, which Camera::lift puts it in the middle of. Non-finite
 // or out-of-range angles, aspect or margin are replaced by the defaults, and a
 // non-finite result by the fit of the default bounds.
 OrbitView fit_view(const Bounds& bounds, const ViewAngles& angles);

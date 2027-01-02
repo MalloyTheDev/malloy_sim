@@ -112,6 +112,7 @@ struct View
     float far_plane{100.0F};
     float tangent_x{1.0F}; // of half the angle of view
     float tangent_y{1.0F};
+    float lift{0.0F}; // CameraSetup::lift
     Matrix view{};
     Matrix projection{};
     Matrix both{};

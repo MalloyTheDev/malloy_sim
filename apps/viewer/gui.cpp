@@ -41,12 +41,6 @@ bool chord(ImGuiKeyChord key)
     return ImGui::IsKeyChordPressed(key);
 }
 
-bool any_popup()
-{
-    return ImGui::IsPopupOpen(nullptr,
-                              ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
-}
-
 std::string status_sentence(malloy::sim_core::StepStatus status)
 {
     return sentence(run_layer::status_text(status));
@@ -81,6 +75,12 @@ std::string steady_time(double time, double dt)
     return s;
 }
 } // namespace
+
+bool any_popup()
+{
+    return ImGui::IsPopupOpen(nullptr,
+                              ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+}
 
 bool begin_region(const char* id, const Rect& r, const Ground& ground)
 {
@@ -299,6 +299,7 @@ void Interface::run_replaced(const run_layer::Scenario& scenario)
     drawer_ = Drawer::None;
     card_ = Card::None;
     focus_play_ = true;
+    open_shelf(false);
     tool_ = Tool::Select;
     tool_marks_ = ToolMarks{};
     press_ = Press::Done;
@@ -363,7 +364,14 @@ Actions Interface::update(const RunView* run, double fps)
     in.tab = tab_;
     in.left_open = scenes_open_;
     in.right_open = drawer_ != Drawer::None;
+    in.shelf_open = shelf_open_ && run != nullptr;
     layout_ = make_layout(in);
+    if (in.shelf_open && tab_ == Tab::World && !in.left_open && !in.right_open &&
+        layout_.shelf.empty())
+    {
+        open_shelf(false);
+        said_ = Said{"The window is too low for the things to add.", false, ImGui::GetTime() + 6.0};
+    }
     world_focused_ = false; // world(), timeline() and the drawers say so again
     timeline_focused_ = false;
     empty_search_ = false;
@@ -389,6 +397,14 @@ Actions Interface::update(const RunView* run, double fps)
         {
             top_right(*run, actions);
         }
+    }
+    if (run != nullptr && !layout_.shelf.empty())
+    {
+        shelf(*run, actions);
+    }
+    else
+    {
+        carried_.reset();
     }
     if (!layout_.left.empty())
     {
@@ -455,6 +471,10 @@ void Interface::close_newest()
     {
         scenes_open_ = false;
     }
+    else if (!layout_.shelf.empty())
+    {
+        open_shelf(false);
+    }
     else if (drawer_ == Drawer::Things)
     {
         drawer_ = Drawer::None;
@@ -488,6 +508,12 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
             press_ = Press::Done;
             actions.grip = Grip{Grip::Act::Cancel, malloy::view3d::Handle::None, {}, false};
         }
+        return;
+    }
+    if (carried_ && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    {
+        carried_.reset();
+        tile_done_ = true;
         return;
     }
     const auto at = std::find(ui_percents.begin(), ui_percents.end(), ui_percent_);
@@ -568,6 +594,11 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
     if (chord(ImGuiKey_Delete) && selection_ != malloy::scene::no_id)
     {
         actions.ask_edit({run->run->worlds().removal(selection_), {}});
+    }
+    if (single_keys_ && chord(ImGuiMod_Shift | ImGuiKey_A))
+    {
+        open_shelf(layout_.shelf.empty());
+        return;
     }
     if (!single_keys_ || io.KeyMods != 0)
     {
@@ -656,6 +687,10 @@ void Interface::move_focus(int direction, bool loaded)
     if (loaded)
     {
         order.push_back(Part::World);
+    }
+    if (!layout_.shelf.empty())
+    {
+        order.push_back(Part::Shelf);
     }
     if (!layout_.lab.empty())
     {
@@ -953,6 +988,13 @@ void Interface::menu(const RunView* run, Actions& actions)
             card_ = Card::Camera;
         }
         apart();
+    }
+    if (!add_in_bar_ && run != nullptr)
+    {
+        if (row("Add", Icon::Add, single_keys_ ? "Shift+A" : ""))
+        {
+            open_shelf(true);
+        }
     }
     if (!tools_in_bar_ && run != nullptr)
     {
@@ -1397,7 +1439,8 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
     // Which way is which, in the lower right corner: letters, not colors alone.
     const float arm = px(26.0F);
     const float reach = arm + px(18.0F);
-    const ImVec2 origin(r.x + r.w - reach, r.y + r.h - reach);
+    const float floor = layout_.shelf.empty() ? r.y + r.h : layout_.shelf.y;
+    const ImVec2 origin(r.x + r.w - reach, floor - reach);
     constexpr std::array<Rgb, 3> axis_colors{palette::axis_x, palette::axis_y,
                                              palette::axis_z};
     constexpr std::array<const char*, 3> axis_names{"x", "y", "z"};
@@ -1405,7 +1448,7 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
     std::sort(order.begin(), order.end(), [&overlay](std::size_t a, std::size_t b) {
         return overlay.axes[a].z < overlay.axes[b].z;
     });
-    const bool room_for_axes = 2.0F * reach <= r.h && r.w >= px(300.0F);
+    const bool room_for_axes = 2.0F * reach <= floor - r.y && r.w >= px(300.0F);
     for (const std::size_t i : order)
     {
         if (!room_for_axes)
@@ -1431,14 +1474,14 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
     const std::vector<const char*> lines = legend(run);
     const float row = widgets::line_height(widgets::small_size) + px(1.0F);
     const float high = row * static_cast<float>(lines.size());
-    bool fits = high <= r.h * 0.3F;
+    bool fits = high <= (floor - r.y) * 0.3F;
     for (const char* entry : lines)
     {
         fits = fits && widgets::text_width(entry, widgets::small_size) +
                                (room_for_axes ? 2.0F * reach : 0.0F) + px(28.0F) <=
                            r.w;
     }
-    float y = r.y + r.h - high - px(12.0F);
+    float y = floor - high - px(12.0F);
     legend_ = Rect{r.x, y, 0.0F, high};
     for (const char* entry : fits ? lines : std::vector<const char*>{})
     {

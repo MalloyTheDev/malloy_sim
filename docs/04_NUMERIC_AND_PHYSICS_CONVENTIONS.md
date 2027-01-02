@@ -469,6 +469,11 @@ inv_r3 = inv_r * inv_r * inv_r
 acceleration += G * other.mass * delta * inv_r3
 ```
 
+**A round path.** Two bodies that are alone go round each other on circles when their
+speed beside each other is `v^2 = G (M + m) r^2 / (r^2 + softening^2)^(3/2)`, which is
+`G (M + m) / r` without softening. `circular_velocity()` gives it to a body that is added.
+With others about, or with a step that is long beside a turn, the path is only nearly round.
+
 ## How gravity and charges step
 
 One step of `NBodyWorld`, `NBody3DWorld`, `ChargeWorld` and `Charge3DWorld`:
