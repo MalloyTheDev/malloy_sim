@@ -32,12 +32,14 @@ inline constexpr std::initializer_list<ScenarioType> types_3d = {
 // Every science that a scene can hold.
 inline constexpr std::initializer_list<ScenarioType> sciences = {
     ScenarioType::NBody3D,   ScenarioType::Particles3D, ScenarioType::Rigid3D,
-    ScenarioType::Springs3D, ScenarioType::Charges3D,   ScenarioType::Cars};
+    ScenarioType::Springs3D, ScenarioType::Charges3D,   ScenarioType::Cars,
+    ScenarioType::Pipes};
 
-// The first name of the field that holds where an object is.
+// The first name of the field that holds where an object is, or how high the water of a tank
+// stands, which is what moves there.
 inline const char* place_of(ScenarioType type)
 {
-    return type == ScenarioType::Cars ? "position" : "px";
+    return type == ScenarioType::Cars ? "position" : type == ScenarioType::Pipes ? "level" : "px";
 }
 
 // Every number of a state, bit for bit, with the Ids, what the contact solver
@@ -109,6 +111,41 @@ inline std::vector<std::uint64_t> bits(const Worlds& worlds)
     {
         put(stretch.length, stretch.grade);
     }
+    put(s.pipe_settings.gravity, s.pipe_settings.density, s.pipe_settings.viscosity,
+        s.pipe_settings.vapor_pressure, s.pipe_settings.air_pressure);
+    for (const auto& v : s.vessels)
+    {
+        put(static_cast<int>(v.kind), v.elevation, v.area, v.height, v.level, v.inflow);
+    }
+    for (const auto& at : s.vessel_places)
+    {
+        put(at.x, at.y);
+    }
+    for (const auto& p : s.pipe_list)
+    {
+        out.push_back(p.from.vessel), out.push_back(p.to.vessel);
+        put(p.from.height, p.to.height, p.length, p.diameter, p.roughness, p.wall_friction, p.loss,
+            p.opening, p.jet_diameter, p.one_way, p.pump_head, p.pump_flow, p.pump_exponent,
+            p.pump_speed, p.pump_efficiency, p.pump_best_flow, p.flow);
+    }
+    if (worlds.pipes() != nullptr)
+    {
+        for (const auto& t : worlds.pipes()->vessel_tallies())
+        {
+            put(t.inflow_volume, t.inflow_energy, t.spilled_volume, t.spilled_energy,
+                t.lake_volume, t.lake_energy, t.step_loss);
+        }
+        for (const auto& t : worlds.pipes()->pipe_tallies())
+        {
+            put(t.volume, t.pump_work, t.pump_input, t.wall_heat, t.fitting_heat, t.fall_heat,
+                t.starved_heat, t.air_volume, t.air_energy, t.jet_energy, t.stopped_energy,
+                t.step_loss);
+        }
+        for (const double head : worlds.pipes()->heads())
+        {
+            put(head);
+        }
+    }
     if (worlds.cars() != nullptr)
     {
         for (const auto& tally : worlds.cars()->tallies())
@@ -131,7 +168,7 @@ inline std::vector<std::uint64_t> bits(const Worlds& worlds)
             put3(contact.local), put3(contact.tangent_impulse);
         }
     }
-    for (const Id id : worlds.ids(EntityKind::Body))
+    for (const Id id : worlds.pipes() != nullptr ? std::vector<Id>{} : worlds.ids(EntityKind::Body))
     {
         put(worlds.inspect(id).back().components.at(0).value);
     }
@@ -197,9 +234,9 @@ inline void number_from_one(Scene& scene)
     for (Thing& thing : scene.things)
     {
         thing.id = moved(thing.id);
-        for (const char* const end : {"a", "b"})
+        for (const char* const end : malloy::scenario::end_names(thing.object.kind))
         {
-            if (thing.object.kind == ObjectKind::Spring)
+            if (malloy::scenario::entity_kind(thing.object.kind) == EntityKind::Spring)
             {
                 double& joined = malloy::scenario::values_of(thing.object, end)[0];
                 joined = static_cast<double>(moved(static_cast<Id>(joined)));
@@ -289,6 +326,32 @@ inline Scene busy(ScenarioType type)
         add(scene, made(ObjectKind::Car, {{"position", {55}}, {"velocity", {-3}}}));
         add(scene, made(ObjectKind::Stretch, {{"length", {60}}, {"grade", {-0.05}}}));
         break;
+    case ScenarioType::Pipes:
+    {
+        // A lake feeds a tank, that one feeds a lower one, and that has a hole.
+        const Id lake = add(scene, made(ObjectKind::Lake, {{"elevation", {3}}, {"px", {-5, 0}}}),
+                            "Spring");
+        const Id upper = add(scene,
+                             made(ObjectKind::Tank, {{"area", {0.05}},
+                                                     {"level", {0.6}},
+                                                     {"elevation", {0.5}},
+                                                     {"inflow", {0.001}},
+                                                     {"px", {0, 1}}}),
+                             "Barrel");
+        const Id lower =
+            add(scene, made(ObjectKind::Tank, {{"area", {0.03}}, {"level", {0.2}}, {"px", {3, 1}}}));
+        const auto between = [&](Id from, double from_height, Id to, double length, double width) {
+            return made(ObjectKind::Pipe, {{"length", {length}},
+                                           {"diameter", {width}},
+                                           {"from", {static_cast<double>(from)}},
+                                           {"from_height", {from_height}},
+                                           {"to", {static_cast<double>(to)}}});
+        };
+        add(scene, between(lake, 2, upper, 5, 0.02), "Supply");
+        add(scene, between(upper, 0, lower, 1, 0.03));
+        add(scene, between(lower, 0.1, no_id, 0.5, 0.02), "Hole");
+        break;
+    }
     default:
         scene.science.settings.charge3d_settings.magnetic = Vec3{0, 0, 1};
         scene.science.settings.charge3d_settings.softening = 0.01;
@@ -334,6 +397,7 @@ inline const char* setting_of(ScenarioType type)
     return type == ScenarioType::NBody3D     ? "g"
            : type == ScenarioType::Charges3D ? "coulomb"
            : type == ScenarioType::Cars      ? "gravity"
+           : type == ScenarioType::Pipes     ? "gravity"
                                              : "friction";
 }
 
@@ -343,13 +407,15 @@ inline Timeline changed_run(ScenarioType type, Keep keep = {})
     Timeline run = begun(Record{busy(type), {}}, keep);
     const Object third = *run.worlds().object(3);
     run.go_to(20);
-    run.change(Set{2, "mass", {3.0}});
-    run.change(type == ScenarioType::Cars ? Push{3, {400, 0, 0}, {}}
-                                          : Push{3, {0.4, -0.2, 0.3}, {}});
+    const bool water = type == ScenarioType::Pipes;
+    run.change(water ? Set{2, "inflow", {0.002}} : Set{2, "mass", {3.0}});
+    run.change(water                        ? Change{Pour{3, 0.004}}
+               : type == ScenarioType::Cars ? Change{Push{3, {400, 0, 0}, {}}}
+                                            : Change{Push{3, {0.4, -0.2, 0.3}, {}}});
     run.go_to(45);
     Id id = no_id;
     Object again = third;
-    for (double& x : malloy::scenario::values_of(again, place_of(type)))
+    for (double& x : malloy::scenario::values_of(again, water ? "px" : place_of(type)))
     {
         x = -x - 0.35;
     }
@@ -364,6 +430,7 @@ inline Timeline changed_run(ScenarioType type, Keep keep = {})
     }
     run.go_to(95);
     run.change(type == ScenarioType::Cars ? Set{id, "velocity", {0.5}}
+               : water                    ? Set{id, "level", {0.5}}
                                           : Set{id, "vx", {0.5, 0.5, 0.5}});
     run.go_to(120);
     return run;

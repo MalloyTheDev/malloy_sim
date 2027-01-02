@@ -163,6 +163,7 @@ target_link_libraries(malloy_scenario
         malloy::collide
         malloy::nbody
         malloy::particles
+        malloy::pipes
         malloy::rigid
         malloy::springs
         malloy::sim_core
@@ -212,6 +213,7 @@ target_link_libraries(malloy_scene
         malloy::springs
         malloy::charges
         malloy::cars
+        malloy::pipes
         malloy::sim_core
         malloy::math
         malloy::project_options
@@ -623,6 +625,7 @@ if(MALLOY_BUILD_TESTS)
         tests/scene/timeline_tests.cpp
         tests/scene/file_tests.cpp
         tests/scene/car_tests.cpp
+        tests/scene/pipe_tests.cpp
         tests/scene/ready_tests.cpp
         tests/scene/starts_tests.cpp
         tests/scene/answers_tests.cpp
@@ -936,6 +939,16 @@ if(MALLOY_BUILD_TESTS AND MALLOY_BUILD_APPS)
     malloy_add_app_check(malloy_app_runs_cars
         "${PROJECT_SOURCE_DIR}/scenes/car_braking.mscene" 0
         "step 100: Heavy car: Brake 1.*view x .-1.20000000, 41.23145194.  y .-1.2.*check ok: Heavy car position 50.198.*check ok: brake_heat")
+    malloy_add_app_check(malloy_app_runs_water
+        "${PROJECT_SOURCE_DIR}/scenes/water_house.mscene" 0
+        "step 300: Garden tap: Open share 1.*pumps.*check ok: Shower flow 2.65922e-04.*check ok: Meter pressure 283470")
+    # Water that is put where it cannot leave: the run stops and says where.
+    file(WRITE "${malloy_app_inputs}/stuck_water.mscene"
+        "malloy_scene 1\nscience 1 pipes \"\"\nsetting 1 steps 9\n\
+object 2 in 1 junction \"Meter\" 0 0.001 0 0\n")
+    malloy_add_app_check(malloy_app_says_where_water_is_stuck
+        "${malloy_app_inputs}/stuck_water.mscene" 1
+        "step 1 failed: Meter gets more water than can leave it")
     file(WRITE "${malloy_app_inputs}/unknown_science.mscene"
         "malloy_scene 1\nscience 1 rates \"Outbreak\"\n")
     malloy_add_app_check(malloy_app_refuses_unknown_science

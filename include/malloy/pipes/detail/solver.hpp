@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -33,6 +34,10 @@ struct Solution
     std::vector<char> vessel_jolted; // and the junctions
     std::vector<char> unknown;       // the junctions whose pressure nothing fixes
 };
+
+// Where a step is given up, in PipeWorld::last_work()'s units. Of all that were tried, 10,000 pipes
+// joined at random took most, an eighth of this, and a liquid as thick as rock has no end.
+constexpr std::uint64_t kMostWork = 2'000'000'000;
 
 enum class Outcome
 {
@@ -85,9 +90,12 @@ public:
     };
     const Line& line(std::size_t pipe) const { return lines_[pipe]; }
     // A junction that more water is put into than can get away.
-    std::optional<std::size_t> trapped() const;
+    std::optional<std::size_t> trapped() { return trapped_at(ways_); }
+    // What solve() has cost so far, in PipeWorld::last_work()'s units.
+    std::uint64_t work() const;
 
 private:
+    std::optional<std::size_t> trapped_at(std::uint64_t& ways) const;
     void place(Solution& s, std::size_t vessel, math::Real rise) const;
     bool balance(Solution& s);
     // `in_turn`: after each kick the rest of the network moves first. Where one of the two ways
@@ -157,5 +165,8 @@ private:
     Order::Matrix matrix_;
     std::vector<math::Real> change_; // m, what Newton wants the heads to move by
     Solution trial_;
+    std::uint64_t factored_{0}; // how often
+    std::uint64_t flows_{0};    // that were worked out, one for each time and pipe
+    std::uint64_t ways_{0};     // that were followed by trapped()
 };
 } // namespace malloy::pipes::detail

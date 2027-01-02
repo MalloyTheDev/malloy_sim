@@ -149,6 +149,12 @@ cars::CarWorld make_car_world(const Scenario& scenario)
     return cars::CarWorld{scenario.simulation, scenario.road_settings, scenario.car_list};
 }
 
+pipes::PipeWorld make_pipe_world(const Scenario& scenario)
+{
+    return pipes::PipeWorld{scenario.simulation, scenario.pipe_settings, scenario.vessels,
+                            scenario.pipe_list};
+}
+
 bool has_thermal_wall(const particles::ParticleSettings& settings)
 {
     const auto& walls = settings.wall_temperature;
@@ -315,6 +321,32 @@ CarReadout readout(const cars::CarWorld& world)
     return r;
 }
 
+PipeReadout readout(const pipes::PipeWorld& world)
+{
+    PipeReadout r;
+    r.water = pipes::stored_volume(world.vessels());
+    r.kinetic = pipes::kinetic_energy(world.pipe_settings(), world.pipes());
+    r.potential = pipes::potential_energy(world.pipe_settings(), world.vessels());
+    r.energy = r.kinetic + r.potential;
+    for (const pipes::VesselTally& tally : world.vessel_tallies())
+    {
+        r.from_outside += tally.inflow_volume - tally.lake_volume;
+        r.left += tally.spilled_volume;
+        r.brought += tally.inflow_energy - tally.lake_energy - tally.spilled_energy;
+        r.step_loss += tally.step_loss;
+    }
+    for (const pipes::PipeTally& tally : world.pipe_tallies())
+    {
+        r.left += tally.air_volume;
+        r.brought -= tally.air_energy + tally.jet_energy;
+        r.pump_work += tally.pump_work;
+        r.heat += tally.wall_heat + tally.fitting_heat + tally.fall_heat + tally.starved_heat;
+        r.stopped += tally.stopped_energy;
+        r.step_loss += tally.step_loss;
+    }
+    return r;
+}
+
 math::Vec3 place_on_road(const cars::RoadProfile& road, math::Real position)
 {
     return math::Vec3{road.run(position), 0.0, road.height(position)};
@@ -466,6 +498,17 @@ std::string report_line(std::int64_t step, const CarReadout& r)
     out << "   E " << std::setw(16) << r.energy << "   drive " << std::setw(16) << r.drive_work
         << "   road " << std::setw(16) << r.road_heat << "   brakes " << std::setw(16)
         << r.brake_heat;
+    return out.str();
+}
+
+std::string report_line(std::int64_t step, const PipeReadout& r)
+{
+    std::ostringstream out = line_stream();
+    step_column(out, step);
+    out << std::scientific;
+    out << "   water " << std::setw(16) << r.water << "   left " << std::setw(16) << r.left
+        << "   E " << std::setw(16) << r.energy << "   pumps " << std::setw(16) << r.pump_work
+        << "   heat " << std::setw(16) << r.heat;
     return out.str();
 }
 

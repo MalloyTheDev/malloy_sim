@@ -160,12 +160,34 @@ All notable changes to MalloySim are recorded here. The format follows
   window a thing that is too far from the middle to be calculated well has an amber triangle at
   its name, in the world and in the list. Its numbers say what is wrong. Nothing comes up by
   itself, and the run goes on. `bodies_in_view()` in `malloy_view3d` is new.
+
+- **Tanks, pipes and pumps in a scene** (ADR 0026, ADR 0022, `docs/14`). This is the second part of
+  step 5.
+  - **Scene files** can hold them: `science 1 pipes "Water"`, with `tank`, `junction`, `lake` and
+    `pipe` objects. An end that is 0 is the open air. Six are ready, `scenes/water_*.mscene`: a
+    rain barrel, two tanks, a U-tube, a water tower, a house and a siphon, each with answers worked
+    out apart from the library. The terminal app runs them, and prints the water in the tanks, what
+    has left, the energy, the work of the pumps and the heat of friction.
+  - **A seventh change,** `pour ID VOLUME`, a bucket of water into a tank or out of it.
+  - **While it runs** every value of a tank and a pipe can be set, with undo. A tank that is taken
+    out takes its pipes with it. `Worlds::lifting()` lists what moves when a tank is lifted, and a
+    step that fails says which junction gets more water than can leave it.
+  - **The inspector's rows** have level, pressure, push on a wall, flow, speed, Reynolds number,
+    what is lost to the wall and to bends, the jet, the pump, and a warning where real water would
+    tear or a pipe has too little. Nine ready-made things can be added.
+  - **A run that would never end is stopped.** A small network with a hopeless liquid can cost seconds
+    a step, which no count of its pipes tells. `PipeWorld::last_work()` is new and counts what a
+    step has cost, and the terminal app stops a run by the sum.
+  - **What is missing.** The viewer lists these files and cannot open them, since it has no picture
+    of water yet. Scripts make nothing of it.
+  - No number, report line or file of another science changes.
+  - **Tests.** `tests/scene/pipe_tests.cpp` is new, and two more checks run the terminal app, so CTest
+    runs 65 tests with the viewer.
+
 - **Tanks, pipes and pumps: the library** (`malloy_pipes`, ADR 0026,
   `docs/research/everyday-pressure/SCOPE.md`). This is the first part of step 5 in the order of
   work, everyday pressure. The owner approved the design on 2027-01-02.
-  - **Not finished.** Nothing runs a pipe from a file, and no screen shows one. Its place in a
-    scene, with scene files, is the next part. Until those run, the domain is not done
-    (`CLAUDE.md` rule 16).
+  - **Not finished.** No screen shows a pipe yet.
   - **What there is.** Open tanks, junctions, lakes (also a town's mains) and one kind of pipe.
     A hole, a tap, a nozzle, a valve, a check valve and a pump are values of a pipe. Water has
     weight and has to be set moving, so it swings and takes time to start.

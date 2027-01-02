@@ -97,6 +97,11 @@ std::string label(const Science& science)
                                 : science.name;
 }
 
+const char* joined_to_itself(Real end)
+{
+    return end == Real{no_id} ? "has both ends in the open air" : "joins an object to itself";
+}
+
 std::string name_error(const std::string& name)
 {
     if (name.size() > max_name)
@@ -176,8 +181,9 @@ Scene open_draft(const scenario::Draft& draft, Units units)
     }
     for (scenario::Object spring : draft.springs)
     {
-        // The bodies were given the Ids from 1 in their order.
-        for (const char* const end : {"a", "b"})
+        // The bodies were given the Ids from 1 in their order, and the open air of a pipe is -1
+        // there and 0 here.
+        for (const char* const end : scenario::end_names(spring.kind))
         {
             for (Real& node : scenario::values_of(spring, end))
             {
@@ -205,7 +211,7 @@ SceneDraft to_draft(const Scene& scene)
     const Science& science = scene.science;
     if (!scenario::fits_a_scene(science.settings.type))
     {
-        refuse({science.id, {}, {}, "a scene needs one of the 3D types, or cars"});
+        refuse({science.id, {}, {}, "a scene needs one of the 3D types, cars or pipes"});
     }
     if (scene.last_id > max_id || science.id == no_id || science.id > scene.last_id)
     {
@@ -254,17 +260,23 @@ SceneDraft to_draft(const Scene& scene)
     for (std::size_t i = 0; i < out.springs.size(); ++i)
     {
         const scenario::Object& spring = out.draft.springs[i];
-        const auto a = scenario::values_of(spring, "a");
-        const auto b = scenario::values_of(spring, "b");
+        const auto ends = scenario::end_names(spring.kind);
+        const auto a = scenario::values_of(spring, ends[0]);
+        const auto b = scenario::values_of(spring, ends[1]);
         if (!a.empty() && !b.empty() && a[0] == b[0])
         {
-            refuse(about(*seen.at(out.springs[i]), "joins an object to itself", "b"));
+            refuse(about(*seen.at(out.springs[i]), joined_to_itself(a[0]), ends[1]));
             continue;
         }
-        for (const char* const end : {"a", "b"})
+        for (const char* const end : ends)
         {
             for (Real& value : scenario::values_of(out.draft.springs[i], end))
             {
+                if (spring.kind == scenario::ObjectKind::Pipe && value == Real{no_id})
+                {
+                    value = Real{-1}; // the open air
+                    continue;
+                }
                 const bool an_id = value >= Real{1} && value <= static_cast<Real>(max_id) &&
                                    value == std::floor(value);
                 const auto joined = an_id ? bodies.find(static_cast<Id>(value)) : bodies.end();
@@ -338,6 +350,7 @@ std::vector<Constant> constants(ScenarioType type)
     case ScenarioType::Springs:
     case ScenarioType::Springs3D:
     case ScenarioType::Cars: // gravity at a place is no constant of nature
+    case ScenarioType::Pipes:
         break;
     }
     return {};

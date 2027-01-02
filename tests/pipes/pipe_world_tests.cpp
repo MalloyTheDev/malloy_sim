@@ -1399,6 +1399,41 @@ int malformed()
     }
     return 0;
 }
+
+// What a step costs is counted, the same each time, and a hopeless liquid costs far more.
+int work_is_counted()
+{
+    const auto two_tanks = [](const PipeSettings& liquid)
+    {
+        Vessel high;
+        high.area = 1;
+        high.height = 1;
+        high.level = 0.7;
+        Vessel low = high;
+        low.level = 0.5;
+        Pipe pipe;
+        pipe.length = 2;
+        pipe.diameter = 0.1;
+        pipe.from = {0, 0.0};
+        pipe.to = {1, 0.0};
+        return PipeWorld{{1.0 / 60}, liquid, {high, low}, {pipe}};
+    };
+    PipeWorld world = two_tanks({});
+    PipeWorld again = world;
+    MALLOY_CHECK_EQ(world.last_work(), std::uint64_t{0});
+    for (int i = 0; i < 100; ++i)
+    {
+        MALLOY_CHECK_TRUE(world.step().ok() && again.step().ok());
+        MALLOY_CHECK_TRUE(world.last_work() > 100 && world.last_work() < 20000);
+        MALLOY_CHECK_EQ(world.last_work(), again.last_work());
+    }
+    PipeSettings thick;
+    thick.viscosity = 1e300;
+    PipeWorld hopeless = two_tanks(thick);
+    hopeless.step();
+    MALLOY_CHECK_TRUE(hopeless.last_work() > 1000 * world.last_work());
+    return 0;
+}
 } // namespace
 
 int pipe_accuracy_tests();                            // in pipe_accuracy_tests.cpp
@@ -1411,7 +1446,8 @@ int main(int argc, char** argv)
     int failed = 0;
     for (const auto test : {step_by_hand, never_rings, junctions_settle, a_row_settles,
                             a_small_tank_settles, loose_parts_rest, limits, corners, measures,
-                            friction, water, reading, changes, malformed, pipe_accuracy_tests})
+                            friction, water, reading, changes, malformed, work_is_counted,
+                            pipe_accuracy_tests})
     {
         failed += test();
     }

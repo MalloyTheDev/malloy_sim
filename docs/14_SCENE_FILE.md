@@ -56,8 +56,8 @@ and the print of a step once each. An object stands above what is said of it.
 | `note "..."` | One line of its notes. |
 | `units SI` or `units none` | What the numbers are in (ADR 0016). Without it, none. |
 | `last_id N` | The highest number ever given to an object or a science, those that are gone included. Without it, the highest in the file. |
-| `science ID TYPE "name"` | A science: `nbody3d`, `particles3d`, `rigid3d`, `springs3d`, `charges3d` or `cars`. It stands above its settings and its objects. |
-| `setting ID NAME values` | A setting of the science with that number. One that is not written has the value it has in a `.scn` file that does not write it. For cars the gravity is then 9.80665. |
+| `science ID TYPE "name"` | A science: `nbody3d`, `particles3d`, `rigid3d`, `springs3d`, `charges3d`, `cars` or `pipes`. It stands above its settings and its objects. |
+| `setting ID NAME values` | A setting of the science with that number. One that is not written has the value it has in a `.scn` file that does not write it. For cars and pipes the gravity is then 9.80665, and pipes hold water at 20 degrees C. |
 | `object ID in SCIENCE KIND "name" values` | An object. |
 | `change STEP GROUP ...` | A change that is made on arrival at that step. |
 | `stood_at STEP` | Where the run was when it was saved. |
@@ -66,10 +66,11 @@ and the print of a step once each. An object stands above what is said of it.
 
 **Numbers of objects and sciences.** Each has one of its own, from 1 up to 2^53 - 1. They
 are never used again. The ends of a spring, `a` and `b`, are the numbers of its two
-objects. In a rigid science a plane is an object as well, and with cars a stretch of road is.
+objects, and so are `from` and `to` of a pipe, where 0 is the open air. In a rigid science a plane is an object as well, and with cars a stretch of road is.
 
 **The values of an object** are those of its line in a `.scn` file, all of them, in this
-order. No `.scn` file has a car or a stretch: what their values mean is below.
+order. No `.scn` file has a car, a stretch, or anything of a network of pipes: what their values mean is
+below.
 
 | Kind | Values |
 |---|---|
@@ -84,6 +85,10 @@ order. No `.scn` file has a car or a stretch: what their values mean is below.
 | `rigid_body3d` | mass, Ix Iy Iz, radius, px py pz, axisx axisy axisz, angle, vx vy vz, wx wy wz |
 | `car` | mass, turning_mass, drag_constant, drag_linear, drag_square, drive_force, power, speed_limit, grip, throttle, brake, position, velocity |
 | `stretch` | length, grade |
+| `tank` | area, height, level, elevation, inflow, px py |
+| `junction` | elevation, inflow, px py |
+| `lake` | elevation, px py |
+| `pipe` | length, diameter, from, from_height, to, to_height, roughness, wall_friction, loss, opening, jet_diameter, one_way, pump_head, pump_flow, pump_exponent, pump_speed, pump_efficiency, pump_best_flow, flow |
 
 **Cars on a road** (ADR 0024). The settings are `dt`, `steps`, `output_every` and `gravity`.
 
@@ -97,17 +102,40 @@ order. No `.scn` file has a car or a stretch: what their values mean is below.
   two pedals from 0 to 1, and its place and speed along the road.
 - **Cars pass through each other.** They do not see what else is there.
 
+**Water in tanks, pipes and pumps** (ADR 0026). The settings are `dt`, `steps`, `output_every`,
+`gravity`, and of the liquid `density`, `viscosity`, `vapor_pressure` and `air_pressure`, which
+both count from a vacuum and serve only to warn. In SI all is in meters, cubic meters per second,
+pascals and kilograms.
+
+- **A tank** has a ground area, the height of its rim and the depth of its water, both from its
+  floor, the height of that floor, and what flows in from outside (below 0 it is taken out). A
+  **junction** is where pipes meet, and holds no water. A **lake** keeps its surface where it is. A
+  town's mains is a lake about 10.2 m up for each bar.
+- **The place** `px py` is for the picture alone. The water knows only heights.
+- **A pipe** is its length and its inside width, its two ends, the height of the bumps of its
+  wall, how many times the friction law counts (0 is a hole in a thin wall), the K of its bends,
+  the open share of its valve from 0 to 1, the width of the jet where it leaves (0 is as wide as the pipe), 1
+  for a check valve, and six values of a pump: the most lift, the most flow, the exponent of its curve,
+  its speed from 0, its best efficiency, and the flow where that is. A `pump_head` of 0 is no
+  pump. The last is the flow at this moment.
+- **The height of an end** counts from the floor in a tank, is 0 at a junction, and counts from
+  height 0 in a lake and in the open air. So the open end of a tap does not move with its tank
+  (`Worlds::lifting()` gives the changes that move both). Of a lake that is raised it moves the
+  mouths in it, so that they stay as deep.
+- **A scene holds** at most 10,000 pipes, and as many things that they join.
+
 **The changes** of one step are made in their order. Those with the same group number are
 undone together. Group numbers never go down along the file, and neither do the steps.
 
 | Change | What it does |
 |---|---|
 | `add ID in SCIENCE KIND "name" values` | Adds an object. |
-| `remove ID` | Removes one. A spring goes before the objects it joins. |
+| `remove ID` | Removes one. A spring or a pipe goes before the objects it joins. |
 | `set ID FIELD values` | Sets one value, by the first of its names above: `mass`, `px`. A turn is `turn` with four values, the axis and the angle. |
 | `name ID "..."` | Names an object or the science. |
 | `setting ID NAME values` | Changes a setting. Not `dt`, `steps`, `output_every` or the seed. |
 | `push ID x y z` | An impulse. `at x y z` after it says where a rigid body is hit. A car takes only the x, along its road, and y and z must be 0. |
+| `pour ID VOLUME` | A bucket of water into a tank, or out of it below 0. It is counted as water from outside. |
 
 ## Checks
 

@@ -79,7 +79,7 @@ constexpr std::size_t max_entities = 100000;  // total bodies plus springs
 // Release time each: one cheap pair test (an nbody or particle pair), plus one
 // per body per step. Since issue #46 the costlier tests are weighted by what
 // they cost (see the weights below), so 1e11 units is at most about 20 minutes
-// in Release whatever the file holds (caged piles at the limit ran 5 to 17
+// in Release whatever the file holds, water in pipes aside (see step_work()) (caged piles at the limit ran 5 to 17
 // minutes under the #46 weights; the M40 rigid weights are worst-case bounds,
 // of which the slowest piles measured reached about half), and up to about
 // three hours in Debug, where a unit costs up to about 100 ns (the same caged
@@ -178,6 +178,10 @@ constexpr std::size_t max_planes = 1000;
 // The stretches of a road, which only a scene file holds. Every copy of a world copies them,
 // and a road read from a map every 10 m is 100 km long at this.
 constexpr std::size_t max_stretches = 10000;
+
+// The pipes of a network. A town of as many in rings takes 40 ms a step, and its cost grows
+// faster than the count.
+constexpr std::size_t max_pipes = 10000;
 
 // The most contact points a rigid world could have to hold at once (M40). The
 // per-point contact solver keeps every point of a step in memory together, and
@@ -1718,7 +1722,8 @@ std::size_t entity_count(const Scenario& scenario)
            scenario.rigid_bodies3d.size() + scenario.charge_list.size() +
            scenario.charge_list3d.size() + scenario.spring_bodies.size() +
            scenario.spring_bodies3d.size() + scenario.spring_network.springs().size() +
-           scenario.spring_network3d.springs().size() + scenario.car_list.size();
+           scenario.spring_network3d.springs().size() + scenario.car_list.size() +
+           scenario.vessels.size() + scenario.pipe_list.size();
 }
 
 // The work one step does, in work units (see max_work): a unit per body, plus
@@ -1747,6 +1752,18 @@ double step_work(const Scenario& scenario)
         constexpr double for_a_join = 9.0;
         return n * (for_a_car +
                     for_a_join * static_cast<double>(scenario.road_settings.stretches.size()));
+    }
+    if (scenario.type == ScenarioType::Pipes)
+    {
+        // Measured: 3 us for one pipe, 30 for 14, 1.4 ms for 926 in rings and 40 for 9,942.
+        // That is what is usual. Where everything is joined to everything it is up to 30 times
+        // as much, and a step that is hard to solve can cost a thousand times as much. So this
+        // is not a bound as the others are. PipeWorld::last_work() counts what a step has cost,
+        // and the terminal app stops a run by that.
+        constexpr double for_one = 100.0;
+        constexpr double for_rings = 4.0; // what is joined in rings costs more than each alone
+        const double pipes = static_cast<double>(scenario.pipe_list.size());
+        return n * for_one + pipes * std::sqrt(pipes) * for_rings;
     }
     if (scenario.type == ScenarioType::Rigid3D || scenario.type == ScenarioType::Rigid)
     {
@@ -1827,6 +1844,10 @@ std::string limit_error(const Scenario& scenario)
     if (scenario.road_settings.stretches.size() > max_stretches)
     {
         return "the road exceeds the maximum count of stretches (10000)";
+    }
+    if (scenario.pipe_list.size() > max_pipes || scenario.vessels.size() > max_pipes)
+    {
+        return "the network exceeds the maximum count of pipes, and of what they join (10000)";
     }
     if (potential_contact_points(scenario) > max_contact_points)
     {

@@ -132,6 +132,14 @@ public:
     // The head at each vessel over the last step. Where the next search begins.
     const std::vector<math::Real>& heads() const { return state_.heads; }
 
+    // What the last call of step() has cost, done or failed, in units of about 10 ns, and 0 before the
+    // first. Nobody can tell from a network how hard its next step will be: most often a few times
+    // the number of its pipes, and seldom a thousand times that. This is counted and not timed, so
+    // it is the same in every run. Whoever must not wait for ever adds it up. With numbers at the
+    // end of what a double holds a unit can take ten times as long. A step that has cost some
+    // billions of them is given up, and fails.
+    std::uint64_t last_work() const { return last_work_; }
+
     std::uint64_t tick_count() const { return step_ ? step_->tick_count() : 0; }
     math::Real elapsed_time() const { return step_ ? step_->elapsed_time() : math::Real{0}; }
 
@@ -148,8 +156,10 @@ private:
         std::vector<PipeTally> pipe_tallies;
         std::vector<math::Real> heads;
     };
-    bool run(State& state, const detail::Order& order, math::Real dt, int splits) const;
-    detail::Outcome run_once(State& state, const detail::Order& order, math::Real dt) const;
+    bool run(State& state, const detail::Order& order, math::Real dt, int splits,
+             std::uint64_t& work) const;
+    detail::Outcome run_once(State& state, const detail::Order& order, math::Real dt,
+                             std::uint64_t& work) const;
     bool accepts(const Pipe& pipe, const std::vector<Vessel>& vessels) const;
 
     sim_core::SimulationSettings simulation_settings_;
@@ -159,5 +169,6 @@ private:
     // The order in which the equations are solved. Depends on what is joined to what, and is
     // made again after a change of that. Never changed once made, so copies may share it.
     std::shared_ptr<const detail::Order> order_;
+    std::uint64_t last_work_{0};
 };
 } // namespace malloy::pipes

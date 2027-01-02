@@ -145,8 +145,10 @@ dt, and what the step itself costs is counted on a line of its own: never hide i
 vessel that a pipe holds is not removed. The push of this science is `pour()`. Its runs are not
 promised to be the same on two computers, and nowhere may a screen or a document say that it is
 fit for designing a real water supply, a dam or a pressure vessel. The network solver
-(headers in `pipes/detail/`) stays there until a second science needs it. It is NOT
-finished by rule 16: it has no place in a scene, no scene file and no screen yet.
+(headers in `pipes/detail/`) stays there until a second science needs it. Tanks, junctions, lakes
+and pipes are objects of a scene (`ScenarioType::Pipes`, for the scene alone), with changes, undo
+and six scene files (`scenes/water_*.mscene`), which are its templates for rule 16. The viewer
+lists those files and cannot open them: it has no picture of water yet, and no script makes any.
 
 **Its libraries are foundations.** The domain libraries are meant to be reused
 as the base of other science projects, linked on their own. That is one more
@@ -250,7 +252,7 @@ The order of work has 24 numbered steps and a 6b, the last six as a direction on
 listed in `docs/07_POST_M5_ROADMAP.md`. Step 1 is in (ADR 0020). Step 2, the
 scene, is under way. Step 4, the car on a straight road, has its library, its scene files and
 its place in the viewer, which draws, changes and adds cars and road (ADR 0024). Step 5,
-everyday pressure, has its library (ADR 0026).
+everyday pressure, has its library and its scene files (ADR 0026).
 The order is not authorization: each milestone or numerical fix still needs its own
 scope report. Milestones are planned by the project lead without per-milestone owner
 approval. These still escalate to the owner, unchanged: spending or paid compute,

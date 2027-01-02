@@ -58,7 +58,8 @@ repeats what stands before its `end`.
 
 ## What can be made
 
-Which ones there are depends on the science of the scene.
+Which ones there are depends on the science of the scene. Nothing can be made for water in tanks
+and pipes yet.
 
 | Science | Object | Values it needs | Values that can be left out |
 |---|---|---|---|

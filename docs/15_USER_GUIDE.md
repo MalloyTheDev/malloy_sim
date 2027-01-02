@@ -276,6 +276,31 @@ they fail after such a change.
 Cars pass through each other, and the weight and drag of a real car are published while its
 grip, its push, its power at the road and the mass its turning parts add are guesses.
 
+**Water in tanks, pipes and pumps** runs only from scene files too, and for now only in the
+terminal app. The window lists them, and cannot draw water yet. Six are ready in `scenes/`:
+
+| File | What happens |
+|---|---|
+| `water_rain_barrel.mscene` | A barrel runs out of a 12 mm hole, slower and slower. Then somebody pours in 50 liters. |
+| `water_two_tanks.mscene` | Two tanks level out through a pipe. |
+| `water_u_tube.mscene` | Water swings in a bent pipe, and friction slowly damps it. |
+| `water_tower.mscene` | A pump fills a tower for five minutes, then stops, and nothing runs back. |
+| `water_house.mscene` | A house on a town's mains. Somebody opens the garden tap while the shower runs. |
+| `water_siphon.mscene` | A siphon lifts water over the rim of a tank, below the pressure of the air. |
+
+```bash
+./out/linux/malloy_nbody_terminal scenes/water_house.mscene
+```
+
+A picture there looks from the side: each star is a tank, a junction or a lake at its height. Pipes
+are not drawn. Under it are the water in the tanks, what has left them, the energy, the work of the
+pumps and the heat of friction. A hole, a tap, a valve and a pump are all values of a pipe, which
+docs/14 lists.
+
+**This is not for designing a real water supply, a dam or a pressure vessel.** Pipes are always
+full, pressure waves are left out, and how rough a pipe is and what its bends lose are guesses
+unless you measured them.
+
 ## The templates
 
 Templates are in `scenarios/`. Each says what it shows and what to expect, and has at

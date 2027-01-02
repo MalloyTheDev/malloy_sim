@@ -53,6 +53,11 @@ inline constexpr Dimension stiffness{1, 0, 0, -2};
 inline constexpr Dimension damping{1, 0, 0, -1};     // and drag that grows with the speed
 inline constexpr Dimension square_drag{1, -1, 0, 0}; // and with its square
 inline constexpr Dimension power{1, 2, 0, -3};
+inline constexpr Dimension area{0, 2, 0, 0};
+inline constexpr Dimension volume{0, 3, 0, 0};
+inline constexpr Dimension volume_flow{0, 3, 0, -1};
+inline constexpr Dimension density{1, -3, 0, 0};
+inline constexpr Dimension viscosity{1, -1, 0, -1};
 inline constexpr Dimension gravitational_constant{-1, 3, 0, -2};
 inline constexpr Dimension coulomb_constant{1, 3, -2, -2};
 inline constexpr Dimension electric_field{1, 1, -1, -2};
@@ -137,6 +142,7 @@ std::vector<Quantity> quantities(const Rigid3DReadout& r);
 std::vector<Quantity> quantities(const Spring3DReadout& r);
 std::vector<Quantity> quantities(const Charge3DReadout& r);
 std::vector<Quantity> quantities(const CarReadout& r);
+std::vector<Quantity> quantities(const PipeReadout& r);
 
 // The impulse each of the six walls has delivered since the start.
 std::vector<Quantity> wall_impulses(const particles::ParticleWorld3D& world);

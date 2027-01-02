@@ -133,14 +133,15 @@ int test_foreign_objects()
         {
             for (const ObjectKind kind : malloy::scenario::kinds(other))
             {
-                if (type == other || (type != ScenarioType::Cars && other != ScenarioType::Cars))
+                const auto has_a_file = [](ScenarioType t)
+                { return t != ScenarioType::Cars && t != ScenarioType::Pipes; };
+                if (type == other || (has_a_file(type) && has_a_file(other)))
                 {
                     continue;
                 }
                 Scene scene = busy(type);
-                // A spring has two ends to join, and here they are there.
-                add(scene, kind == ObjectKind::Spring ? made(kind, {{"a", {2}}, {"b", {3}}})
-                                                      : made(kind, {}));
+                // A spring and a pipe have two ends to join, and here they are there.
+                add(scene, made(kind, {{"a", {2}}, {"b", {3}}, {"from", {2}}, {"to", {3}}}));
                 const std::vector<Problem> found = problems(scene);
                 MALLOY_CHECK_FALSE(found.empty());
                 MALLOY_CHECK_TRUE(found.front().id == scene.last_id);

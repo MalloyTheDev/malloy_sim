@@ -11,6 +11,7 @@
 #include <malloy/charges/charges.hpp>
 #include <malloy/nbody/nbody.hpp>
 #include <malloy/particles/particles.hpp>
+#include <malloy/pipes/pipes.hpp>
 #include <malloy/rigid/rigid.hpp>
 #include <malloy/scenario/inspect.hpp>
 #include <malloy/scenario/quantity.hpp>
@@ -24,11 +25,12 @@ namespace malloy::scene
 {
 // The state of a run: the world of the scene's science, and which object sits where
 // in it. A plain struct of concrete worlds with a hand-written step: no base class,
-// no registry and nothing that registers itself (ADR 0006, ADR 0022). One of the six
+// no registry and nothing that registers itself (ADR 0006, ADR 0022). One of the seven
 // is there for now, since a scene holds one science.
 //
 // It also adds up what rounding can have taken from the moves of each object, and marks
-// those that are too far out to be calculated well (ADR 0029). That changes nothing in
+// those that are too far out to be calculated well (ADR 0029). Water in pipes has none of
+// this: nothing in it has a place that moves. That changes nothing in
 // the worlds, and comes out the same each time a run is gone over again.
 //
 // A copy is a whole state and steps on by itself, to the same bits. So a screen or a
@@ -56,6 +58,7 @@ public:
     const springs::SpringWorld3D* springs() const { return get(springs_); }
     const charges::Charge3DWorld* charges() const { return get(charges_); }
     const cars::CarWorld* cars() const { return get(cars_); }
+    const pipes::PipeWorld* pipes() const { return get(pipes_); }
 
     // --- Who sits where ---
 
@@ -106,8 +109,24 @@ public:
     // All of them, those seen first in front. Most often there is none.
     std::vector<TooFarOut> too_far_out() const;
 
-    // What has to go for an object to go: the springs that hold it, then the object.
+    // What has to go for an object to go: the springs or pipes that hold it, then the object.
     std::vector<Change> removal(Id id) const;
+
+    // What puts the floor of a tank, or a junction, at another height. The open ends of its
+    // holes and taps go with it, since their height is not measured from it. Of a lake, or a
+    // town's mains, it is the surface. The mouths in it stay as deep as they were, and a tap on
+    // it stays where it is and gets more pressure. Hand it in as one group.
+    std::vector<Change> lifting(Id id, Real elevation) const;
+
+    // Why the next step would fail, as far as anybody can say: the object, and the words that
+    // come after its name ("gets more water than can leave it"). Nothing when it would not, or
+    // nobody can.
+    struct Stuck
+    {
+        Id id{no_id};
+        std::string text;
+    };
+    std::optional<Stuck> stuck() const;
 
     // Where everything is and how it moves, in 64 bits, and not what was lost to rounding,
     // which is no part of the state: two states that differ in one
@@ -148,12 +167,19 @@ private:
     std::vector<Problem> make_change(const SetName& change);
     std::vector<Problem> make_change(const SetSetting& change);
     std::vector<Problem> make_change(const Push& change);
+    std::vector<Problem> make_change(const Pour& change);
 
     std::vector<Problem> named(std::vector<scenario::Problem> problems, Id added = no_id) const;
     std::vector<Problem> refused(const scenario::Scenario& next, sim_core::StepStatus status,
                                  Id added = no_id) const;
     std::optional<Problem> take_ends(Id spring, scenario::Object& object) const;
     void give_back(scenario::Object& object, std::size_t index) const;
+    struct Ends // the places of what a spring or a pipe joins, or pipes::kOutside
+    {
+        std::size_t first{0};
+        std::size_t second{0};
+    };
+    Ends ends_of(std::size_t join) const;
     std::vector<Id>& list(scenario::EntityKind kind);
 
     Id science_{no_id};
@@ -166,12 +192,16 @@ private:
     std::optional<springs::SpringWorld3D> springs_;
     std::optional<charges::Charge3DWorld> charges_;
     std::optional<cars::CarWorld> cars_;
+    std::optional<pipes::PipeWorld> pipes_;
 
     std::vector<Id> bodies_; // in the order of the world's lists
-    std::vector<Id> joins_;
+    std::vector<Id> joins_; // springs or pipes
     std::vector<Id> planes_; // or the stretches of a road
 
-    scenario::Rounding rounding_; // for each of bodies_
+    // Where a picture has each vessel of a network, which its world does not know.
+    std::vector<math::Vec2> places_;
+
+    scenario::Rounding rounding_; // for each of bodies_, and empty for a network
 
     // What each body was made as. A world holds no kind, and one whose moments of inertia
     // were typed can come to have those of a ball.

@@ -6,6 +6,7 @@
 #include <initializer_list>
 #include <iterator>
 #include <span>
+#include <type_traits>
 #include <utility>
 
 #include <malloy/scenario/draft.hpp>
@@ -25,6 +26,11 @@ using scenario::Scenario;
 using scenario::ScenarioType;
 using sim_core::StepStatus;
 
+// Whether a world is the one of water in pipes, in which nothing has a place that moves.
+template <class World>
+constexpr bool is_network =
+    std::is_same_v<std::remove_cv_t<std::remove_reference_t<World>>, pipes::PipeWorld>;
+
 std::vector<Problem> refusal(Id id, std::string who, std::string reason, std::string field = {})
 {
     return {Problem{id, std::move(who), std::move(field), std::move(reason)}};
@@ -38,6 +44,7 @@ auto& bodies_of(Scenario& s, const rigid::Rigid3DWorld&) { return s.rigid_bodies
 auto& bodies_of(Scenario& s, const springs::SpringWorld3D&) { return s.spring_bodies3d; }
 auto& bodies_of(Scenario& s, const charges::Charge3DWorld&) { return s.charge_list3d; }
 auto& bodies_of(Scenario& s, const cars::CarWorld&) { return s.car_list; }
+auto& bodies_of(Scenario& s, const pipes::PipeWorld&) { return s.vessels; }
 
 // What a world calls the things it moves.
 template <class World>
@@ -50,6 +57,10 @@ const auto& bodies_in(const World& world)
     else if constexpr (requires { world.cars(); })
     {
         return world.cars();
+    }
+    else if constexpr (requires { world.vessels(); })
+    {
+        return world.vessels();
     }
     else
     {
@@ -84,6 +95,43 @@ StepStatus set_settings(cars::CarWorld& world, const Scenario& s)
     return world.set_road_settings(s.road_settings);
 }
 
+StepStatus set_settings(pipes::PipeWorld& world, const Scenario& s)
+{
+    return world.set_pipe_settings(s.pipe_settings);
+}
+
+// --- The list of what a world calls its bodies ---
+
+template <class World, class Body>
+StepStatus add_body(World& world, const Body& body)
+{
+    return world.add(body);
+}
+StepStatus add_body(pipes::PipeWorld& world, const pipes::Vessel& vessel)
+{
+    return world.add_vessel(vessel);
+}
+template <class World>
+StepStatus remove_body(World& world, std::size_t index)
+{
+    return world.remove(index);
+}
+StepStatus remove_body(pipes::PipeWorld& world, std::size_t index)
+{
+    return world.remove_vessel(index);
+}
+template <class World, class Body>
+StepStatus replace_body(World& world, std::size_t index, const Body& body)
+{
+    return world.replace(index, body);
+}
+StepStatus replace_body(pipes::PipeWorld& world, std::size_t index, const pipes::Vessel& vessel)
+{
+    return world.replace_vessel(index, vessel);
+}
+
+// --- The list of springs or pipes ---
+
 StepStatus set_network(springs::SpringWorld3D& world, const springs::SpringNetwork& network)
 {
     return world.set_network(network);
@@ -92,6 +140,25 @@ template <class World>
 StepStatus set_network(World& world, const springs::SpringNetwork&)
 {
     return world.validate(); // it has no springs, so nothing asks
+}
+
+template <class World>
+StepStatus add_join(World& world, const Scenario& next)
+{
+    return set_network(world, next.spring_network3d);
+}
+StepStatus add_join(pipes::PipeWorld& world, const Scenario& next)
+{
+    return world.add_pipe(next.pipe_list.back());
+}
+template <class World>
+StepStatus replace_join(World& world, std::size_t, const Scenario& next)
+{
+    return set_network(world, next.spring_network3d);
+}
+StepStatus replace_join(pipes::PipeWorld& world, std::size_t index, const Scenario& next)
+{
+    return world.replace_pipe(index, next.pipe_list[index]);
 }
 
 // --- Setting one field: what differs between two readings of an object ---
@@ -176,6 +243,24 @@ void take(cars::Car& c, const cars::Car& before, const cars::Car& after)
                  &Car::power, &Car::speed_limit, &Car::grip, &Car::throttle, &Car::brake);
 }
 
+void take(pipes::Vessel& v, const pipes::Vessel& before, const pipes::Vessel& after)
+{
+    using pipes::Vessel;
+    take_changed(v, before, after, &Vessel::elevation, &Vessel::area, &Vessel::height,
+                 &Vessel::level, &Vessel::inflow);
+}
+void take(pipes::Pipe& p, const pipes::Pipe& before, const pipes::Pipe& after)
+{
+    using pipes::End;
+    using pipes::Pipe;
+    take_changed(p.from, before.from, after.from, &End::vessel, &End::height);
+    take_changed(p.to, before.to, after.to, &End::vessel, &End::height);
+    take_changed(p, before, after, &Pipe::length, &Pipe::diameter, &Pipe::roughness,
+                 &Pipe::wall_friction, &Pipe::loss, &Pipe::opening, &Pipe::jet_diameter,
+                 &Pipe::one_way, &Pipe::pump_head, &Pipe::pump_flow, &Pipe::pump_exponent,
+                 &Pipe::pump_speed, &Pipe::pump_efficiency, &Pipe::pump_best_flow, &Pipe::flow);
+}
+
 // The network with one spring put in another's place.
 springs::SpringNetwork with_spring(const springs::SpringNetwork& network, std::size_t index,
                                    const springs::Spring& spring)
@@ -214,6 +299,16 @@ bool push(cars::CarWorld& world, std::size_t index, const Push& p)
     return !p.at && world.apply_impulse(index, p.impulse.x);
 }
 
+bool push(pipes::PipeWorld&, std::size_t, const Push&)
+{
+    return false; // Worlds has turned it away
+}
+
+std::size_t extra_bytes(const pipes::PipeWorld& world)
+{
+    return 2 * (world.pipes().size() * (sizeof(pipes::Pipe) + sizeof(pipes::PipeTally)) +
+                world.vessels().size() * (sizeof(pipes::VesselTally) + sizeof(Real)));
+}
 std::size_t extra_bytes(const cars::CarWorld& world)
 {
     return 2 * world.tallies().size() * sizeof(cars::CarTally) +
@@ -247,7 +342,8 @@ auto Worlds::with(F&& f)
            : rigid_     ? f(*rigid_)
            : springs_   ? f(*springs_)
            : cars_      ? f(*cars_)
-                        : f(*charges_); // make() has built one of the six
+           : pipes_     ? f(*pipes_)
+                        : f(*charges_); // make() has built one of the seven
 }
 
 template <class F>
@@ -301,6 +397,10 @@ std::optional<Worlds> Worlds::make(const Scene& scene)
     case ScenarioType::Cars:
         out.cars_ = scenario::make_car_world(*s);
         break;
+    case ScenarioType::Pipes:
+        out.pipes_ = scenario::make_pipe_world(*s);
+        out.places_ = s->vessel_places;
+        return out;
     case ScenarioType::NBody:
     case ScenarioType::Particles:
     case ScenarioType::Rigid:
@@ -308,14 +408,19 @@ std::optional<Worlds> Worlds::make(const Scene& scene)
     case ScenarioType::Charges:
         return std::nullopt; // to_draft() has refused it
     }
-    out.rounding_ = out.with([](const auto& world) { return scenario::Rounding(world); });
+    out.with([&]([[maybe_unused]] const auto& world) {
+        if constexpr (!is_network<decltype(world)>)
+        {
+            out.rounding_ = scenario::Rounding(world);
+        }
+    });
     return out;
 }
 
 sim_core::StepResult Worlds::step()
 {
     const sim_core::StepResult result = with([](auto& world) { return world.step(); });
-    with([&](const auto& world) {
+    with([&]([[maybe_unused]] const auto& world) {
         if constexpr (requires { world.missed_pairs(); })
         {
             // The world names the pair by its places in the list, which hold for this
@@ -329,9 +434,12 @@ sim_core::StepResult Worlds::step()
                 first_missed_ = std::pair{at_place(missed.first_a), at_place(missed.first_b)};
             }
         }
-        if (result.ok())
+        if constexpr (!is_network<decltype(world)>)
         {
-            rounding_.add_step(world);
+            if (result.ok())
+            {
+                rounding_.add_step(world);
+            }
         }
     });
     return result;
@@ -382,7 +490,9 @@ Id Worlds::at(const Entity& entity) const
 
 Scenario Worlds::moment() const
 {
-    return with([&](const auto& world) { return scenario::moment(started_, world); });
+    Scenario now = with([&](const auto& world) { return scenario::moment(started_, world); });
+    now.vessel_places = places_;
+    return now;
 }
 
 std::optional<Object> Worlds::object(Id id) const
@@ -398,9 +508,20 @@ std::optional<Object> Worlds::object(Id id) const
         {
         case EntityKind::Body:
             bodies_of(alone, world).push_back(bodies_in(world)[where->index]);
+            if (pipes_)
+            {
+                alone.vessel_places.push_back(places_[where->index]);
+            }
             break;
         case EntityKind::Spring:
-            alone.spring_network3d.add(springs_->network().springs()[where->index]);
+            if (pipes_)
+            {
+                alone.pipe_list.push_back(pipes_->pipes()[where->index]);
+            }
+            else
+            {
+                alone.spring_network3d.add(springs_->network().springs()[where->index]);
+            }
             break;
         case EntityKind::Plane:
             if (cars_)
@@ -424,12 +545,13 @@ std::optional<Object> Worlds::object(Id id) const
 // Ids, and a body is of the kind it was made as.
 void Worlds::give_back(Object& object, std::size_t index) const
 {
-    if (object.kind == scenario::ObjectKind::Spring)
+    if (scenario::entity_kind(object.kind) == EntityKind::Spring)
     {
-        for (const char* const end : {"a", "b"})
+        for (const char* const end : scenario::end_names(object.kind))
         {
             Real& value = scenario::values_of(object, end)[0];
-            value = static_cast<Real>(bodies_[static_cast<std::size_t>(value)]);
+            value = static_cast<Real>(
+                value < Real{0} ? no_id : bodies_[static_cast<std::size_t>(value)]);
         }
     }
     if (object.kind == scenario::ObjectKind::Sphere3 &&
@@ -485,16 +607,20 @@ std::vector<scenario::Quantity> Worlds::inspect(Id id, const Names& names) const
     if (where->kind == EntityKind::Spring)
     {
         // The row names the ends by their places in the list.
-        const springs::Spring& spring = springs_->network().springs()[where->index];
+        const Ends ends = ends_of(where->index);
+        const auto end_label = [&](std::size_t place) {
+            return place == pipes::kOutside ? std::string{"the open air"}
+                                            : label(bodies_[place], names);
+        };
         for (scenario::Quantity& row : rows)
         {
             if (row.label == "Endpoints")
             {
-                row.text = label(bodies_[spring.a], names) + ", " + label(bodies_[spring.b], names);
+                row.text = end_label(ends.first) + ", " + end_label(ends.second);
             }
         }
     }
-    if (where->kind == EntityKind::Body)
+    if (where->kind == EntityKind::Body && !pipes_)
     {
         rows.push_back(scenario::scalar(
             "Lost to rounding", scenario::dimension::length, rounding_.lost(where->index),
@@ -561,12 +687,12 @@ std::vector<Change> Worlds::removal(Id id) const
     {
         return out;
     }
-    if (springs_ && where->kind == EntityKind::Body)
+    if (where->kind == EntityKind::Body)
     {
-        const std::vector<springs::Spring>& all = springs_->network().springs();
-        for (std::size_t i = 0; i < all.size(); ++i)
+        for (std::size_t i = 0; i < joins_.size(); ++i)
         {
-            if (all[i].a == where->index || all[i].b == where->index)
+            const Ends ends = ends_of(i);
+            if (ends.first == where->index || ends.second == where->index)
             {
                 out.emplace_back(Remove{joins_[i]});
             }
@@ -574,6 +700,56 @@ std::vector<Change> Worlds::removal(Id id) const
     }
     out.emplace_back(Remove{id});
     return out;
+}
+
+Worlds::Ends Worlds::ends_of(std::size_t join) const
+{
+    if (pipes_)
+    {
+        const pipes::Pipe& pipe = pipes_->pipes()[join];
+        return {pipe.from.vessel, pipe.to.vessel};
+    }
+    const springs::Spring& spring = springs_->network().springs()[join];
+    return {spring.a, spring.b};
+}
+
+std::vector<Change> Worlds::lifting(Id id, Real elevation) const
+{
+    std::vector<Change> out;
+    const std::optional<Entity> where = seat(id);
+    if (!pipes_ || !where || where->kind != EntityKind::Body)
+    {
+        return out;
+    }
+    out.emplace_back(Set{id, "elevation", {elevation}});
+    const pipes::Vessel& vessel = pipes_->vessels()[where->index];
+    const bool lake = vessel.kind == pipes::VesselKind::Lake;
+    const Real rise = elevation - vessel.elevation;
+    for (std::size_t i = 0; i < joins_.size(); ++i)
+    {
+        // Of a lake the mouth that is in it, and of the others an end that is in the air.
+        const pipes::Pipe& pipe = pipes_->pipes()[i];
+        const bool starts_here = pipe.from.vessel == where->index;
+        if (!starts_here && pipe.to.vessel != where->index)
+        {
+            continue;
+        }
+        const pipes::End& moved = starts_here == lake ? pipe.from : pipe.to;
+        if (lake || moved.vessel == pipes::kOutside)
+        {
+            out.emplace_back(Set{joins_[i], starts_here == lake ? "from_height" : "to_height",
+                                 {moved.height + rise}});
+        }
+    }
+    return out;
+}
+
+std::optional<Worlds::Stuck> Worlds::stuck() const
+{
+    const std::optional<std::size_t> junction =
+        pipes_ ? pipes_->trapped_junction() : std::nullopt;
+    return junction ? std::optional{Stuck{bodies_[*junction], "gets more water than can leave it"}}
+                    : std::nullopt;
 }
 
 std::uint64_t Worlds::print() const
@@ -597,7 +773,11 @@ std::uint64_t Worlds::print() const
     with([&](const auto& world) {
         for (const auto& body : bodies_in(world))
         {
-            if constexpr (requires { body.position.x; })
+            if constexpr (requires { body.level; })
+            {
+                add_all({body.level});
+            }
+            else if constexpr (requires { body.position.x; })
             {
                 add_all({body.position.x, body.position.y, body.position.z, body.velocity.x,
                          body.velocity.y, body.velocity.z});
@@ -613,6 +793,13 @@ std::uint64_t Worlds::print() const
                          body.angular_velocity.z});
             }
         }
+        if constexpr (is_network<decltype(world)>)
+        {
+            for (const pipes::Pipe& pipe : world.pipes())
+            {
+                add_all({pipe.flow});
+            }
+        }
     });
     return hash;
 }
@@ -620,7 +807,8 @@ std::uint64_t Worlds::print() const
 std::size_t Worlds::bytes() const
 {
     const std::size_t ids = (bodies_.size() + joins_.size() + planes_.size()) * sizeof(Id) +
-                            kinds_.size() * sizeof(kinds_.front()) + rounding_.bytes();
+                            kinds_.size() * sizeof(kinds_.front()) +
+                            places_.size() * sizeof(math::Vec2) + rounding_.bytes();
     return sizeof(Worlds) + ids + with([](const auto& world) {
                // A world keeps the bodies of the step before as well, to go back to.
                const auto& bodies = bodies_in(world);
@@ -669,23 +857,30 @@ std::vector<Problem> Worlds::refused(const Scenario& next, StepStatus status, Id
 // Turns the Ids at the ends of a spring into places in the list.
 std::optional<Problem> Worlds::take_ends(Id spring, Object& object) const
 {
-    if (object.kind != scenario::ObjectKind::Spring)
+    if (scenario::entity_kind(object.kind) != EntityKind::Spring)
     {
         return std::nullopt;
     }
+    const bool is_pipe = object.kind == scenario::ObjectKind::Pipe;
+    const auto ends = scenario::end_names(object.kind);
     const auto refuse = [&](const char* end, std::string reason) {
         return Problem{spring, scene::label({spring, {}, object}), end, std::move(reason)};
     };
-    const std::span<const Real> a = scenario::values_of(std::as_const(object), "a");
-    const std::span<const Real> b = scenario::values_of(std::as_const(object), "b");
+    const std::span<const Real> a = scenario::values_of(std::as_const(object), ends[0]);
+    const std::span<const Real> b = scenario::values_of(std::as_const(object), ends[1]);
     if (!a.empty() && !b.empty() && a[0] == b[0])
     {
-        return refuse("b", "joins an object to itself");
+        return refuse(ends[1], joined_to_itself(a[0]));
     }
-    for (const char* const end : {"a", "b"})
+    for (const char* const end : ends)
     {
         for (Real& value : scenario::values_of(object, end))
         {
+            if (is_pipe && value == Real{no_id})
+            {
+                value = Real{-1}; // the open air
+                continue;
+            }
             const auto joined = std::find_if(bodies_.begin(), bodies_.end(), [&](Id id) {
                 return static_cast<Real>(id) == value;
             });
@@ -734,7 +929,14 @@ std::vector<Problem> Worlds::make_change(const Add& change)
                 bodies_of(next, world).push_back(bodies_of(read, world).front());
                 break;
             case EntityKind::Spring:
-                next.spring_network3d.add(read.spring_network3d.springs().front());
+                if (pipes_)
+                {
+                    next.pipe_list.push_back(read.pipe_list.front());
+                }
+                else
+                {
+                    next.spring_network3d.add(read.spring_network3d.springs().front());
+                }
                 break;
             case EntityKind::Plane:
                 if (cars_)
@@ -752,8 +954,8 @@ std::vector<Problem> Worlds::make_change(const Add& change)
                 return refusal(no_id, {}, std::move(over));
             }
             const StepStatus status =
-                kind == EntityKind::Body     ? world.add(bodies_of(next, world).back())
-                : kind == EntityKind::Spring ? set_network(world, next.spring_network3d)
+                kind == EntityKind::Body     ? add_body(world, bodies_of(next, world).back())
+                : kind == EntityKind::Spring ? add_join(world, next)
                                              : set_settings(world, next);
             return refused(next, status, thing.id);
         });
@@ -768,7 +970,16 @@ std::vector<Problem> Worlds::make_change(const Add& change)
         if (kind == EntityKind::Body)
         {
             kinds_.push_back(object.kind);
-            with([&](const auto& world) { rounding_.placed(world, bodies_.size() - 1); });
+            if (pipes_)
+            {
+                places_.push_back(read.vessel_places.front());
+            }
+            with([&]([[maybe_unused]] const auto& world) {
+                if constexpr (!is_network<decltype(world)>)
+                {
+                    rounding_.placed(world, bodies_.size() - 1);
+                }
+            });
         }
     }
     return found;
@@ -783,18 +994,25 @@ std::vector<Problem> Worlds::make_change(const Remove& change)
     }
     if (removal(change.id).size() > 1)
     {
-        return refusal(change.id, label(change.id), "is still held by a spring");
+        return refusal(change.id, label(change.id), pipes_ ? "is still held by a pipe" : "is still held by a spring");
     }
     const std::vector<Problem> found = with([&](auto& world) -> std::vector<Problem> {
         if (where->kind == EntityKind::Body)
         {
-            return refused(moment(), world.remove(where->index));
+            return refused(moment(), remove_body(world, where->index));
         }
         Scenario next = moment();
         if (where->kind == EntityKind::Spring)
         {
-            next.spring_network3d.remove(where->index);
-            return refused(next, set_network(world, next.spring_network3d));
+            if constexpr (is_network<decltype(world)>)
+            {
+                return refused(next, world.remove_pipe(where->index));
+            }
+            else
+            {
+                next.spring_network3d.remove(where->index);
+                return refused(next, set_network(world, next.spring_network3d));
+            }
         }
         const auto take_out = [&](auto& ground)
         { ground.erase(ground.begin() + static_cast<std::ptrdiff_t>(where->index)); };
@@ -815,7 +1033,14 @@ std::vector<Problem> Worlds::make_change(const Remove& change)
         if (where->kind == EntityKind::Body)
         {
             kinds_.erase(kinds_.begin() + static_cast<std::ptrdiff_t>(where->index));
-            rounding_.removed(where->index);
+            if (pipes_)
+            {
+                places_.erase(places_.begin() + static_cast<std::ptrdiff_t>(where->index));
+            }
+            else
+            {
+                rounding_.removed(where->index);
+            }
         }
     }
     return found;
@@ -899,6 +1124,12 @@ std::vector<Problem> Worlds::make_change(const Set& change)
             break;
         case EntityKind::Spring:
         {
+            if (pipes_)
+            {
+                take(next.pipe_list[where->index], old_reading.pipe_list.front(),
+                     new_reading.pipe_list.front());
+                break;
+            }
             springs::Spring spring = next.spring_network3d.springs()[where->index];
             take(spring, old_reading.spring_network3d.springs().front(),
                  new_reading.spring_network3d.springs().front());
@@ -927,12 +1158,19 @@ std::vector<Problem> Worlds::make_change(const Set& change)
         }
         const StepStatus status =
             where->kind == EntityKind::Body
-                ? world.replace(where->index, bodies_of(next, world)[where->index])
-            : where->kind == EntityKind::Spring ? set_network(world, next.spring_network3d)
+                ? replace_body(world, where->index, bodies_of(next, world)[where->index])
+            : where->kind == EntityKind::Spring ? replace_join(world, where->index, next)
                                                 : set_settings(world, next);
         if (status == StepStatus::Ok && where->kind == EntityKind::Body)
         {
-            if (change.field == "px" || change.field == "position")
+            if constexpr (is_network<decltype(world)>)
+            {
+                if (change.field == "px")
+                {
+                    places_[where->index] = new_reading.vessel_places.front();
+                }
+            }
+            else if (change.field == "px" || change.field == "position")
             {
                 rounding_.placed(world, where->index);
             }
@@ -1009,6 +1247,11 @@ std::vector<Problem> Worlds::make_change(const Push& change)
     {
         return refusal(change.id, label(change.id), where ? "cannot be pushed" : "is not there");
     }
+    if (pipes_)
+    {
+        return refusal(change.id, label(change.id),
+                       "cannot be pushed. Water can be poured into a tank");
+    }
     if (change.at && !rigid_)
     {
         return refusal(change.id, label(change.id),
@@ -1025,6 +1268,27 @@ std::vector<Problem> Worlds::make_change(const Push& change)
                        "cannot take that push: its speed would not be a usable number");
     }
     rounding_.pushed(where->index, tick_count());
+    return {};
+}
+
+std::vector<Problem> Worlds::make_change(const Pour& change)
+{
+    const std::optional<Entity> where = seat(change.id);
+    if (!where)
+    {
+        return refusal(change.id, label(change.id), "is not there");
+    }
+    if (!pipes_ || where->kind != EntityKind::Body ||
+        pipes_->vessels()[where->index].kind != pipes::VesselKind::Tank)
+    {
+        return refusal(change.id, label(change.id), "is not a tank, so nothing is poured into it");
+    }
+    if (pipes_->pour(where->index, change.volume) != StepStatus::Ok)
+    {
+        return refusal(change.id, label(change.id),
+                       change.volume < Real{0} ? "does not hold that much water"
+                                               : "cannot take that much water");
+    }
     return {};
 }
 } // namespace malloy::scene

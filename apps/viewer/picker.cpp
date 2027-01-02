@@ -121,6 +121,10 @@ std::string Picker::refusal() const
     {
         return "2D: run with malloy_nbody_terminal";
     }
+    if (!has_picture(info->type))
+    {
+        return "No picture yet: run with malloy_nbody_terminal";
+    }
     return {};
 }
 

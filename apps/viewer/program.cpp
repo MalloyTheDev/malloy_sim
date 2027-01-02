@@ -231,6 +231,7 @@ int run_headless(const Options& options, const Scenario& scenario)
     case ScenarioType::Springs:
     case ScenarioType::Charges:
     case ScenarioType::Cars: // in a scene file only, which the terminal app runs
+    case ScenarioType::Pipes:
         break;
     }
     return 1;

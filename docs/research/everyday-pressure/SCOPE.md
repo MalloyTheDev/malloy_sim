@@ -4,8 +4,8 @@ Written 2027-01-01 and 02 against `main` at `42d6fc4`, as ADR 0013, section 4, a
 code. The owner approved it on 2027-01-02, with ADR 0026.
 
 **Where it stands.** The library of section 5 is in, with its tests and its place in the
-package. Its place in a scene, its scene files (sections 11 and 12) and its screens (sections 6
-and 7) are not built, so the science is not finished by `CLAUDE.md` rule 16.
+package. So are its place in a scene and six scene files (sections 11 and 12), which the terminal
+app runs. Its screens (sections 6 and 7) are not built.
 
 **Since it was written** cars are in a scene (ADR 0024), so a science without a `.scn` type has
 a worked example to follow. Scripts can fill a scene (ADR 0025), and the lab shows what theory
@@ -206,7 +206,7 @@ two took 300 and 490. At dt 1/60 none of 510,000 passed 20 ms (**run**).
 
 ## 6. World view
 
-None of this is built.
+None of this is drawn. Most of the numbers and words below are in the inspector's rows (`inspect()`).
 
 | Thing | Looks like | Beside it | Live |
 |---|---|---|---|
@@ -375,22 +375,22 @@ without a leak or a moving demand (section 8). The data is at least fifty times 
 
 ## 11. In a scene file
 
-Not built. It is written for ADR 0022 and `docs/14_SCENE_FILE.md`: a place in the scene file and no
-`.scn` type, and the templates are scene files. `units SI`. The form may still change when it is
-built.
+Built, as ADR 0022 and `docs/14_SCENE_FILE.md` have it: a place in the scene file and no `.scn` type,
+and the templates are scene files, `scenes/water_*.mscene`. docs/14 is what holds. This is its form:
 
 ```text
-# liquid: density, viscosity, vapor pressure
 science 9 pipes "Water"
 setting 9 dt 0.1
 setting 9 gravity 9.80665
 setting 9 steps 36000
-setting 9 liquid 998.2071 0.0010016 2339
+setting 9 density 998.2071
+setting 9 viscosity 0.0010016
+setting 9 vapor_pressure 2339
 setting 9 air_pressure 101325
 
-object 1 in 9 tank "Rain barrel" <area> <height> <level> <elevation> <inflow>
-object 2 in 9 junction "Meter"   <elevation> <inflow>
-object 3 in 9 lake "Mains"       <elevation>
+object 1 in 9 tank "Rain barrel" <area> <height> <level> <elevation> <inflow> <x> <y>
+object 2 in 9 junction "Meter"   <elevation> <inflow> <x> <y>
+object 3 in 9 lake "Mains"       <elevation> <x> <y>
 object 4 in 9 pipe "Tap" <length> <diameter> <from> <from_height> <to> <to_height> <roughness> ...
 change 8800 1 set 4 opening 0.4
 check 8779 1 water_depth 0.22501 tol 5e-6
@@ -402,8 +402,10 @@ change 9000 1 pour 1 0.01
 - An end is an Id, as for a spring. **0 is the open air.** No object ever has the number 0.
 - `pour` is a seventh kind of change, beside `push`.
 - Removing a tank takes its pipes with it in one group, pipes first.
-- A tank has a height but no place on the ground: x and y are for the drawing. The library needs
-  only heights.
+- A tank has a height but no place on the ground: x and y are for the drawing, and the scene keeps
+  them beside the world. The library needs only heights.
+- The liquid is three settings, each with a name of its own, as every setting of a scene has one
+  name and one kind of number. The approved report had them on one line.
 - A pipe that goes over a wall gets a junction at its top. Otherwise nothing would notice that the
   water tears there.
 
@@ -425,7 +427,8 @@ it (**run**).
 
 ## 12. What the scene has to give
 
-Not built. In the order of need. A scene holds one science at a time, and cars are the sixth kind.
+In the order of need. **Numbers 1 to 4, 6 and 7 are in,** but for a pump that is dropped into a pipe. A
+scene holds one science at a time, and this is the seventh kind.
 
 1. **Object kinds and settings for this science.** Cars have shown the way, without a `.scn` type.
 2. **Ends that may be 0**, the open air, and a pipe with about twenty values.
@@ -442,7 +445,7 @@ Not built. In the order of need. A scene holds one science at a time, and cars a
    numbers are saved.
 10. **The trust label and the credits** of a science (ADR 0021).
 
-Numbers 1 to 4 and 6 are needed for the first version. The rest can follow.
+The others, and scripts that make pipes, can follow.
 
 ## 13. What later steps can share
 
@@ -503,7 +506,7 @@ held vessel that is not removed, and no promise of the same run on two computers
 ## 16. Building it, and what is open
 
 1. The library, its tests and the package. **In.**
-2. Its place in the scene and the scene file, with the six templates.
+2. Its place in the scene and the scene file, with the six templates. **In.**
 3. The world view and the lab view.
 
 Each part is reviewed by somebody who did not write it, before it is pushed. Done means: the

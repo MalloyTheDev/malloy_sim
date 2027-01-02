@@ -464,12 +464,13 @@ int run_file(const char* path, const malloy::scenario::Scenario& s)
         return run_particles3d(path, run::make_particle3d_world(s), s.steps,
                                s.output_every);
     case ScenarioType::Cars:
+    case ScenarioType::Pipes:
         break; // no scenario file has them: they come in a scene
     }
     return 1;
 }
 
-// The world of a scene, whichever of the six it is, handed to `f`.
+// The world of a scene, whichever of the seven it is, handed to `f`.
 template <typename F>
 auto with_world(const malloy::scene::Worlds& worlds, const F& f)
 {
@@ -478,13 +479,25 @@ auto with_world(const malloy::scene::Worlds& worlds, const F& f)
            : worlds.rigid() != nullptr     ? f(*worlds.rigid())
            : worlds.springs() != nullptr   ? f(*worlds.springs())
            : worlds.cars() != nullptr      ? f(*worlds.cars())
+           : worlds.pipes() != nullptr     ? f(*worlds.pipes())
                                            : f(*worlds.charges());
 }
 
 std::vector<Vec2> scene_points(const malloy::scene::Worlds& worlds)
 {
-    return with_world(worlds, [](const auto& world) {
-        if constexpr (requires { world.particles(); })
+    return with_world(worlds, [&]([[maybe_unused]] const auto& world) {
+        if constexpr (requires { world.vessels(); })
+        {
+            // From the side: where the picture has each, and as high as its water stands.
+            const malloy::scenario::Scenario now = worlds.moment();
+            std::vector<Vec2> points;
+            for (std::size_t i = 0; i < now.vessels.size(); ++i)
+            {
+                points.push_back(Vec2{now.vessel_places[i].x, now.vessels[i].surface()});
+            }
+            return points;
+        }
+        else if constexpr (requires { world.particles(); })
         {
             return projected(world.particles());
         }
@@ -557,7 +570,29 @@ public:
                malloy::scenario::max_run_work;
     }
 
+    // Nobody can tell beforehand how hard a step of a network of pipes will be, so what each step
+    // has cost is added up as the run goes.
+    void count(const malloy::scene::Timeline& run)
+    {
+        const auto* const world = run.worlds().pipes();
+        counted_ += world == nullptr ? 0.0 : static_cast<double>(world->last_work());
+    }
+    // What looks at it from here will cost. Each solves the next step, which can be far harder than
+    // the last one was, and one for a thing that is not there solves it twice. So a copy takes it.
+    void count_looks(const malloy::scene::Timeline& run, std::size_t looks)
+    {
+        if (run.worlds().pipes() != nullptr && looks > 0)
+        {
+            malloy::scene::Worlds next = run.worlds();
+            next.step();
+            counted_ += static_cast<double>(next.pipes()->last_work()) *
+                        (2.0 * static_cast<double>(looks) + 1.0);
+        }
+    }
+    bool used_up() const { return counted_ > malloy::scenario::max_run_work; }
+
 private:
+    double counted_{0.0};
     double spent_{0.0};
     double each_{0.0};
     std::uint64_t since_{0};
@@ -664,8 +699,16 @@ int run_scene(const char* path)
                       << (refusal == nullptr ? std::string{} : " (" + describe(*refusal) + ')')
                       << '\n';
         }
-        if (changed &&
-            !budget.fits(run, steps, reports_left(run.tick()) + checks.size() - checked))
+        budget.count(run);
+        std::size_t due = checked; // they are in the order of their steps
+        while (due < checks.size() && checks[due].tick == run.tick())
+        {
+            ++due;
+        }
+        budget.count_looks(run, due - checked);
+        if (budget.used_up() ||
+            (changed &&
+             !budget.fits(run, steps, reports_left(run.tick()) + checks.size() - checked)))
         {
             std::cerr << path << ": from step " << run.tick()
                       << " on, the run asks for more work than a file may (fewer steps or "
@@ -687,7 +730,12 @@ int run_scene(const char* path)
         }
         if (!run.step().ok())
         {
-            std::cerr << path << ": step " << run.tick() + 1 << " failed\n";
+            std::cerr << path << ": step " << run.tick() + 1 << " failed";
+            if (const auto stuck = run.worlds().stuck())
+            {
+                std::cerr << ": " << run.label(stuck->id) << ' ' << stuck->text;
+            }
+            std::cerr << '\n';
             stopped = true;
             break;
         }

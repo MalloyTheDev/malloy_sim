@@ -417,6 +417,31 @@ void driven(const Moment& from, const Moment& to, std::vector<Answer>& out)
                    label, dimension::energy, number(to.readouts, label),
                    number(from.readouts, label), Real{0}, false, size});
 }
+
+void plumbed(const Moment& from, const Moment& to, std::vector<Answer>& out)
+{
+    if (from.worlds.pipes()->vessels().empty())
+    {
+        return;
+    }
+    const auto balance = [&](const char* label, const scenario::Dimension& of, const char* reason,
+                             std::initializer_list<const char*> parts) {
+        Real size = 0;
+        for (const char* const part : parts)
+        {
+            size += std::abs(number(to.readouts, part));
+        }
+        out.push_back({label, reason, label, of, number(to.readouts, label),
+                       number(from.readouts, label), Real{0}, false, size});
+    };
+    balance("Water balance", dimension::volume,
+            "The water that is there and that left, less the water that came.",
+            {"Water in tanks", "Water from outside", "Water that left"});
+    balance("Energy balance", dimension::energy,
+            "What the water has, and what became heat or left with it, less the work of the pumps.",
+            {"Kinetic energy", "Potential energy", "Pump work", "Energy brought", "Friction heat",
+             "Stopped water", "Lost by the step"});
+}
 } // namespace
 
 std::vector<Answer> known_answers(const Moment& from, const Moment& to)
@@ -451,6 +476,10 @@ std::vector<Answer> known_answers(const Moment& from, const Moment& to)
     else if (now.cars() != nullptr)
     {
         driven(from, to, out);
+    }
+    else if (now.pipes() != nullptr)
+    {
+        plumbed(from, to, out);
     }
     std::erase_if(out, [](const Answer& a) {
         return !std::isfinite(a.measured) || !std::isfinite(a.known) || !std::isfinite(a.chance);

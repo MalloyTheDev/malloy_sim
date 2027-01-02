@@ -34,7 +34,8 @@ int test_a_record_is_the_run()
     {
         Timeline run = changed_run(type);
         MALLOY_CHECK_EQ(run.tick(), std::uint64_t{120});
-        MALLOY_CHECK_EQ(run.changes().size(), std::size_t{7});
+        // The pipe of the lake that is taken out goes with it.
+        MALLOY_CHECK_EQ(run.changes().size(), std::size_t{type == ScenarioType::Pipes ? 8U : 7U});
         const std::vector<Bits> states = all_of(run.record(), 120);
         MALLOY_CHECK_EQ(states.size(), std::size_t{121});
         MALLOY_CHECK_TRUE(states[120] == bits(run.worlds()));

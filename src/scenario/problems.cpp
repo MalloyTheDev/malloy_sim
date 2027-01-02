@@ -6,6 +6,8 @@
 #include <cstddef>
 #include <numeric>
 #include <optional>
+#include <string>
+#include <tuple>
 #include <utility>
 
 #include <malloy/collide/collide.hpp>
@@ -243,6 +245,155 @@ void explain(Findings& found, const cars::Car& c)
         found.add("velocity", "at this speed the kinetic energy or the road load is too large for "
                               "a number to hold");
     }
+}
+
+void explain(Findings& found, const pipes::Vessel& v)
+{
+    using pipes::Vessel;
+    using pipes::VesselKind;
+    const Vessel ok = v.kind == VesselKind::Tank ? Vessel{v.kind, 0.0, 1.0, 1.0} : Vessel{v.kind};
+    bool bad = false;
+    const auto ask = [&](Real Vessel::*member, const char* field, const char* reason)
+    { bad |= found.refuse(with(ok, member, v.*member), field, reason); };
+    if (v.kind == VesselKind::Tank)
+    {
+        ask(&Vessel::area, "area", "ground area must be above 0");
+        ask(&Vessel::height, "height", "height of the rim must be above 0");
+        ask(&Vessel::level, "level", "water depth must be 0 or more");
+    }
+    ask(&Vessel::elevation, "elevation", "height is too far out");
+    ask(&Vessel::inflow, "inflow", "what comes from outside must be a finite number");
+    if (!bad)
+    {
+        found.add("elevation", "its height and its ground area are too large together for a number "
+                               "to hold its energy");
+    }
+}
+
+// What is wrong with a pipe by itself. True when anything is.
+bool explain_pipe(Findings& found, const pipes::Pipe& p)
+{
+    using pipes::Pipe;
+    if (p.is_valid())
+    {
+        return false;
+    }
+    const Pipe ok = valid<Pipe>();
+    bool bad = false;
+    const auto ask = [&](const Pipe& probe, const char* field, const char* reason)
+    { bad |= found.refuse(probe, field, reason); };
+    ask(with(ok, &Pipe::length, p.length), "length", "length must be above 0");
+    ask(with(ok, &Pipe::diameter, p.diameter), "diameter",
+        p.diameter > Real{0} ? "inside width is out of the range a number can hold"
+                             : "inside width must be above 0");
+    ask(with(ok, &Pipe::from, {pipes::kOutside, p.from.height}), "from_height",
+        "the height where it starts must be a finite number");
+    ask(with(ok, &Pipe::to, {pipes::kOutside, p.to.height}), "to_height",
+        "the height where it ends must be a finite number");
+    ask(with(ok, &Pipe::wall_friction, p.wall_friction), "wall_friction",
+        "wall friction must be 0 or more");
+    ask(with(ok, &Pipe::loss, p.loss), "loss", "the loss at bends must be 0 or more");
+    ask(with(ok, &Pipe::opening, p.opening), "opening",
+        p.opening > Real{0} && p.opening < Real{1}
+            ? "an opening this small is the same as shut: make it 0"
+            : "open share must be from 0 to 1");
+    ask(with(ok, &Pipe::pump_speed, p.pump_speed), "pump_speed", "pump speed must be 0 or more");
+    ask(with(ok, &Pipe::pump_exponent, p.pump_exponent), "pump_exponent",
+        "the bend of the pump's curve must be from 1 to 20");
+    ask(with(ok, &Pipe::pump_efficiency, p.pump_efficiency), "pump_efficiency",
+        "efficiency must be above 0 and at most 1");
+    if (bad)
+    {
+        return true;
+    }
+    // What has to fit something else of the pipe.
+    Pipe wide = with(ok, &Pipe::diameter, p.diameter);
+    ask(with(wide, &Pipe::roughness, p.roughness), "roughness",
+        "roughness must be from 0 to a twentieth of the inside width");
+    ask(with(wide, &Pipe::jet_diameter, p.jet_diameter), "jet_diameter",
+        "the jet must be from 0 to as wide as the pipe");
+    Pipe pump = with(ok, &Pipe::pump_speed, p.pump_speed);
+    pump.pump_flow = Real{1};
+    ask(with(pump, &Pipe::pump_head, p.pump_head), "pump_head", "most lift must be 0 or more");
+    if (!bad)
+    {
+        pump.pump_head = p.pump_head;
+        ask(with(pump, &Pipe::pump_flow, p.pump_flow), "pump_flow",
+            p.pump_head > Real{0} ? "a pump needs a most flow above 0"
+                                  : "most flow must be 0 or more");
+    }
+    if (!bad)
+    {
+        pump.pump_flow = p.pump_flow;
+        ask(with(pump, &Pipe::pump_best_flow, p.pump_best_flow), "pump_best_flow",
+            "the best flow must be 0, or at least half of the most flow");
+        ask(with(ok, &Pipe::flow, std::abs(p.flow)), "flow", "the flow is too large");
+    }
+    if (!bad)
+    {
+        if (p.flow < Real{0} && p.is_one_way())
+        {
+            found.add("flow", "nothing runs back through a check valve or a pump: the flow must be "
+                              "0 or more");
+        }
+        else
+        {
+            found.add("length", "it is too long or too short for its width for a number to hold");
+        }
+    }
+    return true;
+}
+
+// The pipes of a network whose vessels are in order.
+void explain_pipes(Findings& found, const Scenario& s)
+{
+    using pipes::VesselKind;
+    for (std::size_t i = 0; i < s.pipe_list.size() && !found.full(); ++i)
+    {
+        const pipes::Pipe& p = s.pipe_list[i];
+        found.about(Entity{EntityKind::Spring, i});
+        if (explain_pipe(found, p))
+        {
+            continue;
+        }
+        bool there = true;
+        for (const auto& [end, field, height] :
+             {std::tuple<const pipes::End&, const char*, const char*>{p.from, "from",
+                                                                      "from_height"},
+              std::tuple<const pipes::End&, const char*, const char*>{p.to, "to", "to_height"}})
+        {
+            if (end.vessel == pipes::kOutside)
+            {
+                continue;
+            }
+            if (end.vessel >= s.vessels.size())
+            {
+                found.add(field, "there is no vessel " + std::to_string(end.vessel));
+                there = false;
+            }
+            else if (s.vessels[end.vessel].kind == VesselKind::Junction && end.height != Real{0})
+            {
+                found.add(height, "at a junction the height of its end must be 0");
+            }
+            else if (s.vessels[end.vessel].kind == VesselKind::Tank && end.height < Real{0})
+            {
+                found.add(height, "its end is under the floor of the tank");
+            }
+        }
+        if (p.from.vessel == p.to.vessel)
+        {
+            found.add("to", p.from.vessel == pipes::kOutside
+                                ? "both ends are in the open air, and one has to be in water"
+                                : "both ends are in the same place");
+        }
+        else if (there && p.jet_diameter != Real{0} && p.to.vessel != pipes::kOutside &&
+                 s.vessels[p.to.vessel].kind == VesselKind::Junction)
+        {
+            found.add("jet_diameter", "a jet needs an end in the air, a tank or a lake, and not "
+                                      "one at a junction");
+        }
+    }
+    found.about(std::nullopt);
 }
 
 // Every body the domain refuses. `fits`, when given, is asked about each body
@@ -614,6 +765,39 @@ Real depth(const rigid::RigidBody3D& b, const collide::Plane3& plane)
 
 constexpr Real allowed_depth = 1e-6; // of a size, the contact solver's slop
 
+// A mouth above the water draws nothing, and one above the rim never will.
+void warn_of_mouths(Findings& found, const Scenario& s)
+{
+    for (std::size_t i = 0; i < s.pipe_list.size() && !found.full(); ++i)
+    {
+        const pipes::Pipe& p = s.pipe_list[i];
+        found.about(Entity{EntityKind::Spring, i});
+        const auto look = [&](const pipes::End& end, const char* field)
+        {
+            if (end.vessel == pipes::kOutside)
+            {
+                return;
+            }
+            const pipes::Vessel& vessel = s.vessels[end.vessel];
+            if (vessel.kind == pipes::VesselKind::Lake && end.height >= vessel.elevation)
+            {
+                found.add(field, "this end is not under the surface of the lake, so it draws "
+                                 "nothing there");
+            }
+            else if (vessel.kind == pipes::VesselKind::Tank && end.height >= vessel.height)
+            {
+                found.add(field, "this end is not under the rim of the tank, so it draws nothing "
+                                 "there");
+            }
+        };
+        look(p.from, "from_height");
+        if (!p.is_one_way())
+        {
+            look(p.to, "to_height"); // a pipe that only fills the tank may come over its rim
+        }
+    }
+}
+
 void warn(Findings& found, const Scenario& s, const std::vector<rigid::RigidBody3D>& bodies)
 {
     std::vector<Extent> extents;
@@ -787,6 +971,23 @@ std::vector<Problem> problems(const Scenario& s)
         explain_road(found, s.road_settings.stretches);
         break;
     }
+    case ScenarioType::Pipes:
+    {
+        using S = pipes::PipeSettings;
+        const S ok = valid<S>();
+        const S& water = s.pipe_settings;
+        found.refuse(with(ok, &S::gravity, water.gravity), "gravity", "gravity must be above 0");
+        found.refuse(with(ok, &S::density, water.density), "density", "density must be above 0");
+        found.refuse(with(ok, &S::viscosity, water.viscosity), "viscosity",
+                     "viscosity must be 0 or more");
+        found.refuse(with(ok, &S::vapor_pressure, water.vapor_pressure), "vapor_pressure",
+                     "vapor pressure must be 0 or more");
+        found.refuse(with(ok, &S::air_pressure, water.air_pressure), "air_pressure",
+                     "air pressure must be 0 or more");
+        explain_bodies(found, s.vessels);
+        explain_pipes(found, s);
+        break;
+    }
     case ScenarioType::Springs3D:
         explain_bodies(found, s.spring_bodies3d);
         break;
@@ -847,6 +1048,9 @@ std::vector<Problem> warnings(const Scenario& s)
         break;
     case ScenarioType::Rigid3D:
         warn(found, s, s.rigid_bodies3d);
+        break;
+    case ScenarioType::Pipes:
+        warn_of_mouths(found, s);
         break;
     case ScenarioType::NBody:
     case ScenarioType::Particles:

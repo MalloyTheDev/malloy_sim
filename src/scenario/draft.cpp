@@ -137,6 +137,77 @@ constexpr Field stretch_fields[] = {
      "Along the road. Each stretch begins where the one before it ends."},
     {"Grade", "grade", dimension::none, 1, 0.0, false, "Rise over run: 0.06 is a climb of 6 %."}};
 
+// Water.
+constexpr const char* end_note = "A tank, a junction or a lake, or the open air.";
+constexpr const char* end_height_note =
+    "Above the floor of a tank, and 0 at a junction. In a lake and in the air it counts from "
+    "height 0, and in a lake it has to be under the surface.";
+constexpr const char* rough_note =
+    "The height of the bumps of the wall: about 0.0000015 m for plastic and 0.000045 m for steel. "
+    "At most a twentieth of the width.";
+constexpr Field vessel_place{"Place on the ground",
+                             "px py",
+                             dimension::length,
+                             2,
+                             0.0,
+                             false,
+                             "For the picture alone. The water knows only heights."};
+constexpr Field elevation_of_floor{"Height of the floor", "elevation", dimension::length};
+constexpr Field vessel_inflow{"Filled from outside",
+                              "inflow",
+                              dimension::volume_flow,
+                              1,
+                              0.0,
+                              false,
+                              "Below 0 it is taken out, and only while there is water."};
+constexpr Field tank_fields[] = {
+    {"Ground area", "area", dimension::area, 1, 1.0, false, "Its walls are upright."},
+    {"Height of the rim", "height", dimension::length, 1, 1.0, false,
+     "Above the floor. What stands higher runs over."},
+    {"Water depth", "level", dimension::length, 1, 0.5},
+    elevation_of_floor,
+    vessel_inflow,
+    vessel_place};
+constexpr Field junction_fields[] = {
+    {"Height", "elevation", dimension::length}, vessel_inflow, vessel_place};
+constexpr Field lake_fields[] = {
+    {"Height of the surface", "elevation", dimension::length, 1, 0.0, false,
+     "It stays there. For a town's mains, about 10.2 m above the pipe for each bar."},
+    vessel_place};
+constexpr Field pipe_fields[] = {
+    {"Length", "length", dimension::length, 1, 1.0, false,
+     "How much water has to be set moving."},
+    {"Inside width", "diameter", dimension::length, 1, 0.05},
+    {"From", "from", dimension::none, 1, -1.0, true, end_note},
+    {"Height where it starts", "from_height", dimension::length, 1, 0.0, false, end_height_note},
+    {"To", "to", dimension::none, 1, -1.0, true, end_note},
+    {"Height where it ends", "to_height", dimension::length, 1, 0.0, false, end_height_note},
+    {"Roughness", "roughness", dimension::length, 1, 0.0000015, false, rough_note},
+    {"Wall friction", "wall_friction", dimension::none, 1, 1.0, false,
+     "Times what the friction law gives. 0 is a hole in a thin wall."},
+    {"Bends and way in", "loss", dimension::none, 1, 0.0, false,
+     "Their K, which is how often the energy of the speed is lost: about 0.5 for a plain way in "
+     "and 0.3 to 1 for a bend."},
+    {"Open share", "opening", dimension::none, 1, 1.0, false,
+     "Of a valve or a tap, from 0, shut, to 1. Rough above 0.6."},
+    {"Width of the jet", "jet_diameter", dimension::length, 1, 0.0, false,
+     "Where it leaves into the air or a tank, if that is narrower than the pipe. 0 is as wide."},
+    {"One way", "one_way", dimension::none, 1, 0.0, false,
+     "1 is a check valve, which lets nothing back. A pump has one in any case."},
+    {"Most lift", "pump_head", dimension::length, 1, 0.0, false,
+     "Of a pump, at full speed when nothing flows. 0 is no pump."},
+    {"Most flow", "pump_flow", dimension::volume_flow, 1, 0.0, false,
+     "Where the pump lifts no more."},
+    {"Bend of its curve", "pump_exponent", dimension::none, 1, 2.0, false,
+     "From 1 to 20. The lift is the most lift times 1 - (flow / most flow)^this."},
+    {"Pump speed", "pump_speed", dimension::none, 1, 1.0, false, "1 is full speed, 0 is off."},
+    {"Efficiency", "pump_efficiency", dimension::none, 1, 1.0, false,
+     "What the water gets of the power of the shaft, at its best. Real ones have 0.5 to 0.85."},
+    {"Best flow", "pump_best_flow", dimension::volume_flow, 1, 0.0, false,
+     "Where that is, and at least half of the most flow. 0 is as good at every flow."},
+    {"Flow", "flow", dimension::volume_flow, 1, 0.0, false,
+     "At this moment. Below 0 it runs from the end to the start."}};
+
 bool same(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 
 std::string_view first_name(const Field& field)
@@ -331,6 +402,22 @@ std::optional<Problem> bad_values(const Object& object, const Entity& entity)
     {
         return Problem{entity, "radius must be above 0", "radius"};
     }
+    if (object.kind == ObjectKind::Pipe)
+    {
+        for (const char* const end : end_names(object.kind))
+        {
+            const Real vessel = vector_of(object, end).x;
+            if (vessel < Real{-1} || vessel != std::floor(vessel))
+            {
+                return Problem{entity, "the number of a vessel must be a whole number from -1", end};
+            }
+        }
+        const Real one_way = vector_of(object, "one_way").x;
+        if (one_way != Real{0} && one_way != Real{1})
+        {
+            return Problem{entity, "one way must be 0 or 1", "one_way"};
+        }
+    }
     if (object.kind == ObjectKind::Spring)
     {
         // The parser takes -1 for the largest number there is, and stops at the
@@ -468,9 +555,122 @@ Object car_object(const cars::Car& car)
     return made;
 }
 
-// The settings of a scenario of cars, without the cars and the stretches that it may have:
-// those of a draft are its objects.
-Scenario bare_road(const Scenario& settings)
+// The numbers of a vessel and of a pipe in the order of their fields, each handed to `visit`.
+// What a picture has beside them comes after.
+template <typename Vessel, typename Visit>
+void visit_numbers(Vessel& vessel, ObjectKind kind, Visit visit)
+{
+    if (kind == ObjectKind::Tank)
+    {
+        visit(vessel.area);
+        visit(vessel.height);
+        visit(vessel.level);
+    }
+    visit(vessel.elevation);
+    if (kind != ObjectKind::Lake)
+    {
+        visit(vessel.inflow);
+    }
+}
+template <typename Pipe, typename Visit>
+void visit_numbers(Pipe& pipe, Visit visit)
+{
+    visit(pipe.length);
+    visit(pipe.diameter);
+    visit(pipe.from.vessel);
+    visit(pipe.from.height);
+    visit(pipe.to.vessel);
+    visit(pipe.to.height);
+    visit(pipe.roughness);
+    visit(pipe.wall_friction);
+    visit(pipe.loss);
+    visit(pipe.opening);
+    visit(pipe.jet_diameter);
+    visit(pipe.one_way);
+    visit(pipe.pump_head);
+    visit(pipe.pump_flow);
+    visit(pipe.pump_exponent);
+    visit(pipe.pump_speed);
+    visit(pipe.pump_efficiency);
+    visit(pipe.pump_best_flow);
+    visit(pipe.flow);
+}
+
+Object vessel_object(const pipes::Vessel& vessel, const math::Vec2& place)
+{
+    using pipes::VesselKind;
+    Object made{vessel.kind == VesselKind::Tank       ? ObjectKind::Tank
+                : vessel.kind == VesselKind::Junction ? ObjectKind::Junction
+                                                      : ObjectKind::Lake,
+                {}};
+    visit_numbers(vessel, made.kind, [&](Real value) { made.values.push_back(value); });
+    append(made.values, place);
+    return made;
+}
+
+Object pipe_object(const pipes::Pipe& pipe)
+{
+    struct Writer
+    {
+        std::vector<Real>& out;
+        void operator()(const Real& value) const { out.push_back(value); }
+        void operator()(const bool& yes) const { out.push_back(yes ? Real{1} : Real{0}); }
+        void operator()(const std::size_t& vessel) const
+        {
+            out.push_back(vessel == pipes::kOutside ? Real{-1} : static_cast<Real>(vessel));
+        }
+    };
+    Object made{ObjectKind::Pipe, {}};
+    visit_numbers(pipe, Writer{made.values});
+    return made;
+}
+
+// Puts an object of a network into a scenario. It must be one of them, with values that
+// bad_values() has nothing to say about.
+void put_in_network(Scenario& s, const Object& object)
+{
+    std::size_t at = 0;
+    if (object.kind == ObjectKind::Pipe)
+    {
+        struct Reader
+        {
+            const std::vector<Real>& in;
+            std::size_t& at;
+            void operator()(Real& value) const { value = in[at++]; }
+            void operator()(bool& yes) const { yes = in[at++] != Real{0}; }
+            void operator()(std::size_t& vessel) const
+            {
+                // One past any list that there can be stands for every larger number.
+                constexpr Real largest = 1e9;
+                const Real value = in[at++];
+                vessel = value < Real{0} ? pipes::kOutside
+                                         : static_cast<std::size_t>(std::min(value, largest));
+            }
+        };
+        pipes::Pipe pipe;
+        visit_numbers(pipe, Reader{object.values, at});
+        s.pipe_list.push_back(pipe);
+        return;
+    }
+    pipes::Vessel vessel;
+    vessel.kind = object.kind == ObjectKind::Tank       ? pipes::VesselKind::Tank
+                  : object.kind == ObjectKind::Junction ? pipes::VesselKind::Junction
+                                                        : pipes::VesselKind::Lake;
+    visit_numbers(vessel, object.kind, [&](Real& value) { value = object.values[at++]; });
+    s.vessels.push_back(vessel);
+    s.vessel_places.push_back({object.values[at], object.values[at + 1]});
+}
+
+// Whether no scenario file has this type, so that no text stands between its objects and the
+// world.
+bool has_no_file(ScenarioType type)
+{
+    return type == ScenarioType::Cars || type == ScenarioType::Pipes;
+}
+
+// The settings of a scenario that has no file, without the objects that it may have: those of
+// a draft stand beside them.
+Scenario bare(const Scenario& settings)
 {
     Scenario s;
     s.type = settings.type;
@@ -478,11 +678,11 @@ Scenario bare_road(const Scenario& settings)
     s.steps = settings.steps;
     s.output_every = settings.output_every;
     s.road_settings.gravity = settings.road_settings.gravity;
+    s.pipe_settings = settings.pipe_settings;
     return s;
 }
 
-// Puts an object of a road into a scenario: no text stands between the two, since no
-// scenario file has either. The object must be one of them, with all its values.
+// Puts an object of a road into a scenario. It must be one of them, with all its values.
 void put_on_road(Scenario& s, const Object& object)
 {
     if (object.kind == ObjectKind::Stretch)
@@ -496,6 +696,18 @@ void put_on_road(Scenario& s, const Object& object)
         car.*car_members[i] = object.values[i];
     }
     s.car_list.push_back(car);
+}
+
+void put(Scenario& s, const Object& object)
+{
+    if (s.type == ScenarioType::Pipes)
+    {
+        put_in_network(s, object);
+    }
+    else
+    {
+        put_on_road(s, object);
+    }
 }
 
 // A direction whose unit vector is exactly `normal`, scaled as above when that
@@ -559,6 +771,14 @@ std::span<const Field> fields(ObjectKind kind)
         return car_fields;
     case ObjectKind::Stretch:
         return stretch_fields;
+    case ObjectKind::Tank:
+        return tank_fields;
+    case ObjectKind::Junction:
+        return junction_fields;
+    case ObjectKind::Lake:
+        return lake_fields;
+    case ObjectKind::Pipe:
+        return pipe_fields;
     }
     return {};
 }
@@ -629,6 +849,14 @@ const char* kind_name(ObjectKind kind)
         return "Car";
     case ObjectKind::Stretch:
         return "Stretch of road";
+    case ObjectKind::Tank:
+        return "Tank";
+    case ObjectKind::Junction:
+        return "Junction";
+    case ObjectKind::Lake:
+        return "Lake";
+    case ObjectKind::Pipe:
+        return "Pipe";
     }
     return "Object";
 }
@@ -674,19 +902,32 @@ const char* key(ObjectKind kind)
         return "car";
     case ObjectKind::Stretch:
         return "stretch";
+    case ObjectKind::Tank:
+        return "tank";
+    case ObjectKind::Junction:
+        return "junction";
+    case ObjectKind::Lake:
+        return "lake";
+    case ObjectKind::Pipe:
+        return "pipe";
     }
     return "";
 }
 
 EntityKind entity_kind(ObjectKind kind)
 {
-    if (kind == ObjectKind::Spring)
+    if (kind == ObjectKind::Spring || kind == ObjectKind::Pipe)
     {
         return EntityKind::Spring;
     }
     return kind == ObjectKind::Ground || kind == ObjectKind::Plane3 || kind == ObjectKind::Stretch
                ? EntityKind::Plane
                : EntityKind::Body;
+}
+
+std::array<const char*, 2> end_names(ObjectKind kind)
+{
+    return kind == ObjectKind::Pipe ? std::array{"from", "to"} : std::array{"a", "b"};
 }
 
 const std::vector<Object>& objects(const Draft& draft, EntityKind kind)
@@ -876,6 +1117,18 @@ Draft make_draft(const Scenario& s, std::string name, std::string notes)
             bodies.push_back(car_object(car));
         }
         break;
+    case ScenarioType::Pipes:
+        draft.settings.pipe_settings = s.pipe_settings;
+        for (std::size_t i = 0; i < s.vessels.size(); ++i)
+        {
+            bodies.push_back(vessel_object(
+                s.vessels[i], i < s.vessel_places.size() ? s.vessel_places[i] : math::Vec2{}));
+        }
+        for (const pipes::Pipe& pipe : s.pipe_list)
+        {
+            draft.springs.push_back(pipe_object(pipe));
+        }
+        break;
     }
     return draft;
 }
@@ -929,6 +1182,16 @@ Scenario moment(const Scenario& started, const cars::CarWorld& world)
     return now;
 }
 
+Scenario moment(const Scenario& started, const pipes::PipeWorld& world)
+{
+    Scenario now = started;
+    now.pipe_settings = world.pipe_settings();
+    now.vessels = world.vessels();
+    now.pipe_list = world.pipes();
+    now.vessel_places.clear();
+    return now;
+}
+
 std::vector<ObjectKind> kinds(ScenarioType type)
 {
     switch (type)
@@ -957,6 +1220,8 @@ std::vector<ObjectKind> kinds(ScenarioType type)
         return {ObjectKind::Charge3};
     case ScenarioType::Cars:
         return {ObjectKind::Car, ObjectKind::Stretch};
+    case ScenarioType::Pipes:
+        return {ObjectKind::Tank, ObjectKind::Pipe, ObjectKind::Junction, ObjectKind::Lake};
     }
     return {};
 }
@@ -1067,6 +1332,31 @@ std::optional<Object> new_object(ObjectKind kind, const Draft& draft)
                            vector_of(draft.bodies[count - 1], "px"));
         return made;
     }
+    if (kind == ObjectKind::Pipe)
+    {
+        // Between the last two, or out of the only one, with its mouths under water.
+        const std::size_t count = draft.bodies.size();
+        if (count == 0)
+        {
+            return std::nullopt;
+        }
+        const Object& first = draft.bodies[count < 2 ? 0 : count - 2];
+        const auto height = [](const Object& vessel) {
+            return vessel.kind == ObjectKind::Lake ? vector_of(vessel, "elevation").x - Real{1}
+                                                   : Real{0};
+        };
+        values_of(made, "from")[0] = static_cast<Real>(count < 2 ? 0 : count - 2);
+        values_of(made, "from_height")[0] = height(first);
+        if (count < 2)
+        {
+            values_of(made, "to_height")[0] =
+                vector_of(first, "elevation").x + vector_of(made, "from_height").x;
+            return made;
+        }
+        values_of(made, "to")[0] = static_cast<Real>(count - 1);
+        values_of(made, "to_height")[0] = height(draft.bodies[count - 1]);
+        return made;
+    }
     if (kind == ObjectKind::Particle || kind == ObjectKind::Particle3)
     {
         place_between_walls(made, draft);
@@ -1159,11 +1449,12 @@ bool remove(Draft& draft, const Entity& entity)
     draft.bodies.erase(draft.bodies.begin() + at);
     const Real gone = static_cast<Real>(entity.index);
     std::erase_if(draft.springs, [&](const Object& spring) {
-        return vector_of(spring, "a").x == gone || vector_of(spring, "b").x == gone;
+        const std::array<const char*, 2> ends = end_names(spring.kind);
+        return vector_of(spring, ends[0]).x == gone || vector_of(spring, ends[1]).x == gone;
     });
     for (Object& spring : draft.springs)
     {
-        for (const char* const end : {"a", "b"})
+        for (const char* const end : end_names(spring.kind))
         {
             for (Real& node : values_of(spring, end))
             {
@@ -1226,10 +1517,10 @@ std::vector<Problem> read_object(const Scenario& settings, const Object& object,
     {
         return {std::move(*problem)};
     }
-    if (settings.type == ScenarioType::Cars)
+    if (has_no_file(settings.type))
     {
-        out = bare_road(settings);
-        put_on_road(out, object);
+        out = bare(settings);
+        put(out, object);
         return {};
     }
     Draft draft;
@@ -1272,14 +1563,15 @@ DraftCheck check(const Draft& draft, bool may_be_empty)
     }
 
     ScenarioParseResult parsed;
-    if (draft.settings.type == ScenarioType::Cars)
+    if (has_no_file(draft.settings.type))
     {
-        parsed.scenario = bare_road(draft.settings);
-        for (const std::vector<Object>* const list : {&draft.planes, &draft.bodies})
+        parsed.scenario = bare(draft.settings);
+        for (const std::vector<Object>* const list :
+             {&draft.planes, &draft.bodies, &draft.springs})
         {
             for (const Object& object : *list)
             {
-                put_on_road(parsed.scenario, object);
+                put(parsed.scenario, object);
             }
         }
         parsed.error = limit_error(parsed.scenario);

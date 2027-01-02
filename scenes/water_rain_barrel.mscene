@@ -1,0 +1,36 @@
+malloy_scene 1
+name "A rain barrel with a hole"
+note "A barrel 0.6 m wide with 0.9 m of water and a hole of 12 mm at its foot. After a quarter of an"
+note "hour somebody pours in 50 liters."
+note ""
+note "# Expected"
+note "The jet has the speed of a free fall, sqrt(2 g h), and a sharp hole passes 0.61 of what its full"
+note "width would. So the depth falls as h = 0.9 (1 - t / T)^2, where"
+note "  T = A / (0.61 a) sqrt(2 x 0.9 / g) = 1755.845 s"
+note "for the ground A of the barrel and the hole a. By hand:"
+note "  the jet after 1 s      sqrt(2 g x 0.898975) = 4.199032 m/s"
+note "  depth after 878 s      0.9 (1 - 878 / 1755.845)^2 = 0.224960 m"
+note "  and after the 50 L     0.224960 + 0.05 / A = 0.401799 m"
+note "Real holes pass 0.57 to 0.84 of it, so the time is rough and the shape of the curve is not."
+units SI
+last_id 3
+
+science 1 pipes "Water"
+setting 1 dt 0.016666666666666666
+setting 1 steps 52680
+setting 1 output_every 6000
+setting 1 gravity 9.80665
+setting 1 density 998.2071
+setting 1 viscosity 0.0010016
+setting 1 vapor_pressure 2339
+setting 1 air_pressure 101325
+
+object 2 in 1 tank "Barrel" 0.2827433388230814 1 0.9 0 0 0 0
+object 3 in 1 pipe "Hole" 0.0102 0.012 2 0 0 0 0 0 0 1 0.009372299611087985 0 0 0 2 1 1 0 0
+
+change 52680 1 pour 2 0.05
+
+check 60 3 speed_of_the_jet 4.199031935735 tol 5e-05
+check 52679 2 water_depth 0.22496872956859157 tol 1e-06
+check 52680 2 water_depth 0.4017990130039998 tol 1e-06
+check 52680 water_balance 0.25446900494077324 tol 1e-12

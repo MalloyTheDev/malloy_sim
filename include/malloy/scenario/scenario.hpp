@@ -19,6 +19,7 @@
 #include <malloy/charges/charged_particle3d.hpp>
 #include <malloy/particles/particle_settings.hpp>
 #include <malloy/math/real.hpp>
+#include <malloy/pipes/pipes.hpp>
 #include <malloy/rigid/rigid_body2d.hpp>
 #include <malloy/rigid/rigid_body3d.hpp>
 #include <malloy/rigid/rigid3d_world.hpp>
@@ -49,6 +50,9 @@ enum class ScenarioType
     // word and write_draft() has nothing to write. All else here works for it as for
     // the others.
     Cars,
+
+    // Water in tanks, pipes and pumps. In a scene file only, as cars.
+    Pipes,
 };
 
 // A complete, runnable scenario for one domain.
@@ -107,6 +111,14 @@ struct Scenario
     // type == Cars. The stretches of the road are in its settings.
     std::vector<cars::Car> car_list;
     cars::RoadSettings road_settings{};
+
+    // type == Pipes
+    std::vector<pipes::Vessel> vessels;
+    std::vector<pipes::Pipe> pipe_list;
+    pipes::PipeSettings pipe_settings{};
+    // Where a picture has each vessel on the ground, in their order. A run knows only heights,
+    // and no number of one depends on these. One that is missing is at 0, 0.
+    std::vector<math::Vec2> vessel_places;
 };
 
 // The line of the file, counted from 1, that made each object of a scenario. Every

@@ -282,7 +282,9 @@ apply to every file.
 
 A **scene file** (`.mscene`, `docs/14`) holds a scene with its names, its units and every
 change of its run. `open_scene_file()` reads one and `save_scene()` writes it. `scenes/` has
-seven, six of them cars on a road. `load_file()` in `scenes.hpp` reads either kind
+thirteen, six of them cars on a road and six of them water in tanks and pipes. Those six are
+listed under Water and cannot be opened until there is a picture of water (`has_picture()`), and the
+list says which program runs them. `load_file()` in `scenes.hpp` reads either kind
 (`is_scene_file()` tells them apart) into the one thing that a run begins from. `--headless` refuses a scene
 file and names the terminal app, which runs it.
 
@@ -383,7 +385,7 @@ Deriving descriptions from comments changes no file format.
    with its first car selected and followed.
 
 **Switching types.** The `Scenario` becomes a scene with one science (`open_draft()`), and
-a `scene::Timeline` runs it. It holds one of the six concrete worlds (ADR 0022), so the
+a `scene::Timeline` runs it. It holds one of the seven concrete worlds (ADR 0022), so the
 window needs no switch over the types and no session of each.
 
 Opening the Scenes drawer leaves the run going, since the world stays in sight beside it.

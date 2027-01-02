@@ -22,7 +22,7 @@ struct Add
     bool operator==(const Add&) const = default;
 };
 
-// An object goes. Refused while a spring holds it: removal() lists what has to go
+// An object goes. Refused while a spring or a pipe holds it: removal() lists what has to go
 // with it, to be handed in as one group.
 struct Remove
 {
@@ -33,7 +33,7 @@ struct Remove
 // One field of an object, by the first of its names: "mass", "px". Everything else
 // about the object keeps its bits, except what is computed from the field: the
 // moments of inertia of a box or a ball follow its mass and its size. Of a spring,
-// "a" and "b" hold Ids.
+// "a" and "b" hold Ids, and of a pipe "from" and "to", where no_id is the open air.
 //
 // A turn is set whole: "turn" takes the axis and the angle, four values, and either of
 // them alone is refused. A world holds a turn in another form, which has no axis while
@@ -78,13 +78,22 @@ struct Push
     bool operator==(const Push& other) const;
 };
 
-using Change = std::variant<Add, Remove, Set, SetName, SetSetting, Push>;
+// A bucket of water into a tank, or out of one when it is below 0. What Set on a level is not:
+// it is counted as water from outside, so the books of the run still add up.
+struct Pour
+{
+    Id id{no_id};
+    Real volume{0.0};
+    bool operator==(const Pour&) const = default;
+};
+
+using Change = std::variant<Add, Remove, Set, SetName, SetSetting, Push, Pour>;
 
 // The object a change is about, or the science.
 Id subject(const Change& change);
 
 // Whether the second makes the first pointless at the same step: both set the same
-// field of the same object, the same setting, or the same name. Two pushes never do.
+// field of the same object, the same setting, or the same name. Two pushes or pours never do.
 bool same_target(const Change& a, const Change& b);
 
 // A change of a run, with when it was made.

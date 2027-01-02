@@ -154,6 +154,28 @@ void for_each_setting(S& s, Visit&& visit)
                     "Straight down. The slope of the road says how much of it pulls a car along."},
               {Place{"", &s.road_settings.gravity}});
         break; // the road's stretches are objects
+    case Domain::Pipes:
+    {
+        auto& p = s.pipe_settings;
+        visit(About{"gravity", "Gravity", dimension::acceleration, "more than 0",
+                    "Straight down."},
+              {Place{"", &p.gravity}});
+        visit(About{"density", "Density of the liquid", dimension::density, "more than 0",
+                    "These start as water at 20 degrees C."},
+              {Place{"", &p.density}});
+        visit(About{"viscosity", "Viscosity of the liquid", dimension::viscosity, "0 or more",
+                    "How thick it is. Oil has a hundred times that of water."},
+              {Place{"", &p.viscosity}});
+        visit(About{"vapor_pressure", "Vapor pressure", dimension::pressure, "0 or more",
+                    "Below this the liquid boils and a real pipe is no longer full. It counts from "
+                    "a vacuum, and serves only to warn."},
+              {Place{"", &p.vapor_pressure}});
+        visit(About{"air_pressure", "Air pressure", dimension::pressure, "0 or more",
+                    "It counts from a vacuum, and serves only to warn: it presses on every surface "
+                    "alike."},
+              {Place{"", &p.air_pressure}});
+        break; // the vessels and the pipes are objects
+    }
     }
 }
 

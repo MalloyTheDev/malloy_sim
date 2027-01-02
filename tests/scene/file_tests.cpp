@@ -465,6 +465,8 @@ int test_prints()
     for (const ScenarioType type : sciences)
     {
         Timeline run = changed_run(type);
+        const Change nudge = type == ScenarioType::Pipes ? Change{Pour{3, 0.001}}
+                                                         : Change{Push{3, {0.25, 0, 0}, {}}};
         run.go_to(3000);
         const std::vector<Print> prints = run.prints();
         MALLOY_CHECK_TRUE(prints.size() >= 4 && prints.size() <= 16);
@@ -529,14 +531,14 @@ int test_prints()
         Timeline changed = begun(run.record());
         changed.expect(prints);
         changed.go_to(prints[0].tick + 1);
-        changed.change(Push{3, {0.25, 0, 0}, {}});
+        changed.change(nudge);
         changed.go_to(3000);
         MALLOY_CHECK_FALSE(changed.differs().has_value());
         other.go_to(prints[0].tick);
-        other.change(Push{3, {0.25, 0, 0}, {}});
+        other.change(nudge);
         MALLOY_CHECK_TRUE(other.differs() == prints[0].tick); // it was different on arrival
         other.go_to(prints[0].tick - 1);
-        other.change(Push{3, {0.25, 0, 0}, {}});
+        other.change(nudge);
         MALLOY_CHECK_FALSE(other.differs().has_value());
         // Giving a name drops nothing.
         Timeline named = begun(Record{run.start(), {}});
@@ -600,6 +602,23 @@ int test_checks()
                                 "drive_force hill_force road_load brake_force net_force "
                                 "stopping_distance distance_driven drive_work road_heat "
                                 "brake_heat lost_to_rounding"});
+    MALLOY_CHECK_EQ(names_of(ScenarioType::Pipes, no_id),
+                    std::string{"water_in_tanks water_from_outside water_that_left water_balance "
+                                "total_energy kinetic_energy potential_energy pump_work "
+                                "energy_brought friction_heat stopped_water lost_by_the_step "
+                                "energy_balance"});
+    MALLOY_CHECK_EQ(names_of(ScenarioType::Pipes, 1),
+                    std::string{"height_of_the_surface water_it_gave"});
+    MALLOY_CHECK_EQ(names_of(ScenarioType::Pipes, 2),
+                    std::string{"water_depth water_in_it height_of_the_surface "
+                                "pressure_at_the_floor push_on_a_wall height_of_that_push "
+                                "running_over water_that_ran_over filled_from_outside"});
+    MALLOY_CHECK_EQ(names_of(ScenarioType::Pipes, 6),
+                    std::string{"flow speed pressure_where_it_starts pressure_where_it_ends "
+                                "reynolds_number friction_factor lost_to_the_wall "
+                                "lost_to_bends_and_valve speed_of_the_jet push_of_the_jet "
+                                "bang_if_shut_at_once water_moved friction_heat "
+                                "lost_by_the_step"});
     MALLOY_CHECK_EQ(names_of(ScenarioType::NBody3D, 1), point + lost);
     MALLOY_CHECK_EQ(names_of(ScenarioType::Particles3D, 1), point + " radius" + lost);
     MALLOY_CHECK_EQ(names_of(ScenarioType::Charges3D, 1), point + " charge" + lost);

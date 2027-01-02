@@ -36,8 +36,8 @@ malloy_collide, malloy_ascii, malloy_time, malloy_sim_core
   -> malloy_math
 ```
 
-"Every domain" is six: the five with a scenario type of their own, and cars. Nothing links
-`malloy_pipes` yet.
+"Every domain" is seven: the five with a scenario type of their own, cars, and pipes.
+`malloy_view3d` links all but `malloy_pipes`, which it cannot draw yet.
 
 `malloy_scene` is over every domain (ADR 0022). It may link every library under it, and
 only `malloy_script` may link it, which is the one library that has Lua (ADR 0025). Solver
@@ -96,6 +96,8 @@ Since M41 it also holds the RUN LAYER (`include/malloy/scenario/run.hpp`): a `ma
 
 Since ADR 0024 there is an eleventh `ScenarioType`, `Cars`, that no scenario file can name: a science that comes after the scene gets a place in the scene file and no `.scn` type (ADR 0022). Its world, readouts, rows, settings, problems and the fields of its objects are in the run layer with the others, so that a scene handles every science in one way. The parser does not know the word, and `write_draft()` has no text for it. A draft of cars is checked without going through text. `fits_a_scene()` is the question that a scene asks, and `is_3d()` is false for cars. `place_on_road()` says where a distance along a road is for a picture: the road starts at the origin, runs along x and climbs along z.
 
+A twelfth, `Pipes` (ADR 0026), is in the same place. Its tanks, junctions and lakes are in the list of bodies and its pipes in the list of springs. Where a tank stands on the ground is no part of its world, so the scenario keeps that beside it (`vessel_places`), and the scene carries it along. An end in the open air is -1 in a draft, where objects are counted from 0, and 0 in a scene, where no Id is 0. The rows of a pipe come from `reading()`, which solves the next step, so the run layer asks for it once for each look.
+
 Since the GUI milestone ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)) the run layer also has what a front end that stays open needs, as plain functions and values with no window and no toolkit:
 
 - `load.hpp`: `load_scenario_file()` parses a file, refuses an empty one, and builds and validates the world it declares before any caller replaces a run with it; when the world refuses it, the reasons with their lines; the names of the types and domains.
@@ -111,7 +113,7 @@ Not responsible for layout, colour, input, or which object is selected.
 
 ## `malloy_scene`
 
-Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types, or cars on a road), objects with lasting numbers and names, and units (ADR 0016); the six changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In these files:
+Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types, cars on a road, or water in pipes), objects with lasting numbers and names, and units (ADR 0016); the seven changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In these files:
 
 - `scene.hpp`: `Scene`, `Science`, `Thing`, the lasting number (`Id`), where a scene starts (blank, or from a draft), why it cannot run (`problems()`) and what is probably a mistake (`warnings()`), and the constants of nature. `to_draft()` is how a scene is checked and how it is saved as a `.scn` file.
 - `change.hpp`: add, remove, set a field, set a name, set a setting, push. Plain values that can be listed, compared and saved.

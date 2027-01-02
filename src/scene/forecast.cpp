@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include <malloy/cars/car_world.hpp>
+#include <malloy/scenario/draft.hpp>
 #include <malloy/scenario/run.hpp>
 
 namespace malloy::scene
@@ -45,6 +46,12 @@ std::optional<Motion> motion_of(const Worlds& worlds, Id id)
     {
         return read(world->particles(), where->index);
     }
+    if (const auto* world = worlds.pipes())
+    {
+        const std::optional<scenario::Object> there = worlds.object(id);
+        const auto at = scenario::values_of(*there, "px");
+        return Motion{{at[0], at[1], world->vessels()[where->index].elevation}, {}, Real{0}};
+    }
     if (const auto* world = worlds.cars())
     {
         const cars::Car& car = world->cars()[where->index];
@@ -68,6 +75,10 @@ math::Vec3 velocity_to(const Motion& now, const math::Vec3& place, Real time)
 
 Set put_at(const Worlds& worlds, Id id, const math::Vec3& place)
 {
+    if (worlds.pipes() != nullptr)
+    {
+        return Set{id, "px", {place.x, place.y}}; // in the picture, and not its height
+    }
     if (const auto* world = worlds.cars())
     {
         return Set{id, "position", {world->road().position(place.x)}};

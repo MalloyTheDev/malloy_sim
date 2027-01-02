@@ -109,6 +109,7 @@ StepStatus PipeWorld::validate() const
 
 sim_core::StepResult PipeWorld::step()
 {
+    last_work_ = 0;
     const StepStatus status = validate();
     if (status != StepStatus::Ok)
     {
@@ -117,9 +118,10 @@ sim_core::StepResult PipeWorld::step()
     if (!order_)
     {
         order_ = order_for(state_.vessels, state_.pipes);
+        last_work_ = 2 * order_->cost() + 20 * std::uint64_t{state_.pipes.size()};
     }
     State next = state_;
-    if (!run(next, *order_, simulation_settings_.dt, 0))
+    if (!run(next, *order_, simulation_settings_.dt, 0, last_work_))
     {
         return {StepStatus::InvalidState};
     }
@@ -130,22 +132,26 @@ sim_core::StepResult PipeWorld::step()
 
 // Two halves end where the whole does, with the same books, so a step that is too hard to solve
 // at once is taken in parts.
-bool PipeWorld::run(State& state, const detail::Order& order, Real dt, int splits) const
+bool PipeWorld::run(State& state, const detail::Order& order, Real dt, int splits,
+                    std::uint64_t& work) const
 {
-    const detail::Outcome outcome = run_once(state, order, dt);
-    if (outcome == detail::Outcome::NotFound && splits < kMostSplits)
+    const detail::Outcome outcome = run_once(state, order, dt, work);
+    if (outcome == detail::Outcome::NotFound && splits < kMostSplits && work < detail::kMostWork)
     {
-        return run(state, order, dt / 2, splits + 1) && run(state, order, dt / 2, splits + 1);
+        return run(state, order, dt / 2, splits + 1, work) &&
+               run(state, order, dt / 2, splits + 1, work);
     }
     return outcome == detail::Outcome::Found;
 }
 
-detail::Outcome PipeWorld::run_once(State& state, const detail::Order& order, Real dt) const
+detail::Outcome PipeWorld::run_once(State& state, const detail::Order& order, Real dt,
+                                    std::uint64_t& work) const
 {
     using detail::Outcome;
     detail::Solver solver{pipe_settings_, state.vessels, state.pipes, order, dt};
     detail::Solution now;
     const Outcome outcome = solver.solve(state.heads, now);
+    work += solver.work();
     if (outcome != Outcome::Found)
     {
         return outcome;
@@ -486,10 +492,13 @@ std::optional<Reading> PipeWorld::reading() const
     detail::Solution now;
     Real dt = simulation_settings_.dt;
     std::optional<detail::Solver> found;
-    for (int splits = 0; !found && splits <= kMostSplits; ++splits, dt /= 2)
+    std::uint64_t work = 0;
+    for (int splits = 0; !found && splits <= kMostSplits && work < detail::kMostWork;
+         ++splits, dt /= 2)
     {
         detail::Solver solver{pipe_settings_, state_.vessels, state_.pipes, *order, dt};
         const detail::Outcome outcome = solver.solve(state_.heads, now);
+        work += solver.work();
         if (outcome == detail::Outcome::None)
         {
             break;

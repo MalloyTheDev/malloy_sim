@@ -13,6 +13,7 @@
 #include <malloy/math/mat3.hpp>
 #include <malloy/math/quat.hpp>
 #include <malloy/nbody/orbit.hpp>
+#include <malloy/scene/forecast.hpp>
 
 namespace malloy::scene
 {
@@ -863,6 +864,179 @@ struct Maker
         set(made, "position", {plain(at, 7)});
         add(std::move(made), name);
     }
+
+    // --- Water ---
+
+    // Everything about a network is in meters, with units or without, since water is the same
+    // stuff in both.
+    Vec3 place(Id id) const { return motion_of(worlds(), id)->position; }
+
+    Id vessel(ObjectKind kind, const Vec3& at, std::initializer_list<std::pair<const char*, Real>> values,
+              const char* name)
+    {
+        Object made = blank(kind);
+        for (const auto& [field, value] : values)
+        {
+            set(made, field, {value});
+        }
+        set(made, "elevation", {at.z});
+        set(made, "px", {at.x, at.y});
+        return add(std::move(made), name);
+    }
+
+    // A free place on the ground, near the wanted one, and so high over it. What a hand put
+    // somewhere is so high over that place.
+    Vec3 ground(Real height) const
+    {
+        const Vec3 wanted = plain(spot.at);
+        if (spot.exact)
+        {
+            return {wanted.x, wanted.y, wanted.z + height};
+        }
+        std::vector<Vec3> taken;
+        for (const Id id : worlds().ids(EntityKind::Body))
+        {
+            const Vec3 other = place(id);
+            taken.push_back({other.x, other.y, 0.0});
+        }
+        const Vec3 free = clear_of(taken, {wanted.x, wanted.y, 0.0}, 3.0);
+        return {free.x, free.y, height};
+    }
+
+    void plumbing(const pipes::PipeWorld& world, std::string_view id)
+    {
+        using pipes::VesselKind;
+        const auto tank_at = [&](const Vec3& at) {
+            return vessel(ObjectKind::Tank, at, {{"area", 1.0}, {"height", 1.5}, {"level", 1.0}},
+                          "Tank");
+        };
+        if (id == "tank")
+        {
+            tank_at(ground(0.0));
+            return;
+        }
+        if (id == "tower")
+        {
+            vessel(ObjectKind::Tank, ground(20.0), {{"area", 10.0}, {"height", 3.0}, {"level", 2.0}},
+                   "Water tower");
+            return;
+        }
+        if (id == "lake" || id == "mains")
+        {
+            vessel(ObjectKind::Lake, ground(id == "lake" ? Real{0} : Real{41}), {},
+                   id == "lake" ? "Lake" : "Town mains");
+            return;
+        }
+        if (id == "junction")
+        {
+            vessel(ObjectKind::Junction, ground(0.0), {}, "Junction");
+            return;
+        }
+
+        // The rest are pipes. They start at what is selected, or at what is nearest, and a tank
+        // is made for one that has nothing to start at or to go to.
+        struct Mouth
+        {
+            Id vessel{no_id};
+            Real height{0.0};  // as the pipe counts it
+            Real outside{0.0}; // of an end in the air beside it
+            Vec3 at{};
+            bool lake{false};
+        };
+        const auto mouth_of = [&](std::size_t i) {
+            const pipes::Vessel& v = world.vessels()[i];
+            const Id here = worlds().ids(EntityKind::Body)[i];
+            return v.kind == VesselKind::Lake
+                       ? Mouth{here, v.elevation - 1, std::min(Real{1}, v.elevation - 1),
+                               place(here), true}
+                       : Mouth{here, 0.0, v.elevation, place(here)};
+        };
+        const auto nearest = [&](const Vec3& to, Id but, bool tanks_only) {
+            std::optional<Mouth> best;
+            for (std::size_t i = 0; i < world.vessels().size(); ++i)
+            {
+                const Mouth one = mouth_of(i);
+                if (one.vessel != but &&
+                    (!tanks_only || world.vessels()[i].kind == VesselKind::Tank) &&
+                    (!best || math::distance(one.at, to) < math::distance(best->at, to)))
+                {
+                    best = one;
+                }
+            }
+            return best;
+        };
+        const auto new_tank = [&](const Vec3& at) {
+            return Mouth{tank_at(at), 0.0, at.z, at};
+        };
+        const bool hole = id == "hole";
+        std::optional<Mouth> from;
+        if (const std::optional<scenario::Entity> beside = worlds().seat(spot.beside);
+            beside && beside->kind == EntityKind::Body &&
+            (!hole || world.vessels()[beside->index].kind == VesselKind::Tank))
+        {
+            from = mouth_of(beside->index);
+        }
+        if (!from)
+        {
+            from = nearest(spot.at, no_id, hole);
+        }
+        if (!from)
+        {
+            from = new_tank(ground(0.0));
+        }
+
+        Object pipe = blank(ObjectKind::Pipe);
+        set(pipe, "from", {static_cast<Real>(from->vessel)});
+        set(pipe, "from_height", {from->height});
+        set(pipe, "to", {static_cast<Real>(no_id)}); // the open air
+        if (hole)
+        {
+            constexpr Real width = 0.012;
+            const pipes::Pipe cut = pipes::hole({}, {}, width);
+            set(pipe, "length", {cut.length});
+            set(pipe, "diameter", {cut.diameter});
+            set(pipe, "jet_diameter", {cut.jet_diameter});
+            set(pipe, "roughness", {cut.roughness});
+            set(pipe, "wall_friction", {cut.wall_friction});
+            set(pipe, "to_height", {from->outside});
+            out.first = add(std::move(pipe), "Hole");
+            return;
+        }
+        if (id == "tap")
+        {
+            set(pipe, "diameter", {0.015});
+            set(pipe, "jet_diameter", {0.01});
+            set(pipe, "loss", {3.0});
+            set(pipe, "to_height", {from->outside});
+            out.first = add(std::move(pipe), "Tap");
+            return;
+        }
+        const bool pump = id == "pump";
+        std::optional<Mouth> to = nearest(from->at, from->vessel, false);
+        if (!to)
+        {
+            // Beside it, and on the ground below a town's mains. A pump gets something to lift.
+            const Real floor = pump         ? from->at.z + 10
+                               : from->lake ? std::min(from->at.z, Real{0})
+                                            : from->at.z;
+            to = new_tank({from->at.x + 3, from->at.y, floor});
+        }
+        set(pipe, "length", {plain(std::max(math::distance(from->at, to->at), Real{1}))});
+        set(pipe, "loss", {1.0});
+        set(pipe, "to", {static_cast<Real>(to->vessel)});
+        set(pipe, "to_height", {to->height});
+        if (pump)
+        {
+            pipes::Pipe rated;
+            pipes::fit_pump(rated, 20.0, 0.003, 0.6);
+            set(pipe, "pump_head", {plain(rated.pump_head)});
+            set(pipe, "pump_flow", {rated.pump_flow});
+            set(pipe, "pump_exponent", {rated.pump_exponent});
+            set(pipe, "pump_efficiency", {rated.pump_efficiency});
+            set(pipe, "pump_best_flow", {rated.pump_best_flow});
+        }
+        out.first = add(std::move(pipe), pump ? "Pump" : "Pipe");
+    }
 };
 } // namespace
 
@@ -948,6 +1122,22 @@ std::vector<Ready> ready_things(const Timeline& run)
             put(piece.id, piece.name, "Road", piece.note);
         }
         break;
+    case ScenarioType::Pipes:
+        put("tank", "Tank", "Tanks", "1 square meter of ground, 1.5 m high, with 1 m of water.");
+        put("tower", "Water tower", "Tanks", "20 m up, 10 square meters of ground, with 2 m of "
+                                             "water.");
+        put("lake", "Lake", "Supply", "Its surface stays where it is, whatever flows in or out.");
+        put("mains", "Town mains", "Supply", "As a lake 41 m up, which is 4 bar at height 0.");
+        put("pipe", "Pipe", "Pipes", "50 mm wide and smooth, from the selected thing to the one "
+                                     "nearest to it. What its bends lose is a guess.");
+        put("pump", "Pump", "Pipes", "In a pipe as the other. It lifts 20 m at 3 L/s, and the rest "
+                                     "of its curve is a guess.");
+        put("tap", "Tap", "Pipes", "1 m of 15 mm pipe out of the selected thing into the open air, "
+                                   "with a guess at what its bends lose.");
+        put("hole", "Hole", "Pipes", "12 mm wide with a sharp edge, at the foot of the selected "
+                                     "tank.");
+        put("junction", "Junction", "Pipes", "Where pipes meet. It holds no water.");
+        break;
     case ScenarioType::NBody:
     case ScenarioType::Particles:
     case ScenarioType::Rigid:
@@ -991,6 +1181,10 @@ Making make_ready(Timeline& run, std::string_view id, const Spot& spot)
     else if (const auto* const cars = worlds.cars())
     {
         maker.road(*cars, id);
+    }
+    else if (const auto* const water = worlds.pipes())
+    {
+        maker.plumbing(*water, id);
     }
     return std::move(maker.out);
 }

@@ -178,8 +178,9 @@ target_link_libraries(my_game PRIVATE malloy::rigid)
 game loop, and [`examples/inclined_orbits`](examples/inclined_orbits) is a complete
 project to start from. In your own program you can also change a world between steps: add,
 remove or push a body. `malloy::cars` drives and brakes cars on a straight road with hills,
-with eight real cars to start from. One library is ahead of both programs: `malloy::pipes`
-works out the water in tanks, pipes and pumps. No scene can hold them yet.
+with eight real cars to start from. `malloy::pipes` works out the water in tanks, pipes and
+pumps. Scene files can hold them and the terminal app runs those, but the window cannot draw
+them yet. None of it is for designing a real water supply, a dam or a pressure vessel.
 
 ## Where it is going
 
@@ -192,7 +193,7 @@ The window can change things while a scene runs, with undo. **None of the follow
 in it yet.** The next pieces, roughly in order:
 
 1. Several sciences in one scene, with real materials.
-2. Water in tanks, pipes and pumps, whose library is in already, then heat.
+2. Water in tanks, pipes and pumps, which runs from scene files already, then heat.
 3. Things that change each other over time, such as a heartbeat, a crop or an outbreak.
 4. Building with nodes, and importing 3D models.
 

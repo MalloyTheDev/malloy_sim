@@ -20,7 +20,8 @@ struct Motion
 };
 
 // Nothing for what does not move by itself: a spring, a plane, the science. A car is in the
-// middle of its road, and moves along it.
+// middle of its road, and moves along it. A tank stands still at the height of its floor, and
+// so do a junction and a lake. They have no mass that could be pushed.
 std::optional<Motion> motion_of(const Worlds& worlds, Id id);
 
 // Where it would be after a time if nothing acted on it, which is how the arrow of a throw
@@ -29,7 +30,8 @@ math::Vec3 straight_on(const Motion& now, Real time);
 math::Vec3 velocity_to(const Motion& now, const math::Vec3& place, Real time);
 
 // The change that puts a body at a place. A car goes along its road to what is straight
-// above or below it there.
+// above or below it there. A tank goes there on the ground and keeps its height, which
+// Worlds::lifting() sets.
 Set put_at(const Worlds& worlds, Id id, const math::Vec3& place);
 
 // A throw: what gives a body a velocity, and how fast that is. To a body it is a push. A car

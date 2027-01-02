@@ -16,18 +16,18 @@
 // ScenarioType inside (ADR 0006); no world outlives the call.
 namespace malloy::scenario
 {
-// The spelling of a type in a scenario file: "nbody", "rigid3d", ... Cars have none there,
-// and are "cars" in a scene file.
+// The spelling of a type in a scenario file: "nbody", "rigid3d", ... Cars and pipes have
+// none there, and are "cars" and "pipes" in a scene file.
 const char* type_name(ScenarioType type);
 
 // Whether the type runs in three dimensions, the types the viewer draws.
 bool is_3d(ScenarioType type);
 
-// Whether a scene can hold the type (ADR 0022): the 3D ones and cars on a road, which are
-// neither 2D nor 3D.
+// Whether a scene can hold the type (ADR 0022): the 3D ones, cars on a road and
+// water in pipes, which are neither 2D nor 3D.
 bool fits_a_scene(ScenarioType type);
 
-// The physics domains. Each has a 2D and a 3D type, but for cars. In the order
+// The physics domains. Each has a 2D and a 3D type, but for cars and pipes. In the order
 // a list of scenarios is grouped in (docs/11, section 4).
 enum class Domain
 {
@@ -37,6 +37,7 @@ enum class Domain
     Springs,
     Charges,
     Cars,
+    Pipes,
 };
 Domain domain_of(ScenarioType type);
 const char* domain_name(Domain domain); // "Gravity", "Rigid bodies", ...

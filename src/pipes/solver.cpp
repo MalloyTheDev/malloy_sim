@@ -179,9 +179,21 @@ void Solver::work_out_vessel(Solution& s, std::size_t n)
     by_spill_[n] = all.spill.slope;
 }
 
+// Measured on networks of 1 to 10,000 pipes, in streets, in rings and joined at random.
+std::uint64_t Solver::work() const
+{
+    constexpr std::uint64_t for_a_solver = 200;
+    constexpr std::uint64_t for_a_look = 20; // at each pipe, in each round of search()
+    constexpr std::uint64_t for_a_flow = 12;
+    return for_a_solver +
+           factored_ * (order_.cost() / 8 + for_a_look * (pipes_.size() + vessels_.size())) +
+           for_a_flow * flows_ + ways_;
+}
+
 // Fills rest_ from the flows in `s`, which it works out from the heads first when asked.
 void Solver::work_out(Solution& s, bool fresh)
 {
+    flows_ += pipes_.size();
     std::fill(scale_.begin(), scale_.end(), Real{0});
     for (std::size_t n = 0; n < vessels_.size(); ++n)
     {
@@ -262,6 +274,7 @@ void Solver::factor(const Solution& s)
         }
     }
     order_.factor(matrix_);
+    ++factored_;
 }
 
 Real Solver::moved(const Mouth& mouth) const
@@ -442,6 +455,7 @@ void Solver::settle(Solution& s)
             {
                 sum -= vessels_[n].area / (s.vessel_weight[n] * dt_) * rise;
             }
+            flows_ += at_[n].size() + 1;
             for (const std::size_t p : at_[n])
             {
                 work_out_pipe(s, p);
@@ -477,7 +491,7 @@ bool Solver::balance(Solution& s)
 {
     bool found = search(s, false, false);
     std::size_t sweeps = 1;
-    for (int i = 1; i <= kMostDetours && !found; ++i)
+    for (int i = 1; i <= kMostDetours && !found && work() <= kMostWork; ++i)
     {
         for (std::size_t j = 0; j < sweeps; ++j)
         {
@@ -493,7 +507,7 @@ bool Solver::balance(Solution& s)
 // is too much. Enough pressure gets it through any way that is open, so the only question is how
 // much the takers take. A largest flow (Ford and Fulkerson 1956): send what comes in along one way
 // after the other, and where that fails, along ways that send some of the rest elsewhere.
-std::optional<std::size_t> Solver::trapped() const
+std::optional<std::size_t> Solver::trapped_at(std::uint64_t& ways) const
 {
     const auto is_source = [](const Vessel& vessel)
     { return vessel.kind == VesselKind::Junction && vessel.inflow > Real{0}; };
@@ -541,6 +555,7 @@ std::optional<std::size_t> Solver::trapped() const
         Real left = vessels_[source].inflow;
         while (left > kTrapped * vessels_[source].inflow)
         {
+            ways += vessels_.size() / 64 + 1;
             reached.assign(1, source);
             std::fill(is_reached.begin(), is_reached.end(), char{0});
             is_reached[source] = 1;
@@ -548,6 +563,7 @@ std::optional<std::size_t> Solver::trapped() const
             for (std::size_t i = 0; i < reached.size() && end == kOutside; ++i)
             {
                 const std::size_t here = reached[i];
+                ways += at[here].size() + 1;
                 if (is_way_out[here] != 0 || takes[here] > Real{0})
                 {
                     end = here;
@@ -606,6 +622,10 @@ bool Solver::search(Solution& s, bool in_turn, bool boldly)
     work_out(s, true);
     for (int i = 0; i < kMostIterations; ++i)
     {
+        if (work() > kMostWork)
+        {
+            return false;
+        }
         factor(s);
         change_ = rest_;
         const bool stuck = order_.solve(matrix_, change_, 0.0, kExact, scale_);

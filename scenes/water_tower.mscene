@@ -1,0 +1,37 @@
+malloy_scene 1
+name "A pump fills a water tower"
+note "A pump lifts water out of a lake into a tower 30 m up, through 200 m of 125 mm steel pipe. Its"
+note "name plate says 40 m at 15 L/s. The rest of its curve is a guess, and so is its efficiency of 0.7."
+note "After 5 minutes it is switched off."
+note ""
+note "# Expected"
+note "The lift of the pump is 4/3 x 40 m less 13.33 (Q / 15 L/s)^2. Worked out without the library, by the"
+note "classical Runge-Kutta rule at 5 ms with Colebrook's friction:"
+note "  depth in the tower after 5 min   0.945271 m, at 17.776 L/s"
+note "Then the water in the pipe runs on for 0.8 s, and nothing comes back, since a pump lets nothing"
+note "through that way. By the same rule at 0.1 ms, slowed by the height, by friction and by the pump that"
+note "stands in its way, it adds 0.53 mm:"
+note "  depth in the end                 0.945803 m"
+units SI
+last_id 4
+
+science 1 pipes "Water"
+setting 1 dt 0.016666666666666666
+setting 1 steps 21600
+setting 1 output_every 3600
+setting 1 gravity 9.80665
+setting 1 density 998.2071
+setting 1 viscosity 0.0010016
+setting 1 vapor_pressure 2339
+setting 1 air_pressure 101325
+
+object 2 in 1 lake "Lake" 0 0 0
+object 3 in 1 tank "Tower" 12 5 0.5 30 0 60 0
+object 4 in 1 pipe "Pump" 200 0.125 2 -2 3 0 4.5e-05 1 4 1 0 0 53.333333333333336 0.03 2 1 0.7 0.015 0
+
+change 18000 1 set 4 pump_speed 0
+
+check 17999 4 flow 0.0177763465739 tol 1e-08
+check 18000 3 water_depth 0.945271455615 tol 1e-06
+check 21600 3 water_depth 0.94580273972 tol 2e-06
+check 21600 4 flow 0 tol 0

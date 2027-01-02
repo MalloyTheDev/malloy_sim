@@ -1497,6 +1497,8 @@ std::vector<const char*> Interface::legend(const RunView& run)
             lines.push_back("Cars do not meet: one passes through another");
         }
         break;
+    case run_layer::ScenarioType::Pipes: // cannot be opened here yet
+        break;
     case run_layer::ScenarioType::Charges3D:
         lines.push_back("Charges: red positive, blue negative, gray neutral");
         lines.push_back("Arrows: yellow electric field, cyan magnetic field");

@@ -17,7 +17,7 @@ namespace malloy::scenario
 enum class EntityKind
 {
     Body, // a body, particle, charge or spring node: whatever the world moves
-    Spring,
+    Spring, // what joins two of those: a spring, or a pipe, which can also end in the air
     Plane, // what stands still and carries the bodies: a ground plane, or a stretch of road
 };
 
@@ -55,4 +55,6 @@ std::vector<Quantity> inspect(const rigid::Rigid3DWorld& world, const Entity& en
 std::vector<Quantity> inspect(const springs::SpringWorld3D& world, const Entity& entity);
 std::vector<Quantity> inspect(const charges::Charge3DWorld& world, const Entity& entity);
 std::vector<Quantity> inspect(const cars::CarWorld& world, const Entity& entity);
+// Of a vessel or a pipe over the next step, which it solves for that: as dear as a step.
+std::vector<Quantity> inspect(const pipes::PipeWorld& world, const Entity& entity);
 } // namespace malloy::scenario

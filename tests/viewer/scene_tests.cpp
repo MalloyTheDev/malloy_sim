@@ -78,7 +78,9 @@ int test_both_kinds_of_file()
         MALLOY_CHECK_EQ(info.error, std::string{});
         MALLOY_CHECK_FALSE(info.description.empty());
         MALLOY_CHECK_TRUE(info.entities > 0 && info.dt > 0.0 && info.duration > 0.0);
-        MALLOY_CHECK_TRUE(viewer::load_file(info.path).start.has_value());
+        const viewer::LoadedFile read = viewer::load_file(info.path);
+        MALLOY_CHECK_TRUE(read.start.has_value() == viewer::has_picture(info.type));
+        MALLOY_CHECK_TRUE(read.start || read.error.find("no picture here yet") != std::string::npos);
     }
     MALLOY_CHECK_TRUE(viewer::list_scene_files(scene_dir + "/no/such").empty());
 

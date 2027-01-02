@@ -33,6 +33,8 @@ const char* type_name(ScenarioType type)
         return "particles3d";
     case ScenarioType::Cars:
         return "cars";
+    case ScenarioType::Pipes:
+        return "pipes";
     }
     return "unknown";
 }
@@ -53,12 +55,16 @@ bool is_3d(ScenarioType type)
     case ScenarioType::Springs:
     case ScenarioType::Charges:
     case ScenarioType::Cars:
+    case ScenarioType::Pipes:
         return false;
     }
     return false;
 }
 
-bool fits_a_scene(ScenarioType type) { return is_3d(type) || type == ScenarioType::Cars; }
+bool fits_a_scene(ScenarioType type)
+{
+    return is_3d(type) || type == ScenarioType::Cars || type == ScenarioType::Pipes;
+}
 
 Domain domain_of(ScenarioType type)
 {
@@ -81,6 +87,8 @@ Domain domain_of(ScenarioType type)
         return Domain::Charges;
     case ScenarioType::Cars:
         return Domain::Cars;
+    case ScenarioType::Pipes:
+        return Domain::Pipes;
     }
     return Domain::Gravity;
 }
@@ -101,6 +109,8 @@ const char* domain_name(Domain domain)
         return "Charges";
     case Domain::Cars:
         return "Cars on a road";
+    case Domain::Pipes:
+        return "Tanks and pipes";
     }
     return "Unknown";
 }
@@ -131,6 +141,8 @@ sim_core::StepStatus validate(const Scenario& s)
         return make_particle3d_world(s).validate();
     case ScenarioType::Cars:
         return make_car_world(s).validate();
+    case ScenarioType::Pipes:
+        return make_pipe_world(s).validate();
     }
     return sim_core::StepStatus::InvalidSettings;
 }

@@ -574,6 +574,10 @@ int test_gallery()
         {
             MALLOY_CHECK_TRUE(all.size() == 1 && same(all[0]) && !all[0].at_most);
         }
+        if (opened.run->start().science.settings.type == ScenarioType::Pipes)
+        {
+            MALLOY_CHECK_TRUE(all.size() == 2 && same(all[0]) && same(all[1]));
+        }
     }
     for (const Beginning& beginning : beginnings())
     {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include <malloy/math/real.hpp>
@@ -32,6 +33,9 @@ public:
     };
 
     std::size_t slots() const { return after_.size(); }
+    // How many numbers factor() changes. A few for each vessel in a street, and far more where
+    // everything is joined to everything.
+    std::uint64_t cost() const { return cost_; }
     Place place(std::size_t pipe) const { return places_[pipe]; }
     bool is_unknown(std::size_t vessel) const { return turn_[vessel] != kNone; }
 
@@ -59,5 +63,6 @@ private:
     std::vector<std::size_t> start_;   // of each turn's slots in after_
     std::vector<std::size_t> after_;   // the turns of its neighbors that come later, rising
     std::vector<Place> places_;
+    std::uint64_t cost_{0};
 };
 } // namespace malloy::pipes::detail

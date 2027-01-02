@@ -5,8 +5,8 @@
 Accepted. The owner approved the design on 2027-01-02. It is step 5 of the order of work
 (`docs/07_POST_M5_ROADMAP.md`, ADR 0013).
 
-What is built is the library only, `malloy_pipes`. Tanks and pipes in a scene, their scene
-files and the screens are not built, so this science is not finished (`CLAUDE.md` rule 16).
+What is built is the library, `malloy_pipes`, and tanks and pipes in a scene with six scene
+files. The screens are not built.
 The scope report is `docs/research/everyday-pressure/SCOPE.md`.
 
 ## Context
@@ -49,9 +49,12 @@ compilers.** Friction needs a logarithm and powers, and those differ from one ma
 to the next. The same program on the same system repeats a run to the last bit, as every
 world does.
 
-**What its place in a scene will add to ADR 0022** is approved with it and not built: a
-seventh kind of change, `pour`, which is a bucket of water, and an end of a pipe that may be
-0, the open air.
+**What its place in a scene has added to ADR 0022** is a seventh kind of change, `pour`, which is a
+bucket of water, and an end of a pipe that may be 0, the open air.
+
+**A step can cost far more than the one before it,** since a network can be hard to solve. So no
+count of pipes bounds a run, as it does for the other sciences. `last_work()` counts what the last
+step has cost, the same in every run, and the terminal app stops a run by the sum.
 
 **It is in the package `malloy`** (ADR 0019), as the eleventh library.
 

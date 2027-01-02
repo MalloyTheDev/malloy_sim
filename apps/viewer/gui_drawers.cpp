@@ -175,6 +175,8 @@ const char* kind_word(run_layer::Domain domain)
         return "Charges";
     case run_layer::Domain::Cars:
         return "Road";
+    case run_layer::Domain::Pipes:
+        return "Water";
     }
     return "";
 }
@@ -340,7 +342,8 @@ void Interface::scene_kinds()
     const auto all = [] {
         std::vector<std::pair<const char*, Picker::Kind>> out{{"All", {}}};
         for (const Domain domain : {Domain::Gravity, Domain::Rigid, Domain::Springs,
-                                    Domain::Charges, Domain::Particles, Domain::Cars})
+                                    Domain::Charges, Domain::Particles, Domain::Cars,
+                                    Domain::Pipes})
         {
             out.push_back({kind_word(domain), {domain, false}});
         }

@@ -53,7 +53,7 @@ struct KindWord
 };
 // The words of a scenario file, and one more: there a ball is a body with the moments
 // of inertia of one.
-constexpr std::array<KindWord, 11> kind_words{{{ObjectKind::Body3, "body3"},
+constexpr std::array<KindWord, 15> kind_words{{{ObjectKind::Body3, "body3"},
                                                {ObjectKind::Particle3, "particle3"},
                                                {ObjectKind::Box3, "rigid_box3d"},
                                                {ObjectKind::Sphere3, "rigid_sphere3d"},
@@ -63,11 +63,16 @@ constexpr std::array<KindWord, 11> kind_words{{{ObjectKind::Body3, "body3"},
                                                {ObjectKind::Spring, "spring"},
                                                {ObjectKind::Charge3, "charge3"},
                                                {ObjectKind::Car, "car"},
-                                               {ObjectKind::Stretch, "stretch"}}};
+                                               {ObjectKind::Stretch, "stretch"},
+                                               {ObjectKind::Tank, "tank"},
+                                               {ObjectKind::Junction, "junction"},
+                                               {ObjectKind::Lake, "lake"},
+                                               {ObjectKind::Pipe, "pipe"}}};
 
-constexpr std::array<ScenarioType, 6> sciences{ScenarioType::NBody3D,   ScenarioType::Particles3D,
-                                               ScenarioType::Rigid3D,   ScenarioType::Springs3D,
-                                               ScenarioType::Charges3D, ScenarioType::Cars};
+constexpr std::array<ScenarioType, 7> sciences{
+    ScenarioType::NBody3D,   ScenarioType::Particles3D, ScenarioType::Rigid3D,
+    ScenarioType::Springs3D, ScenarioType::Charges3D,   ScenarioType::Cars,
+    ScenarioType::Pipes};
 
 std::size_t value_count(ObjectKind kind)
 {
@@ -182,6 +187,11 @@ void put_change(std::ostream& out, const Change& change, Id science)
             out << " at";
             put(out, std::array{push->at->x, push->at->y, push->at->z});
         }
+    }
+    else if (const Pour* const pour = std::get_if<Pour>(&change))
+    {
+        out << " pour " << pour->id;
+        put(out, std::array{pour->volume});
     }
 }
 
@@ -666,11 +676,24 @@ void Reader::change(Line& line)
             push.at = vector();
         }
         if (const std::optional<ObjectKind> kind = kind_of(push.id, line);
-            kind && scenario::entity_kind(*kind) != scenario::EntityKind::Body)
+            kind && (scenario::entity_kind(*kind) != scenario::EntityKind::Body ||
+                     *kind == ObjectKind::Tank || *kind == ObjectKind::Junction ||
+                     *kind == ObjectKind::Lake))
         {
             line.fail("pushes what has no mass");
         }
         timed.change = push;
+    }
+    else if (word == "pour")
+    {
+        Pour pour{line.number<Id>("the number of a tank"), Real{0}};
+        pour.volume = line.number<Real>("how much is poured");
+        if (const std::optional<ObjectKind> kind = kind_of(pour.id, line);
+            kind && *kind != ObjectKind::Tank)
+        {
+            line.fail("pours into what is not a tank");
+        }
+        timed.change = pour;
     }
     else
     {

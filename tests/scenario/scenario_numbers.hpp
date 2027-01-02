@@ -200,6 +200,25 @@ void each_number(Any& s, Visit visit)
                 c.throttle, c.brake);
         }
         break;
+    case ScenarioType::Pipes:
+        all(Kind::Free, s.pipe_settings.gravity, s.pipe_settings.density,
+            s.pipe_settings.viscosity, s.pipe_settings.vapor_pressure,
+            s.pipe_settings.air_pressure);
+        for (auto& v : s.vessels)
+        {
+            all(Kind::Free, v.elevation, v.area, v.height, v.level, v.inflow);
+        }
+        for (auto& p : s.pipe_list)
+        {
+            all(Kind::Free, p.from.height, p.to.height, p.length, p.diameter, p.roughness,
+                p.wall_friction, p.loss, p.opening, p.jet_diameter, p.pump_head, p.pump_flow,
+                p.pump_exponent, p.pump_speed, p.pump_efficiency, p.pump_best_flow, p.flow);
+        }
+        for (auto& at : s.vessel_places)
+        {
+            all(Kind::Free, at.x, at.y);
+        }
+        break;
     }
 }
 

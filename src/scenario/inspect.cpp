@@ -1,5 +1,6 @@
 #include <malloy/scenario/inspect.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 
@@ -43,6 +44,176 @@ Shape shape_of(const rigid::RigidBody3D& b)
     }
     return b.radius > 0 ? Shape::Sphere : Shape::None;
 }
+
+// --- Water ---
+
+constexpr const char* gauge_note = "Above that of the air.";
+constexpr const char* no_step = "Not known: no step can be taken from here";
+
+// A pressure, or why there is none to show.
+Quantity pressure_row(const char* label, math::Real value, const pipes::VesselReading* at)
+{
+    if (at != nullptr && at->unknown)
+    {
+        return text(label, "None is set here: no open way leads to a tank, a lake or the air");
+    }
+    if (at != nullptr && at->jolted)
+    {
+        return text(label, "Not known in this step",
+                    "Something was just turned, joined on or ran dry. The pressure of that one "
+                    "step depends on the timestep and means nothing.");
+    }
+    return scalar(label, dimension::pressure, value, gauge_note);
+}
+
+std::vector<Quantity> inspect_vessel(const pipes::PipeWorld& world, std::size_t index,
+                                     const std::optional<pipes::Reading>& reading)
+{
+    using pipes::VesselKind;
+    const pipes::Vessel& vessel = world.vessels()[index];
+    const pipes::VesselTally& tally = world.vessel_tallies()[index];
+    const pipes::PipeSettings& settings = world.pipe_settings();
+    const pipes::VesselReading* const now = reading ? &reading->vessels[index] : nullptr;
+    std::vector<Quantity> rows;
+    const auto put = [&](const char* label, const Dimension& dimension, math::Real value,
+                         const char* note = "") {
+        rows.push_back(scalar(label, dimension, value, note));
+    };
+    if (vessel.kind == VesselKind::Lake)
+    {
+        put("Height of the surface", dimension::length, vessel.elevation);
+        put("Water it gave", dimension::volume, -tally.lake_volume,
+            "Below 0 when it got more than it gave.");
+        return rows;
+    }
+    if (vessel.kind == VesselKind::Tank)
+    {
+        put("Water depth", dimension::length, vessel.level);
+        put("Water in it", dimension::volume, vessel.area * vessel.level);
+        put("Height of the surface", dimension::length, vessel.surface());
+        put("Pressure at the floor", dimension::pressure,
+            pipes::pressure_at_depth(settings, vessel.level), gauge_note);
+        if (const auto push = pipes::wall_push(settings, 0, vessel.level, 1))
+        {
+            put("Push on a wall", dimension::force, push->force, "On a piece of it 1 wide.");
+            put("Height of that push", dimension::length, vessel.level - push->along,
+                "Above the floor, where all of it together acts.");
+        }
+        if (now != nullptr)
+        {
+            put("Running over", dimension::volume_flow, now->spill);
+        }
+        put("Water that ran over", dimension::volume, tally.spilled_volume);
+    }
+    else
+    {
+        put("Height", dimension::length, vessel.elevation);
+        rows.push_back(now == nullptr ? text("Pressure", no_step)
+                                      : pressure_row("Pressure", now->pressure, now));
+    }
+    if (now != nullptr)
+    {
+        put("Filled from outside", dimension::volume_flow, now->inflow, "Below 0 it is taken out.");
+    }
+    else
+    {
+        rows.push_back(text("Filled from outside", no_step));
+    }
+    // What is taken out of a junction dies away with the pressure, so it is never met in full.
+    if (now != nullptr && vessel.inflow < 0 && now->inflow > math::Real{0.99} * vessel.inflow)
+    {
+        rows.push_back(text("Shortage", "There is not enough water for all that is taken here"));
+    }
+    return rows;
+}
+
+std::vector<Quantity> inspect_pipe(const pipes::PipeWorld& world, std::size_t index,
+                                   const std::optional<pipes::Reading>& reading)
+{
+    const pipes::Pipe& pipe = world.pipes()[index];
+    const pipes::PipeTally& tally = world.pipe_tallies()[index];
+    const pipes::PipeSettings& settings = world.pipe_settings();
+    std::vector<Quantity> rows;
+    const auto put = [&](const char* label, const Dimension& dimension, math::Real value,
+                         const char* note = "") {
+        rows.push_back(scalar(label, dimension, value, note));
+    };
+    const auto end_name = [](const pipes::End& end) {
+        return end.vessel == pipes::kOutside ? std::string{"the open air"}
+                                             : "Vessel " + std::to_string(end.vessel);
+    };
+    rows.push_back(text("Endpoints", end_name(pipe.from) + ", " + end_name(pipe.to)));
+    const math::Real flow = reading ? reading->pipes[index].flow : pipe.flow;
+    put("Flow", dimension::volume_flow, flow, "From the start to the end, and below 0 the other "
+                                              "way.");
+    put("Speed", dimension::velocity, std::abs(pipes::flow_speed(pipe, flow)));
+    if (reading)
+    {
+        const pipes::PipeReading& now = reading->pipes[index];
+        const auto at = [&](const pipes::End& end) {
+            return end.vessel == pipes::kOutside ? nullptr : &reading->vessels[end.vessel];
+        };
+        rows.push_back(pressure_row("Pressure where it starts", now.pressure_from, at(pipe.from)));
+        rows.push_back(pressure_row("Pressure where it ends", now.pressure_to, at(pipe.to)));
+        put("Reynolds number", dimension::none, now.reynolds,
+            "Up to 2000 it runs smoothly, from 4000 on it whirls, and between them nobody can "
+            "say.");
+        put("Friction factor", dimension::none, now.friction, "Darcy's.");
+        put("Lost to the wall", dimension::length, now.wall_loss,
+            "As a height of water, like the next one.");
+        put("Lost to bends and valve", dimension::length, now.fitting_loss,
+            "And on the way out.");
+        if (now.boils)
+        {
+            rows.push_back(text("Warning", "Real water would tear here. Do not trust the numbers "
+                                           "of this pipe"));
+        }
+        else if (now.starved)
+        {
+            rows.push_back(text("Warning", "Not enough water reaches this pipe"));
+        }
+        if (pipe.has_pump())
+        {
+            put("Lift of the pump", dimension::length, now.pump_lift);
+            put("Power into the water", dimension::power,
+                settings.density * settings.gravity * now.pump_lift * flow);
+        }
+    }
+    else
+    {
+        rows.push_back(text("Pressure where it starts", no_step));
+        rows.push_back(text("Pressure where it ends", no_step));
+    }
+    if (pipe.has_pump())
+    {
+        put("Power the pump takes", dimension::power,
+            pipes::pump_power(settings, pipe, std::max(flow, math::Real{0})),
+            "At its shaft. It takes some against a shut valve too.");
+    }
+    if (pipe.to.vessel == pipes::kOutside)
+    {
+        const math::Real jet = pipes::jet_speed(pipe, std::max(flow, math::Real{0}));
+        put("Speed of the jet", dimension::velocity, jet);
+        put("Push of the jet", dimension::force,
+            pipes::jet_force(settings, std::max(flow, math::Real{0}), jet),
+            "On a flat wall that it hits square on.");
+    }
+    put("Bang if shut at once", dimension::pressure,
+        pipes::hammer_pressure(settings, pipes::flow_speed(pipe, std::abs(flow))),
+        "How much more pressure a stiff pipe full of water would feel. This model has no such "
+        "waves, so it is not in any other number here.");
+    put("Water moved", dimension::volume, tally.volume,
+        "From the start to the end, less what came back.");
+    if (pipe.has_pump())
+    {
+        put("Pump work", dimension::energy, tally.pump_work, "Given to the water.");
+        put("Shaft work", dimension::energy, tally.pump_input, "Taken for it.");
+    }
+    put("Friction heat", dimension::energy, tally.wall_heat + tally.fitting_heat);
+    put("Lost by the step", dimension::energy, tally.step_loss,
+        "What the size of the timestep has cost. A shorter one loses less.");
+    return rows;
+}
 } // namespace
 
 std::size_t count(const Scenario& s, EntityKind kind)
@@ -68,6 +239,10 @@ std::size_t count(const Scenario& s, EntityKind kind)
         return body                        ? s.car_list.size()
                : kind == EntityKind::Plane ? s.road_settings.stretches.size()
                                            : 0;
+    case ScenarioType::Pipes:
+        return body                         ? s.vessels.size()
+               : kind == EntityKind::Spring ? s.pipe_list.size()
+                                            : 0;
     case ScenarioType::NBody:
     case ScenarioType::Particles:
     case ScenarioType::Rigid:
@@ -93,6 +268,8 @@ const char* body_noun(ScenarioType type)
         return "Charge";
     case Domain::Cars:
         return "Car";
+    case Domain::Pipes:
+        return "Vessel";
     }
     return "Body";
 }
@@ -101,9 +278,10 @@ const char* plural(ScenarioType type, EntityKind kind)
 {
     if (kind != EntityKind::Body)
     {
-        return kind == EntityKind::Spring        ? "Springs"
-               : domain_of(type) == Domain::Cars ? "Road"
-                                                 : "Ground planes";
+        const Domain domain = domain_of(type);
+        return kind == EntityKind::Spring ? (domain == Domain::Pipes ? "Pipes" : "Springs")
+               : domain == Domain::Cars   ? "Road"
+                                          : "Ground planes";
     }
     switch (domain_of(type))
     {
@@ -118,6 +296,8 @@ const char* plural(ScenarioType type, EntityKind kind)
         return "Charges";
     case Domain::Cars:
         return "Cars";
+    case Domain::Pipes:
+        return "Tanks and junctions";
     }
     return "Bodies";
 }
@@ -125,7 +305,8 @@ const char* plural(ScenarioType type, EntityKind kind)
 std::string name(ScenarioType type, const Entity& entity)
 {
     const char* still = domain_of(type) == Domain::Cars ? "Stretch" : "Plane";
-    const char* noun = entity.kind == EntityKind::Spring  ? "Spring"
+    const char* joins = domain_of(type) == Domain::Pipes ? "Pipe" : "Spring";
+    const char* noun = entity.kind == EntityKind::Spring  ? joins
                        : entity.kind == EntityKind::Plane ? still
                                                           : body_noun(type);
     return std::string{noun} + ' ' + std::to_string(entity.index);
@@ -138,6 +319,20 @@ std::string summary(const Scenario& s, const Entity& entity)
         return {};
     }
     const std::size_t i = entity.index;
+    if (s.type == ScenarioType::Pipes)
+    {
+        const auto end_name = [](const pipes::End& end) {
+            return end.vessel == pipes::kOutside ? std::string{"air"} : std::to_string(end.vessel);
+        };
+        if (entity.kind == EntityKind::Spring)
+        {
+            return end_name(s.pipe_list[i].from) + " to " + end_name(s.pipe_list[i].to);
+        }
+        const pipes::VesselKind kind = s.vessels[i].kind;
+        return kind == pipes::VesselKind::Tank       ? "Tank"
+               : kind == pipes::VesselKind::Junction ? "Junction"
+                                                     : "Lake";
+    }
     if (entity.kind == EntityKind::Spring)
     {
         const springs::Spring& spring = s.spring_network3d.springs()[i];
@@ -336,5 +531,18 @@ std::vector<Quantity> inspect(const cars::CarWorld& world, const Entity& entity)
     rows.push_back(scalar("Road heat", dimension::energy, tally.road_heat));
     rows.push_back(scalar("Brake heat", dimension::energy, tally.brake_heat));
     return rows;
+}
+
+std::vector<Quantity> inspect(const pipes::PipeWorld& world, const Entity& entity)
+{
+    const bool vessel = entity.kind == EntityKind::Body && entity.index < world.vessels().size();
+    const bool pipe = entity.kind == EntityKind::Spring && entity.index < world.pipes().size();
+    if (!vessel && !pipe)
+    {
+        return {};
+    }
+    const std::optional<pipes::Reading> reading = world.reading();
+    return vessel ? inspect_vessel(world, entity.index, reading)
+                  : inspect_pipe(world, entity.index, reading);
 }
 } // namespace malloy::scenario

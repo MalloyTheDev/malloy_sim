@@ -109,9 +109,9 @@ ctest --preset windows-msvc-debug
 ```
 
 The same three commands with `windows-msvc-release` give the optimized build.
-CTest runs 63 tests: the 21 test executables (19 without the viewer), seventeen
+CTest runs 65 tests: the 21 test executables (19 without the viewer), seventeen
 checks of the viewer (refusals, flags, the files beside it, and the headless
-report lines against the terminal app's at three frame rates), plus twenty-four
+report lines against the terminal app's at three frame rates), plus twenty-six
 checks that run the
 terminal app itself and require both its exit code and its output (four inputs
 it must refuse, one whose refused body it must name, one scenario path outside the ANSI code page that it must open,

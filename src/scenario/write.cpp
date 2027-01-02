@@ -239,6 +239,7 @@ void write_settings(Writer& out, const Scenario& s)
     case ScenarioType::Springs3D:
         break; // everything else belongs to a node or a spring
     case ScenarioType::Cars:
+    case ScenarioType::Pipes:
         break; // write_draft() has turned it away
     }
 }
@@ -340,7 +341,7 @@ std::string write_draft(const Draft& draft, SourceLines* lines)
     {
         *lines = {};
     }
-    if (draft.settings.type == ScenarioType::Cars)
+    if (draft.settings.type == ScenarioType::Cars || draft.settings.type == ScenarioType::Pipes)
     {
         return {};
     }

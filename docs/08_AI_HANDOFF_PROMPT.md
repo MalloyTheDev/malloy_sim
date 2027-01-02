@@ -57,10 +57,9 @@ name it: its templates are scene files (scenes/car_*.mscene), which the terminal
 The viewer draws it, on a road through hills.
 
 A seventh, tanks, pipes and pumps (malloy_pipes, ADR 0026,
-docs/research/everyday-pressure/SCOPE.md), has its library and is not finished. It knows
-heights and no places, so it has no 2D or 3D form, and no momentum to report. It has no
-scenario type: its templates will be scene files, which are not written yet, and no app uses
-it. Its runs are not promised to be the same on two computers, as no library's are.
+docs/research/everyday-pressure/SCOPE.md), knows heights and no places, so it has no 2D or 3D
+form, and no momentum to report. No scenario file can name it: its templates are scene files
+(scenes/water_*.mscene), which the terminal app runs. The viewer cannot draw it yet. Its runs are not promised to be the same on two computers, as no library's are.
 
 Since M41 (ADR 0012) the five 3D types are drawn in real time by malloy_viewer,
 a second front end over a shared run layer (malloy_scenario, run.hpp) and a

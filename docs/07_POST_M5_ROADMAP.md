@@ -86,7 +86,7 @@ The steps are not milestone numbers: a milestone gets its number when it starts.
 | 2 | One scene: one set of units, materials, one undo and one file for every science (`malloy_scene`, ADR 0022; ADR 0016 for units) | Under way: one science, units, changes, undo and the scene file are in the library, and the viewer runs on it, opens it and saves it. Materials wait for friction and bounce per object in `malloy_rigid` |
 | 3 | A world view and a lab view of the same scene, with the error shown (#64 is a first part) | Under way: both views are in the viewer. Things can be changed in them while the scene runs. What a run is compared with is not in |
 | 4 | A car on a straight road (`malloy_cars`, ADR 0024) | Under way: the library is in, and cars in a scene with six scene files, which the viewer draws, changes and adds to. What a run is compared with is not in |
-| 5 | Everyday pressure: tanks, pipes, pumps (`malloy_pipes`, ADR 0026) | Under way: the library is in. Its place in a scene, its scene files and the screens are not |
+| 5 | Everyday pressure: tanks, pipes, pumps (`malloy_pipes`, ADR 0026) | Under way: the library is in, and tanks and pipes in a scene with six scene files, which the terminal app runs. The screens are not |
 | 6 | Continuum heat, and hot metal in water | |
 | 6b | Rates: one solver library for amounts that change each other. The first three packs are a heartbeat, a crop, and an outbreak with births and deaths (ADR 0021) | |
 | 7 | Nodes, scripts and imported models that fill a scene | Scripts are in, in the library `malloy_script` and the Script tab (ADR 0025). |
@@ -166,8 +166,9 @@ with their scene files, which the terminal app runs and the viewer draws. The do
 The step is not done until its screens are, and it has no number.
 
 Tanks, pipes and pumps (step 5 above) were approved on 2027-01-02 (ADR 0026,
-`docs/research/everyday-pressure/SCOPE.md`). The library is in the repository. Nothing runs it
-from a file yet, so the domain does not meet `CLAUDE.md` rule 16, and it has no number.
+`docs/research/everyday-pressure/SCOPE.md`). The library is in the repository, and so are
+tanks and pipes in a scene with their scene files, which the terminal app runs. The domain meets
+`CLAUDE.md` rule 16. The step is not done until its screens are, and it has no number.
 
 Packaging the libraries for other projects
 ([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)) was approved
@@ -390,7 +391,7 @@ solids (FEM), deferred; rotational objectivity to be validated for
     finite-rotation use
 vehicles (a car on a straight road at step 4, which runs from scene files; on four
     wheels at step 9)
-water in tanks, pipes and pumps (step 5, whose library is in); water hammer and air
+water in tanks, pipes and pumps (step 5, which runs from scene files); water hammer and air
     in pipes are not scheduled
 ```
 

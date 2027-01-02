@@ -15,8 +15,8 @@
 // built from a scene (worlds.hpp), and a Timeline runs, changes and rewinds them
 // (timeline.hpp).
 //
-// A scene holds one science for now: one of the five 3D types, or cars on a road. It sits
-// above the scenario layer and every domain, and none of them knows it exists.
+// A scene holds one science for now: one of the five 3D types, cars on a road, or water in
+// pipes. It sits above the scenario layer and every domain, and none of them knows it exists.
 namespace malloy::scene
 {
 using math::Real;
@@ -27,15 +27,15 @@ using scenario::Units;
 // it. A world knows its objects by their place in a list, which shifts when one is
 // removed; worlds.hpp keeps the two together.
 //
-// At most max_id, so that one fits a Real exactly: a spring's `a` and `b` hold the
-// Ids of the objects it joins.
+// At most max_id, so that one fits a Real exactly: a spring's `a` and `b` and a pipe's `from`
+// and `to` hold the Ids of the objects they join.
 using Id = std::uint64_t;
 inline constexpr Id no_id = 0;
 inline constexpr Id max_id = (Id{1} << 53) - 1;
 
 // One object. Its values are those of a line of a scenario file, by the names and in
 // the order of scenario::fields(), except that a Field marked `index` holds an Id
-// where the file has a place in a list.
+// where the file has a place in a list. A pipe that ends in the open air has no_id there.
 struct Thing
 {
     Id id{no_id};
@@ -107,6 +107,9 @@ Thing* find(Scene& scene, Id id);
 // numbers have run out it adds nothing and returns no_id.
 Id add(Scene& scene, scenario::Object object, std::string name = {});
 
+// What is wrong with a spring or a pipe whose ends are both this.
+const char* joined_to_itself(Real end);
+
 // --- Where a scene starts ---
 
 // An empty scene, as blank_draft() makes one: a rigid scene has a floor and gravity.
@@ -124,7 +127,7 @@ Scene open_draft(const scenario::Draft& draft, Units units = Units::None);
 
 // The draft a scene is checked and run as, with the Id of each of its objects. Also
 // how a scene is saved as a scenario file, which has no room for names or units, and none
-// for cars at all: write_draft() gives no text for them.
+// for cars or pipes at all: write_draft() gives no text for them.
 struct SceneDraft
 {
     scenario::Draft draft;
@@ -132,8 +135,8 @@ struct SceneDraft
     std::vector<Id> springs;
     std::vector<Id> planes;
     // What a draft cannot hold: a type that does not fit a scene, an Id that is missing,
-    // too large or used twice, a name that is none, or a spring that joins something
-    // other than two objects of the scene.
+    // too large or used twice, a name that is none, or a spring or a pipe that joins
+    // something other than two objects of the scene.
     std::vector<Problem> problems;
 };
 SceneDraft to_draft(const Scene& scene);

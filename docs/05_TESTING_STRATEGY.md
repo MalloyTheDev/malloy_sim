@@ -84,7 +84,7 @@ ImGui, which is fetched only for the viewer, but no raylib, display or OpenGL.
 count that `malloy_scenario_tests` holds the README and docs/00 to is nineteen,
 with or without the viewer.
 
-CTest also runs twenty-four app checks, registered after the executables are
+CTest also runs twenty-six app checks, registered after the executables are
 counted (`CMakeLists.txt`). Each goes through `cmake/run_app_check.cmake`,
 which requires the exit code AND the output (issue #65), since
 `PASS_REGULAR_EXPRESSION` alone makes CTest ignore the exit code. The real
@@ -92,7 +92,7 @@ terminal app is run:
 - on an empty file, a comment-only file, an empty `charges` and an empty
   `charges3d` scenario, each of which it must refuse with exit 1 and "defines
   nothing to simulate";
-- on two shipped scene files, one of them with cars, whose changes it must make and whose
+- on three shipped scene files, one of them with cars and one with water, whose changes it must make and whose
   checks must hold, on one with a science it does not have, which it must refuse by name, on one whose check
   fails and one with a change that is not taken, which must exit 1, and on one whose
   changes make it ask for too much work;
@@ -147,7 +147,7 @@ installed file may name a folder of the build, and nothing of the apps may be
 installed. A sanitizer build refuses to install, and there the test
 `malloy_package_refuses_instrumented` takes this one's place.
 
-That makes 63 CTest tests with the viewer built: 21 executables, twenty-four app
+That makes 65 CTest tests with the viewer built: 21 executables, twenty-six app
 checks, seventeen viewer checks and the package's.
 
 ## What the fast-pair count (#90) is tested against
@@ -491,8 +491,14 @@ CTest:
 **Not covered.** A surge tank that was measured in a laboratory was met within 8 mm and 1.8 s
 with nothing fitted, but its data states no terms, so it is not in the repository. No public
 measurement was found of the pressures in a whole network, or of flow that starts in a full
-pipe. The scene files that `CLAUDE.md` rule 16 asks for are not written yet, so no app runs a
 pipe.
+
+**The scene files** (`scenes/water_*.mscene`) are the templates that `CLAUDE.md` rule 16 asks
+for. Each holds answers worked out apart from the library, by a formula, by halving or by the classical Runge-Kutta rule: a barrel that
+runs out of a hole, two tanks that level out, a swing that dies away in a bent pipe, a pump
+that fills a tower, a house on a town's mains, and a siphon. `tests/scene/pipe_tests.cpp` has
+water as objects of a scene: what each field changes and refuses, `pour`, what goes with a
+tank, what is read, and that a scene runs as the library does, bit for bit.
 
 ## Test helpers
 

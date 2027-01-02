@@ -1,0 +1,32 @@
+malloy_scene 1
+name "Two tanks level out"
+note "Two open tanks with 1 and 0.5 square meters of ground, joined at the floor by 5 m of smooth 50 mm"
+note "pipe."
+note ""
+note "# Expected"
+note "Worked out without the library, by the classical Runge-Kutta rule at 5 ms with Colebrook's friction:"
+note "  first tank after 10 s   1.947748 m"
+note "  first tank after 60 s   1.715270 m"
+note "In the end both stand at (1 x 2 + 0.5 x 0.4) / 1.5 = 1.466667 m. The last of it is slow: after 11"
+note "minutes they are within 0.1 mm."
+units SI
+last_id 4
+
+science 1 pipes "Water"
+setting 1 dt 0.016666666666666666
+setting 1 steps 39600
+setting 1 output_every 6000
+setting 1 gravity 9.80665
+setting 1 density 998.2071
+setting 1 viscosity 0.0010016
+setting 1 vapor_pressure 2339
+setting 1 air_pressure 101325
+
+object 2 in 1 tank "First" 1 2.5 2 0 0 0 0
+object 3 in 1 tank "Second" 0.5 2.5 0.4 0 0 5 0
+object 4 in 1 pipe "Pipe" 5 0.05 2 0 3 0 1.5e-06 1 1 1 0 0 0 0 2 1 1 0 0
+
+check 600 2 water_depth 1.94774787501 tol 1e-06
+check 3600 2 water_depth 1.71526990894 tol 1e-06
+check 39600 3 water_depth 1.46666666667 tol 1e-04
+check 39600 water_balance 2.2 tol 1e-11

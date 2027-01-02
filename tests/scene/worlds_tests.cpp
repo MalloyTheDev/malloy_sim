@@ -470,6 +470,10 @@ int test_too_far_out()
 {
     for (const ScenarioType type : sciences)
     {
+        if (type == ScenarioType::Pipes)
+        {
+            continue; // nothing there has a place that moves
+        }
         const bool car = type == ScenarioType::Cars;
         const ObjectKind kind = type == ScenarioType::NBody3D       ? ObjectKind::Body3
                                 : type == ScenarioType::Particles3D ? ObjectKind::Particle3
@@ -877,13 +881,16 @@ int test_random_changes()
                                       {"grade", {real(-0.2, 0.2)}},
                                       {"nx", {0, real(-1, 1), 1}},
                                       {"offset", {real(-9, -5)}}});
-                if (object.kind == ObjectKind::Spring)
+                if (malloy::scenario::entity_kind(object.kind) == EntityKind::Spring)
                 {
                     const std::vector<Id>& nodes = w.ids(EntityKind::Body);
-                    for (int end = 0; end < 2 && !nodes.empty(); ++end)
+                    for (const char* const end : malloy::scenario::end_names(object.kind))
                     {
-                        object.values[static_cast<std::size_t>(end)] =
-                            static_cast<double>(nodes[pick(nodes.size())]);
+                        if (!nodes.empty())
+                        {
+                            malloy::scenario::values_of(object, end)[0] =
+                                static_cast<double>(nodes[pick(nodes.size())]);
+                        }
                     }
                 }
                 change = Add{{next++, "", object}};
@@ -956,7 +963,8 @@ int test_random_changes()
             }
             if (i % 20 == 19)
             {
-                MALLOY_CHECK_TRUE(w.step().ok());
+                // Water that is put where it cannot leave stops a run, which then says so.
+                MALLOY_CHECK_TRUE(w.step().ok() || w.stuck());
                 read_all();
             }
         }

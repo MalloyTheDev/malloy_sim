@@ -1,0 +1,32 @@
+malloy_scene 1
+name "Water swings in a U-tube"
+note "A U-tube 100 mm wide with 2 m of water below its two legs, pulled 0.2 m out of level. What"
+note "is called a tank here is a leg."
+note ""
+note "# Expected"
+note "Without losses the water would swing with a period of 2 pi sqrt(L / 2g) = 2.006 s, by Newton's"
+note "law for the 2 m of water in the pipe. In a real U-tube the 0.6 m in each leg would have to be set"
+note "moving as well, which takes 2.54 s. Here the water of a tank has weight and no speed. Worked out without"
+note "the library, by the classical Runge-Kutta rule at 5 ms with Colebrook's friction, the legs are 114.82 mm apart after 12 s, so the first stands at"
+note "  0.6 + 0.11482 / 2 = 0.657411 m"
+note "The step follows a swing late, by (w dt)^2 / 12 of its phase. That and its other errors come to"
+note "0.05 mm here."
+units SI
+last_id 4
+
+science 1 pipes "Water"
+setting 1 dt 0.016666666666666666
+setting 1 steps 1440
+setting 1 output_every 240
+setting 1 gravity 9.80665
+setting 1 density 998.2071
+setting 1 viscosity 0.0010016
+setting 1 vapor_pressure 2339
+setting 1 air_pressure 101325
+
+object 2 in 1 tank "Left leg" 0.007853981633974483 1.5 0.7 0 0 0 0
+object 3 in 1 tank "Right leg" 0.007853981633974483 1.5 0.5 0 0 1 0
+object 4 in 1 pipe "Bend" 2 0.1 2 0 3 0 1.5e-06 1 0.3 1 0 0 0 0 2 1 1 0 0
+
+check 720 2 water_depth 0.6574112772 tol 1e-04
+check 1440 energy_balance 28.446768309595086 tol 1e-10

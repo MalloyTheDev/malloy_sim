@@ -9,6 +9,7 @@
 #include <malloy/math/math.hpp>
 #include <malloy/nbody/nbody.hpp>
 #include <malloy/particles/particles.hpp>
+#include <malloy/pipes/pipes.hpp>
 #include <malloy/rigid/rigid.hpp>
 #include <malloy/scenario/scenario.hpp>
 #include <malloy/springs/springs.hpp>
@@ -19,7 +20,7 @@
 // formats them as the report line the terminal app prints, so the 3D viewer's
 // headless mode prints the identical line.
 //
-// Eleven concrete functions of each kind, one per scenario type. There is no world
+// Twelve concrete functions of each kind, one per scenario type. There is no world
 // base class, no variant of worlds and no registry (rules 11 and 12, ADR 0006):
 // each front end keeps its own switch over ScenarioType and calls the one
 // function for its case, exactly as the terminal app always has. The readouts
@@ -48,6 +49,7 @@ springs::SpringWorld3D make_spring3d_world(const Scenario& scenario);
 charges::ChargeWorld make_charge_world(const Scenario& scenario);
 charges::Charge3DWorld make_charge3d_world(const Scenario& scenario);
 cars::CarWorld make_car_world(const Scenario& scenario);
+pipes::PipeWorld make_pipe_world(const Scenario& scenario);
 
 // Whether a particle box has a thermal wall (a wall temperature above 0, M39):
 // the case in which a run depends on its seed, so a front end shows it.
@@ -177,7 +179,24 @@ struct CarReadout
     math::Real brake_heat{};
 };
 
-// One overload per concrete world: overload resolution on eleven unrelated types,
+// Sums over all tanks and pipes. What was counted is since each of them joined, so it goes with
+// one that is removed.
+struct PipeReadout
+{
+    math::Real water{};        // in the tanks
+    math::Real from_outside{}; // by inflows and lakes, less what they took
+    math::Real left{};         // out of open ends, and over the rims
+    math::Real kinetic{};
+    math::Real potential{};
+    math::Real energy{}; // kinetic plus potential
+    math::Real pump_work{};
+    math::Real brought{}; // the height energy of from_outside, less all that left had
+    math::Real heat{};
+    math::Real stopped{};
+    math::Real step_loss{};
+};
+
+// One overload per concrete world: overload resolution on twelve unrelated types,
 // not a virtual call.
 NBodyReadout readout(const nbody::NBodyWorld& world);
 NBody3DReadout readout(const nbody::NBody3DWorld& world);
@@ -190,6 +209,7 @@ Spring3DReadout readout(const springs::SpringWorld3D& world);
 ChargeReadout readout(const charges::ChargeWorld& world);
 Charge3DReadout readout(const charges::Charge3DWorld& world);
 CarReadout readout(const cars::CarWorld& world);
+PipeReadout readout(const pipes::PipeWorld& world);
 
 // Where a place along a road is, for a picture of it: the road starts at the origin, runs
 // along x and climbs along z.
@@ -222,6 +242,7 @@ std::string report_line(std::int64_t step, const Spring3DReadout& r);
 std::string report_line(std::int64_t step, const ChargeReadout& r);
 std::string report_line(std::int64_t step, const Charge3DReadout& r);
 std::string report_line(std::int64_t step, const CarReadout& r);
+std::string report_line(std::int64_t step, const PipeReadout& r);
 
 // --- Fast pairs (issue #90) ---
 //

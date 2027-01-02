@@ -4829,8 +4829,11 @@ bool first_scripts_work()
     }
     for (const fs::directory_entry& file : fs::directory_iterator{MALLOY_SCENE_DIR})
     {
-        check(malloy::scene::open_scene_file(file.path().string()).file.record.start,
-              file.path().filename().string());
+        const auto start = malloy::scene::open_scene_file(file.path().string()).file.record.start;
+        if (viewer::has_picture(start.science.settings.type)) // the others have no script tab yet
+        {
+            check(start, file.path().filename().string());
+        }
     }
     return good;
 }

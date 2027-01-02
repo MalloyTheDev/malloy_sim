@@ -1,6 +1,7 @@
 #include <malloy/scene/timeline.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include <malloy/scenario/draft.hpp>
@@ -183,6 +184,11 @@ std::string Timeline::describe(const Change& change, bool exact) const
                numbers({push->impulse.x, push->impulse.y, push->impulse.z},
                        scenario::dimension::momentum);
     }
+    if (const Pour* const pour = std::get_if<Pour>(&change))
+    {
+        return (pour->volume < Real{0} ? "Take out of " : "Pour into ") + who +
+               numbers({std::abs(pour->volume)}, scenario::dimension::volume);
+    }
     const Set& set = std::get<Set>(change);
     if (set.field == "turn" && set.values.size() == 4)
     {
@@ -199,6 +205,11 @@ std::string Timeline::describe(const Change& change, bool exact) const
         return who + ": " + set.field + numbers(set.values, {});
     }
     const scenario::Field& field = scenario::fields(kind->second)[*place];
+    if (kind->second == scenario::ObjectKind::Pipe && field.index && set.values.size() == 1 &&
+        set.values[0] == Real{no_id})
+    {
+        return who + ": " + field.label + " the open air";
+    }
     const bool an_id = field.index && set.values.size() == 1 && set.values[0] >= Real{1} &&
                        set.values[0] <= static_cast<Real>(max_id);
     return who + ": " + field.label +

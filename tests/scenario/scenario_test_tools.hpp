@@ -352,7 +352,8 @@ inline malloy::scenario::Scenario random_scenario(malloy::scenario::ScenarioType
         }
         break;
     case ScenarioType::Cars:
-        break; // no scenario file has them: car_tests.cpp asks about those
+    case ScenarioType::Pipes:
+        break; // no scenario file has them: tests/scene/ asks about those
     }
     compute_box_inertias(s);
     return s;

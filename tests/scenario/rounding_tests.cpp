@@ -442,6 +442,7 @@ int test_templates()
             case ScenarioType::Charges3D:
                 return quiet(make_charge3d_world(s));
             case ScenarioType::Cars:
+            case ScenarioType::Pipes:
                 break;
             }
             return false;

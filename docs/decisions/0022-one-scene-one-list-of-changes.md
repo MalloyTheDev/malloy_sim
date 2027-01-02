@@ -7,7 +7,7 @@ section 3), with the design this record writes down.
 
 What is built is a scene that holds **one** science, one of the five 3D types, and its
 file (`docs/14_SCENE_FILE.md`). Several sciences at once, links between them and
-materials are not built. Scripts are in `malloy_script` (ADR 0025). The scope report is `docs/research/scene/SCOPE.md`.
+materials are not built. Cars (ADR 0024) and water in pipes (ADR 0026) have joined the five. Scripts are in `malloy_script` (ADR 0025). The scope report is `docs/research/scene/SCOPE.md`.
 
 ## Context
 
@@ -35,7 +35,7 @@ that it fits a `double` exactly.
 class, no registry and no list that worlds join by themselves (ADR 0006). One of the
 five is there for now.
 
-**There is one way to change a run.** A change is one of six plain values: add, remove,
+**There is one way to change a run.** A change is one of six plain values (seven by now, see the note at the end): add, remove,
 set a field, set a name, set a setting, push. `Worlds::apply()` is the only function
 that alters a run. It judges what it is handed as a scenario file is judged: by the
 parser, its limits, and the world (ADR 0018). A refused change leaves every bit as it
@@ -115,3 +115,19 @@ them:
   place of `Scene::science`. Changes and their records stay as they are. (2027-01-02: cars
   on a road are a sixth kind of science that a scene can hold, still one at a time. The list
   is not built.)
+
+## Note, 2027-01-02 (tanks, pipes and pumps)
+
+Water in pipes (ADR 0026) is a seventh kind of science, and brought three things:
+
+- **A seventh change, `pour`:** so much water into a tank, or out of it. It is the push of a science
+  without momentum, and like a push it is counted by the books. A new depth is a `set`, as it
+  was. Two pours in a row stay two.
+- **An end that is 0:** the open air, where the end of a pipe can be. No Id is 0. The ends of a spring
+  still have to be objects.
+- **An object whose place is for the picture alone.** A tank has a height and no place in its
+  world, so its `px py` is kept beside the world. Setting it is a change like any other, and no
+  number of the run depends on it.
+
+`Worlds::lifting()` lists the changes that lift a tank with the open ends of its pipes, and
+`Worlds::stuck()` says at which junction a step failed.

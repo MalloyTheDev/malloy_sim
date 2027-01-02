@@ -71,6 +71,7 @@ Order::Order(const std::vector<Vessel>& vessels, const std::vector<Pipe>& pipes)
             after_.push_back(turn_[other]);
         }
         std::sort(after_.begin() + begin, after_.end());
+        cost_ += std::uint64_t{near[n].size()} * (near[n].size() + 1) + 1;
         start_.push_back(after_.size());
     }
     for (std::size_t p = 0; p < pipes.size(); ++p)

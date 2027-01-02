@@ -1,0 +1,32 @@
+malloy_scene 1
+name "A siphon over a wall"
+note "A hose of 20 mm goes out of a tank, 1.5 m up over its water and out 2 m below it. The top is a"
+note "junction, so that the pressure there can be read."
+note ""
+note "# Expected"
+note "Worked out without the library, by the classical Runge-Kutta rule at 5 ms with Colebrook's friction:"
+note "  flow after 20 s           0.661453 L/s"
+note "  pressure at the top       -24.870 kPa, by Bernoulli's law from the tank to there"
+note "Below 0 is under the pressure of the air. Real water tears at about -99 kPa, which this flow would"
+note "reach with the top 9.08 m over the water. The flow is read half a step after the level, so it is"
+note "about 1e-9 m3/s lower than that, which the check allows for."
+units SI
+last_id 5
+
+science 1 pipes "Water"
+setting 1 dt 0.016666666666666666
+setting 1 steps 1200
+setting 1 output_every 120
+setting 1 gravity 9.80665
+setting 1 density 998.2071
+setting 1 viscosity 0.0010016
+setting 1 vapor_pressure 2339
+setting 1 air_pressure 101325
+
+object 2 in 1 tank "Tank" 1 2 1.5 0 0 0 0
+object 3 in 1 junction "Top" 3 0 1 0
+object 4 in 1 pipe "Up" 2.5 0.02 2 0.5 3 0 1.5e-06 1 0.8 1 0 0 0 0 2 1 1 0 0
+object 5 in 1 pipe "Down" 3.5 0.02 3 0 0 -0.5 1.5e-06 1 0.4 1 0 0 0 0 2 1 1 0 0
+
+check 1200 5 flow 0.000661452694814 tol 5e-09
+check 1200 4 pressure_where_it_ends -24870.4233619 tol 2

@@ -70,6 +70,7 @@ constexpr std::array named_units{
     NamedUnit{dimension::pressure, "Pa"},
     NamedUnit{dimension::stiffness, "N/m"},
     NamedUnit{dimension::damping, "N s/m"},
+    NamedUnit{dimension::viscosity, "Pa s"},
     NamedUnit{dimension::coulomb_constant, "N m^2/C^2"},
     NamedUnit{dimension::electric_field, "N/C"},
     NamedUnit{dimension::magnetic_field, "T"},
@@ -410,6 +411,40 @@ std::vector<Quantity> quantities(const CarReadout& r)
                    r.energy + r.road_heat + r.brake_heat - r.drive_work,
                    "Total energy plus both heats less the work of the drives. It stays the same "
                    "but for rounding, until somebody changes something.")};
+}
+
+std::vector<Quantity> quantities(const PipeReadout& r)
+{
+    return {scalar("Water in tanks", dimension::volume, r.water),
+            scalar("Water from outside", dimension::volume, r.from_outside,
+                   "What the inflows and the lakes have given, less what they took."),
+            scalar("Water that left", dimension::volume, r.left,
+                   "Out of open ends into the air, and over the rims of tanks."),
+            scalar("Water balance", dimension::volume, r.water + r.left - r.from_outside,
+                   "Water in tanks and water that left, less the water from outside. It stays the "
+                   "same but for rounding, until somebody changes something."),
+            scalar("Total energy", dimension::energy, r.energy,
+                   "Kinetic energy plus the energy of height."),
+            scalar("Kinetic energy", dimension::energy, r.kinetic, "Of the water in the pipes."),
+            scalar("Potential energy", dimension::energy, r.potential,
+                   "Of the water in the tanks, measured from height 0."),
+            scalar("Pump work", dimension::energy, r.pump_work,
+                   "Given to the water. The motors took more."),
+            scalar("Energy brought", dimension::energy, r.brought,
+                   "The height of the water from outside, less that of the water that left and the "
+                   "energy of its speed."),
+            scalar("Friction heat", dimension::energy, r.heat,
+                   "From the walls, bends and valves, from falling water and at dry mouths."),
+            scalar("Stopped water", dimension::energy, r.stopped,
+                   "What moving water had when a valve was shut or a tap was turned. A real pipe "
+                   "would bang."),
+            scalar("Lost by the step", dimension::energy, r.step_loss,
+                   "What the size of the timestep has cost. A shorter one loses less."),
+            scalar("Energy balance", dimension::energy,
+                   r.energy + r.heat + r.stopped + r.step_loss - r.pump_work - r.brought,
+                   "Total energy, the heat and the two losses, less the work of the pumps and the "
+                   "energy brought. It stays the same but for rounding, until somebody changes "
+                   "something.")};
 }
 
 std::vector<Quantity> wall_impulses(const particles::ParticleWorld3D& world)

@@ -51,7 +51,8 @@ struct Making
 // A solid body rests on the floor, or on what stands there. A particle goes where no other
 // one is. A body in space gets the speed of a round path about the heaviest one, or about a
 // lighter one that holds on to it. A car stands on the road where no other car is, and a new
-// stretch goes at the end of the road.
+// stretch goes at the end of the road. A pipe starts at the selected tank, or at the nearest
+// one, with its mouths under water, and brings a tank where there is none.
 Making make_ready(Timeline& run, std::string_view id, const Spot& spot);
 
 // --- What that is made of ---
