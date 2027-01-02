@@ -80,9 +80,11 @@ choose **Open this scene**. You can also drop a file on the window.
   again. Then change a number and press **Make it again**. **Examples** has more, and
   [docs/16](16_SCRIPTS.md) lists every word that a script can use.
 - **Nodes** makes many things without writing anything. Boxes with wires between them say what to
-  make, such as a box, then a ring of twelve of it. **Begin with an example**, press **Build**,
-  then change a number and press **Build it again**. Undo takes it back. Scenes of cars and of
-  water have no nodes yet. [docs/17](17_NODES.md) shows how, and lists every node.
+  make, such as a box, then a ring of twelve of it. **Begin with an example**, press **Build**, then
+  change a number and press **Build it again**. Undo takes it back. Scenes of cars and of water have
+  no nodes yet. Drag over some boxes and press **Make my node** to have them as one, which can be
+  kept for every scene or sent to somebody in a file. [docs/17](17_NODES.md) shows how, and lists
+  every node.
 - **Follow** is in the panel of the thing you clicked, and under **Camera**. The view then
   moves with that thing.
 - **Scene settings,** in the menu, changes the whole scene. Gravity, restitution (how much

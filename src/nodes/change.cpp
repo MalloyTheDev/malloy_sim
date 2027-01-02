@@ -912,9 +912,9 @@ std::string set_range(Document& document, const std::string& id, int port, Real 
                      [&](Port& at)
                      {
                          at.start = start;
+                         at.above = at.above && lowest == at.lowest; // as long as it is that one
                          at.lowest = lowest;
                          at.highest = highest;
-                         at.above = false;
                          return std::string{};
                      });
 }

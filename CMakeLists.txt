@@ -1016,6 +1016,7 @@ if(MALLOY_BUILD_TESTS)
         apps/viewer/land.cpp
         apps/viewer/layout.cpp
         apps/viewer/node_desk.cpp
+        apps/viewer/own_nodes.cpp
         apps/viewer/picker.cpp
         apps/viewer/picture.cpp
         apps/viewer/playback.cpp
@@ -1450,6 +1451,7 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         apps/viewer/gui_drawers.cpp
         apps/viewer/gui_lab.cpp
         apps/viewer/gui_nodes.cpp
+        apps/viewer/gui_own_nodes.cpp
         apps/viewer/gui_script.cpp
         apps/viewer/gui_graph.cpp
         apps/viewer/gui_shelf.cpp
@@ -1462,6 +1464,7 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         apps/viewer/land.cpp
         apps/viewer/layout.cpp
         apps/viewer/node_desk.cpp
+        apps/viewer/own_nodes.cpp
         apps/viewer/picker.cpp
         apps/viewer/picture.cpp
         apps/viewer/playback.cpp

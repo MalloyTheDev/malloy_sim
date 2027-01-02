@@ -1176,6 +1176,19 @@ mouse or with Up and Down, and each keeps at least 150 logical pixels.
   words of `docs/17`, and the box it is in has a red edge. Nothing is built then.
 - **Build** (Ctrl+Enter) brings the scene to what the graph gives, at this step, as one change
   (`nodes::rebuild()`). What was changed by hand since stays, and the line says so.
+- **A node of one's own** is made of the chosen boxes (**Make my node**) or of a typed formula. Its
+  card (`gui_own_nodes.cpp`) has its name, a line about it, what can change in it with unit, start
+  and range, and where it is kept. A field is used when it is left, and Esc leaves it as it was.
+  What cannot be stands on the card in red. The card says when more than one box uses the node.
+- **Inside one** the map shows its own nodes between two boxes, **In** and **Out**, which stand for
+  the dots that it has from outside. A wire to their last dot makes one more. They stand at the
+  edges and do not move. An arrow before the name over the map, and Esc, go out. Undo of the
+  change that made the node goes out too.
+- **My nodes** (`own_nodes.hpp`) is a file on the computer, in the list for every scene. It is read
+  again before each change, since another window may have written it, and one that cannot be read is
+  left alone. A node also goes to a file of its own (`.mnode`) and comes in by Open or by a drop.
+  When one of the same origin is here already and differs, it asks: **Keep both**, or **Use the
+  new one**.
 - **A node that only runs a script** builds nothing yet: saying yes to a script has no screen.
 - **A graph that cannot be read,** and a node from a later version, are kept as they are.
 

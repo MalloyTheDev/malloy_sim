@@ -10,6 +10,7 @@ name. Nothing else has to change.
 | `lab.png` | `orbit_transfer` | Lab, near step 11,700 | 1280 x 720 |
 | `script.png`, in `docs/16` | `box_stack` | Script, with `scripts/domino_ring.lua`, from a window of 1600 x 900 | 1280 x 720 |
 | `nodes.png`, in `docs/17` | `box_stack` | Nodes, with the example that it begins with, built, from a window of 1600 x 900 | 1280 x 720 |
+| `own_node.png`, in `docs/17` | `satellites_from_nodes` | Nodes, with the card of "Distance for a time" open, from a window of 1600 x 900 | 1280 x 720 |
 | `gas.png` | `hard_sphere_gas` | World | 960 x 540 |
 | `boxes.png` | `box_stack` | World, with the middle box selected | 960 x 540 |
 | `springs.png` | `spring_tetrahedron` | World | 960 x 540 |

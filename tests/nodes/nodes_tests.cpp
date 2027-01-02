@@ -384,6 +384,14 @@ int changing()
     // Another start value reaches only the uses that have none of their own.
     Document starts = before;
     must(remove_node(starts, "", 4));
+    Document over = starts; // "above" holds as long as the lowest value is that one
+    std::ranges::find(over.definitions.at(id).ports, 1, &Port::number)->above = true;
+    const auto above = [&] { return find_port(over.definitions.at(id).ports, 1, false)->above; };
+    must(set_range(over, id, 1, 0.6, find_port(over.definitions.at(id).ports, 1, false)->lowest, 0.9,
+                   none));
+    MALLOY_CHECK_TRUE(above());
+    must(set_range(over, id, 1, 0.6, 0.1, 0.9, none));
+    MALLOY_CHECK_TRUE(!above());
     MALLOY_CHECK_TRUE(set_range(starts, id, 1, 0.6, 0.5, 0.7, none).empty());
     NODES_CHECK(has(build(starts, rigid()).error,
                     "Domino ring 2: Height must be from 0.5 to 0.7 m. It is 0.8."),

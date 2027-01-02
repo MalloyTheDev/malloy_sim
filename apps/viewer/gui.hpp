@@ -14,6 +14,7 @@
 #include <malloy/math/vec2.hpp>
 #include <malloy/math/vec3.hpp>
 #include <malloy/nodes/rebuild.hpp>
+#include <malloy/nodes/share.hpp>
 #include <malloy/scenario/quantity.hpp>
 #include <malloy/scenario/scenario.hpp>
 #include <malloy/scenario/settings.hpp>
@@ -23,6 +24,7 @@
 #include "hands.hpp"
 #include "layout.hpp"
 #include "node_desk.hpp"
+#include "own_nodes.hpp"
 #include "picker.hpp"
 #include "playback.hpp"
 #include "script_desk.hpp"
@@ -74,6 +76,7 @@ enum class SaveKind
     Scene,
     Numbers, // the recorded ones, as a table
     Script,
+    Node, // one of somebody's own, for somebody else
 };
 
 // A file name to begin with, for the dialog that asks where it goes.
@@ -201,7 +204,9 @@ class Interface
 public:
     using Id = malloy::scene::Id;
 
-    explicit Interface(std::string scenarios, std::string scenes = {}, std::string scripts = {});
+    // `own` is where what somebody made for every scene is kept.
+    explicit Interface(std::string scenarios, std::string scenes = {}, std::string scripts = {},
+                       std::string own = {});
 
     // Before the toolkit starts a frame: the look follows the display's scale and the
     // person's own.
@@ -241,6 +246,8 @@ public:
     // And once something was undone or redone, for what was built may be gone.
     void take_back() { nodes_said_ = Said{}; }
     const NodeDesk& node_desk() const { return node_desk_; }
+    const OwnNodes& own_nodes() const { return own_nodes_; }
+    const std::string& node_text() const { return node_text_; } // to be saved (SaveKind::Node)
     // How wide the pictures on the shelf are, in window pixels, or 0 while it is not there.
     int shelf_picture_side() const;
 
@@ -455,10 +462,54 @@ private:
     // gui_nodes.cpp
     struct NodeMap; // the boxes and wires as they are drawn, with the toolkit's part of it
     void nodes(const RunView& run, Actions& actions);
-    void nodes_header(Actions& actions);
+    void nodes_header(const RunView& run, Actions& actions);
     void nodes_said(float right, float middle, float width);
     void nodes_empty(const RunView& run, Actions& actions);
     void tidy_nodes(Actions& actions);
+    const std::string& here() const { return node_desk_.where(); } // the graph that is shown
+    std::vector<int> chosen_nodes() const;
+    std::pair<double, double> free_place() const;
+    std::pair<double, double> add_place() const;
+    std::string add_end(malloy::nodes::Document& document, const std::string& where,
+                        malloy::nodes::Link& wire) const;
+    // gui_own_nodes.cpp
+    void edge_box(bool comes_in);
+    void place_edges(const malloy::nodes::Graph& graph);
+    void make_node(const RunView& run, const std::vector<int>& group, Actions& actions);
+    void make_formula(std::optional<std::pair<double, double>> at, Actions& actions);
+    void about_node(const std::string& id, int node);
+    void about_popup(Actions& actions);
+    void about_inputs(const malloy::nodes::Definition& definition, Actions& actions);
+    void about_kept(const malloy::nodes::Definition& definition, Actions& actions);
+    void about_more(const malloy::nodes::Definition& definition, Actions& actions);
+    void about_formulas(const malloy::nodes::Definition& definition, Actions& actions);
+    // What can be typed on that card, of the node itself or of one of its dots.
+    enum class CardField : unsigned char
+    {
+        Name,
+        Line,
+        Label,
+        Unit,
+        Start,
+        Lowest,
+        Highest,
+        Formula,
+    };
+    void about_field(CardField field, int port, const char* hint, const std::string& shown,
+                     float width, Actions& actions);
+    std::string use_typed(CardField field, int port, const std::string& text, Actions& actions);
+    void card_closed(Actions& actions);
+    void own_node_menu(const malloy::nodes::Node& node, const malloy::nodes::Document& document,
+                       Actions& actions);
+    void save_node(const std::string& id, Actions& actions);
+    void open_node_file(const std::string& path);
+    void forget_coming_node(); // with the scene that it was opened for
+    void take_node(const RunView& run, Actions& actions);
+    bool differs_here(const malloy::nodes::Definitions& coming);
+    void ask_about(malloy::nodes::Shared coming, bool wired);
+    void coming_popup(Actions& actions);
+    void bring_in(const malloy::nodes::Shared& shared, malloy::nodes::Choice choice,
+                  Actions& actions, bool wired = false);
     void node_keys(Actions& actions);
     void take_out(const std::vector<int>& nodes, const std::vector<malloy::nodes::Link>& wires,
                   Actions& actions);
@@ -470,7 +521,7 @@ private:
     void node_popups(const RunView& run, Actions& actions);
     void node_graphs(const RunView& run, Actions& actions);
     void add_nodes(const RunView& run, Actions& actions);
-    void node_menu(Actions& actions);
+    void node_menu(const RunView& run, Actions& actions);
     void node_sources(Actions& actions);
     bool change_nodes(Actions& actions,
                       const std::function<std::string(malloy::nodes::Document&)>& make,
@@ -508,6 +559,10 @@ private:
     Picker picker_;
     ScriptDesk desk_;
     NodeDesk node_desk_;
+    OwnNodes own_nodes_;
+    malloy::nodes::Allowed node_allowed_; // scripts in nodes, of which none may run yet
+    std::string node_text_;               // of the node that is being saved
+    std::optional<malloy::nodes::Shared> node_from_file_; // that was opened
     std::shared_ptr<NodeMap> node_map_; // from the first time it is shown
     float split_{0.46F};                // how much of the height is the world's over it
     bool nodes_focused_{false};         // the keyboard is in the panel of nodes

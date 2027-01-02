@@ -9,13 +9,12 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
-#include <imgui_node_editor.h>
-
 #include <malloy/nodes/share.hpp>
 #include <malloy/scenario/load.hpp>
 
 #include "gui_parts.hpp"
 #include "gui_widgets.hpp"
+#include "node_map.hpp"
 #include "palette.hpp"
 
 // The Nodes tab (docs/12, section 1; docs/17): the world over the nodes that build things in it,
@@ -35,18 +34,6 @@ using widgets::px;
 
 namespace
 {
-constexpr float box_width = 212.0F; // logical pixels, as all of these
-constexpr float title_height = 29.0F;
-constexpr float row_gap = 4.0F;
-constexpr float side = 11.0F;    // from the edge of a box to what stands in it
-constexpr float dot = 5.0F;      // the end of a wire
-constexpr float dot_room = 12.0F; // round its middle takes a press
-constexpr float header_height = 46.0F;
-constexpr float least_zoom = 0.7F; // that is still good to read
-constexpr float all_zoom = 0.25F;
-constexpr const char* what_tidy_does = "Puts the boxes in columns, each after what it takes from";
-constexpr double most_filled = 1000.0; // the longest range that is shown as a filled part
-
 std::string how_many(std::size_t count)
 {
     return count == 1 ? "1 thing" : grouped(count) + " things";
@@ -97,8 +84,6 @@ bool can_fold(const Node& node, const Port& port)
     return words.unit == "m" || words.unit == "m/s" || words.unit == "rad/s" ||
            port.label.ends_with("(degrees)");
 }
-
-using Wires = std::vector<nodes_layer::Link>;
 
 bool taken(const Wires& wires, int node, int input)
 {
@@ -172,203 +157,6 @@ double step_of(const Port& port, double value)
     return value != 0.0 ? std::abs(value) * 0.01 : 0.01;
 }
 } // namespace
-
-struct Interface::NodeMap
-{
-    struct Pin
-    {
-        int node{0};
-        int port{0};
-        bool out{false};
-        bool operator==(const Pin&) const = default;
-        auto key() const { return std::tuple{node, port, out}; }
-    };
-
-    NodeMap()
-    {
-        ed::Config config;
-        config.SettingsName = nullptr; // where nodes stand is in the scene
-        config.SettingsContent = ed::SettingsContentFlags::None;
-        config.CanvasSizeMode = ed::CanvasSizeMode::CenterOnly;
-        for (const float zoom : {0.25F, 0.35F, 0.5F, 0.65F, 0.8F, 1.0F, 1.25F, 1.5F})
-        {
-            config.CustomZoomLevels.push_back(zoom);
-        }
-        editor = ed::CreateEditor(&config);
-    }
-    ~NodeMap() { ed::DestroyEditor(editor); }
-    NodeMap(const NodeMap&) = delete;
-    NodeMap& operator=(const NodeMap&) = delete;
-
-    // The numbers that the toolkit knows pins and wires by. They stay the same while the map is
-    // there.
-    ed::PinId id_of(const Pin& pin)
-    {
-        const auto [at, fresh] = pin_ids.try_emplace(pin.key(), pins.size() + 1);
-        if (fresh)
-        {
-            pins.push_back(pin);
-        }
-        return ed::PinId{at->second};
-    }
-    ed::LinkId id_of(const nodes_layer::Link& link)
-    {
-        const auto [at, fresh] = link_ids.try_emplace(
-            std::tuple{link.from, link.out, link.to, link.in}, links.size() + 1);
-        if (fresh)
-        {
-            links.push_back(link);
-        }
-        return ed::LinkId{at->second};
-    }
-    const Pin* pin(ed::PinId id) const
-    {
-        return id.Get() == 0 || id.Get() > pins.size() ? nullptr : &pins[id.Get() - 1];
-    }
-    const nodes_layer::Link* link(ed::LinkId id) const
-    {
-        return id.Get() == 0 || id.Get() > links.size() ? nullptr : &links[id.Get() - 1];
-    }
-    // From one end to the other, whichever was pulled.
-    static std::optional<nodes_layer::Link> between(const Pin& a, const Pin& b)
-    {
-        if (a.out == b.out)
-        {
-            return std::nullopt;
-        }
-        const Pin& from = a.out ? a : b;
-        const Pin& to = a.out ? b : a;
-        return nodes_layer::Link{from.node, from.port, to.node, to.port};
-    }
-    // The wires of each node, looked up once for a graph, which can have thousands.
-    const Wires& wires_of(const std::shared_ptr<const nodes_layer::Document>& document, int node)
-    {
-        if (wired != document)
-        {
-            wired = document;
-            wires.clear();
-            for (const nodes_layer::Link& link : document->graph.links)
-            {
-                wires[link.from].push_back(link);
-                wires[link.to].push_back(link);
-            }
-        }
-        return wires[node];
-    }
-    // What comes into this input, if that is one wire alone.
-    std::optional<nodes_layer::Link>
-    only_wire(const std::shared_ptr<const nodes_layer::Document>& document, const Pin& input)
-    {
-        std::optional<nodes_layer::Link> only;
-        for (const nodes_layer::Link& link : wires_of(document, input.node))
-        {
-            if (link.to == input.node && link.in == input.port)
-            {
-                if (only)
-                {
-                    return std::nullopt;
-                }
-                only = link;
-            }
-        }
-        return only;
-    }
-    // Puts this place of the map at the upper left of the panel.
-    void show_from(const ImVec2& corner, float zoom, float seconds = 0.0F) const
-    {
-        ed::SetViewState(
-            ed::ViewState{corner, ImVec2(corner.x + size.x / zoom, corner.y + size.y / zoom)},
-            seconds);
-    }
-    void ask(const char* popup, int node, int input = 0)
-    {
-        wanted = popup;
-        menu_node = node;
-        menu_input = input;
-        menu_at = ed::CanvasToScreen(ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y));
-    }
-    // For what was made last: what to say of it while the pointer or the keyboard is on it.
-    void hint(const std::string& words)
-    {
-        if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
-        {
-            return;
-        }
-        hinted = words;
-        hint_at.reset();
-        if (ImGui::GetIO().NavVisible && ImGui::IsItemFocused())
-        {
-            hint_at = ed::CanvasToScreen(
-                ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + px(6.0F)));
-        }
-    }
-    // And the mark of the keyboard, which the map follows when it goes out of sight.
-    void keyboard()
-    {
-        if (!ImGui::IsItemFocused() || !ImGui::GetIO().NavVisible)
-        {
-            return;
-        }
-        const ImVec2 low = ImGui::GetItemRectMin();
-        const ImVec2 top = ImGui::GetItemRectMax();
-        widgets::focus_mark_at(ed::CanvasToScreen(low), ed::CanvasToScreen(top));
-        node_on = drawn;
-        if (ImGui::GetItemID() != on)
-        {
-            on = ImGui::GetItemID();
-            show = ImRect(low, top);
-        }
-    }
-
-    ed::EditorContext* editor{nullptr};
-    std::map<std::tuple<int, int, bool>, std::size_t> pin_ids;
-    std::vector<Pin> pins;
-    std::map<std::tuple<int, int, int, int>, std::size_t> link_ids;
-    std::vector<nodes_layer::Link> links;
-
-    std::shared_ptr<const nodes_layer::Document> wired;
-    std::map<int, Wires> wires;
-
-    int run{-1};
-    Id recipe{malloy::scene::no_id}; // which can be the same number in another scene
-    std::optional<std::uint64_t> placed; // the version of the graph that the boxes stand as in
-    float scale{0.0F};
-    int fit{0}; // frames until it is brought into sight, or 0
-    float least{least_zoom}; // and how small it may become for that
-    // The toolkit's map is as large as the window, and the panel shows its upper left part. So
-    // nothing on it moves when the panel gets another height. `in_sight` is that part, in the
-    // places of the map.
-    ImVec2 size{0.0F, 0.0F};
-    ImRect in_sight;
-    std::set<int> unfolded;
-    int unit_of = 0;        // the number whose unit has the keyboard
-    std::string unit_typed; // and what stands there now
-    std::optional<int> choose;       // the node to select, once it has been drawn
-    std::map<int, ImVec2> sizes;     // logical pixels, as they were drawn
-    std::string hinted;              // for what the pointer rests on
-    std::optional<ImVec2> hint_at;
-    ImGuiID on{0};                   // what the keyboard was on last
-    int drawn{0};                    // the node whose box is being drawn
-    int node_on{0};                  // the one that the keyboard is in, or 0
-    std::pair<int, int> focus_on;    // the node and its input that get the keyboard, or 0
-    std::optional<ImRect> show;      // and has to be brought into sight
-
-    const char* wanted{nullptr}; // a popup to open
-    int menu_node{0};
-    int menu_input{0};
-    ImVec2 menu_at;
-    std::string renamed; // the name in the menu of a node
-    // Where a new node goes, and the wire that it was asked for with.
-    std::optional<ImVec2> add_at; // on the map
-    std::optional<Pin> add_from;
-    std::string find;
-    std::string graph_name;
-    bool has_tidy{true}; // the line over the map has room for it, or else the menu has it
-    bool has_show{true};
-    std::string notice; // what had no room over the map
-    bool notice_bad{false};
-    float notice_high{0.0F};
-};
 
 // --- the whole panel ------------------------------------------------------------------
 
@@ -448,6 +236,11 @@ void Interface::nodes(const RunView& run, Actions& actions)
                      (ImGui::IsMouseDown(ImGuiMouseButton_Left) ||
                       ImGui::IsMouseReleased(ImGuiMouseButton_Left));
     node_desk_.look_at(run.run->scene(), runs_, run.run->version());
+    if (node_map_->where != here())
+    {
+        node_map_->where = here();
+        node_map_->recipe = malloy::scene::no_id; // and so it is shown as a map of its own
+    }
     if (!ImGui::IsAnyItemActive())
     {
         node_desk_.try_it(run.run->scene()); // not at each move of a hand
@@ -463,7 +256,7 @@ void Interface::nodes(const RunView& run, Actions& actions)
     }
     else
     {
-        nodes_header(actions);
+        nodes_header(run, actions);
         if (!node_desk_.unreadable().empty())
         {
             widgets::place(r.x + px(16.0F), r.y + px(header_height + 8.0F));
@@ -477,7 +270,12 @@ void Interface::nodes(const RunView& run, Actions& actions)
         {
             nodes_map(actions);
         }
+        if (std::exchange(node_map_->leave, false))
+        {
+            node_desk_.leave();
+        }
     }
+    take_node(run, actions);
     node_popups(run, actions);
     // What was typed last and refused is not in what would be built. The press of a button hands
     // it in, and only letting go of the button builds.
@@ -586,7 +384,7 @@ void Interface::nodes_empty(const RunView& run, Actions& actions)
 
 // --- the line over the map ----------------------------------------------------------------
 
-void Interface::nodes_header(Actions& actions)
+void Interface::nodes_header(const RunView& run, Actions& actions)
 {
     const Rect& r = layout_.lab;
     NodeMap& map = *node_map_;
@@ -602,12 +400,27 @@ void Interface::nodes_header(Actions& actions)
 
     // What has no room goes into the menu of the graph, and in the narrowest panel the two
     // that stay are their icons alone.
-    const std::string name = node_desk_.name().empty() ? "Nodes" : node_desk_.name();
+    const bool inside = !here().empty();
+    const std::string graph_name = node_desk_.name().empty() ? "Nodes" : node_desk_.name();
+    const std::string name =
+        inside ? node_desk_.document().definitions.at(here()).name : graph_name;
     const std::string shown =
-        widgets::elided(name, std::min(px(200.0F), r.w * 0.3F), widgets::text_size, Weight::Medium) +
-        "##graphs";
+        widgets::named(widgets::elided(name, std::min(px(200.0F), r.w * 0.3F), widgets::text_size,
+                                       Weight::Medium),
+                       "graphs");
     const float gap = px(8.0F);
-    const float name_wide = widgets::button_width(shown.c_str(), Icon::Nodes);
+    const Icon mark = inside ? Icon::Mine : Icon::Nodes;
+    const float name_wide = widgets::button_width(shown.c_str(), mark);
+    if (inside)
+    {
+        widgets::place(x, y);
+        const std::string back = "To " + graph_name;
+        if (widgets::icon_button({"Back", Icon::Back, nullptr, back.c_str(), 32.0F}))
+        {
+            map.leave = true; // once this frame has been drawn
+        }
+        x += high + px(4.0F);
+    }
     const float node_wide = widgets::button_width("Node", Icon::Add);
     const float tidy_wide = widgets::button_width("Tidy");
     const float free_to = at - gap;
@@ -619,12 +432,22 @@ void Interface::nodes_header(Actions& actions)
                    free_to; // and there is room to say something
     focus_requested(Part::Nodes);
     widgets::place(x, y);
-    const std::string about = name + ". Other graphs of this scene, and a name for this one.";
-    if (words ? widgets::button(shown.c_str(), true, widgets::ButtonKind::Plain, Icon::Nodes)
-              : widgets::icon_button({"Graphs", Icon::Nodes, nullptr, about.c_str(), 32.0F}))
+    const std::string about =
+        name + (inside ? ". Its name and what can change."
+                       : ". Other graphs of this scene, and a name for this one.");
+    if (words ? widgets::button(shown.c_str(), true, widgets::ButtonKind::Plain, mark)
+              : widgets::icon_button(
+                    {inside ? "This node" : "Graphs", mark, nullptr, about.c_str(), 32.0F}))
     {
-        map.graph_name = node_desk_.name();
-        ImGui::OpenPopup("graphs of nodes");
+        if (inside)
+        {
+            about_node(here(), 0);
+        }
+        else
+        {
+            map.graph_name = node_desk_.name();
+            ImGui::OpenPopup("graphs of nodes");
+        }
     }
     if (words)
     {
@@ -671,6 +494,22 @@ void Interface::nodes_header(Actions& actions)
                                       : "Brings all of them into sight");
             x += widgets::button_width("Show all") + gap;
         }
+        const bool some = std::any_of(map.chosen.begin(), map.chosen.end(), [this](int number) {
+            const auto at_it = node_desk_.graph().nodes.find(number);
+            return at_it != node_desk_.graph().nodes.end() && at_it->second.kind != Kind::Put &&
+                   at_it->second.kind != Kind::Grey;
+        });
+        const float make_wide = widgets::button_width("Make my node", Icon::Mine);
+        if (some && x + make_wide <= free_to) // and else the menu of a box has it
+        {
+            widgets::place(x, y);
+            if (widgets::button("Make my node", true, widgets::ButtonKind::Plain, Icon::Mine))
+            {
+                make_node(run, map.chosen, actions);
+            }
+            widgets::tip("Puts the chosen boxes into one that you can name and use again");
+            x += make_wide + gap;
+        }
     }
 
     const char* const build = again ? "Build it again" : "Build";
@@ -696,7 +535,7 @@ void Interface::tidy_nodes(Actions& actions)
 {
     NodeMap& map = *node_map_;
     change_nodes(actions, [&](nodes_layer::Document& document) {
-        return tidy_up(document, "", [&](int node) {
+        return tidy_up(document, here(), [&](int node) {
             const auto size = map.sizes.find(node);
             return size == map.sizes.end() ? std::pair{static_cast<double>(box_width), 120.0}
                                            : std::pair{static_cast<double>(size->second.x),
@@ -775,7 +614,7 @@ void Interface::nodes_map(Actions& actions)
     const Rect& r = layout_.lab;
     NodeMap& map = *node_map_;
     const auto held = node_desk_.held(); // an edit below puts another one in its place
-    const nodes_layer::Graph& graph = held->graph;
+    const Graph& graph = *nodes_layer::graph_at(*held, here());
     widgets::place(r.x, r.y + px(header_height));
     const ImVec2 size(r.w, r.h - px(header_height));
     if (size.y < px(40.0F))
@@ -789,6 +628,7 @@ void Interface::nodes_map(Actions& actions)
         map.run = runs_;
         ed::ClearSelection();
         ed::ClearState();
+        map.edges_at.clear();
         map.placed.reset();
         map.unfolded.clear();
         map.unit_of = 0;
@@ -800,6 +640,7 @@ void Interface::nodes_map(Actions& actions)
         map.fit = map.scale == 0.0F ? map.fit : 2;
         map.scale = px(1.0F);
         map.placed.reset();
+        map.edges_at.clear();
     }
 
     ed::Style& style = ed::GetStyle();
@@ -891,17 +732,25 @@ void Interface::nodes_map(Actions& actions)
                 ed::SetNodePosition(id, wanted);
             }
         }
+        place_edges(graph);
     }
     for (const auto& [number, node] : graph.nodes)
     {
         map.drawn = number;
         node_box(node, actions);
     }
+    map.drawn = 0;
+    if (!here().empty())
+    {
+        edge_box(true);
+        edge_box(false);
+    }
     for (const nodes_layer::Link& link : graph.links)
     {
         const auto source = graph.nodes.find(link.from);
         const Port* const port =
-            source == graph.nodes.end()
+            link.from == 0 ? nodes_layer::find_port(held->definitions.at(here()).ports, link.out, false)
+            : source == graph.nodes.end()
                 ? nullptr
                 : nodes_layer::port_of(held->definitions, source->second, link.out, true);
         ed::Link(map.id_of(link), map.id_of(NodeMap::Pin{link.from, link.out, true}),
@@ -929,8 +778,13 @@ void Interface::nodes_map(Actions& actions)
         {
             for (int i = 0; edit.Type == ed::EditType::Move && i < edit.NodeCount; ++i)
             {
-                moved.emplace_back(static_cast<int>(edit.NodesAfter[i].Id.Get()),
-                                   edit.NodesAfter[i].Position);
+                const int number = static_cast<int>(edit.NodesAfter[i].Id.Get());
+                if (number > nodes_layer::max_number)
+                {
+                    map.placed.reset(); // the two ends stand beside all others
+                    continue;
+                }
+                moved.emplace_back(number, edit.NodesAfter[i].Position);
             }
         }
         ed::EndEdits();
@@ -941,7 +795,7 @@ void Interface::nodes_map(Actions& actions)
                 for (const auto& [node, at] : moved)
                 {
                     if (std::string bad = nodes_layer::move_node(
-                            document, "", node, std::round(static_cast<double>(at.x / px(1.0F))),
+                            document, here(), node, std::round(static_cast<double>(at.x / px(1.0F))),
                             std::round(static_cast<double>(at.y / px(1.0F))));
                         !bad.empty())
                     {
@@ -955,9 +809,16 @@ void Interface::nodes_map(Actions& actions)
 
     if (ed::NodeId node; ed::ShowNodeContextMenu(&node))
     {
-        map.wanted = "node menu";
-        map.menu_node = static_cast<int>(node.Get());
         map.menu_at = ed::CanvasToScreen(ImGui::GetMousePos());
+        map.menu_node = static_cast<int>(node.Get());
+        if (map.menu_node > nodes_layer::max_number)
+        {
+            about_node(here(), 0);
+        }
+        else
+        {
+            map.wanted = "node menu";
+        }
     }
     else if (ed::ShowBackgroundContextMenu())
     {
@@ -967,6 +828,11 @@ void Interface::nodes_map(Actions& actions)
         map.find.clear();
         map.menu_at = ed::CanvasToScreen(*map.add_at);
     }
+    if (const ed::NodeId into = ed::GetDoubleClickedNode(); into.Get() != 0)
+    {
+        map.enter = static_cast<int>(into.Get());
+    }
+    map.chosen = chosen_nodes();
     node_keys(actions);
     if (map.show)
     {
@@ -987,7 +853,17 @@ void Interface::nodes_map(Actions& actions)
         // No larger than it is meant to be read, however few there are.
         ImVec2 low(FLT_MAX, FLT_MAX);
         ImVec2 top(-FLT_MAX, -FLT_MAX);
+        std::vector<int> all;
         for (const auto& [number, node] : graph.nodes)
+        {
+            all.push_back(number);
+        }
+        if (!here().empty())
+        {
+            all.push_back(in_box);
+            all.push_back(out_box);
+        }
+        for (const int number : all)
         {
             const ed::NodeId id{static_cast<std::uintptr_t>(number)};
             const ImVec2 at = ed::GetNodePosition(id);
@@ -995,11 +871,11 @@ void Interface::nodes_map(Actions& actions)
             low = ImVec2(std::min(low.x, at.x), std::min(low.y, at.y));
             top = ImVec2(std::max(top.x, at.x + wide.x), std::max(top.y, at.y + wide.y));
         }
-        if (!graph.nodes.empty())
+        if (!all.empty())
         {
             const float edge = px(18.0F);
-            const ImVec2 all(top.x - low.x + 2.0F * edge, top.y - low.y + 2.0F * edge);
-            const float scale = std::clamp(std::min(size.x / all.x, size.y / all.y), map.least, 1.0F);
+            const ImVec2 span(top.x - low.x + 2.0F * edge, top.y - low.y + 2.0F * edge);
+            const float scale = std::clamp(std::min(size.x / span.x, size.y / span.y), map.least, 1.0F);
             map.least = least_zoom;
             const float across = size.x / scale;
             // In the middle where there is room to spare, and else from the first box on.
@@ -1012,6 +888,10 @@ void Interface::nodes_map(Actions& actions)
     ed::End();
     ImGui::PopStyleColor();
     ed::SetCurrentEditor(nullptr);
+    if (map.enter != 0)
+    {
+        node_desk_.enter(std::exchange(map.enter, 0)); // or nothing: most are no graph inside
+    }
     region->DC.CursorMaxPos = content; // or the panel could be scrolled to the rest of it
     region->DC.IdealMaxPos = content;
     if (!map.notice.empty())
@@ -1059,17 +939,11 @@ void Interface::node_keys(Actions& actions)
     }
     else
     {
+        chosen = map.chosen;
         const auto most = static_cast<std::size_t>(ed::GetSelectedObjectCount());
-        std::vector<ed::NodeId> nodes(most);
         std::vector<ed::LinkId> links(most);
-        nodes.resize(static_cast<std::size_t>(
-            ed::GetSelectedNodes(nodes.data(), static_cast<int>(most))));
         links.resize(static_cast<std::size_t>(
             ed::GetSelectedLinks(links.data(), static_cast<int>(most))));
-        for (const ed::NodeId node : nodes)
-        {
-            chosen.push_back(static_cast<int>(node.Get()));
-        }
         for (const ed::LinkId id : links)
         {
             if (const nodes_layer::Link* const link = map.link(id))
@@ -1092,18 +966,36 @@ void Interface::node_keys(Actions& actions)
         for (const int number : chosen)
         {
             int made = 0;
-            if (std::string bad = nodes_layer::copy_node(document, "", number, &made);
+            if (std::string bad = nodes_layer::copy_node(document, here(), number, &made);
                 !bad.empty())
             {
                 return bad;
             }
-            const Node& beside = document.graph.nodes.at(number);
-            nodes_layer::move_node(document, "", made, beside.x + 30.0, beside.y + 40.0);
+            const Node& beside = nodes_layer::graph_at(document, here())->nodes.at(number);
+            nodes_layer::move_node(document, here(), made, beside.x + 30.0, beside.y + 40.0);
             last = made;
         }
         return std::string{};
     });
     map.choose = copied ? std::optional{last} : map.choose;
+}
+
+std::vector<int> Interface::chosen_nodes() const
+{
+    const auto most = static_cast<std::size_t>(ed::GetSelectedObjectCount());
+    std::vector<ed::NodeId> nodes(most);
+    nodes.resize(
+        static_cast<std::size_t>(ed::GetSelectedNodes(nodes.data(), static_cast<int>(most))));
+    std::vector<int> chosen;
+    for (const ed::NodeId node : nodes)
+    {
+        const int number = static_cast<int>(node.Get());
+        if (number <= nodes_layer::max_number && node_desk_.graph().nodes.contains(number))
+        {
+            chosen.push_back(number);
+        }
+    }
+    return chosen;
 }
 
 void Interface::take_out(const std::vector<int>& nodes, const std::vector<nodes_layer::Link>& wires,
@@ -1116,11 +1008,11 @@ void Interface::take_out(const std::vector<int>& nodes, const std::vector<nodes_
     change_nodes(actions, [&](nodes_layer::Document& document) {
         for (const nodes_layer::Link& link : wires)
         {
-            nodes_layer::remove_link(document, "", link); // gone already with its node
+            nodes_layer::remove_link(document, here(), link); // gone already with its node
         }
         for (const int node : nodes)
         {
-            nodes_layer::remove_node(document, "", node);
+            nodes_layer::remove_node(document, here(), node);
         }
         return std::string{};
     });
@@ -1183,20 +1075,8 @@ void Interface::node_box(const Node& node, Actions& actions)
     float y = at.y + title + px(6.0F);
     const std::vector<Port> ports = ports_of(document, wires, node);
     const auto dot_at = [&](const Port& port, float middle) {
-        const NodeMap::Pin pin{node.number, port.number, port.out};
-        const ImVec2 center(port.out ? at.x + wide : at.x, middle);
-        ed::BeginPin(map.id_of(pin), port.out ? ed::PinKind::Output : ed::PinKind::Input);
-        ed::PinRect(ImVec2(center.x - px(dot_room), center.y - px(dot_room)),
-                    ImVec2(center.x + px(dot_room), center.y + px(dot_room)));
-        ed::PinPivotRect(center, center);
-        widgets::place(port.out ? center.x - px(dot) : center.x, center.y - px(dot));
-        ImGui::Dummy(ImVec2(px(dot), 2.0F * px(dot)));
-        ed::EndPin();
-        ImDrawList& list = *ImGui::GetWindowDrawList();
-        list.AddCircleFilled(center, px(dot + 1.5F), widgets::color(palette::panel));
-        list.AddCircleFilled(center, px(dot),
-                             widgets::color(port.gone ? palette::disabled
-                                                      : wire_color(port.things)));
+        map.end_dot({node.number, port.number, port.out}, port.out ? at.x + wide : at.x, middle,
+                    port.gone ? palette::disabled : wire_color(port.things));
     };
 
     // What it gives stands first, at the right.
@@ -1277,7 +1157,7 @@ void Interface::node_box(const Node& node, Actions& actions)
             {
                 const std::string unit = map.unit_typed;
                 change_nodes(actions, [&](nodes_layer::Document& now) {
-                    return nodes_layer::set_word(now, "", node.number, unit);
+                    return nodes_layer::set_word(now, here(), node.number, unit);
                 });
             }
         }
@@ -1436,7 +1316,7 @@ void Interface::node_input(const Node& node, const Port& port, float y, Actions&
         change_nodes(
             actions,
             [&](nodes_layer::Document& now) {
-                return nodes_layer::set_value(now, "", node.number, port.number, wanted);
+                return nodes_layer::set_value(now, here(), node.number, port.number, wanted);
             },
             called);
     }
@@ -1444,6 +1324,57 @@ void Interface::node_input(const Node& node, const Port& port, float y, Actions&
     {
         node_desk_.refuse("This is not a number: " + edit.typed);
     }
+}
+
+// The wire goes to the last dot of one of the two ends, which makes another input or output: one
+// that is like what is at the other end of the wire, with the number that stands there.
+std::string Interface::add_end(nodes_layer::Document& document, const std::string& where,
+                               nodes_layer::Link& wire) const
+{
+    const Graph* const graph = nodes_layer::graph_at(document, where);
+    const bool comes_in = wire.out == new_port;
+    const int other = comes_in ? wire.to : wire.from;
+    if (graph == nullptr || !graph->nodes.contains(other))
+    {
+        return "Something has to be between what comes in and what goes out.";
+    }
+    const Node& node = graph->nodes.at(other);
+    const Port* const like = nodes_layer::port_of(document.definitions, node,
+                                                  comes_in ? wire.in : wire.out, !comes_in);
+    if (like == nullptr || like->gone)
+    {
+        return "There is nothing to wire there.";
+    }
+    Port port = *like;
+    port.word.clear();
+    port.out = !comes_in;
+    if (node.kind == Kind::Number)
+    {
+        port.label = node.name; // its own is only "Value"
+    }
+    const std::vector<Port>& others = document.definitions.at(where).ports;
+    if (std::any_of(others.begin(), others.end(), [&](const Port& each) {
+            return each.out == port.out && !each.gone && each.label == port.label;
+        }))
+    {
+        port.label = node.name + ": " + port.label;
+    }
+    if (comes_in && !port.things)
+    {
+        port.start = node.values.contains(like->number) ? node.values.at(like->number)
+                                                        : nodes_layer::start_of(node, *like);
+        port.unit = node.kind == Kind::Number ? node.word : port.unit;
+    }
+    if (!comes_in && !port.things)
+    {
+        const std::string worked_out = node_desk_.unit_of(other, like->number);
+        port.unit = node.kind == Kind::Number ? node.word
+                    : worked_out.empty()      ? port.unit
+                                              : worked_out;
+    }
+    nodes_layer::Allowed allowed = node_allowed_;
+    return nodes_layer::add_port(document, where, port, allowed,
+                                 comes_in ? &wire.out : &wire.in);
 }
 
 // Pulling a wire: to lay one, and to take one off.
@@ -1471,9 +1402,15 @@ void Interface::node_wires(Actions& actions)
             const auto lay = [&](nodes_layer::Document& document) {
                 if (off)
                 {
-                    nodes_layer::remove_link(document, "", *off);
+                    nodes_layer::remove_link(document, here(), *off);
                 }
-                return nodes_layer::make_link(document, "", *link);
+                nodes_layer::Link wire = *link;
+                const bool more = wire.out == new_port || wire.in == new_port;
+                if (std::string bad = more ? add_end(document, here(), wire) : std::string{}; !bad.empty())
+                {
+                    return bad;
+                }
+                return nodes_layer::make_link(document, here(), wire);
             };
             std::string bad = "A wire goes from what one gives to what another takes.";
             if (link)
@@ -1508,7 +1445,7 @@ void Interface::node_wires(Actions& actions)
         {
             map.wanted = "add a node";
             map.add_at = ImGui::GetMousePos();
-            map.add_from = pin == nullptr ? std::nullopt : std::optional{*pin};
+            map.add_from = pin == nullptr || pin->port == new_port ? std::nullopt : std::optional{*pin};
             map.find.clear();
             map.menu_at = ed::CanvasToScreen(*map.add_at);
         }
@@ -1531,7 +1468,7 @@ void Interface::node_popups(const RunView& run, Actions& actions)
     map.wanted = nullptr;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(8.0F), px(8.0F)));
     const ImVec2 screen = ImGui::GetIO().DisplaySize;
-    const auto begin = [&](const char* name, float width, bool there) {
+    const auto begin = [&](const char* name, float width, bool there, float most = 430.0F) {
         if (there)
         {
             ImGui::SetNextWindowPos(ImVec2(std::min(map.menu_at.x, screen.x - px(width) - px(8.0F)),
@@ -1539,7 +1476,7 @@ void Interface::node_popups(const RunView& run, Actions& actions)
                                     ImGuiCond_Appearing);
         }
         ImGui::SetNextWindowSizeConstraints(ImVec2(px(width), 0.0F),
-                                            ImVec2(px(width), px(430.0F)));
+                                            ImVec2(px(width), px(most)));
         return ImGui::BeginPopup(name);
     };
     if (begin("graphs of nodes", 300.0F, false))
@@ -1552,9 +1489,24 @@ void Interface::node_popups(const RunView& run, Actions& actions)
         add_nodes(run, actions);
         ImGui::EndPopup();
     }
-    if (begin("node menu", 270.0F, true))
+    if (begin("node menu", 300.0F, true))
     {
-        node_menu(actions);
+        node_menu(run, actions);
+        ImGui::EndPopup();
+    }
+    // As high as the window, for a node can have many numbers.
+    if (begin("about a node", about_width, true, std::max(screen.y / px(1.0F) - 24.0F, 200.0F)))
+    {
+        about_popup(actions);
+        ImGui::EndPopup();
+    }
+    else
+    {
+        card_closed(actions);
+    }
+    if (begin("a node that is here already", 420.0F, true))
+    {
+        coming_popup(actions);
         ImGui::EndPopup();
     }
     if (begin("node sources", 300.0F, true))
@@ -1584,7 +1536,7 @@ void Interface::node_popups(const RunView& run, Actions& actions)
                 {
                     const std::string word{choice.word};
                     change_nodes(actions, [&](nodes_layer::Document& document) {
-                        return nodes_layer::set_word(document, "", map.menu_node, word);
+                        return nodes_layer::set_word(document, here(), map.menu_node, word);
                     });
                     ImGui::CloseCurrentPopup();
                     break; // the list may be another one now
@@ -1621,7 +1573,7 @@ void Interface::node_graphs(const RunView& run, Actions& actions)
         }
         ++count;
         const std::string row =
-            malloy::scene::label(recipe) + "##graph " + std::to_string(recipe.id);
+            widgets::named(malloy::scene::label(recipe), "graph " + std::to_string(recipe.id));
         const bool here = recipe.id == node_desk_.recipe();
         if (widgets::menu_row(row.c_str(), Icon::Nodes, here ? "here" : ""))
         {
@@ -1664,6 +1616,126 @@ void Interface::node_graphs(const RunView& run, Actions& actions)
     widgets::tip("What it built stays in the scene. Undo brings the graph back.");
 }
 
+// A place for one more box: one that is free and in sight, or else under all of them, and then
+// that is brought into sight.
+std::pair<double, double> Interface::free_place() const
+{
+    const NodeMap& map = *node_map_;
+    const Graph& graph = node_desk_.graph();
+    double x = 0.0;
+    double y = 0.0;
+    const ImRect& view = map.in_sight;
+    const auto free_at = [&](double left, double top) {
+        constexpr double apart = 16.0;
+        constexpr double high = 170.0; // of most of them
+        return std::none_of(
+            graph.nodes.begin(), graph.nodes.end(), [&](const auto& each) {
+                const auto drawn = map.sizes.find(each.first);
+                const double deep =
+                    drawn == map.sizes.end() ? high : static_cast<double>(drawn->second.y);
+                return each.second.x < left + box_width + apart &&
+                       left < each.second.x + box_width + apart &&
+                       each.second.y < top + high + apart && top < each.second.y + deep + apart;
+            });
+    };
+    const auto in_map = [](float pixels) { return static_cast<double>(pixels / px(1.0F)); };
+    bool found = false;
+    for (double top = in_map(view.Min.y) + 16.0;
+         !found && top + 120.0 < in_map(view.Max.y); top += 32.0)
+    {
+        for (double left = in_map(view.Min.x) + 24.0;
+             !found && left + box_width < in_map(view.Max.x); left += 32.0)
+        {
+            if (free_at(left, top))
+            {
+                x = left;
+                y = top;
+                found = true;
+            }
+        }
+    }
+    if (!found) // under all of them, and then that is brought into sight
+    {
+        x = in_map(view.Min.x) + 24.0;
+        for (y = in_map(view.Min.y); !free_at(x, y); y += 32.0)
+        {
+        }
+    }
+    return {x, y};
+}
+
+// The dot that a wire was pulled from to an empty place, or nothing.
+std::optional<Interface::NodeMap::Pulled>
+Interface::NodeMap::pulled(const nodes_layer::Document& document) const
+{
+    const Graph* const graph = nodes_layer::graph_at(document, where);
+    if (!add_from || graph == nullptr)
+    {
+        return std::nullopt;
+    }
+    const auto node = graph->nodes.find(add_from->node);
+    const Port* const port =
+        node != graph->nodes.end()
+            ? nodes_layer::port_of(document.definitions, node->second, add_from->port, add_from->out)
+        : add_from->node == 0 && !where.empty()
+            ? nodes_layer::find_port(document.definitions.at(where).ports, add_from->port,
+                                     !add_from->out)
+            : nullptr;
+    if (port == nullptr)
+    {
+        return std::nullopt;
+    }
+    Pulled from{add_from->out, port->things, port->unit, port->start};
+    if (node != graph->nodes.end() && !port->things)
+    {
+        from.unit = node->second.kind == Kind::Number ? node->second.word : from.unit;
+        from.value = node->second.values.contains(port->number)
+                         ? node->second.values.at(port->number)
+                         : nodes_layer::start_of(node->second, *port);
+    }
+    return from;
+}
+
+// Where that wire would end: at one of its own unit before any other.
+const Port* Interface::NodeMap::end_for(const Pulled& from, const std::vector<Port>& ports)
+{
+    const Port* found = nullptr;
+    for (const Port& port : ports)
+    {
+        if (port.gone || port.out == from.gives || port.things != from.things)
+        {
+            continue;
+        }
+        if (port.things || (port.unit == from.unit && !port.whole))
+        {
+            return &port;
+        }
+        found = found == nullptr ? &port : found;
+    }
+    return found;
+}
+
+void Interface::NodeMap::lay(nodes_layer::Document& document, const Pulled& from,
+                             const std::vector<Port>& ports, int node) const
+{
+    const Port* const end = end_for(from, ports);
+    if (const auto link = end == nullptr
+                              ? std::nullopt
+                              : between(*add_from, Pin{node, end->number, end->out}))
+    {
+        nodes_layer::make_link(document, where, *link);
+    }
+}
+
+// Where the wire was let go of or the right button pressed, or else a free place in sight.
+std::pair<double, double> Interface::add_place() const
+{
+    const std::optional<ImVec2>& at = node_map_->add_at;
+    return at ? std::pair{static_cast<double>(at->x / px(1.0F)),
+                          static_cast<double>(at->y / px(1.0F))}
+              : free_place();
+}
+
 void Interface::add_nodes(const RunView& run, Actions& actions)
 {
     NodeMap& map = *node_map_;
@@ -1678,40 +1750,18 @@ void Interface::add_nodes(const RunView& run, Actions& actions)
                         ImGui::GetContentRegionAvail().x, &entered);
 
     // With a wire in the hand only those that it fits.
-    const Port* pulled = nullptr;
-    std::string unit; // of the number that it takes or gives
-    double wants = 0.0; // and what stands there now
-    if (map.add_from && document.graph.nodes.contains(map.add_from->node))
+    const std::optional<NodeMap::Pulled> pulled = map.pulled(document);
+    if (ImGui::IsWindowAppearing())
     {
-        pulled = nodes_layer::port_of(document.definitions,
-                                      document.graph.nodes.at(map.add_from->node),
-                                      map.add_from->port, map.add_from->out);
+        own_nodes_.read(); // another window may have put one there
     }
-    if (pulled != nullptr && !pulled->things)
+    const nodes_layer::Definitions& kept = own_nodes_.all();
+    if (!own_nodes_.unreadable().empty())
     {
-        const Node& node = document.graph.nodes.at(map.add_from->node);
-        unit = node.kind == Kind::Number ? node.word : pulled->unit;
-        wants = node.values.contains(pulled->number) ? node.values.at(pulled->number)
-                                                     : nodes_layer::start_of(node, *pulled);
+        widgets::small_wrapped("My nodes could not be read, and so they are left alone: " +
+                                   own_nodes_.unreadable(),
+                               palette::warning);
     }
-    // Where the wire would end: at one of its own unit before any other.
-    const auto end_for = [&](const std::vector<Port>& ports) -> const Port* {
-        const Port* found = nullptr;
-        for (const Port& port : ports)
-        {
-            if (pulled == nullptr || port.gone || port.out == map.add_from->out ||
-                port.things != pulled->things)
-            {
-                continue;
-            }
-            if (port.things || (port.unit == unit && !port.whole))
-            {
-                return &port;
-            }
-            found = found == nullptr ? &port : found;
-        }
-        return found;
-    };
     const auto lower = [](std::string s) {
         std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
             return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
@@ -1723,20 +1773,35 @@ void Interface::add_nodes(const RunView& run, Actions& actions)
     const char* group = nullptr;
     bool any = false;
     ImGui::BeginChild("nodes to add", ImVec2(0.0F, px(300.0F)), ImGuiChildFlags_NavFlattened);
-    for (const nodes_layer::Offer& offer :
-         nodes_layer::offers(document.definitions, {}, run.run->type()))
+    // What people made stands first: what this graph has, and then My nodes.
+    std::vector<nodes_layer::Offer> all =
+        nodes_layer::offers(document.definitions, kept, run.run->type());
+    std::stable_sort(all.begin(), all.end(), [](const auto& a, const auto& b) {
+        const auto place = [](const nodes_layer::Offer& o) {
+            return o.kind != Kind::Mine ? 2 : o.in_graph ? 0 : 1;
+        };
+        return place(a) < place(b);
+    });
+    for (const nodes_layer::Offer& offer : all)
     {
+        if (offer.kind == Kind::Put && !here().empty())
+        {
+            continue; // what is inside a node goes out of it instead
+        }
         const std::vector<Port>& ports = offer.kind == Kind::Mine
-                                             ? document.definitions.at(offer.id).ports
+                                             ? (offer.in_graph ? document.definitions : kept)
+                                                   .at(offer.id)
+                                                   .ports
                                              : nodes_layer::info(offer.kind).ports;
-        if ((pulled != nullptr && end_for(ports) == nullptr) ||
+        if ((pulled && NodeMap::end_for(*pulled, ports) == nullptr) ||
             (!wanted.empty() && lower(offer.name + ' ' + offer.about).find(wanted) ==
                                     std::string::npos))
         {
             continue;
         }
         const Rgb& ink = title_color(offer.kind);
-        const char* const in = offer.kind == Kind::Mine          ? "Your own"
+        const char* const in = offer.kind == Kind::Mine && !offer.in_graph ? "My nodes"
+                               : offer.kind == Kind::Mine        ? "Made in this scene"
                                : &ink == &palette::node_number   ? "Numbers"
                                : &ink == &palette::node_maker    ? "Things"
                                                                  : "What is done with things";
@@ -1752,7 +1817,8 @@ void Interface::add_nodes(const RunView& run, Actions& actions)
         }
         any = true;
         const float y = ImGui::GetCursorScreenPos().y;
-        if (widgets::menu_row((offer.name + "##add " + offer.id).c_str(), Icon::None))
+        if (widgets::menu_row(widgets::named(offer.name, "add " + offer.id).c_str(),
+                              Icon::None))
         {
             chosen = offer;
         }
@@ -1761,6 +1827,31 @@ void Interface::add_nodes(const RunView& run, Actions& actions)
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(x + px(12.0F), y + px(10.0F)),
                                                   ImVec2(x + px(25.0F), y + px(22.0F)),
                                                   widgets::color(ink), px(3.0F));
+    }
+    if (!pulled)
+    {
+        const auto fits = [&](const char* words) {
+            return wanted.empty() || lower(words).find(wanted) != std::string::npos;
+        };
+        const bool formula = fits("A formula that you type");
+        const bool file = fits("A node from a file");
+        if (formula || file)
+        {
+            ImGui::Spacing();
+            widgets::small("One of your own");
+        }
+        if (formula && (widgets::menu_row("A formula that you type", Icon::None) ||
+                        (entered && !any)))
+        {
+            make_formula(add_place(), actions);
+            ImGui::CloseCurrentPopup();
+        }
+        else if (file && (widgets::menu_row("A node from a file", Icon::Open) || (entered && !any)))
+        {
+            actions.open_file = true;
+            ImGui::CloseCurrentPopup();
+        }
+        any = any || formula || file;
     }
     if (!any)
     {
@@ -1772,82 +1863,50 @@ void Interface::add_nodes(const RunView& run, Actions& actions)
     {
         return;
     }
-
-    // Where the wire was let go of, or else at a free place in sight.
-    double x = 0.0;
-    double y = 0.0;
-    if (map.add_at)
+    if (chosen->kind == Kind::Mine && !chosen->in_graph)
     {
-        x = static_cast<double>(map.add_at->x / px(1.0F));
-        y = static_cast<double>(map.add_at->y / px(1.0F));
-    }
-    else
-    {
-        const ImRect& view = map.in_sight;
-        const auto free_at = [&](double left, double top) {
-            constexpr double apart = 16.0;
-            constexpr double high = 170.0; // of most of them
-            return std::none_of(
-                document.graph.nodes.begin(), document.graph.nodes.end(), [&](const auto& each) {
-                    const auto drawn = map.sizes.find(each.first);
-                    const double deep =
-                        drawn == map.sizes.end() ? high : static_cast<double>(drawn->second.y);
-                    return each.second.x < left + box_width + apart &&
-                           left < each.second.x + box_width + apart &&
-                           each.second.y < top + high + apart && top < each.second.y + deep + apart;
-                });
-        };
-        const auto in_map = [](float pixels) { return static_cast<double>(pixels / px(1.0F)); };
-        bool found = false;
-        for (double top = in_map(view.Min.y) + 16.0;
-             !found && top + 120.0 < in_map(view.Max.y); top += 32.0)
+        nodes_layer::Shared copy = nodes_layer::copy_of(kept, chosen->id);
+        if (differs_here(copy.definitions))
         {
-            for (double left = in_map(view.Min.x) + 24.0;
-                 !found && left + box_width < in_map(view.Max.x); left += 32.0)
-            {
-                if (free_at(left, top))
-                {
-                    x = left;
-                    y = top;
-                    found = true;
-                }
-            }
-        }
-        if (!found) // under all of them, and then that is brought into sight
-        {
-            x = in_map(view.Min.x) + 24.0;
-            for (y = in_map(view.Min.y); !free_at(x, y); y += 32.0)
-            {
-            }
+            ask_about(std::move(copy), true);
+            ImGui::CloseCurrentPopup();
+            return;
         }
     }
+    const auto [x, y] = add_place();
     const bool done = change_nodes(actions, [&](nodes_layer::Document& now) {
         int number = 0;
         const auto& choices = nodes_layer::choices(chosen->kind);
         const std::string word = chosen->kind == Kind::Mine ? chosen->id
                                  : choices.empty()          ? std::string{}
                                                             : std::string{choices.front().word};
-        if (std::string bad = nodes_layer::add_node(now, "", chosen->kind, word, &number);
+        if (chosen->kind == Kind::Mine && !chosen->in_graph) // its copy, with all that it uses
+        {
+            const nodes_layer::Taken taken =
+                nodes_layer::take_in(now.definitions, nodes_layer::copy_of(kept, chosen->id),
+                                     nodes_layer::Choice::Ask);
+            if (!taken.error.empty())
+            {
+                return taken.error;
+            }
+        }
+        if (std::string bad = nodes_layer::add_node(now, here(), chosen->kind, word, &number);
             !bad.empty())
         {
             return bad;
         }
-        nodes_layer::move_node(now, "", number, std::round(x), std::round(y));
-        if (chosen->kind == Kind::Number && pulled != nullptr && !pulled->out)
+        nodes_layer::move_node(now, here(), number, std::round(x), std::round(y));
+        if (chosen->kind == Kind::Number && pulled && !pulled->gives)
         {
-            nodes_layer::set_word(now, "", number, unit); // and so nothing is another yet
-            nodes_layer::set_value(now, "", number, 1, wants);
+            nodes_layer::set_word(now, here(), number, pulled->unit); // so nothing is another yet
+            nodes_layer::set_value(now, here(), number, 1, pulled->value);
         }
-        if (pulled != nullptr)
+        if (pulled)
         {
-            const Port* const end = end_for(chosen->kind == Kind::Mine
-                                                ? now.definitions.at(chosen->id).ports
-                                                : nodes_layer::info(chosen->kind).ports);
-            if (const auto link = NodeMap::between(
-                    *map.add_from, NodeMap::Pin{number, end->number, end->out}))
-            {
-                nodes_layer::make_link(now, "", *link);
-            }
+            map.lay(now, *pulled,
+                    chosen->kind == Kind::Mine ? now.definitions.at(chosen->id).ports
+                                               : nodes_layer::info(chosen->kind).ports,
+                    number);
         }
         map.choose = number;
         return std::string{};
@@ -1858,13 +1917,14 @@ void Interface::add_nodes(const RunView& run, Actions& actions)
     }
 }
 
-void Interface::node_menu(Actions& actions)
+void Interface::node_menu(const RunView& run, Actions& actions)
 {
     NodeMap& map = *node_map_;
     const auto held = node_desk_.held();
     const nodes_layer::Document& document = *held;
-    const auto found = document.graph.nodes.find(map.menu_node);
-    if (found == document.graph.nodes.end())
+    const Graph& graph = *nodes_layer::graph_at(document, here());
+    const auto found = graph.nodes.find(map.menu_node);
+    if (found == graph.nodes.end())
     {
         ImGui::CloseCurrentPopup();
         return;
@@ -1879,7 +1939,7 @@ void Interface::node_menu(Actions& actions)
         if (map.renamed != node.name)
         {
             change_nodes(actions, [&](nodes_layer::Document& now) {
-                return nodes_layer::rename_node(now, "", node.number, map.renamed);
+                return nodes_layer::rename_node(now, here(), node.number, map.renamed);
             });
         }
         if (entered)
@@ -1888,14 +1948,27 @@ void Interface::node_menu(Actions& actions)
         }
     }
     ImGui::Spacing();
+    const std::vector<int> group =
+        std::find(map.chosen.begin(), map.chosen.end(), node.number) == map.chosen.end()
+            ? std::vector{node.number}
+            : map.chosen;
+    // One that is a node of one's own already would only be put into another one.
+    if (node.kind != Kind::Put && node.kind != Kind::Grey &&
+        (group.size() > 1 || node.kind != Kind::Mine) &&
+        widgets::menu_row(group.size() == 1 ? "Make a node of it" : "Make one node of these",
+                          Icon::Mine))
+    {
+        make_node(run, group, actions);
+        ImGui::CloseCurrentPopup();
+    }
     if (widgets::menu_row("Another one like it", Icon::Copies, "Ctrl+D"))
     {
         change_nodes(actions, [&](nodes_layer::Document& now) {
             int made = 0;
-            std::string bad = nodes_layer::copy_node(now, "", node.number, &made);
+            std::string bad = nodes_layer::copy_node(now, here(), node.number, &made);
             if (bad.empty())
             {
-                nodes_layer::move_node(now, "", made, node.x + 30.0, node.y + 40.0);
+                nodes_layer::move_node(now, here(), made, node.x + 30.0, node.y + 40.0);
                 map.choose = made;
             }
             return bad;
@@ -1907,6 +1980,10 @@ void Interface::node_menu(Actions& actions)
         take_out({node.number}, {}, actions);
         focus_request_ = Part::Nodes; // its box would have the keyboard again
         ImGui::CloseCurrentPopup();
+    }
+    if (node.kind == Kind::Mine)
+    {
+        own_node_menu(node, document, actions);
     }
     // Every input by its name, so that the keyboard alone can lay a wire to any of them.
     const Wires wires = map.wires_of(held, node.number);
@@ -1927,17 +2004,18 @@ void Interface::node_menu(Actions& actions)
         std::string from;
         for (const nodes_layer::Link& link : wires)
         {
-            if (link.to == node.number && link.in == port.number &&
-                document.graph.nodes.contains(link.from))
+            if (link.to == node.number && link.in == port.number)
             {
-                from = from.empty() ? title_of(document, document.graph.nodes.at(link.from))
-                                    : "several";
+                const auto source = graph.nodes.find(link.from);
+                from = !from.empty() ? "several"
+                       : source == graph.nodes.end()
+                           ? "In"
+                           : title_of(document, source->second);
             }
         }
         const std::string row =
-            words_of(node, port).label + "##wire " + std::to_string(port.number);
-        if (widgets::menu_row(row.c_str(), Icon::None,
-                              widgets::elided(from, px(120.0F), widgets::small_size)))
+            widgets::named(words_of(node, port).label, "wire " + std::to_string(port.number));
+        if (widgets::menu_row(row.c_str(), Icon::None, from))
         {
             map.wanted = "node sources";
             map.menu_input = port.number;
@@ -1952,9 +2030,13 @@ void Interface::node_sources(Actions& actions)
     NodeMap& map = *node_map_;
     const auto held = node_desk_.held();
     const nodes_layer::Document& document = *held;
-    const auto found = document.graph.nodes.find(map.menu_node);
+    const Graph& graph = *nodes_layer::graph_at(document, here());
+    const auto found = graph.nodes.find(map.menu_node);
+    const bool inside = !here().empty();
     const Port* const input =
-        found == document.graph.nodes.end()
+        map.menu_node == 0 && inside // what goes out at the end
+            ? nodes_layer::find_port(document.definitions.at(here()).ports, map.menu_input, true)
+        : found == graph.nodes.end()
             ? nullptr
             : nodes_layer::port_of(document.definitions, found->second, map.menu_input, false);
     if (input == nullptr)
@@ -1962,15 +2044,48 @@ void Interface::node_sources(Actions& actions)
         ImGui::CloseCurrentPopup();
         return;
     }
-    widgets::small(words_of(found->second, *input).label + " of " +
-                   title_of(document, found->second));
+    widgets::small(map.menu_node == 0 ? "What goes out as " + input->label
+                                      : words_of(found->second, *input).label + " of " +
+                                            title_of(document, found->second));
     ImGui::Spacing();
-    const std::set<int> after = node_desk_.after(map.menu_node);
+    const std::set<int> after =
+        map.menu_node == 0 ? std::set<int>{} : node_desk_.after(map.menu_node);
     const Wires come = map.wires_of(held, map.menu_node);
     std::optional<nodes_layer::Link> pressed;
     bool there = false;
     bool any = false;
-    for (const auto& [number, node] : document.graph.nodes)
+    const auto offer = [&](int number, const Port& port, const std::string& name) {
+        if (port.gone || port.things != input->things)
+        {
+            return;
+        }
+        const nodes_layer::Link link{number, port.number, map.menu_node, map.menu_input};
+        const bool now = std::find(come.begin(), come.end(), link) != come.end();
+        any = true;
+        const std::string row =
+            widgets::named(name, "source " + std::to_string(number) + ' ' +
+                                     std::to_string(port.number));
+        if (widgets::menu_row(row.c_str(), Icon::None, now ? "comes in" : port.label))
+        {
+            pressed = link;
+            there = now;
+        }
+        if (now)
+        {
+            widgets::tip("Press to take this wire out");
+        }
+    };
+    if (inside && map.menu_node != 0)
+    {
+        for (const Port& port : document.definitions.at(here()).ports)
+        {
+            if (!port.out)
+            {
+                offer(0, port, "In");
+            }
+        }
+    }
+    for (const auto& [number, node] : graph.nodes)
     {
         if (after.contains(number))
         {
@@ -1978,23 +2093,9 @@ void Interface::node_sources(Actions& actions)
         }
         for (const Port& port : ports_of(document, {}, node))
         {
-            const nodes_layer::Link link{number, port.number, map.menu_node, map.menu_input};
-            const bool now = std::find(come.begin(), come.end(), link) != come.end();
-            if (!port.out || port.gone || port.things != input->things)
+            if (port.out)
             {
-                continue;
-            }
-            any = true;
-            const std::string row = title_of(document, node) + "##source " +
-                                    std::to_string(number) + ' ' + std::to_string(port.number);
-            if (widgets::menu_row(row.c_str(), Icon::None, now ? "comes in" : port.label))
-            {
-                pressed = link;
-                there = now;
-            }
-            if (now)
-            {
-                widgets::tip("Press to take this wire out");
+                offer(number, port, title_of(document, node));
             }
         }
     }
@@ -2005,8 +2106,8 @@ void Interface::node_sources(Actions& actions)
     if (pressed)
     {
         change_nodes(actions, [&](nodes_layer::Document& now) {
-            return there ? nodes_layer::remove_link(now, "", *pressed)
-                         : nodes_layer::make_link(now, "", *pressed);
+            return there ? nodes_layer::remove_link(now, here(), *pressed)
+                         : nodes_layer::make_link(now, here(), *pressed);
         });
         if (!input->things)
         {

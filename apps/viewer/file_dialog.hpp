@@ -24,9 +24,14 @@ enum class FileType
     Scene, // .mscene
     Table, // .csv
     Script, // .lua
+    Node,   // .mnode
 };
 
 // The same for a file to be saved. `path` holds the file name to begin with. The system
 // asks by itself before a file that is there is chosen.
 FileDialogResult save_file_dialog(void* owner, std::string& path, FileType type);
+
+// The folder of this program among what the person's programs keep, which may not be there yet.
+// Empty when the system names none.
+std::string user_folder();
 } // namespace viewer

@@ -9,10 +9,10 @@ Nodes only make things. They compute no physics, and a scene can do without them
 (ADR 0027).
 
 **Where it stands.** The library reads, builds, edits and shares graphs, and the **Nodes** tab
-of the window shows them as boxes and wires. Making a node of your own in the window is not in
-yet: for now that is done in a program or in the text of a graph. The tab shows one that is in
-a scene, sets its numbers and builds with it, as in `scenes/satellites_from_nodes.mscene`: three
-satellites that stand still in the sky, at a distance that a typed formula works out.
+of the window shows them as boxes and wires. There you can also make a node of your own, from
+boxes or from a typed formula. One that is made of a script still comes from a program or from
+the text of a graph. `scenes/satellites_from_nodes.mscene` has a formula in it: three satellites
+that stand still in the sky, at a distance that it works out.
 
 ## In the window
 
@@ -148,8 +148,40 @@ give meters and gives seconds says so. What can stand in one is in
 
 **From a script.** Each `param()` of the script is an input, and what it makes comes out.
 
+### In the window
+
+![The card of a node: its formula, what it gives, and what can change in it](images/own_node.png)
+
+1. Drag over some boxes to choose them, and press **Make my node**. They become one box, and its
+   card opens. **Put in scene** stays outside.
+2. Give it a name, and a line that says what it does.
+3. **Let more of it change** lists the numbers inside. Press one, and it can be set from outside.
+   Each has its unit, what it starts at, and the lowest and highest it may be.
+
+For a formula press **Node** and choose **A formula that you type**. Type it in the card. A new word
+in it becomes something that can change, and what the formula gives stands under it in green, or
+why it does not work in red. In a scene with units give each word its unit, and the result too.
+
+| To | Do this |
+|---|---|
+| Look inside | Double-click the title of a node that is made of nodes, or **Look inside** in its menu |
+| Go out again | The arrow at the left, or Esc |
+| Let one more wire in or out | Inside, pull it from or to **Another one** in the box **In** or **Out** |
+| See the card again | **Its name and what can change** in its menu, or its name over the map when you are inside |
+| Change one and not the others | **Make this one different** in its menu |
+| Have the boxes back | **Put what is inside in its place** in its menu |
+| Have it in every scene | **Keep in My nodes** on the card. It is then in the list under **Node** |
+| Send it to somebody | **Save to a file** on the card. They open the file (`.mnode`), or drop it on the window |
+
+**My nodes** is one file on your computer: `my_nodes.txt` in the folder `MalloySim` of your
+application data on Windows, and in `~/.local/share/malloysim` on Linux. A scene never needs it,
+because it has a copy of each node that it uses. When the two are not the same, the card says so and
+neither changes by itself: **Put this one there**, or **Use that one here**.
+
+### What holds for all of them
+
 A node of your own can be used as often as you like, inside other ones too, and changing it
-changes all of them. **Only this one** makes a copy for one use.
+changes all of them. **Make this one different** makes a copy for one use.
 
 - **An input that is taken away** keeps what hung on it. Those wires and numbers are listed,
   they do nothing, and they are back when the input is.

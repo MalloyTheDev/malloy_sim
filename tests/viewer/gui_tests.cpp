@@ -34,6 +34,8 @@
 #include <imgui_node_editor.h>
 
 #include <malloy/math/vec3.hpp>
+#include <malloy/nodes/change.hpp>
+#include <malloy/nodes/share.hpp>
 #include <malloy/scenario/load.hpp>
 #include <malloy/scenario/run.hpp>
 #include <malloy/scene/starts.hpp>
@@ -556,7 +558,7 @@ std::string clipboard;
 bool run(const char* name, Script script, viewer::Options options = {},
          const std::string& templates = scenario_dir, std::string* printed = nullptr,
          bool quits = false, const std::string& scenes = {},
-         const std::string& dialog_path = {})
+         const std::string& dialog_path = {}, const std::string& own = {})
 {
     fake = FakeWindow{};
     fake.dialog_path = dialog_path;
@@ -583,7 +585,7 @@ bool run(const char* name, Script script, viewer::Options options = {},
     std::streambuf* const cerr_was = std::cerr.rdbuf(errors.rdbuf());
     int code = 0;
     {
-        viewer::Program program{options, viewer::Interface{templates, scenes, MALLOY_SCRIPT_DIR}};
+        viewer::Program program{options, viewer::Interface{templates, scenes, MALLOY_SCRIPT_DIR, own}};
         fake.program = &program;
         code = viewer::run_interactive(program);
     }
@@ -1342,7 +1344,7 @@ Script opening_files()
     key(ImGuiMod_Ctrl | ImGuiKey_O);
     co_await settle();
     EXPECT(ui().path_open());
-    EXPECT(shows("Type or paste the path of a scene, a scenario or a script"));
+    EXPECT(shows("Type or paste the path of a scene, a scenario, a script or a node"));
     // Keys are text now, and not shortcuts.
     type("r n");
     key(ImGuiKey_N);
@@ -4801,6 +4803,822 @@ Script pulling_wires()
     EXPECT(std::abs(find("##menu of node 7").value().Min.y - here.y) < 40.0F);
 }
 
+// Chooses all boxes that a rectangle around these two touches.
+void choose_boxes(int first, int last)
+{
+    const std::optional<ImRect> from = find("##menu of node " + std::to_string(first));
+    const std::optional<ImRect> to = find("##menu of node " + std::to_string(last));
+    if (!from || !to)
+    {
+        report() << "there is no such box\n";
+        fake.failed = true;
+        return;
+    }
+    pull(ImVec2(from->Max.x - 232.0F, from->Max.y + 300.0F),
+         ImVec2(to->Max.x + 16.0F, to->Min.y - 10.0F));
+}
+
+// The field of the card with this name, counted from the first one down.
+std::string on_card(const std::string& name, std::size_t which)
+{
+    for (const Item& item : fake.items)
+    {
+        if (item.label.starts_with("##about ") && item.label.ends_with(" " + name) && which-- == 0)
+        {
+            return item.label;
+        }
+    }
+    return "the field " + name + " of the card";
+}
+
+// On the title of a box, twice.
+void open_box(int node)
+{
+    const ImRect menu = find("##menu of node " + std::to_string(node)).value_or(ImRect{});
+    click_at(menu.Min.x - 60.0F, menu.GetCenter().y);
+    mouse(ImGuiMouseButton_Left, true);
+    mouse(ImGuiMouseButton_Left, false);
+}
+
+// A node made of boxes: what it is called, what can change in it, what is inside, one that is
+// different from the others, and the way back to the boxes.
+Script own_node()
+{
+    fake.width = 1600.0F;
+    fake.height = 1000.0F;
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    click("Begin with an example");
+    co_await settle();
+    co_await frames(10);
+    const viewer::NodeDesk& desk = ui().node_desk();
+    EXPECT(!find("Make my node"));
+    choose_boxes(1, 2);
+    co_await settle();
+    co_await frames(3);
+    click("Make my node");
+    co_await settle();
+    co_await frames(3);
+    EXPECT(desk.graph().nodes.size() == 2 && desk.document().definitions.size() == 1);
+    EXPECT(shows("A node made of nodes") && shows("Gives 12 things, not built yet"));
+    const std::string id = desk.document().definitions.begin()->first;
+    const auto mine = [&]() -> const malloy::nodes::Definition& {
+        return desk.document().definitions.at(id);
+    };
+    const int node = desk.graph().nodes.rbegin()->first;
+    EXPECT(desk.graph().nodes.at(node).word == id);
+
+    fill_in("##about name", "Domino ring");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(mine().name == "Domino ring" && desk.graph().nodes.at(node).name == "Domino ring");
+    fill_in("##about line", "Stones in a circle");
+    key(ImGuiKey_Escape); // and it is not used
+    co_await settle();
+    EXPECT(mine().about.empty() && shows("A node made of nodes"));
+    fill_in("##about name", "");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(mine().name == "Domino ring" && shows("The node needs a name."));
+
+    // What can change from outside.
+    EXPECT(mine().ports.size() == 1);
+    click("Let more of it change");
+    co_await settle();
+    EXPECT(shows("Stone: Height") && shows("Ring: How many"));
+    click("Stone: Height");
+    co_await settle();
+    click("Ring: How many");
+    co_await settle();
+    EXPECT(mine().ports.size() == 3 && !find("Stone: Height"));
+    EXPECT(mine().ports[1].label == "Height" && mine().ports[1].start == 1.0);
+    EXPECT(shows("Gives 12 things")); // it is as it was
+    fill_in(on_card("highest", 1), "20");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(mine().ports[2].highest == 20.0);
+    fill_in(on_card("start", 1), "30");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(mine().ports[2].start == 12.0 && !desk.graph().nodes.empty());
+    fill_in(on_card("lowest", 1), "few");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(shows("This is not a number: few"));
+    click("Done");
+    co_await settle();
+    EXPECT(!shows("A node made of nodes"));
+
+    // It is changed from outside as any other node is.
+    const int many = mine().ports[2].number;
+    set_number("##node " + std::to_string(node) + " input " + std::to_string(many), "6");
+    co_await settle();
+    EXPECT(shows("Gives 6 things"));
+
+    // Inside. Esc goes out again, and so does the arrow.
+    open_box(node);
+    co_await settle();
+    co_await frames(10);
+    EXPECT(desk.where() == id && desk.graph().nodes.size() == 2);
+    EXPECT(find("##end 1") || shows("Another one"));
+    EXPECT(find("Domino ring").has_value());
+    set_number("##node 1 input 2", "0.4");
+    co_await settle();
+    EXPECT(mine().graph.nodes.begin()->second.values.at(2) == 0.4);
+    // A box is moved in here, and none of those outside.
+    const auto outside = desk.document().graph.nodes;
+    const double was = desk.graph().nodes.at(1).y;
+    const ImRect inner = find("##menu of node 1").value();
+    pull(ImVec2(inner.Min.x - 60.0F, inner.GetCenter().y),
+         ImVec2(inner.Min.x - 60.0F, inner.GetCenter().y + 64.0F));
+    co_await settle();
+    EXPECT(desk.graph().nodes.at(1).y > was + 30.0 && desk.refusal().empty());
+    for (const auto& [number, each] : outside)
+    {
+        EXPECT(desk.document().graph.nodes.at(number).y == each.y);
+    }
+    // A wire to the last dot of Out is one more thing that it gives.
+    const std::optional<ImRect> more = find("##more of Out");
+    EXPECT(more.has_value());
+    const float zoom = find("##menu of node 1")->GetWidth() / 24.0F;
+    pull(output_end(1), ImVec2(more->Min.x - 10.0F * zoom, more->GetCenter().y));
+    co_await settle();
+    EXPECT(mine().ports.size() == 4 && mine().ports[3].out && mine().ports[3].things);
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(desk.where().empty());
+    open_box(node);
+    co_await settle();
+    co_await frames(10);
+    EXPECT(desk.where() == id);
+    click("Back");
+    co_await settle();
+    co_await frames(10);
+    EXPECT(desk.where().empty() && ui().tab() == viewer::Tab::Nodes);
+
+    // A second one is the same node, until it is made one of its own.
+    const ImRect menu = find("##menu of node " + std::to_string(node)).value();
+    click_at(menu.Min.x - 60.0F, menu.GetCenter().y);
+    key(ImGuiMod_Ctrl | ImGuiKey_D);
+    co_await settle();
+    co_await frames(20);
+    EXPECT(malloy::nodes::uses_of(desk.document(), id) == 2);
+    const int other = desk.graph().nodes.rbegin()->first;
+    click("##menu of node " + std::to_string(other));
+    co_await settle();
+    click("Its name and what can change");
+    co_await settle();
+    EXPECT(shows("It is used twice here"));
+    click("Done");
+    co_await settle();
+    click("##menu of node " + std::to_string(other));
+    co_await settle();
+    click("Make this one different");
+    co_await settle();
+    EXPECT(desk.document().definitions.size() == 2 && desk.graph().nodes.at(other).word != id);
+    click("Done");
+    co_await settle();
+    click("##menu of node " + std::to_string(other));
+    co_await settle();
+    click("Put what is inside in its place");
+    co_await settle();
+    EXPECT(desk.graph().nodes.size() == 4);
+    EXPECT(desk.wrong().empty());
+}
+
+// The first box that is a node of one's own.
+struct MadeNode
+{
+    std::string id;
+    int node{0};
+};
+MadeNode made_node()
+{
+    const viewer::NodeDesk& desk = ui().node_desk();
+    for (const auto& [number, node] : desk.graph().nodes)
+    {
+        if (node.kind == malloy::nodes::Kind::Mine)
+        {
+            return {node.word, number};
+        }
+    }
+    return {};
+}
+
+MadeNode made_node_outside()
+{
+    for (const auto& [number, node] : ui().node_desk().document().graph.nodes)
+    {
+        if (node.kind == malloy::nodes::Kind::Mine)
+        {
+            return {node.word, number};
+        }
+    }
+    return {};
+}
+
+// A node that is kept for every scene, and two versions of one.
+Script my_nodes()
+{
+    fake.width = 1600.0F;
+    fake.height = 1000.0F;
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    click("Begin with an example");
+    co_await settle();
+    co_await frames(10);
+    choose_boxes(1, 2);
+    co_await settle();
+    co_await frames(3);
+    click("Make my node");
+    co_await settle();
+    co_await frames(3);
+    fill_in("##about name", "Domino ring");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    click("Keep in My nodes");
+    co_await settle();
+    EXPECT(shows("Domino ring is in My nodes, for every scene"));
+    EXPECT(!find("Keep in My nodes"));
+    click("Take out of My nodes");
+    co_await settle();
+    click("Keep in My nodes");
+    co_await settle();
+    EXPECT(find("Take out of My nodes").has_value());
+
+    // Another name here is a version of its own, and the one that is kept can come back.
+    fill_in("##about name", "Stone circle");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(shows("The one in My nodes is another version."));
+    click("Use that one here");
+    co_await settle();
+    EXPECT(ui().node_desk().document().definitions.at(made_node().id).name == "Domino ring");
+    EXPECT(find("Take out of My nodes").has_value());
+    fill_in("##about name", "Circle of dominoes");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    click("Put this one there");
+    co_await settle();
+    EXPECT(find("Take out of My nodes").has_value());
+}
+
+// Another time, in another scene: the list has it.
+Script my_nodes_later()
+{
+    fake.width = 1600.0F;
+    fake.height = 1000.0F;
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    click("Begin with an example");
+    co_await settle();
+    co_await frames(10);
+    const viewer::NodeDesk& desk = ui().node_desk();
+    EXPECT(desk.document().definitions.empty());
+    click("Node");
+    co_await settle();
+    EXPECT(shows("My nodes") && !shows("Made in this scene"));
+    type("dominoes");
+    co_await settle();
+    key(ImGuiKey_Enter);
+    co_await settle();
+    co_await frames(3);
+    EXPECT(desk.graph().nodes.size() == 4 && desk.document().definitions.size() == 1);
+    EXPECT(shows("Circle of dominoes"));
+    click("Node");
+    co_await settle();
+    EXPECT(shows("Made in this scene"));
+}
+
+// A node that has another one inside is kept with it, and the one inside is never put in the
+// place of another version without a question: not in My nodes, and not in a scene.
+Script nested_nodes()
+{
+    fake.width = 1600.0F;
+    fake.height = 1000.0F;
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    click("Begin with an example");
+    co_await settle();
+    co_await frames(10);
+    click("##menu of node 1");
+    co_await settle();
+    click("Make a node of it");
+    co_await settle();
+    co_await frames(3);
+    fill_in("##about name", "Pillar");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    click("Done");
+    co_await settle();
+    co_await frames(5);
+    const MadeNode pillar = made_node();
+    choose_boxes(pillar.node, 2);
+    co_await settle();
+    co_await frames(3);
+    click("Make my node");
+    co_await settle();
+    co_await frames(3);
+    fill_in("##about name", "Fence");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    click("Keep in My nodes");
+    co_await settle();
+    EXPECT(find("Take out of My nodes").has_value());
+    click("Done");
+    co_await settle();
+
+    // Another name for the one inside, and then the outer one cannot take it along.
+    const int fence = made_node().node;
+    open_box(fence);
+    co_await settle();
+    co_await frames(10);
+    EXPECT(ui().node_desk().where() == made_node_outside().id);
+    click("##menu of node " + std::to_string(made_node().node));
+    co_await settle();
+    click("Its name and what can change");
+    co_await settle();
+    fill_in("##about name", "Post");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    click("Done");
+    co_await settle();
+    click("Fence"); // its card, from inside
+    co_await settle();
+    EXPECT(shows("The one in My nodes is another version."));
+    click("Put this one there");
+    co_await settle();
+    EXPECT(shows("Post, which it uses inside, is another version in My nodes."));
+    click("Done");
+    co_await settle();
+}
+Script nested_nodes_later()
+{
+    fake.width = 1600.0F;
+    fake.height = 1000.0F;
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    click("Begin with an example");
+    co_await settle();
+    co_await frames(10);
+    const viewer::NodeDesk& desk = ui().node_desk();
+    const auto add = [](const std::string& name) {
+        click("Node");
+        frames(3);
+        type(name);
+        frames(3);
+        key(ImGuiKey_Enter);
+    };
+    add("pillar"); // and not "Post", which nobody kept
+    co_await settle();
+    co_await frames(20);
+    EXPECT(desk.graph().nodes.size() == 4);
+    click("##menu of node " + std::to_string(made_node().node));
+    co_await settle();
+    click("Its name and what can change");
+    co_await settle();
+    fill_in("##about name", "Column");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    click("Done");
+    co_await settle();
+    // For a wire that is pulled to an empty place, and it is laid when the question is answered.
+    click("Show all");
+    co_await settle();
+    co_await frames(10);
+    const ImVec2 empty(input_end(3, 1).x - 20.0F, ui().layout().bar.y - 90.0F);
+    pull(input_end(3, 1), empty); // the wire that was there comes off
+    co_await settle();
+    pull(input_end(3, 1), empty);
+    co_await settle();
+    type("fence");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(desk.graph().nodes.size() == 4);
+    EXPECT(shows("Another Pillar is here already"));
+    EXPECT(shows("They began as the same node and differ in this:"));
+    click("Keep both");
+    co_await settle();
+    EXPECT(desk.graph().nodes.size() == 5 && desk.document().definitions.size() == 3);
+    const int fence = desk.graph().nodes.rbegin()->first;
+    EXPECT(std::any_of(desk.graph().links.begin(), desk.graph().links.end(),
+                       [&](const auto& link) { return link.from == fence && link.to == 3; }));
+}
+
+// A node goes only where nodes can be.
+Script node_file_elsewhere(std::string file)
+{
+    co_await settle();
+    fake.dropped = {file};
+    co_await frames(6);
+    EXPECT(shows("There are no nodes for this kind of scene yet."));
+    EXPECT(!shows("Not saved") && ui().node_desk().recipe() == no_id);
+}
+
+// A node in a file: it is saved, comes into a scene that has none, and meets one that began as
+// the same.
+Script node_file()
+{
+    fake.width = 1600.0F;
+    fake.height = 1000.0F;
+    const std::string place = fake.dialog_path; // where main() wants it
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    click("Begin with an example");
+    co_await settle();
+    co_await frames(10);
+    choose_boxes(1, 2);
+    co_await settle();
+    co_await frames(3);
+    click("Make my node");
+    co_await settle();
+    co_await frames(3);
+    fake.dialog = viewer::FileDialogResult::Chosen;
+    click("Save to a file");
+    co_await frames(6);
+    EXPECT(std::filesystem::exists(place));
+
+    // The same one again only adds a box.
+    const viewer::NodeDesk& desk = ui().node_desk();
+    const MadeNode made = made_node();
+    fake.dropped = {place};
+    co_await frames(6);
+    EXPECT(desk.graph().nodes.size() == 3 && desk.document().definitions.size() == 1);
+    click("Undo");
+    co_await settle();
+    EXPECT(desk.graph().nodes.size() == 2);
+
+    malloy::nodes::Document sum;
+    std::string sum_id;
+    std::string no_error = malloy::nodes::add_formula_node(
+        sum, "Sum", {{1, "y", "Y", true, false, ""}}, {{1, "a + b"}}, sum_id);
+    std::ofstream(place + "_formula.mnode", std::ios::binary)
+        << malloy::nodes::write_shared(sum.definitions, sum_id, no_error);
+
+    // Another one of the same origin asks first.
+    click("##menu of node " + std::to_string(made.node));
+    co_await settle();
+    click("Its name and what can change");
+    co_await settle();
+    fill_in("##about name", "Stone circle");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    click("Done");
+    co_await settle();
+    fake.dropped = {place};
+    co_await frames(6);
+    EXPECT(shows("They began as the same node and differ in this:"));
+    fake.dropped = {place + "_formula.mnode"}; // the question stays as it is
+    co_await frames(6);
+    EXPECT(shows("name") && desk.graph().nodes.size() == 3);
+    click("Cancel");
+    co_await settle();
+    click("Undo");
+    co_await settle();
+    EXPECT(desk.graph().nodes.size() == 2 && desk.document().definitions.size() == 1);
+    fake.dropped = {place};
+    co_await frames(6);
+    click("Keep both");
+    co_await settle();
+    EXPECT(desk.graph().nodes.size() == 3 && desk.document().definitions.size() == 2);
+    fake.dropped = {place};
+    co_await frames(6);
+    click("Use the new one");
+    co_await settle();
+    EXPECT(desk.document().definitions.at(made.id).name == "My node");
+
+    // Two number signs are part of a name, as everything else that somebody types.
+    malloy::nodes::Document named;
+    std::string named_id;
+    std::string wrong = malloy::nodes::add_formula_node(
+        named, "##Hidden", {{1, "y", "Y", true, false, ""}}, {{1, "1"}}, named_id);
+    std::ofstream(place + "_named.mnode", std::ios::binary)
+        << malloy::nodes::write_shared(named.definitions, named_id, wrong);
+    fake.dropped = {place + "_named.mnode"};
+    co_await frames(6);
+    click("Node");
+    co_await settle();
+    EXPECT(shows("# #Hidden"));
+    key(ImGuiKey_Escape);
+    co_await settle();
+
+    // What is no node says so, and nothing is another.
+    const std::string broken = place + "_broken.mnode";
+    std::ofstream(broken) << "this is no node\n";
+    const std::size_t now = desk.graph().nodes.size();
+    fake.dropped = {broken};
+    co_await frames(6);
+    EXPECT(shows("The node could not be opened.") && desk.graph().nodes.size() == now);
+
+}
+
+// It makes a graph of its own there.
+Script node_file_first(std::string file)
+{
+    co_await settle();
+    fake.dropped = {file};
+    co_await frames(6);
+    const viewer::NodeDesk& desk = ui().node_desk();
+    EXPECT(ui().tab() == viewer::Tab::Nodes);
+    EXPECT(desk.name() == "My node" && desk.graph().nodes.size() == 2);
+    EXPECT(shows("Gives 12 things, not built yet"));
+}
+
+// A node made of a typed formula, in a scene with units.
+Script own_formula()
+{
+    fake.width = 1600.0F;
+    fake.height = 1000.0F;
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    co_await frames(10);
+    const viewer::NodeDesk& desk = ui().node_desk();
+    const std::size_t before = desk.document().definitions.size();
+    click("Node");
+    co_await settle();
+    type("formula");
+    co_await settle();
+    key(ImGuiKey_Enter);
+    co_await settle();
+    co_await frames(3);
+    EXPECT(desk.document().definitions.size() == before + 1);
+    EXPECT(shows("A node made of a formula") && shows("gives 1"));
+    const int node = desk.graph().nodes.rbegin()->first;
+    const std::string id = desk.graph().nodes.at(node).word;
+    const auto port = [&](const std::string& word) {
+        const auto& ports = desk.document().definitions.at(id).ports;
+        const auto at = std::find_if(ports.begin(), ports.end(), [&](const auto& each) {
+            return each.word == word && !each.gone;
+        });
+        return at == ports.end() ? malloy::nodes::Port{} : *at;
+    };
+
+    fill_in("##about name", "Speed"); // and its box with it
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(desk.graph().nodes.at(node).name == "Speed");
+    fill_in(on_card("formula", 0), "sqrt(G * M / r");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(shows("A node made of a formula") && !shows("gives 1")); // what was typed stands
+    fill_in(on_card("formula", 0), "sqrt(G * M / r)");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(port("G").number != 0 && port("M").number != 0 && port("r").number != 0);
+    EXPECT(port("a").number == 0 && port("b").number == 0); // nobody had touched them
+
+    // From field to field by the keyboard, also where another unit makes it another input.
+    fill_in(on_card("unit", 1), "m^3/kg/s^2");
+    key(ImGuiKey_Tab);
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_A);
+    type("6.6743e-11");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(port("G").unit == "m^3/(kg s^2)" && port("G").start == 6.6743e-11);
+    EXPECT(shows("The formula gives") && desk.shown(node, port("result").number) == nullptr);
+    fill_in(on_card("unit", 2), "kg");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    fill_in(on_card("unit", 3), "m");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    fill_in(on_card("start", 1), "5.972e24");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    fill_in(on_card("start", 2), "3.844e8");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(shows("The formula gives m/s, and it should give a number without a unit"));
+    fill_in(on_card("unit", 0), "m/s");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(shows("gives 1018.")); // the square root, worked out by hand: 1018.3 m/s
+    EXPECT(!find("Bring back G")); // nothing hung on it
+    fill_in(on_card("unit", 1), "glorp");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(port("G").unit == "m^3/(kg s^2)" && shows("glorp"));
+
+    // Backwards too: what was typed counts when a field that stands before it gets the hand.
+    fill_in(on_card("start", 2), "7e8");
+    click(on_card("start", 1));
+    co_await settle();
+    EXPECT(port("r").start == 7e8);
+    key(ImGuiKey_Escape);
+    co_await settle();
+    fill_in(on_card("start", 2), "3.844e8");
+    key(ImGuiMod_Shift | ImGuiKey_Tab);
+    co_await settle();
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(port("r").start == 3.844e8 && shows("A node made of a formula"));
+    // A mistake is not said any more once it is put right.
+    fill_in(on_card("start", 2), "1,5");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(shows("This is not a number: 1,5"));
+    fill_in(on_card("start", 2), "3.844e8");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(!shows("This is not a number"));
+
+    // What the formula does not have any more goes only when somebody takes it away.
+    fill_in(on_card("formula", 0), "sqrt(G * M / (r + h))");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    fill_in(on_card("formula", 0), "sqrt(G * M / r)");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(port("h").number == 0 && !find("Take it away"));
+    fill_in(on_card("formula", 0), "G * M");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(port("r").number != 0);
+    click("Take it away");
+    co_await settle();
+    EXPECT(port("r").number == 0);
+
+    // A line goes in the very moment that a field under it is pressed: the field stays with the
+    // word that it belongs to.
+    fill_in(on_card("formula", 0), "a * b * c");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    fill_in(on_card("start", 3), "5"); // after G and M and a
+    key(ImGuiKey_Enter);
+    co_await settle();
+    fill_in(on_card("start", 4), "7");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(port("b").start == 5.0 && port("c").start == 7.0);
+    const std::string under = on_card("start", 3);
+    fill_in(on_card("formula", 0), "b * c");
+    click(under);
+    co_await settle();
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(port("a").number == 0 && port("b").start == 5.0 && port("c").start == 7.0);
+}
+
+// A number with a unit inside a node can be let out, and one that is pulled out of a dot of Out
+// has the unit of that dot.
+Script units_of_ends()
+{
+    fake.width = 1600.0F;
+    fake.height = 1000.0F;
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    co_await frames(10);
+    const viewer::NodeDesk& desk = ui().node_desk();
+    int turn = 0;
+    for (const auto& [number, node] : desk.graph().nodes)
+    {
+        turn = node.kind == malloy::nodes::Kind::Number ? number : turn;
+    }
+    EXPECT(turn != 0 && desk.graph().nodes.at(turn).word == "s");
+    click("##menu of node " + std::to_string(turn));
+    co_await settle();
+    click("Make a node of it");
+    co_await settle();
+    co_await frames(3);
+    EXPECT(shows("A node made of nodes") && desk.gives() == 4);
+    click("Let more of it change");
+    co_await settle();
+    click("One turn of the Earth");
+    co_await settle();
+    EXPECT(desk.gives() == 4 && desk.wrong().empty());
+    const int made = desk.graph().nodes.rbegin()->first;
+    const std::string id = desk.graph().nodes.at(made).word;
+    const auto& ports = desk.document().definitions.at(id).ports;
+    EXPECT(ports.size() == 2 && ports[1].unit == "s" && ports[1].start > 86000.0);
+    click("Done");
+    co_await settle();
+    open_box(made);
+    co_await settle();
+    co_await frames(10);
+    EXPECT(desk.where() == id);
+    const std::optional<ImRect> end =
+        find("##end " + std::to_string(desk.document().definitions.at(id).ports.front().number));
+    EXPECT(end.has_value());
+    const ImVec2 dot(end->Min.x - 10.0F, end->GetCenter().y);
+    pull(dot, ImVec2(dot.x - 60.0F, dot.y + 120.0F)); // the wire that was there comes off
+    co_await settle();
+    pull(dot, ImVec2(dot.x - 60.0F, dot.y + 120.0F));
+    co_await settle();
+    type("number");
+    co_await settle();
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(desk.graph().nodes.size() == 2);
+    EXPECT(desk.graph().nodes.rbegin()->second.word == "s");
+    // With the boxes gone In and Out stay in sight.
+    click("Tidy");
+    co_await settle();
+    for (int i = 0; i < 2; ++i)
+    {
+        co_await frames(20);
+        const int last = desk.graph().nodes.rbegin()->first;
+        click("##menu of node " + std::to_string(last));
+        co_await settle();
+        click("Take it out");
+        co_await settle();
+    }
+    co_await frames(10);
+    EXPECT(desk.graph().nodes.empty());
+    const ImRect out = find("##more of Out").value_or(ImRect{});
+    EXPECT(out.Min.y > ui().layout().lab.y && out.Max.y < ui().layout().bar.y);
+    key(ImGuiKey_Escape); // and when one comes back to it
+    co_await settle();
+    EXPECT(desk.where().empty());
+    open_box(made);
+    co_await settle();
+    co_await frames(10);
+    EXPECT(desk.where() == id);
+    EXPECT(find("##more of Out")->Min.x > find("##more of In")->Max.x);
+}
+
+// What is typed on the card counts also when something else than a click ends it, and each field
+// stays that of its own input while inputs come and go.
+Script typing_on_the_card()
+{
+    fake.width = 1600.0F;
+    fake.height = 1000.0F;
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    click("Begin with an example");
+    co_await settle();
+    co_await frames(10);
+    const viewer::NodeDesk& desk = ui().node_desk();
+    click("##menu of node 1");
+    co_await settle();
+    click("Make a node of it");
+    co_await settle();
+    co_await frames(3);
+    const MadeNode made = made_node();
+    const auto label = [&](std::size_t which) {
+        return desk.document().definitions.at(made.id).ports.at(which).label;
+    };
+    fill_in("##about name", "Pillar");
+    key(ImGuiKey_F1);
+    co_await settle();
+    EXPECT(desk.document().definitions.at(made.id).name == "Pillar");
+    key(ImGuiKey_Escape);
+    co_await settle();
+
+    const auto card = [&] {
+        click("##menu of node " + std::to_string(made.node));
+        frames(3);
+        fake.input.emplace_back([] {
+            const std::optional<ImRect> row = find("Its name and what can change");
+            ImGui::GetIO().AddMousePosEvent(row ? row->GetCenter().x : 0.0F,
+                                            row ? row->GetCenter().y : 0.0F);
+        });
+        mouse(ImGuiMouseButton_Left, true);
+        mouse(ImGuiMouseButton_Left, false);
+    };
+    card();
+    co_await settle();
+    click("Let more of it change");
+    co_await settle();
+    click("Stone: Height");
+    co_await settle();
+    click("Done");
+    co_await settle();
+    const int height = desk.document().definitions.at(made.id).ports.at(1).number;
+    set_number("##node " + std::to_string(made.node) + " input " + std::to_string(height), "1.5");
+    co_await settle();
+    card();
+    co_await settle();
+    // The cross of a row takes one press, also right after its unit was typed.
+    fill_in(on_card("unit", 0), "kg");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    fill_in(on_card("label", 0), "Mass");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(label(1) == "Height" && label(2) == "Mass");
+    click("Bring back Height");
+    co_await settle();
+    fill_in(on_card("label", 1), "Weight");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(label(1) == "Height" && label(2) == "Weight");
+    fill_in(on_card("unit", 1), "s");
+    const ImRect cross = all_of("Take it away").back();
+    click_at(cross.GetCenter().x, cross.GetCenter().y);
+    co_await settle();
+    EXPECT(all_of("Take it away").size() == 1);
+}
+
 // Two graphs in a scene, each with its own name and its own things, and what the scripts of the
 // same scene make between them.
 Script graphs_of_a_scene()
@@ -5882,6 +6700,33 @@ int main()
         check("wrong_units", wrong_units(), satellites);
         check("nodes_and_the_world", nodes_and_the_world(), with_file("box_stack.scn"));
         check("pulling_wires", pulling_wires(), with_file("box_stack.scn"));
+        check("own_node", own_node(), with_file("box_stack.scn"));
+        check("own_formula", own_formula(), satellites);
+        check("units_of_ends", units_of_ends(), satellites);
+        check("typing_on_the_card", typing_on_the_card(), with_file("box_stack.scn"));
+        const std::string own = (folder / "own").string();
+        good = run("my_nodes", my_nodes(), with_file("box_stack.scn"), scenario_dir, nullptr,
+                   false, {}, {}, own) &&
+               good;
+        good = run("my_nodes_later", my_nodes_later(), with_file("box_drop.scn"), scenario_dir,
+                   nullptr, false, {}, {}, own) &&
+               good;
+        const std::string nested = (folder / "nested").string();
+        good = run("nested_nodes", nested_nodes(), with_file("box_stack.scn"), scenario_dir, nullptr,
+                   false, {}, {}, nested) &&
+               good;
+        good = run("nested_nodes_later", nested_nodes_later(), with_file("box_stack.scn"),
+                   scenario_dir, nullptr, false, {}, {}, nested) &&
+               good;
+        good = run("node_file", node_file(), with_file("box_stack.scn"), scenario_dir, nullptr,
+                   false, {}, (folder / "node.mnode").string()) &&
+               good;
+        viewer::Options tanks;
+        tanks.path = std::string{MALLOY_SCENE_DIR} + "/water_two_tanks.mscene";
+        tanks.paused = true;
+        check("node_file_elsewhere", node_file_elsewhere((folder / "node.mnode").string()), tanks);
+        check("node_file_first", node_file_first((folder / "node.mnode").string()),
+              with_file("box_stack.scn"));
         check("graphs_of_a_scene", graphs_of_a_scene(), with_file("box_stack.scn"));
         check("nodes_of_another_scene", nodes_of_another_scene(), with_file("box_stack.scn"));
         check("narrow_nodes", narrow_nodes(), with_file("box_stack.scn"));

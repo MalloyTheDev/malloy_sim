@@ -68,6 +68,9 @@ void title(std::string_view s);   // of a scenario, a dialog or an object; it wr
 // The text, or as much of it as fits before three dots.
 std::string elided(const std::string& s, float width, float size = text_size,
                    Weight weight = Weight::Regular);
+// A label with a name in it that somebody typed, and what tells it from another one. Two number
+// signs in the name would hide what follows them.
+std::string named(const std::string& name, const std::string& id);
 // The space between two groups, and a quiet line across the panel.
 void group_gap();
 void divider();

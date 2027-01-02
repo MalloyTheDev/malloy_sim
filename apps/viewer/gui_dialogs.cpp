@@ -149,10 +149,11 @@ void Interface::path_dialog(Actions& actions)
         const char* hint;
         const char* ending;
     };
-    constexpr std::array<Kind, 3> kinds{
+    constexpr std::array<Kind, 4> kinds{
         Kind{"Save the scene", "/home/me/road_test.mscene", ".mscene"},
         Kind{"Save the numbers", "/home/me/road_test.csv", ".csv"},
-        Kind{"Save the script", "/home/me/ring.lua", ".lua"}};
+        Kind{"Save the script", "/home/me/ring.lua", ".lua"},
+        Kind{"Save the node", "/home/me/domino_ring.mnode", ".mnode"}};
     const Kind kind = path_saves_ ? kinds[static_cast<std::size_t>(*path_saves_)]
                                   : Kind{"Open a file", kinds.front().hint, ""};
     if (!begin_dialog("File path", path_open_, ImVec2(620.0F, 0.0F), scale_))
@@ -161,7 +162,7 @@ void Interface::path_dialog(Actions& actions)
     }
     widgets::title(kind.name);
     widgets::small(path_saves_ ? "Type or paste where to put it"
-                               : "Type or paste the path of a scene, a scenario or a script");
+                               : "Type or paste the path of a scene, a scenario, a script or a node");
     if (path_just_opened_)
     {
         ImGui::SetKeyboardFocusHere();
@@ -434,6 +435,8 @@ void Interface::help_dialog()
         Key{"Drag a box", "Put it somewhere else (by its title)"},
         Key{"Right drag", "Move the map. The wheel comes closer or goes back"},
         Key{"Right click", "Add a node there. On a box, its name and what else it can do"},
+        Key{"Double click", "Look inside a node that is made of nodes. Esc goes out again"},
+        Key{"Drag over boxes", "Choose them, to make one node of them or to take them out"},
         Key{"F", "Bring all of them into sight"},
         Key{"Ctrl+D", "Another one like the chosen one"},
         Key{"Delete", "Take out the chosen boxes or wires"},

@@ -59,6 +59,7 @@ inline constexpr Rgb node_maker{0x2A, 0x6A, 0xB5};
 inline constexpr Rgb node_doer{0x6B, 0x52, 0xB3};
 inline constexpr Rgb node_end{0x49, 0x53, 0x66};
 inline constexpr Rgb node_own{0x1D, 0x6D, 0xA6};
+inline constexpr Rgb node_edge{0x14, 0x2E, 0x45}; // what comes in and goes out, inside one
 inline constexpr Rgb wire_things{0x7A, 0xB8, 0xFF};
 inline constexpr Rgb wire_number{0xC3, 0xCB, 0xDA};
 

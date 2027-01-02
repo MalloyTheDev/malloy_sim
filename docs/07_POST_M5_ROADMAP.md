@@ -173,8 +173,8 @@ making scenarios has a number.
 
 Nodes that fill a scene (step 7 above) were approved on 2027-01-02 (ADR 0027,
 `docs/research/nodes/SCOPE.md`). The library part is in the repository: typed formulas,
-graphs that a scene keeps, and the nodes that build. So is the Nodes tab of the viewer, all but
-making nodes of one's own in it. It has no number.
+graphs that a scene keeps, and the nodes that build. So is the Nodes tab of the viewer, with
+making nodes of one's own, all but saying yes to a script in one. It has no number.
 
 Importing models belongs to the same step and was approved the same day (ADR 0030,
 `docs/research/gltf/SCOPE.md`). The library `malloy_gltf` is in the repository, and so are models
@@ -483,7 +483,7 @@ rendering in 3D         [done, M41: malloy_viewer over the run layer and malloy_
 a GUI, UI and UX        [under way, #81: the GUI is in (ADR 0017); its checks on a Windows display are not done]
 models made by hand                     [under way, ADR 0028: the library is in; the tab, the scene's part and the nodes are not built]
 making scenarios in the app             [under way, ADR 0018: new scenes, adding, saving and scripts are in the window]
-nodes that make things for a scene      [under way, ADR 0027: the library and the Nodes tab are in; making nodes of one's own in the window is not]
+nodes that make things for a scene      [under way, ADR 0027: the library and the Nodes tab are in; saying yes to a script in a node is not]
 the libraries as a CMake package        [in, #82: eleven libraries, ADR 0019; no release yet]
 ```
 

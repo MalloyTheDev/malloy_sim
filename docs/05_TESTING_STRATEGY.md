@@ -264,12 +264,16 @@ other than the code under test:
   an end is stopped, and a window that closes at once while one runs. The script to begin with is added to every scene that ships, and run.
 - **The Nodes tab.** `malloy_viewer_tests` (`node_tests.cpp`) holds the desk: a graph to begin
   with for every science builds, what differs is named, an edit that is refused changes nothing,
-  and Undo brings the text back without touching a world. `malloy_viewer_gui_tests`
-  (the nine scripts from `nodes_tab` to `narrow_nodes`) does
+  and Undo brings the text back without touching a world. It also has My nodes: two windows that
+  write the same file, a file that cannot be read and is left alone, and a node from a file. `malloy_viewer_gui_tests`
+  (nine scripts from `nodes_tab` to `narrow_nodes`) does
   it all in the window: numbers, wires, menus and building by the mouse, a field that is out of
   sight reached by the keyboard, a wrong unit that is marked and put right, the edge over the
   panel, two graphs in a scene with a script between them, another scene whose graph has the same
-  number, and the line over the map at every width.
+  number, and the line over the map at every width. Six more make nodes: from boxes, with the card,
+  the inside and one that is made different; from a formula, with a wrong unit put right and Tab
+  from field to field; kept in My nodes and found in another scene; and saved to a file that comes
+  back where another version is.
 - **Handles** (`malloy_view3d_tests`). The pointer's places come from `project()`, and the
   expected distance or angle from the points that were projected.
 - **The way ahead** (`malloy_scene_tests`, `test_forecasts` and `test_moving_cars`). For each

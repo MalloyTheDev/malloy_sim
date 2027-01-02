@@ -2,18 +2,24 @@
 // one Undo and leave the run alone, and what it says of itself is so (docs/12, section 13).
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <random>
 #include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include <malloy/nodes/change.hpp>
 #include <malloy/nodes/rebuild.hpp>
+#include <malloy/nodes/share.hpp>
 #include <malloy/nodes/text.hpp>
 #include <malloy/scene/file.hpp>
 
 #include <test_check.hpp>
 
 #include "node_desk.hpp"
+#include "own_nodes.hpp"
 #include "playback.hpp"
 #include "scenes.hpp"
 
@@ -404,13 +410,157 @@ int test_wrong_node()
     MALLOY_CHECK_TRUE(desk.shown(3, 1) == nullptr);
     return 0;
 }
+// What is shown is the graph that one is in, and its edits and its mistakes are of that one.
+int test_inside_a_node()
+{
+    Playback run = opened(std::string{MALLOY_SCENARIO_DIR} + "/box_stack.scn");
+    NodeDesk desk;
+    const auto first = viewer::first_nodes(run.scene().start(), true);
+    hand_over(run, NodeDesk::first(first->name, first->document));
+    desk.look_at(run.scene(), 1, run.version());
+    std::string id;
+    int node = 0;
+    const auto made = desk.edit([&](nodes::Document& document) {
+        const nodes::Regrouped group =
+            nodes::make_from(document, "", {1, 2}, "Domino ring", run.scene().start());
+        id = group.id;
+        node = group.node;
+        return group.error;
+    });
+    MALLOY_CHECK_TRUE(made.has_value());
+    hand_over(run, *made);
+    desk.look_at(run.scene(), 1, run.version());
+    MALLOY_CHECK_TRUE(!desk.enter(99) && desk.where().empty());
+    MALLOY_CHECK_TRUE(desk.enter(node) && desk.where() == id);
+    MALLOY_CHECK_EQ(desk.graph().nodes.size(), std::size_t{2});
+
+    const auto wrong = desk.edit([&](nodes::Document& document) {
+        return nodes::remove_link(document, desk.where(), desk.graph().links.front());
+    });
+    MALLOY_CHECK_TRUE(wrong.has_value());
+    hand_over(run, *wrong);
+    desk.look_at(run.scene(), 1, run.version());
+    desk.try_it(run.scene());
+    MALLOY_CHECK_EQ(desk.gives(), std::size_t{0});
+
+    // Undo takes back the node itself, and then nobody can be inside it.
+    run.undo(1.0);
+    run.undo(1.0);
+    desk.look_at(run.scene(), 1, run.version());
+    MALLOY_CHECK_TRUE(desk.where().empty());
+    MALLOY_CHECK_EQ(desk.graph().nodes.size(), std::size_t{3});
+    return 0;
+}
+
+int test_nodes_of_ones_own()
+{
+    const std::filesystem::path folder =
+        std::filesystem::temp_directory_path() /
+        ("malloy_own_nodes_" + std::to_string(std::random_device{}()));
+    const std::string place = (folder / "deeper").string();
+    const auto run = opened(std::string{MALLOY_SCENARIO_DIR} + "/box_stack.scn");
+    nodes::Document document = viewer::first_nodes(run.scene().start(), true)->document;
+    const nodes::Regrouped inner =
+        nodes::make_from(document, "", {1}, "Stone", run.scene().start());
+    const nodes::Regrouped outer =
+        nodes::make_from(document, "", {inner.node, 2}, "Ring", run.scene().start());
+    MALLOY_CHECK_TRUE(inner.error.empty() && outer.error.empty());
+
+    viewer::OwnNodes mine{place};
+    viewer::OwnNodes other_window{place};
+    MALLOY_CHECK_TRUE(mine.all().empty() && mine.unreadable().empty());
+    MALLOY_CHECK_TRUE(mine.keep(document.definitions, outer.id).empty());
+    MALLOY_CHECK_EQ(mine.all().size(), std::size_t{2}); // with what it uses inside
+    // Another window adds to what is there, and does not write over it.
+    std::string half;
+    MALLOY_CHECK_TRUE(nodes::add_formula_node(document, "Half", {{1, "y", "Half", true, false, ""}},
+                                              {{1, "x / 2"}}, half)
+                          .empty());
+    MALLOY_CHECK_TRUE(other_window.keep(document.definitions, half).empty());
+    MALLOY_CHECK_EQ(other_window.all().size(), std::size_t{3});
+    // What another one uses inside stays as long as that one does.
+    MALLOY_CHECK_TRUE(mine.take_out(inner.id).find("uses it") != std::string::npos);
+    MALLOY_CHECK_TRUE(mine.take_out(outer.id).empty() && mine.take_out(inner.id).empty());
+    MALLOY_CHECK_TRUE(!mine.take_out(inner.id).empty());
+    MALLOY_CHECK_EQ(viewer::OwnNodes{place}.all().size(), std::size_t{1});
+
+    // What is used inside is not put in the place of another version that is kept.
+    MALLOY_CHECK_TRUE(mine.keep(document.definitions, outer.id).empty());
+    nodes::Allowed allowed;
+    MALLOY_CHECK_TRUE(
+        nodes::describe_node(document, inner.id, "Pillar", "", "", allowed).empty());
+    MALLOY_CHECK_TRUE(mine.keep(document.definitions, outer.id).find("another version") !=
+                      std::string::npos);
+    MALLOY_CHECK_EQ(mine.all().at(inner.id).name, std::string{"Stone"});
+    MALLOY_CHECK_TRUE(mine.keep(document.definitions, inner.id).empty()); // asked for by itself
+    MALLOY_CHECK_TRUE(mine.keep(document.definitions, outer.id).empty());
+    MALLOY_CHECK_EQ(mine.all().at(inner.id).name, std::string{"Pillar"});
+
+    // More than can be read again is not written.
+    std::string bad;
+    std::size_t kept_ones = 0;
+    for (int i = 0; i < 200 && bad.empty(); ++i)
+    {
+        std::string id;
+        nodes::Document large;
+        std::string text;
+        for (int line = 0; line < 500; ++line)
+        {
+            text += "-- " + std::string(97, 'x') + "\n";
+        }
+        MALLOY_CHECK_EQ(nodes::add_script_node(large, "Long", {{1, "", "Made", true, true, ""}},
+                                               text, allowed, id),
+                        std::string{});
+        bad = mine.keep(large.definitions, id);
+        kept_ones += bad.empty() ? 1U : 0U;
+    }
+    MALLOY_CHECK_TRUE(kept_ones > 10 && bad.find("cannot have this one too") != std::string::npos);
+    MALLOY_CHECK_EQ(viewer::OwnNodes{place}.all().size(), 3 + kept_ones);
+
+    // A file that cannot be read is left as it is.
+    const std::filesystem::path file = folder / "deeper" / "my_nodes.txt";
+    std::ofstream(file) << "from a later version\n";
+    MALLOY_CHECK_TRUE(!mine.keep(document.definitions, outer.id).empty());
+    MALLOY_CHECK_TRUE(!mine.take_out(half).empty() && !mine.unreadable().empty());
+    std::ifstream kept(file);
+    std::string line;
+    std::getline(kept, line);
+    kept.close();
+    MALLOY_CHECK_EQ(line, std::string{"from a later version"});
+    MALLOY_CHECK_EQ(mine.all().size(), 3 + kept_ones); // and those that were known still are
+
+    // One in a file, as it is sent to somebody.
+    std::string error;
+    const std::string text = nodes::write_shared(document.definitions, outer.id, error);
+    MALLOY_CHECK_TRUE(error.empty());
+    const std::string sent = (folder / "ring.mnode").string();
+    std::ofstream(sent, std::ios::binary) << text;
+    const viewer::NodeFile came = viewer::read_node(sent);
+    MALLOY_CHECK_TRUE(came.error.empty() && came.shared.id == outer.id);
+    MALLOY_CHECK_EQ(came.shared.definitions.size(), std::size_t{2});
+    MALLOY_CHECK_TRUE(!viewer::read_node(file.string()).error.empty());
+    MALLOY_CHECK_TRUE(!viewer::read_node((folder / "none.mnode").string()).error.empty());
+    MALLOY_CHECK_TRUE(!viewer::read_node(folder.string()).error.empty());
+    MALLOY_CHECK_TRUE(viewer::is_node_path("/a/b.MNODE") && !viewer::is_node_path("b.mscene"));
+    MALLOY_CHECK_EQ(viewer::node_file_name("Domino ring, 2"), std::string{"domino_ring_2.mnode"});
+    MALLOY_CHECK_EQ(viewer::node_file_name("../.."), std::string{"node.mnode"});
+    MALLOY_CHECK_EQ(viewer::node_file_name("Con"), std::string{"con_node.mnode"});
+    MALLOY_CHECK_EQ(viewer::node_file_name("LPT1"), std::string{"lpt1_node.mnode"});
+    std::filesystem::remove_all(folder);
+
+    // Without a folder they last as long as the window.
+    viewer::OwnNodes here;
+    MALLOY_CHECK_TRUE(here.keep(document.definitions, half).empty() && here.all().size() == 1);
+    return 0;
+}
 } // namespace
 
 int run_node_tests()
 {
     return test_edits_leave_the_run_alone() != 0 || test_graphs_stay_with_the_run() != 0 ||
                    test_what_differs() != 0 || test_first_nodes_build() != 0 || test_tidy() != 0 ||
-                   test_unreadable_graph() != 0 || test_wrong_node() != 0
+                   test_unreadable_graph() != 0 || test_wrong_node() != 0 ||
+                   test_inside_a_node() != 0 || test_nodes_of_ones_own() != 0
                ? 1
                : 0;
 }

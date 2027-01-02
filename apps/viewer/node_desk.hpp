@@ -43,7 +43,20 @@ public:
     // The same, for who goes through it while it may be changed: an edit puts another one in
     // its place, and this one stays as long as it is held.
     std::shared_ptr<const malloy::nodes::Document> held() const { return document_; }
+    // The graph that is shown: the outermost one, or what is inside a node that somebody made.
     const malloy::nodes::Graph& graph() const;
+    // Which one that is, as nodes/change.hpp has it: "" or the id of a definition.
+    const std::string& where() const;
+    // Into the node of this number, if it is made of nodes, and out again. An edit in there
+    // counts for every use of that definition.
+    bool enter(int node);
+    void leave();
+    struct Step
+    {
+        std::string definition;
+        int node{0}; // that it was entered by
+    };
+    const std::vector<Step>& way_in() const { return way_in_; }
     // Why its text cannot be shown, or nothing.
     const std::string& unreadable() const { return unreadable_; }
     // Another number whenever the nodes may be others, or may stand at other places.
@@ -87,8 +100,12 @@ public:
     bool tried() const { return !untried_; }
     std::size_t gives() const { return gives_; }          // how many things
     const std::string& wrong() const { return wrong_; }   // in people's words, or nothing
-    int wrong_at() const { return wrong_at_; }            // the node, or 0
+    int wrong_at() const;                                 // the node in this graph, or 0
     const std::string* shown(int node, int out) const;    // "42164 km", or null
+    // The unit that was worked out with that number, as text, or nothing.
+    std::string unit_of(int node, int out) const;
+    // Why it has none, in people's words, or nothing.
+    std::string trouble(int node, int out) const;
     // This node and all that wait for what it gives. A wire from one of them to it would close
     // a ring.
     std::set<int> after(int node) const;
@@ -96,6 +113,7 @@ public:
 private:
     void read(const malloy::scene::Recipe& recipe);
     void compare(const std::string& built);
+    void keep_way_in();
 
     Id recipe_{malloy::scene::no_id};
     int run_number_{-1};
@@ -110,6 +128,7 @@ private:
     std::string refusal_;
     int refusals_{0};
     std::uint64_t version_{0};
+    std::vector<Step> way_in_;
 
     std::vector<std::string> waiting_;
     bool built_before_{false};
@@ -117,8 +136,14 @@ private:
     bool untried_{true};
     std::size_t gives_{0};
     std::string wrong_;
-    int wrong_at_{0};
-    std::map<std::pair<int, int>, std::string> shown_;
+    std::vector<int> wrong_at_; // the nodes on the way to it, from the outermost graph on
+    struct Given
+    {
+        std::string text;
+        std::string unit;
+        std::string error; // or why there is neither
+    };
+    std::map<std::pair<int, int>, Given> shown_;
 };
 
 // Each thing that differs between two graphs and has a say in what they build, in words.

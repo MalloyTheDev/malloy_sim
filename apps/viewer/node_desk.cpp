@@ -228,6 +228,7 @@ void NodeDesk::open(Id recipe)
     if (recipe != recipe_)
     {
         recipe_ = recipe;
+        way_in_.clear();
         text_.clear();
         built_.clear();
         unreadable_.clear();
@@ -290,6 +291,7 @@ void NodeDesk::read(const scene_layer::Recipe& recipe)
     nodes::Document document;
     unreadable_ = nodes::read_document(text_, document); // which is as it was when it cannot be
     document_ = std::make_shared<const nodes::Document>(std::move(document));
+    keep_way_in();
     refusal_.clear();
     untried_ = true;
     ++version_;
@@ -309,7 +311,59 @@ void NodeDesk::compare(const std::string& built)
 
 const nodes::Graph& NodeDesk::graph() const
 {
-    return document_->graph;
+    const nodes::Graph* const inside = nodes::graph_at(*document_, where());
+    return inside == nullptr ? document_->graph : *inside;
+}
+
+const std::string& NodeDesk::where() const
+{
+    static const std::string outermost;
+    return way_in_.empty() ? outermost : way_in_.back().definition;
+}
+
+bool NodeDesk::enter(int node)
+{
+    const nodes::Graph& here = graph();
+    const auto found = here.nodes.find(node);
+    if (found == here.nodes.end() || found->second.kind != Kind::Mine ||
+        nodes::graph_at(*document_, found->second.word) == nullptr)
+    {
+        return false;
+    }
+    way_in_.push_back({found->second.word, node});
+    untried_ = true;
+    ++version_;
+    return true;
+}
+
+void NodeDesk::leave()
+{
+    if (!way_in_.empty())
+    {
+        way_in_.pop_back();
+        untried_ = true;
+        ++version_;
+    }
+}
+
+// An edit or an undo can take away the node that was entered, or put another one in its place.
+void NodeDesk::keep_way_in()
+{
+    const nodes::Graph* here = &document_->graph;
+    for (std::size_t i = 0; i < way_in_.size(); ++i)
+    {
+        const auto found = here->nodes.find(way_in_[i].node);
+        const nodes::Graph* const inside =
+            found == here->nodes.end() || found->second.word != way_in_[i].definition
+                ? nullptr
+                : nodes::graph_at(*document_, way_in_[i].definition);
+        if (inside == nullptr)
+        {
+            way_in_.resize(i);
+            return;
+        }
+        here = inside;
+    }
 }
 
 // --- changing it ---
@@ -334,6 +388,7 @@ std::optional<NodeDesk::Edit> NodeDesk::edit(
         return std::nullopt;
     }
     document_ = std::make_shared<const nodes::Document>(std::move(changed));
+    keep_way_in();
     text_ = text;
     untried_ = true;
     ++version_;
@@ -367,7 +422,7 @@ void NodeDesk::try_it(const scene_layer::Timeline& run)
     untried_ = false;
     gives_ = 0;
     wrong_.clear();
-    wrong_at_ = 0;
+    wrong_at_.clear();
     shown_.clear();
     if (recipe_ == scene_layer::no_id || !unreadable_.empty())
     {
@@ -377,16 +432,23 @@ void NodeDesk::try_it(const scene_layer::Timeline& run)
     const nodes::Built built = nodes::build(*document_, scene);
     gives_ = built.items.size();
     wrong_ = built.error;
-    for (const char c : built.error_at)
+    bool begins = true;
+    for (const char c : built.error_at) // "7/12"
     {
         if (c < '0' || c > '9')
         {
-            break; // inside a node of somebody's own
+            begins = true;
+            continue;
         }
-        wrong_at_ = wrong_at_ * 10 + (c - '0');
+        if (begins)
+        {
+            wrong_at_.push_back(0);
+            begins = false;
+        }
+        wrong_at_.back() = wrong_at_.back() * 10 + (c - '0');
     }
     std::size_t tries = 0;
-    for (const auto& [number, node] : document_->graph.nodes)
+    for (const auto& [number, node] : graph().nodes)
     {
         if (node.kind != Kind::Math && node.kind != Kind::Random && node.kind != Kind::Mine)
         {
@@ -406,13 +468,12 @@ void NodeDesk::try_it(const scene_layer::Timeline& run)
             }
             ++tries;
             const nodes::Shown shown =
-                nodes::value_of(*document_, "", number, port.number, scene);
-            if (shown.error.empty())
-            {
-                shown_[{number, port.number}] =
-                    with_unit(shown.value.number,
-                              units_ ? malloy::formula::to_text(shown.value.unit) : std::string{});
-            }
+                nodes::value_of(*document_, where(), number, port.number, scene);
+            const std::string unit = malloy::formula::to_text(shown.value.unit);
+            shown_[{number, port.number}] =
+                shown.error.empty()
+                    ? Given{with_unit(shown.value.number, units_ ? unit : std::string{}), unit, {}}
+                    : Given{{}, {}, shown.error};
         }
     }
 }
@@ -420,13 +481,41 @@ void NodeDesk::try_it(const scene_layer::Timeline& run)
 const std::string* NodeDesk::shown(int node, int out) const
 {
     const auto found = shown_.find({node, out});
-    return found == shown_.end() ? nullptr : &found->second;
+    return found == shown_.end() || !found->second.error.empty() ? nullptr : &found->second.text;
+}
+
+std::string NodeDesk::unit_of(int node, int out) const
+{
+    const auto found = shown_.find({node, out});
+    return found == shown_.end() ? std::string{} : found->second.unit;
+}
+
+std::string NodeDesk::trouble(int node, int out) const
+{
+    const auto found = shown_.find({node, out});
+    return found == shown_.end() ? std::string{} : found->second.error;
+}
+
+int NodeDesk::wrong_at() const
+{
+    if (wrong_at_.size() <= way_in_.size())
+    {
+        return 0;
+    }
+    for (std::size_t i = 0; i < way_in_.size(); ++i)
+    {
+        if (wrong_at_[i] != way_in_[i].node)
+        {
+            return 0; // it is somewhere else
+        }
+    }
+    return wrong_at_[way_in_.size()];
 }
 
 std::set<int> NodeDesk::after(int node) const
 {
     std::map<int, std::vector<int>> next;
-    for (const nodes::Link& link : document_->graph.links)
+    for (const nodes::Link& link : graph().links)
     {
         next[link.from].push_back(link.to);
     }

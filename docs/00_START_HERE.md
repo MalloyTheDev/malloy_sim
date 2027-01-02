@@ -184,8 +184,8 @@ the viewer draws and changes them. Scripts for water come next.
 with units (`malloy_formula`), graphs that a scene keeps and undoes with everything else, and
 the nodes that build, with nodes that people make themselves (`malloy_nodes`,
 `docs/17_NODES.md`). One scene that ships is made of nodes. The Nodes tab of the viewer shows a
-graph, changes it and builds it into the running scene. Making a node of one's own in the window
-comes next.
+graph, changes it and builds it into the running scene, and makes nodes of one's own from boxes
+or from a formula. Saying yes to a script in a node comes next.
 
 **Models from other programs** belong to the same step. The library that reads them, `malloy_gltf`,
 is in (ADR 0030, `docs/research/gltf/SCOPE.md`): one-file glTF with its parts, looks and PNG pictures,

@@ -82,9 +82,9 @@ file:
 ```
 
 The **Nodes** tab makes many things at once, such as a ring of stones, from boxes that you join with
-wires. The **Script** tab does it from a few lines of Lua whose numbers stand in boxes. Six more
-scenes have cars on a road, and six have water in tanks, pipes and pumps. **Save**, at the top,
-keeps a scene with everything you changed on the way.
+wires, and some of them can become a node of your own. The **Script** tab does it from a few lines
+of Lua whose numbers stand in boxes. Six more scenes have cars on a road, and six have water in
+tanks, pipes and pumps. **Save**, at the top, keeps a scene with everything you changed on the way.
 
 The window shows 3D scenes. The terminal app runs the 2D ones too, and prints the totals
 at each report with a small text picture:

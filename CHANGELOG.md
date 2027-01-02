@@ -166,11 +166,16 @@ All notable changes to MalloySim are recorded here. The format follows
   - **Every edit is a change of the scene** that Undo takes back, and the run goes on meanwhile.
     The line over the map says what is different and not built yet, or what is wrong and where.
   - **Build** brings the scene to what the nodes give, as one change. What was changed by hand stays.
-  - **Not yet:** making a node of one's own in the window, and saying yes to a script in one.
+  - **Nodes of one's own.** Choose boxes and press **Make my node**, or type a formula. A card has the
+    name, and what can change in it with unit, start and range. A double click looks inside one.
+    **Make this one different** parts one box from the others that use the same node.
+  - **My nodes** keeps them for every scene on this computer, and a node can go to a file (`.mnode`)
+    and come from one. Where two versions meet, both can be kept and neither changes by itself.
+  - **Not yet:** saying yes to a script in a node.
   - **New third-party code:** imgui-node-editor (MIT), in the viewer alone, pinned by commit and
     SHA-256, and approved by the owner on 2027-01-02.
-  - **Tests.** `tests/viewer/node_tests.cpp` is new, and the whole window is run with nine new
-    scripts. `malloy_layering_tests` refuses the new header in every library.
+  - **Tests.** `tests/viewer/node_tests.cpp` is new, and the whole window is run with new
+    scripts for all of this. `malloy_layering_tests` refuses the new header in every library.
 - **Models in a scene** (ADR 0031, `docs/14`). This is the scene's part of importing models, in step 7
   of the order of work, which the owner approved on 2027-01-02.
   - **Not finished.** Nothing is drawn yet. No window picks a file or shows a model.

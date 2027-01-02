@@ -129,8 +129,10 @@ void configure_toolkit()
     g.ConfigNavWindowingKeyPrev = 0;
 }
 
-Interface::Interface(std::string scenarios, std::string scenes, std::string scripts)
-    : picker_{std::move(scenarios), std::move(scenes)}, scripts_{std::move(scripts)}
+Interface::Interface(std::string scenarios, std::string scenes, std::string scripts,
+                     std::string own)
+    : picker_{std::move(scenarios), std::move(scenes)}, own_nodes_{std::move(own)},
+      scripts_{std::move(scripts)}
 {
 }
 
@@ -195,6 +197,11 @@ void Interface::request(const std::string& path)
         open_script_file(path);
         return;
     }
+    if (is_node_path(path))
+    {
+        open_node_file(path);
+        return;
+    }
     picker_.request(path, discards());
     pause_wanted_ = picker_.waiting() != nullptr || picker_.problem().has_value();
     if (picker_.problem())
@@ -234,6 +241,13 @@ void Interface::take_saved(const SaveTo& where, const std::string& error)
         numbers_said_ = error.empty()
                     ? Said{"The numbers are in " + path, false, ImGui::GetTime() + 6.0}
                     : Said{"The numbers could not be saved. " + sentence(error), true, 0.0};
+        return;
+    }
+    if (where.kind == SaveKind::Node)
+    {
+        nodes_said_ = error.empty()
+                          ? Said{"The node is in " + path, false, ImGui::GetTime() + 8.0}
+                          : Said{"The node could not be saved. " + sentence(error), true, 0.0};
         return;
     }
     if (where.kind == SaveKind::Script)
@@ -331,6 +345,7 @@ void Interface::run_replaced(const run_layer::Scenario& scenario, bool to_fill)
     start_open_ = false;
     selection_ = malloy::scene::no_id;
     hidden_.clear();
+    forget_coming_node();
     reveal_selection_ = false;
     filter_.clear();
     plot_tick_.reset();
@@ -579,6 +594,10 @@ void Interface::close_newest()
     else if (drawer_ == Drawer::Things && layout_.list.empty())
     {
         drawer_ = Drawer::None;
+    }
+    else if (tab_ == Tab::Nodes && nodes_focused_ && !here().empty())
+    {
+        node_desk_.leave();
     }
     else if (tool_ != Tool::Select)
     {

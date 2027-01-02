@@ -11,6 +11,7 @@
 #include <windows.h>
 
 #include <objbase.h>
+#include <shlobj_core.h>
 #include <shobjidl.h>
 
 #include <algorithm>
@@ -138,8 +139,8 @@ FileDialogResult open_file_dialog(void* owner, std::string& path)
         return FileDialogResult::Unavailable;
     }
     const std::array<COMDLG_FILTERSPEC, 2> types{
-        COMDLG_FILTERSPEC{L"Scenes, scenarios and scripts (*.mscene, *.scn, *.lua)",
-                          L"*.mscene;*.scn;*.lua"},
+        COMDLG_FILTERSPEC{L"Scenes, scenarios, scripts and nodes (*.mscene, *.scn, *.lua, *.mnode)",
+                          L"*.mscene;*.scn;*.lua;*.mnode"},
         COMDLG_FILTERSPEC{L"All files (*.*)", L"*.*"}};
     if (FAILED(dialog->SetFileTypes(static_cast<UINT>(types.size()), types.data())) ||
         FAILED(dialog->SetTitle(L"Open a file")))
@@ -168,10 +169,11 @@ FileDialogResult save_file_dialog(void* owner, std::string& path, FileType type)
         const wchar_t* title;
         const wchar_t* ending;
     };
-    const std::array<Kind, 3> kinds{
+    const std::array<Kind, 4> kinds{
         Kind{{L"Scenes (*.mscene)", L"*.mscene"}, L"Save the scene", L"mscene"},
         Kind{{L"Tables (*.csv)", L"*.csv"}, L"Save the numbers", L"csv"},
-        Kind{{L"Scripts (*.lua)", L"*.lua"}, L"Save the script", L"lua"}};
+        Kind{{L"Scripts (*.lua)", L"*.lua"}, L"Save the script", L"lua"},
+        Kind{{L"Nodes (*.mnode)", L"*.mnode"}, L"Save the node", L"mnode"}};
     const Kind& kind = kinds[static_cast<std::size_t>(type)];
     if (FAILED(dialog->SetFileTypes(1, &kind.shown)) ||
         FAILED(dialog->SetTitle(kind.title)) ||
@@ -182,9 +184,22 @@ FileDialogResult save_file_dialog(void* owner, std::string& path, FileType type)
     }
     return answer_of(*dialog.get(), FOS_OVERWRITEPROMPT | FOS_STRICTFILETYPES, owner, path);
 }
+
+std::string user_folder()
+{
+    PWSTR wide = nullptr;
+    std::string path;
+    const bool found =
+        SUCCEEDED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_DEFAULT, nullptr, &wide)) &&
+        to_utf8(wide, path);
+    CoTaskMemFree(wide); // also when it failed
+    return found ? path + "\\MalloySim" : std::string{};
+}
 } // namespace viewer
 
 #else
+
+#include <cstdlib>
 
 namespace viewer
 {
@@ -196,6 +211,20 @@ FileDialogResult open_file_dialog(void* /*owner*/, std::string& /*path*/)
 FileDialogResult save_file_dialog(void* /*owner*/, std::string& /*path*/, FileType /*type*/)
 {
     return FileDialogResult::Unavailable;
+}
+
+// Where the XDG Base Directory Specification has such files. A path that is not whole does not
+// count, as it says.
+std::string user_folder()
+{
+    const char* const data = std::getenv("XDG_DATA_HOME");
+    if (data != nullptr && data[0] == '/')
+    {
+        return std::string{data} + "/malloysim";
+    }
+    const char* const home = std::getenv("HOME");
+    return home != nullptr && home[0] == '/' ? std::string{home} + "/.local/share/malloysim"
+                                             : std::string{};
 }
 } // namespace viewer
 

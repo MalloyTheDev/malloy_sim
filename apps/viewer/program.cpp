@@ -99,6 +99,7 @@ bool Program::carry_out(Actions& actions)
             window_handle(), path,
             kind == SaveKind::Scene     ? FileType::Scene
             : kind == SaveKind::Numbers ? FileType::Table
+            : kind == SaveKind::Node    ? FileType::Node
                                         : FileType::Script);
         gui.forget_held_keys();
         switch (result)

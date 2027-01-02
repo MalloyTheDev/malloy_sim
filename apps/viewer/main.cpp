@@ -44,6 +44,7 @@
 #include <malloy/scenario/load.hpp>
 #include <malloy/scene/file.hpp>
 
+#include "file_dialog.hpp"
 #include "gui.hpp"
 #include "program.hpp"
 #include "window.hpp"
@@ -278,7 +279,9 @@ int main(int argc, char** argv)
         viewer::Program program{*options,
                                 viewer::Interface{viewer::program_directory() + "scenarios",
                                                   viewer::program_directory() + "scenes",
-                                                  viewer::program_directory() + "scripts"}};
+                                                  viewer::program_directory() + "scripts",
+                                                  options->self_test ? std::string{}
+                                                                     : viewer::user_folder()}};
         code = options->self_test ? viewer::run_self_test(program, std::move(*start))
                                   : viewer::run_interactive(program);
     }

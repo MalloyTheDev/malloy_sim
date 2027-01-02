@@ -65,6 +65,7 @@ see correct science. Someone who writes scripts uses the same screens.
 | Card | 296 wide, Scene settings 330 |
 | Nodes | The world has 46 per cent of the height to begin with, and they have the rest; each keeps 150. The edge between them takes presses over 10 |
 | A node | 212 wide, title 29 high, 4 between its rows; the end of a wire is 10 across and takes presses over 24. These are at full size: the map can be drawn from a quarter of it to one and a half times, so that all of it can be seen |
+| The card of a node | 560 wide, at the right over the map, and as high as the window at most |
 | Shelf | 178 high, 8 from the edges; a tile 104 wide with a picture of 76 x 76 |
 | One of its groups | 30 high, with round ends |
 | Corners | 6 on controls, 8 on cards |
@@ -140,7 +141,8 @@ nothing depends on seeing it.
   pulled.
 - **A node** (#1A2230) has a title whose color says what it does, with its name in white:
   numbers #556175, things #2A6AB5, what is done with things #6B52B3, the end of a graph
-  #495366, and a node of one's own #1D6DA6. Each carries white at 4.5 or more. A wire and its
+  #495366, and a node of one's own #1D6DA6. In and Out, inside one, are
+  #142E45. Each carries white at 4.5 or more. A wire and its
   dots are pale blue (#7AB8FF) where things go along it, and gray (#C3CBDA) for a number.
 - No state is shown by color alone.
 - The world has colors of its own (section 11). The interface does not use them.
@@ -169,8 +171,8 @@ message and in `docs/11`. A new control is added here first.
 | Camera | | Fit everything, Follow, Top, Front, Side, Corner, Keep everything in view |
 | Lab | | Save numbers, Copy numbers, Copy run details |
 | Script | | Examples, Open, Save script, Show it, Add to the scene, Make it again, Add more, Numbers of the script; in Examples A short one for this scene, and the examples by name |
-| Nodes | The menu of a box; in a narrow panel Graphs, Node | Begin with an example, Begin with nothing; the name of the graph, Node, Tidy, Show all, Build (Build it again once it was built); in a box more, such as and Fewer; in its menu Name, Another one like it, Take it out; in the menu of the graph Another graph, empty, Another graph, the example, Take this graph out |
-| Questions | | Open it, Begin it, Open, Save first, Save, Replace, Quit without saving, Leave it, Cancel |
+| Nodes | The menu of a box; Back; Take it away; in a narrow panel Graphs (This node, inside one), Node | Begin with an example, Begin with nothing; the name of the graph, Node, Tidy, Show all, Make my node, Build (Build it again once it was built); in a box more, such as and Fewer; in its menu Name, Another one like it, Make a node of it (Make one node of these), Look inside, Its name and what can change, Make this one different, Put what is inside in its place, Take it out; on the card of a node Let more of it change, Bring back and the name of what was taken away, Keep in My nodes, Take out of My nodes, Put this one there, Use that one here, Save to a file, Done; in the list under Node A formula that you type, A node from a file; in the menu of the graph Another graph, empty, Another graph, the example, Take this graph out |
+| Questions | | Open it, Begin it, Open, Save first, Save, Replace, Quit without saving, Leave it, Cancel; for a node that is here already Keep both, Use the new one |
 
 Icons are our own, drawn from lines in an 18 x 18 square (`icons.cpp`). An icon stands
 beside its word, except where the table has it in the second column. There it has a
@@ -249,8 +251,8 @@ tooltip that begins with the name.
 
 ## 8. What is to come
 
-Approved and not built: the Model tab, and making a node of your own in the Nodes tab.
-Neither has a place on the screen until it works. The plan is in `docs/07`.
+Approved and not built: the Model tab, and saying yes to a script in a node. Neither has
+a place on the screen until it works. The plan is in `docs/07`.
 
 When something has to be shown before it works, it is marked "planned", in amber, with
 what is missing, and its button is disabled. The app never shows example numbers.

@@ -236,6 +236,21 @@ void small_wrapped(std::string_view s, const Rgb& c)
     wrapped(s, c);
 }
 
+std::string named(const std::string& name, const std::string& id)
+{
+    std::string label;
+    for (const char c : name)
+    {
+        if (c == '#' && !label.empty() && label.back() == '#')
+        {
+            label += ' ';
+        }
+        label += c;
+    }
+    // One at the end would make three of them, which mean something else.
+    return label + (!label.empty() && label.back() == '#' ? " ##" : "##") + id;
+}
+
 float text_width(std::string_view s, float size, Weight weight)
 {
     const Sized sized(size, weight);
@@ -865,16 +880,25 @@ bool menu_row(const char* label, Icon icon, const std::string& right, bool enabl
               color(enabled ? palette::secondary : palette::disabled));
     const ImVec2 words(p.from.x + px(38.0F),
                        p.from.y + (high - line_height(text_size)) * 0.5F);
-    const std::string_view shown = words_of(label);
+    // What stands at the right has what the words leave, and at least a third of the row.
+    const float room = std::max(p.to.x - px(10.0F) - words.x, 1.0F);
+    const std::string_view full = words_of(label);
+    const float gap = right.empty() ? 0.0F : px(12.0F);
+    const std::string beside =
+        elided(right, std::max(room - gap - text_width(std::string{full}, text_size), room / 3.0F),
+               small_size);
+    const std::string shown =
+        elided(std::string{full},
+               room - gap - (right.empty() ? 0.0F : text_width(beside, small_size)), text_size);
     list.AddText(words, color(enabled ? palette::text : palette::disabled), begin_of(shown),
                  end_of(shown));
-    ImGui::LogRenderedText(&words, begin_of(shown), end_of(shown));
+    ImGui::LogRenderedText(&words, begin_of(full), end_of(full));
     if (!right.empty())
     {
         const Sized sized(small_size);
-        const ImVec2 end(p.to.x - px(10.0F) - width_of(right),
+        const ImVec2 end(p.to.x - px(10.0F) - width_of(beside),
                          p.from.y + (high - line_height(small_size)) * 0.5F);
-        list.AddText(end, color(palette::secondary), begin_of(right), end_of(right));
+        list.AddText(end, color(palette::secondary), begin_of(beside), end_of(beside));
         ImGui::LogRenderedText(&end, begin_of(right), end_of(right));
     }
     return p.clicked;

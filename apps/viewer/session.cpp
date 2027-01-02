@@ -193,6 +193,11 @@ void Session::save(const SaveTo& where, Interface& gui)
                                   where.replace));
         return;
     }
+    if (where.kind == SaveKind::Node)
+    {
+        gui.take_saved(where, run_layer::save_text(where.path, gui.node_text(), where.replace));
+        return;
+    }
     if (where.kind == SaveKind::Script)
     {
         gui.take_saved(where, run_layer::save_text(where.path, gui.desk().text, where.replace));
