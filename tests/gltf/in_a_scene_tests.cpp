@@ -74,7 +74,13 @@ int from_a_file_to_a_run()
     const scene::ModelBody made = scene::make_body(weight.total, points, kept.id, {0}, place);
     MALLOY_CHECK_EQ(made.problem, std::string{});
     const scene::Id id = run.new_id();
-    MALLOY_CHECK_TRUE(run.change(scene::Add{{id, "Crate", made.object, {}, made.shown}}).empty());
+    // One by one: GCC 15 takes the empty origin in a braced list for one that was never set.
+    scene::Thing crate;
+    crate.id = id;
+    crate.name = "Crate";
+    crate.object = made.object;
+    crate.shown = made.shown;
+    MALLOY_CHECK_TRUE(run.change(scene::Add{crate}).empty());
 
     // 600 kg, and the moments and half-widths of that box, each at its own axis.
     const rigid::RigidBody3D body = run.worlds().rigid()->bodies()[0];

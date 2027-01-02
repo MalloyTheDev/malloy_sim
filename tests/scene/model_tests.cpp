@@ -83,6 +83,18 @@ Object shape(double x = 0.0)
 
 // --- What a scene keeps ---
 
+// Put together one by one, since GCC 15 takes the empty origin in a braced list for one that
+// was never set.
+Thing drawn(Id id, std::string name, Object object, Shown shown)
+{
+    Thing out;
+    out.id = id;
+    out.name = std::move(name);
+    out.object = std::move(object);
+    out.shown = std::move(shown);
+    return out;
+}
+
 int test_names_of_files()
 {
     for (const char* const good :
@@ -367,7 +379,7 @@ int test_models_in_a_run()
     run.go_to(5);
     const Id hull = run.new_id();
     const Shown shown{one, {0, 2}, {0.1, 0.2, 0.3}, malloy::math::from_axis_angle({0, 0, 1}, 1)};
-    const Thing thing{hull, "Hull", shape(), {}, shown};
+    const Thing thing = drawn(hull, "Hull", shape(), shown);
     Thing lost = thing;
     lost.shown.model = 99;
     const std::vector<Problem> found = run.change(Add{lost});
@@ -988,7 +1000,7 @@ int test_a_thrown_hammer()
 
     const Id id = run.new_id();
     MALLOY_CHECK_TRUE(
-        run.change(Add{{id, "Hammer", made_body.object, {}, made_body.shown}}).empty());
+        run.change(Add{drawn(id, "Hammer", made_body.object, made_body.shown)}).empty());
     const auto body = [&]() -> const malloy::rigid::RigidBody3D&
     { return run.worlds().rigid()->bodies()[0]; };
     for (const Vec3& corner : corners)
