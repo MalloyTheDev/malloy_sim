@@ -745,7 +745,7 @@ struct Left
     int frame{0};
     std::string text;
 };
-Left left;
+Left unfinished;
 
 void hand_in(NumberEdit& edit, const std::string& text)
 {
@@ -806,11 +806,11 @@ NumberEdit number_field(const NumberField& f)
     }
 
     NumberEdit edit;
-    if (left.id == id && left.frame == frame)
+    if (unfinished.id == id && unfinished.frame == frame)
     {
-        hand_in(edit, left.text);
+        hand_in(edit, unfinished.text);
         edit.done = true;
-        left = Left{};
+        unfinished = Left{};
     }
     const bool pressed = ImGui::InvisibleButton(
         f.id, ImVec2(std::max(f.width, 1.0F), ImGui::GetFrameHeight()), ImGuiButtonFlags_EnableNav);
@@ -819,7 +819,7 @@ NumberEdit number_field(const NumberField& f)
     {
         if (hand.typing && hand.id != id && hand.text != hand.before)
         {
-            left = Left{hand.id, frame, hand.text};
+            unfinished = Left{hand.id, frame, hand.text};
         }
         hand = Hand{};
         hand.id = id;

@@ -1181,14 +1181,14 @@ DraftCheck check(const Draft& draft, bool may_be_empty)
     return result;
 }
 
-math::Vec3 readable_axis(const math::Vec3& axis)
+math::Vec3 readable_axis(const math::Vec3& typed)
 {
-    const Real size = std::max({std::abs(axis.x), std::abs(axis.y), std::abs(axis.z)});
+    const Real size = std::max({std::abs(typed.x), std::abs(typed.y), std::abs(typed.z)});
     if (!(size > Real{0}) || !std::isfinite(size) || (size >= Real{0.01} && size < Real{1000}))
     {
-        return axis;
+        return typed;
     }
-    const math::Vec3 near_one = axis / size; // whose length does not run out of digits
+    const math::Vec3 near_one = typed / size; // whose length does not run out of digits
     return near_one / math::length(near_one);
 }
 
