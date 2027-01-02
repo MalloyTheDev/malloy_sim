@@ -57,7 +57,8 @@ alone, with its test hooks on and without rlImGui or raylib.
 
 - **No layout file.** The ini and log file names are set to null, so the viewer
   never writes `imgui.ini` or `imgui_log.txt` into the working directory.
-- **One font, built in.** Only the vector font embedded in Dear ImGui is
+- **One font, built in.** (Since ADR 0023 the font is Inter, compiled in, with Greek and
+  Cyrillic too. The rest of this point still holds.) Only the vector font embedded in Dear ImGui is
   loaded. It has Latin letters only, so other characters, such as CJK in a file
   name, show as a replacement mark. rlImGui's Font Awesome icons are compiled
   out. Dear ImGui parses fonts with stb_truetype, which is not written for hostile input, so the

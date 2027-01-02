@@ -1,6 +1,7 @@
 #include "gui.hpp"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <string_view>
 #include <utility>
@@ -8,15 +9,18 @@
 #include <imgui.h>
 #include <imgui_internal.h> // the windowing keys, and what the focused item is
 
+#include <malloy/scenario/draft.hpp>
 #include <malloy/scenario/load.hpp>
 #include <malloy/scenario/templates.hpp>
 
+#include "gui_parts.hpp"
 #include "gui_widgets.hpp"
 #include "palette.hpp"
 
 namespace viewer
 {
 namespace run_layer = malloy::scenario;
+using run_layer::EntityKind;
 using widgets::px;
 
 namespace
@@ -25,41 +29,21 @@ constexpr std::array<int, 5> ui_percents{100, 125, 150, 175, 200};
 constexpr double key_orbit = 5.0 * 3.14159265358979323846 / 180.0; // docs/11 section 9
 constexpr double key_pan = 30.0;                                   // logical pixels
 constexpr float click_slack = 4.0F; // logical pixels a click may move
-constexpr const char* ended_words = "Reset starts it again.";
-
-struct NamedAngle
-{
-    const char* name;
-    Angle angle;
-};
-// In the order of their keys, 1 to 4.
-constexpr std::array<NamedAngle, 4> angles{
-    NamedAngle{"Top", Angle::Top}, NamedAngle{"Front", Angle::Front},
-    NamedAngle{"Side", Angle::Side}, NamedAngle{"Angled", Angle::Angled}};
 
 constexpr ImGuiWindowFlags host_flags =
     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
     ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoBackground |
     ImGuiWindowFlags_NoScrollWithMouse;
 
-bool has(const Rect& r)
-{
-    return !r.empty();
-}
-
-// A region of the window as a child of the host. Flattened, so that the Tab key
-// walks through every panel in reading order as one window.
-bool begin_region(const char* id, const Rect& r, ImGuiWindowFlags flags = ImGuiWindowFlags_None)
-{
-    ImGui::SetCursorScreenPos(ImVec2(r.x, r.y));
-    return ImGui::BeginChild(
-        id, ImVec2(std::max(r.w, 1.0F), std::max(r.h, 1.0F)),
-        ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened, flags);
-}
-
 bool chord(ImGuiKeyChord key)
 {
     return ImGui::IsKeyChordPressed(key);
+}
+
+bool any_popup()
+{
+    return ImGui::IsPopupOpen(nullptr,
+                              ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
 }
 
 std::string status_sentence(malloy::sim_core::StepStatus status)
@@ -72,9 +56,9 @@ std::string status_sentence(malloy::sim_core::StepStatus status)
     return s;
 }
 
-// The time with as many digits after the point as the timestep has, so that it
-// keeps its width while it counts. Only zeros that format_number() dropped are
-// put back: never past six significant digits.
+// The time with as many digits after the point as the step size has, so that it keeps
+// its width while it counts. Only zeros that format_number() dropped are put back:
+// never past six significant digits.
 std::string steady_time(double time, double dt)
 {
     std::string s = run_layer::format_number(time);
@@ -100,7 +84,35 @@ std::string steady_time(double time, double dt)
     }
     return s;
 }
+
+// Words in the middle of the height of a region that begins at the cursor's row.
+void words_at(float x, float middle, std::string_view s, float size, const Rgb& c,
+              Weight weight = Weight::Regular)
+{
+    const widgets::Sized sized(size, weight);
+    widgets::place(x, std::round(middle - ImGui::GetTextLineHeight() * 0.5F));
+    widgets::text(s, c);
+}
 } // namespace
+
+bool begin_region(const char* id, const Rect& r, const Ground& ground)
+{
+    ImGui::SetCursorScreenPos(ImVec2(r.x, r.y));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg,
+                          widgets::color(palette::panel, ground.solid ? 1.0F : ground.cover));
+    ImGui::PushStyleColor(ImGuiCol_Border, widgets::color(palette::line));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, px(ground.round));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(ground.pad), px(ground.pad)));
+    const bool shown = ImGui::BeginChild(
+        id, ImVec2(std::max(r.w, 1.0F), std::max(r.h, 1.0F)),
+        ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened |
+            (ground.edge ? ImGuiChildFlags_Borders : ImGuiChildFlags_None),
+        ground.scrolls ? ImGuiWindowFlags_None
+                       : ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(2);
+    return shown;
+}
 
 void configure_toolkit()
 {
@@ -137,23 +149,31 @@ void Interface::set_ui_percent(int percent)
     ui_percent_ = percent; // prepare() builds the style before the next frame
 }
 
-void Interface::select(const std::optional<Entity>& entity)
+void Interface::select(Id id)
 {
-    selection_ = entity;
-    reveal_selection_ = entity.has_value();
+    selection_ = id;
+    reveal_selection_ = id != malloy::scene::no_id;
+    if (reveal_selection_)
+    {
+        drawer_ = Drawer::Thing;
+    }
+    else if (drawer_ == Drawer::Thing)
+    {
+        drawer_ = Drawer::None;
+    }
 }
 
 void Interface::request(const std::string& path)
 {
-    // A question or a reason takes the place of a dialog that is open beside
-    // the picker (two at one level would fight for it), and the run waits.
+    // A question or a reason takes the place of a dialog that is open (two at one
+    // level would fight for it), and the run waits.
     help_open_ = false;
     path_open_ = false;
     picker_.request(path, discards());
     pause_wanted_ = picker_.waiting() != nullptr || picker_.problem().has_value();
     if (picker_.problem())
     {
-        open_picker();
+        open_scenes();
     }
 }
 
@@ -163,7 +183,7 @@ void Interface::refuse(Problem problem)
     path_open_ = false;
     pause_wanted_ = true;
     picker_.refuse(std::move(problem));
-    open_picker();
+    open_scenes();
 }
 
 void Interface::ask_path()
@@ -178,65 +198,78 @@ void Interface::forget_held_keys()
     ImGui::GetIO().ClearInputMouse();
 }
 
-void Interface::open_picker()
+void Interface::open_scenes()
 {
-    if (!picker_open_)
+    if (!scenes_open_)
     {
-        picker_open_ = true;
+        scenes_open_ = true;
         reveal_choice_ = true;
         picker_.refresh();
+        focus_request_ = Part::Left;
+    }
+    if (layout_.narrow)
+    {
+        drawer_ = Drawer::None; // one at a time
     }
 }
 
-void Interface::run_replaced()
+void Interface::run_replaced(const run_layer::Scenario& scenario)
 {
-    selection_.reset();
+    selection_ = malloy::scene::no_id;
     reveal_selection_ = false;
-    index_filter_.clear();
+    filter_.clear();
     plot_tick_.reset();
     ++runs_;
     form_.clear();
     form_errors_.clear();
     form_error_.clear();
     focus_setting_.reset();
-    picker_open_ = false;
+    scenes_open_ = false;
     path_open_ = false;
+    drawer_ = Drawer::None;
+    card_ = Card::None;
     focus_play_ = true;
-    focus_fold_ = 0;
     shapeless_.reset();
     discards_progress_ = false;
     discards_settings_ = false;
+    // A few bodies in space are told apart by their names. Elsewhere they would only
+    // stand in front of each other.
+    names_ = scenario.type == run_layer::ScenarioType::NBody3D &&
+             run_layer::count(scenario, EntityKind::Body) <= 12;
 }
 
 Actions Interface::update(const RunView* run, double fps)
 {
     Actions actions;
-    discards_progress_ = run != nullptr && run->tick > 0 && run->state != RunState::Finished &&
-                         run->state != RunState::Failed;
+    fps_ = fps;
+    const RunState state = run != nullptr ? run->run->state() : RunState::Ready;
+    discards_progress_ = run != nullptr && run->run->tick() > 0 && state != RunState::Finished &&
+                         state != RunState::Failed;
     discards_settings_ = run != nullptr && (run->modified || settings_changed(*run));
-    if (run != nullptr && selection_ &&
-        selection_->index >= run_layer::count(*run->scenario, selection_->kind))
+    if (run == nullptr)
     {
-        selection_.reset();
+        tab_ = Tab::World;
+        drawer_ = Drawer::None;
+        card_ = Card::None;
+    }
+    else if (selection_ != malloy::scene::no_id && !run->run->worlds().has(selection_))
+    {
+        select(malloy::scene::no_id);
     }
 
     const ImGuiIO& io = ImGui::GetIO();
+    shortcuts(run, actions);
     LayoutInput in;
     in.width = io.DisplaySize.x;
     in.height = io.DisplaySize.y;
     in.scale = scale_;
-    in.run_bar_height = run_bar_height_ > 0.0F ? run_bar_height_ : px(88.0F);
-    in.status_height = status_height_ > 0.0F ? status_height_ : px(26.0F);
-    in.tab_strip_height = px(50.0F);
-    in.show_left = show_left_;
-    in.show_right = show_right_;
-    in.show_bottom = show_bottom_;
-    in.open_bottom = open_bottom_;
-    in.sizes = sizes_;
+    in.tab = tab_;
+    in.left_open = scenes_open_;
+    in.right_open = drawer_ != Drawer::None;
     layout_ = make_layout(in);
-
-    shortcuts(run, actions);
-    scene_focused_ = false; // view_area() says so again
+    world_focused_ = false; // world(), timeline() and the drawers say so again
+    timeline_focused_ = false;
+    empty_search_ = false;
 
     ImGui::SetNextWindowPos(ImVec2(0.0F, 0.0F));
     ImGui::SetNextWindowSize(io.DisplaySize);
@@ -244,49 +277,93 @@ Actions Interface::update(const RunView* run, double fps)
     ImGui::Begin("MalloySim", nullptr, host_flags);
     ImGui::PopStyleVar();
 
-    // In reading order, which is also the order of the Tab key.
-    run_bar(run, actions);
-    if (has(layout_.left))
+    // The world is made first, so that everything else lies over it. The Tab key goes
+    // through the parts in this order too.
+    world(run, actions);
+    top(run, actions);
+    if (run != nullptr && tab_ == Tab::Lab)
     {
-        if (begin_region("Objects", layout_.left))
-        {
-            focus_requested(Panel::Objects);
-            objects(run, true);
-        }
-        note_focus(Panel::Objects);
-        ImGui::EndChild();
+        lab(run);
     }
-    view_area(run, actions);
-    if (has(layout_.right))
+    if (run != nullptr)
     {
-        right_panel(run, actions);
+        notices(*run);
     }
-    if (has(layout_.bottom))
+    if (!layout_.left.empty())
     {
-        bottom_panel(run);
+        left_drawer(actions);
     }
-    form_shown_ = std::exchange(form_drawn_, false); // for the run bar of the next frame
-    status_bar(run, fps);
-    splitters();
-    dialogs(run, actions);
+    if (run != nullptr && !layout_.right.empty())
+    {
+        right_drawer(*run, actions);
+    }
+    if (run != nullptr && card_ != Card::None)
+    {
+        card(*run, actions);
+    }
+    bar(run, actions);
+    dialogs(run);
     ImGui::End();
     actions.pause = actions.pause || pause_wanted_;
     pause_wanted_ = false;
 
+    // What nobody has taken in two frames has no place to go, and would come as a
+    // surprise later.
+    focus_request_age_ = focus_request_ && !any_popup() ? focus_request_age_ + 1 : 0;
+    if (focus_request_age_ > 2)
+    {
+        focus_request_.reset();
+    }
+
     widgets::draw_focus_mark();
-    was_busy_ = io.WantTextInput || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId |
-                                                                    ImGuiPopupFlags_AnyPopupLevel);
+    was_busy_ = io.WantTextInput || any_popup();
     return actions;
 }
 
 // --- keys -------------------------------------------------------------------
 
+// Esc closes what was opened last, and when nothing is left the selection goes.
+void Interface::close_newest()
+{
+    if (picker_.waiting() != nullptr)
+    {
+        picker_.decline();
+    }
+    else if (path_open_)
+    {
+        path_open_ = false;
+    }
+    else if (help_open_)
+    {
+        help_open_ = false;
+    }
+    else if (was_busy_ && !empty_search_)
+    {
+        return; // it has just closed a menu or ended an edit, as the frame began
+    }
+    else if (card_ != Card::None)
+    {
+        card_ = Card::None;
+    }
+    else if (scenes_open_ && (!layout_.left.empty() || drawer_ == Drawer::None))
+    {
+        scenes_open_ = false;
+    }
+    else if (drawer_ == Drawer::Things)
+    {
+        drawer_ = Drawer::None;
+    }
+    else
+    {
+        select(malloy::scene::no_id);
+    }
+}
+
 void Interface::shortcuts(const RunView* run, Actions& actions)
 {
     const ImGuiIO& io = ImGui::GetIO();
-    const bool dialog = picker_open_ || path_open_ || help_open_ || picker_.waiting() != nullptr;
-    const bool popup = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId |
-                                                       ImGuiPopupFlags_AnyPopupLevel);
+    const bool dialog = path_open_ || help_open_ || picker_.waiting() != nullptr;
+    const bool popup = any_popup();
 
     // Anywhere, a text field included: none of these writes a character.
     actions.quit = chord(ImGuiMod_Ctrl | ImGuiKey_Q);
@@ -307,31 +384,9 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
         set_ui_percent(100);
     }
 
-    // Esc closes the one dialog on top, whatever in it has the focus. Without a
-    // dialog it clears the selection, unless it has just closed a menu or ended
-    // an edit, which happens as the frame begins: hence was_busy_.
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
     {
-        if (picker_.waiting() != nullptr)
-        {
-            picker_.decline();
-        }
-        else if (path_open_)
-        {
-            path_open_ = false;
-        }
-        else if (help_open_)
-        {
-            help_open_ = false;
-        }
-        else if (picker_open_)
-        {
-            picker_open_ = false;
-        }
-        else if (!was_busy_)
-        {
-            selection_.reset();
-        }
+        close_newest();
     }
     if (dialog)
     {
@@ -351,24 +406,23 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
     }
     if (chord(ImGuiMod_Ctrl | ImGuiKey_T))
     {
-        open_picker();
-        actions.pause = true;
+        open_scenes();
         return;
     }
     if (chord(ImGuiKey_F6))
     {
-        move_focus(1);
+        move_focus(1, run != nullptr);
     }
     else if (chord(ImGuiMod_Shift | ImGuiKey_F6))
     {
-        move_focus(-1);
+        move_focus(-1, run != nullptr);
     }
     else if (ImGui::IsKeyPressed(ImGuiKey_Tab, false) &&
              ImGui::GetCurrentContext()->NavId == 0 && !popup)
     {
-        // Nothing has the focus, as after the first picker is closed, and the
-        // toolkit then has no place to go on from: begin at the beginning.
-        focus_request_ = Panel::RunBar;
+        // Nothing has the focus, as after a drawer is closed, and the toolkit then has
+        // no place to go on from: begin at the beginning.
+        focus_request_ = Part::Top;
     }
 
     if (!single_keys_ || io.WantTextInput || popup || run == nullptr || io.KeyMods != 0)
@@ -376,49 +430,51 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
         return;
     }
     const auto key = [](ImGuiKey k, bool repeat = false) { return ImGui::IsKeyPressed(k, repeat); };
-    // A button that has the focus keeps the space bar; one that is disabled, or
-    // whose focus is not shown, does not.
+    // A button that has the focus keeps the space bar; one that is disabled, or whose
+    // focus is not shown, does not.
     const ImGuiContext& g = *ImGui::GetCurrentContext();
     const bool button_has_space = io.NavVisible && g.NavId != 0 &&
                                   (g.NavIdItemFlags & ImGuiItemFlags_Disabled) == 0 &&
-                                  !widgets::focus_rests() &&
-                                  !scene_focused_;
+                                  !widgets::focus_rests() && !world_focused_ &&
+                                  !timeline_focused_;
     if (key(ImGuiKey_Space) && !button_has_space)
     {
-        (run->state == RunState::Running ? actions.pause : actions.play) = true;
+        (run->run->moving() ? actions.pause : actions.play) = true;
     }
     actions.step = key(ImGuiKey_N, true);
-    actions.reset = key(ImGuiKey_R);
+    if (key(ImGuiKey_R))
+    {
+        actions.go_to = 0;
+        actions.pause = true;
+    }
     if (key(ImGuiKey_RightBracket))
     {
-        actions.speed_exponent = run->speed_exponent + 1;
+        actions.speed_exponent = run->run->speed_exponent() + 1;
     }
     if (key(ImGuiKey_LeftBracket))
     {
-        actions.speed_exponent = run->speed_exponent - 1;
+        actions.speed_exponent = run->run->speed_exponent() - 1;
     }
     actions.refit = key(ImGuiKey_F);
     actions.toggle_auto_fit = key(ImGuiKey_A);
-    for (std::size_t i = 0; i < angles.size(); ++i)
+    for (std::size_t i = 0; i < named_angles.size(); ++i)
     {
         if (key(static_cast<ImGuiKey>(ImGuiKey_1 + static_cast<int>(i))) ||
             key(static_cast<ImGuiKey>(ImGuiKey_Keypad1 + static_cast<int>(i))))
         {
-            actions.look_from = angles[i].angle;
+            actions.look_from = named_angles[i].angle;
         }
     }
-    if (key(ImGuiKey_T) && run->leaves_trails)
+    if (key(ImGuiKey_T) && run->run->leaves_trails())
     {
         trails_ = !trails_;
     }
 }
 
-bool Interface::focus_requested(Panel panel)
+bool Interface::focus_requested(Part part)
 {
     // Not under a dialog, which keeps the focus until it is closed.
-    if (focus_request_ != panel ||
-        ImGui::IsPopupOpen(nullptr,
-                           ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
+    if (focus_request_ != part || any_popup())
     {
         return false;
     }
@@ -427,451 +483,310 @@ bool Interface::focus_requested(Panel panel)
     return true;
 }
 
-void Interface::note_focus(Panel panel)
+void Interface::note_focus(Part part)
 {
     if (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows))
     {
-        focused_panel_ = panel;
+        focused_part_ = part;
     }
 }
 
-void Interface::move_focus(int direction)
+void Interface::move_focus(int direction, bool loaded)
 {
-    std::vector<Panel> order{Panel::RunBar};
-    if (has(layout_.left))
+    // Only parts that have something to put the focus on.
+    std::vector<Part> order;
+    if (!menu_covered() || (loaded && !layout_.tiny))
     {
-        order.push_back(Panel::Objects);
+        order.push_back(Part::Top);
     }
-    order.push_back(Panel::View);
-    if (has(layout_.right))
+    if (loaded)
     {
-        order.push_back(Panel::Right);
+        order.push_back(Part::World);
     }
-    if (has(layout_.bottom))
+    if (!layout_.lab.empty())
     {
-        order.push_back(Panel::Bottom);
+        order.push_back(Part::Lab);
     }
-    const auto here = std::find(order.begin(), order.end(), focused_panel_);
+    if (!layout_.left.empty())
+    {
+        order.push_back(Part::Left);
+    }
+    if (!layout_.right.empty())
+    {
+        order.push_back(Part::Right);
+    }
+    if (card_ != Card::None)
+    {
+        order.push_back(Part::Card);
+    }
+    order.push_back(Part::Bar);
+    const auto here = std::find(order.begin(), order.end(), focused_part_);
     const auto count = static_cast<std::ptrdiff_t>(order.size());
     const std::ptrdiff_t index = here == order.end() ? 0 : here - order.begin();
     focus_request_ = order[static_cast<std::size_t>((index + direction + count) % count)];
 }
 
-// --- run bar ------------------------------------------------------------------
+// --- the top ------------------------------------------------------------------
 
-void Interface::run_bar(const RunView* run, Actions& actions)
+void Interface::top(const RunView* run, Actions& actions)
 {
-    begin_region("Run bar", layout_.run_bar, ImGuiWindowFlags_NoScrollbar);
-    focus_requested(Panel::RunBar);
-    widgets::Flow flow{ImGui::GetFrameHeight(), ImGui::GetStyle().ItemSpacing.x};
-    scenario_row(run, actions, flow);
-    flow.new_row();
-    run_row(run, actions, flow);
-    note_focus(Panel::RunBar);
-    widgets::panel_edge(layout_.run_bar, false);
-    run_bar_height_ = flow.bottom() + ImGui::GetStyle().WindowPadding.y - layout_.run_bar.y;
+    if (tab_ == Tab::Lab)
+    {
+        // Solid, since there is no world behind it.
+        ImGui::GetWindowDrawList()->AddRectFilled(
+            ImVec2(0.0F, 0.0F), ImVec2(ImGui::GetIO().DisplaySize.x, layout_.top),
+            widgets::color(palette::panel));
+    }
+    top_left(run, actions);
+    if (run != nullptr && !layout_.tiny)
+    {
+        tabs();
+    }
+}
+
+bool Interface::menu_covered() const
+{
+    return !layout_.left.empty() && layout_.left.y < layout_.top;
+}
+
+// The menu and which scene this is. An open drawer of scenes stands over it.
+void Interface::top_left(const RunView* run, Actions& actions)
+{
+    if (menu_covered())
+    {
+        return;
+    }
+    const float high = px(top_height);
+    const std::string file = run != nullptr ? run_layer::file_name(run->path) : std::string{};
+    const std::string whole = run != nullptr ? run_layer::title(file) : std::string{"MalloySim"};
+    const float free = layout_.tiny ? layout_.view.w * 0.5F : px(280.0F);
+    const std::string name =
+        widgets::elided(whole, free, widgets::group_size, Weight::SemiBold);
+    const float words = widgets::text_width(name, widgets::group_size, Weight::SemiBold);
+    Ground ground;
+    ground.solid = tab_ == Tab::Lab;
+    begin_region("Top left", Rect{px(top_gap), px(top_gap), high + words + px(18.0F), high},
+                 ground);
+    focus_requested(Part::Top);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    if (widgets::icon_button({"Menu", Icon::Menu}))
+    {
+        ImGui::OpenPopup("Menu items");
+    }
+    const ImVec2 below(at.x, at.y + high + px(4.0F));
+    ImGui::SetNextWindowPos(below);
+    // It scrolls where the window is too low for all of it.
+    ImGui::SetNextWindowSizeConstraints(
+        ImVec2(0.0F, 0.0F),
+        ImVec2(FLT_MAX, std::max(ImGui::GetIO().DisplaySize.y - below.y - px(4.0F), px(60.0F))));
+    menu(run, actions);
+    words_at(at.x + high + px(4.0F), at.y + high * 0.5F, name, widgets::group_size,
+             palette::text, Weight::SemiBold);
+    widgets::tip(run != nullptr ? run->path.c_str() : whole.c_str());
+    note_focus(Part::Top);
     ImGui::EndChild();
 }
 
-// Which scenario this is, and what belongs to the program.
-void Interface::scenario_row(const RunView* run, Actions& actions, widgets::Flow& flow)
+void Interface::tabs()
 {
-    flow.next(widgets::button_width("Scenarios"));
-    if (widgets::button("Scenarios"))
+    struct Name
     {
-        open_picker();
-        actions.pause = true;
-    }
-    widgets::tip("Choose another scenario (Ctrl+T)");
-    flow.next(widgets::button_width("Open..."));
-    if (widgets::button("Open..."))
-    {
-        actions.open_file = true;
-        actions.pause = true;
-    }
-    widgets::tip("Open a scenario file (Ctrl+O)");
-
-    const std::string file = run != nullptr ? run_layer::file_name(run->path) : std::string{};
-    const std::string name =
-        run != nullptr ? run_layer::title(file) : std::string{"No scenario loaded"};
-    const float gap = ImGui::GetStyle().ItemSpacing.x;
-    const float view = widgets::button_width("View");
-    const float tail = view + gap + widgets::button_width("Help");
-    const float name_width = widgets::text_width(name, widgets::title_size);
-    const float end = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() -
-                      ImGui::GetStyle().WindowPadding.x;
-    float free = flow.room() - tail - px(24.0F);
-    const bool beside = free >= std::min(name_width, px(110.0F));
-    const float top = flow.bottom() - ImGui::GetFrameHeight();
-    const auto program_buttons = [this] {
-        view_menu();
-        ImGui::SameLine();
-        if (widgets::button("Help"))
-        {
-            help_open_ = true;
-        }
-        widgets::tip("Keys, units and what this is made with (F1)");
+        const char* name;
+        Tab tab;
+        const char* meaning;
     };
-    if (!beside) // a very narrow window: the name has the next line to itself
+    constexpr std::array<Name, 2> all{Name{"World", Tab::World, "The scene, over the whole window"},
+                                      Name{"Lab", Tab::Lab, "The same scene beside its numbers"}};
+    const float high = px(top_height);
+    const float pad = px(14.0F);
+    float width = 0.0F;
+    std::array<float, all.size()> wide{};
+    for (std::size_t i = 0; i < all.size(); ++i)
     {
-        flow.next(tail);
-        program_buttons();
-        flow.new_row();
-        free = flow.room();
+        wide[i] = std::round(widgets::text_width(all[i].name, widgets::text_size,
+                                                 Weight::SemiBold) +
+                             2.0F * pad);
+        width += wide[i];
     }
-
-    // The name, and then what there is room for, the most useful first.
-    flow.skip(beside ? px(8.0F) : 0.0F);
-    const std::string shown = widgets::elided(name, free, widgets::title_size);
-    flow.words(shown, widgets::title_size, palette::text);
-    widgets::tip(run != nullptr ? run->path.c_str() : name.c_str());
-    free -= widgets::text_width(shown, widgets::title_size);
-    const auto also = [&](const std::string& words, const Rgb& ink) {
-        const float width = widgets::text_width(words, widgets::small_size);
-        if (width + gap + px(8.0F) > free)
+    Ground ground;
+    ground.solid = tab_ == Tab::Lab;
+    const float middle = ImGui::GetIO().DisplaySize.x * 0.5F;
+    begin_region("Tabs", Rect{std::round(middle - width * 0.5F), px(top_gap), width, high},
+                 ground);
+    focus_requested(Part::Top); // where the menu is covered
+    ImVec2 at = ImGui::GetCursorScreenPos();
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        widgets::place(at.x, at.y);
+        const bool here = tab_ == all[i].tab;
+        if (ImGui::InvisibleButton(all[i].name, ImVec2(wide[i], high),
+                                   ImGuiButtonFlags_EnableNav))
         {
-            return false;
+            tab_ = all[i].tab;
         }
-        flow.skip(px(8.0F));
-        flow.words(words, widgets::small_size, ink);
-        free -= width + gap + px(8.0F);
-        return true;
-    };
-    modified_shown_ = false;
-    pending_shown_ = false;
-    if (run != nullptr)
-    {
-        modified_shown_ = run->modified && also("Modified from file", palette::warning);
-        if (!form_shown_ && settings_changed(*run))
-        {
-            pending_shown_ = also("Settings not applied", palette::warning);
-        }
-        if (also(run_layer::domain_name(run_layer::domain_of(run->scenario->type)),
-                 palette::secondary))
-        {
-            also(file, palette::secondary);
-        }
-    }
-    if (beside)
-    {
-        widgets::place(end - tail, top);
-        program_buttons();
-    }
-}
-
-// The run, and nothing else.
-void Interface::run_row(const RunView* run, Actions& actions, widgets::Flow& flow)
-{
-    const bool loaded = run != nullptr;
-    const RunState state = loaded ? run->state : RunState::Ready;
-    const bool can_step = loaded && (state == RunState::Ready || state == RunState::Paused);
-    const bool running = loaded && state == RunState::Running;
-    const bool over = state == RunState::Finished || state == RunState::Failed;
-    played_ = played_ || running;
-    // One blue button at a time: while settings wait to be applied, and the
-    // button that does it is there to see, that is the one.
-    const bool first = !loaded || !form_shown_ || !settings_changed(*run);
-    const widgets::ButtonKind primary =
-        first ? widgets::ButtonKind::Primary : widgets::ButtonKind::Plain;
-    // A tooltip names the key only while the key works.
-    const auto key_tip = [this](const char* words, const char* key) {
-        widgets::tip((single_keys_ ? std::string{words} + " (" + key + ")" : std::string{words})
-                         .c_str());
-    };
-
-    // One control that plays and pauses, so it keeps its place and the focus.
-    const float play_width = px(104.0F);
-    flow.next(play_width);
-    if (can_step && focus_play_ &&
-        !ImGui::IsPopupOpen(nullptr,
-                            ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
-    {
-        focus_play_ = false;
-        widgets::focus_next_item();
-    }
-    if (widgets::button(running ? "Pause###play" : "Play###play", running || can_step,
-                        primary,
-                        running ? widgets::Icon::Pause : widgets::Icon::Play, play_width))
-    {
-        (running ? actions.pause : actions.play) = true;
-    }
-    key_tip(running ? "Pause the run" : "Play the run", "Space");
-    flow.next(widgets::button_width("Step", widgets::Icon::Step));
-    ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
-    if (widgets::button("Step", can_step, widgets::ButtonKind::Plain, widgets::Icon::Step))
-    {
-        actions.step = true;
-    }
-    ImGui::PopItemFlag();
-    key_tip("Take one step", "N");
-    flow.next(widgets::button_width("Reset", widgets::Icon::Reset));
-    if (widgets::button("Reset", loaded,
-                        over ? primary : widgets::ButtonKind::Plain,
-                        widgets::Icon::Reset))
-    {
-        actions.reset = true;
-    }
-    key_tip("Back to step 0", "R");
-
-    // The speed of playback, as one item, so that it never breaks in two.
-    const int exponent = loaded ? run->speed_exponent : 0;
-    const std::string speed = speed_text(exponent);
-    const float label = widgets::text_width("Speed", widgets::small_size);
-    const float value = widgets::text_width("1/64x");
-    const float side = px(28.0F);
-    const float close = px(4.0F);
-    flow.skip(px(4.0F));
-    flow.next(label + 2.0F * (side + close) + px(8.0F) + value);
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    const float middle = (ImGui::GetFrameHeight() - ImGui::GetTextLineHeight()) * 0.5F;
-    widgets::place(at.x, at.y + middle + px(1.5F));
-    widgets::small("Speed");
-    widgets::tip("Changes playback only. The fixed timestep does not change.");
-    widgets::place(at.x + label + px(8.0F), at.y);
-    if (widgets::button("-##slower", loaded && exponent > -max_speed_exponent,
-                        widgets::ButtonKind::Plain, widgets::Icon::None, side))
-    {
-        actions.speed_exponent = exponent - 1;
-    }
-    key_tip("Half the playback speed", "[");
-    widgets::place(at.x + label + px(8.0F) + side + close +
-                       (value - widgets::text_width(speed)) * 0.5F,
-                   at.y + middle);
-    widgets::text(speed);
-    widgets::place(at.x + label + px(8.0F) + side + 2.0F * close + value, at.y);
-    if (widgets::button("+##faster", loaded && exponent < max_speed_exponent,
-                        widgets::ButtonKind::Plain, widgets::Icon::None, side))
-    {
-        actions.speed_exponent = exponent + 1;
-    }
-    key_tip("Twice the playback speed", "]");
-
-    if (loaded)
-    {
-        run_progress(*run, flow);
-        run_messages(*run, flow);
-    }
-}
-
-// Where the run is: the time, a bar when there is room for one, the step and
-// the state. Each keeps its width, so nothing moves while it counts.
-void Interface::run_progress(const RunView& run, widgets::Flow& flow)
-{
-    const std::string time = steady_time(run.time, run.scenario->simulation.dt);
-    const std::string unit = run_layer::unit_label(run_layer::dimension::time);
-    const std::string last = std::to_string(run.end_tick);
-    const std::string step = "Step " + std::to_string(run.tick) + " of " + last;
-    const float gap = ImGui::GetStyle().ItemSpacing.x;
-    const float time_width =
-        widgets::text_width("Time", widgets::small_size) + gap +
-        std::max(widgets::text_width(time, widgets::title_size),
-                 widgets::text_width("00.000", widgets::title_size)) +
-        gap + widgets::text_width(unit, widgets::small_size);
-    const float step_width =
-        widgets::text_width("Step " + last + " of " + last, widgets::small_size);
-    const float state_width = widgets::text_width("Running behind");
-    const float apart = px(4.0F); // more than the space between two controls
-
-    flow.skip(2.0F * apart);
-    if (flow.room() < time_width + step_width + state_width + 2.0F * (gap + apart))
-    {
-        flow.new_row(); // all of it together
-    }
-    flow.next(time_width);
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    const float middle = (ImGui::GetFrameHeight() - ImGui::GetTextLineHeight()) * 0.5F;
-    widgets::place(at.x, at.y + middle + px(1.5F));
-    widgets::small("Time");
-    ImGui::SameLine(0.0F, gap);
-    widgets::place(ImGui::GetCursorScreenPos().x, at.y + middle - px(3.0F));
-    {
-        const widgets::Sized sized(widgets::title_size);
-        widgets::text(time);
-    }
-    ImGui::SameLine(0.0F, gap);
-    widgets::place(ImGui::GetCursorScreenPos().x, at.y + middle + px(1.5F));
-    widgets::small(unit);
-
-    // The bar leaves room for what is said when the run ends.
-    const float rest = step_width + state_width + 2.0F * (gap + apart) + gap + apart +
-                       widgets::text_width(ended_words, widgets::small_size);
-    const float bar = std::min(flow.room() - apart - gap - apart - rest, px(280.0F));
-    if (bar >= px(80.0F))
-    {
-        flow.skip(apart);
-        const float thick = px(6.0F);
-        flow.next(bar, thick);
-        const ImVec2 from = ImGui::GetCursorScreenPos();
+        widgets::tip(all[i].meaning);
         ImDrawList& list = *ImGui::GetWindowDrawList();
-        list.AddRectFilled(from, ImVec2(from.x + bar, from.y + thick),
-                           widgets::color(palette::line), px(3.0F));
-        const double part = run.end_tick > 0 ? static_cast<double>(run.tick) /
-                                                   static_cast<double>(run.end_tick)
-                                             : 1.0;
-        const float done = bar * static_cast<float>(std::clamp(part, 0.0, 1.0));
-        if (done > 0.0F)
+        const ImVec2 to(at.x + wide[i], at.y + high);
+        const float inset = px(3.0F);
+        if (here || ImGui::IsItemHovered())
         {
-            list.AddRectFilled(from, ImVec2(from.x + done, from.y + thick),
-                               widgets::color(palette::focus), px(3.0F));
+            list.AddRectFilled(ImVec2(at.x + inset, at.y + inset),
+                               ImVec2(to.x - inset, to.y - inset),
+                               widgets::color(here ? palette::selected : palette::hovered),
+                               px(6.0F));
         }
+        if (here)
+        {
+            list.AddRectFilled(ImVec2(at.x + pad, to.y - inset - px(2.5F)),
+                               ImVec2(to.x - pad, to.y - inset - px(0.5F)),
+                               widgets::color(palette::focus));
+        }
+        const Weight weight = here ? Weight::SemiBold : Weight::Medium;
+        const float words = widgets::text_width(all[i].name, widgets::text_size, weight);
+        words_at(at.x + (wide[i] - words) * 0.5F, at.y + high * 0.5F - px(0.5F), all[i].name,
+                 widgets::text_size, here ? palette::text : palette::secondary, weight);
+        at.x += wide[i];
     }
-    flow.skip(apart);
-    flow.words(step, widgets::small_size, palette::secondary, step_width);
-    flow.skip(apart);
-    const bool behind = run.behind && run.state == RunState::Running;
-    flow.words(behind ? "Running behind" : state_text(run.state), widgets::text_size,
-               behind                          ? palette::warning
-               : run.state == RunState::Failed ? palette::error
-                                               : palette::text,
-               state_width);
-    if (behind)
-    {
-        widgets::tip("This computer cannot keep up with the playback speed. Every step is still "
-                     "taken, only later.");
-    }
+    note_focus(Part::Top);
+    ImGui::EndChild();
 }
 
-void Interface::run_messages(const RunView& run, widgets::Flow& flow)
+void Interface::menu(const RunView* run, Actions& actions)
 {
-    // One that is wider than the window wraps on lines of its own.
-    const auto message = [&flow](const std::string& words, const Rgb& ink) {
-        flow.skip(px(4.0F));
-        const float width = widgets::text_width(words, widgets::small_size);
-        if (width <= flow.room())
-        {
-            flow.words(words, widgets::small_size, ink);
-            return;
-        }
-        flow.paragraph(words, widgets::small_size, ink);
-    };
-    if (run.state == RunState::Finished)
-    {
-        message(ended_words, palette::secondary);
-    }
-    if (run.state == RunState::Failed)
-    {
-        message("Error: step " + std::to_string(run.tick + 1) +
-                    " failed: " + status_sentence(run.failure) +
-                    ". The view shows step " + std::to_string(run.tick) +
-                    ", the last one that succeeded. Reset starts again.",
-                palette::error);
-    }
-    if (run.modified && !modified_shown_)
-    {
-        message("Modified from file", palette::warning);
-    }
-    if (!form_shown_ && settings_changed(run) && !pending_shown_)
-    {
-        message("Settings not applied", palette::warning);
-    }
-    if (run.dropped > 0)
-    {
-        message("Warning: " + std::to_string(run.dropped) +
-                    " drawing items are left out, because their values are not finite",
-                palette::warning);
-    }
-}
-
-void Interface::view_menu()
-{
-    if (widgets::button("View"))
-    {
-        ImGui::OpenPopup("View menu");
-    }
-    widgets::tip("Panels, text size and keys");
-    // Under the button and against the right edge, where all of it is in sight.
-    ImGui::SetNextWindowPos(ImVec2(layout_.run_bar.w - ImGui::GetStyle().WindowPadding.x,
-                                   ImGui::GetItemRectMax().y + px(4.0F)),
-                            ImGuiCond_Always, ImVec2(1.0F, 0.0F));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(12.0F), px(12.0F)));
-    const bool open = ImGui::BeginPopup("View menu");
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(6.0F), px(6.0F)));
+    const bool open = ImGui::BeginPopup("Menu items");
     ImGui::PopStyleVar();
     if (!open)
     {
         return;
     }
-    widgets::small("Panels");
-    widgets::checkbox("Objects", show_left_);
-    widgets::checkbox("Inspector and Scenario", show_right_);
-    widgets::checkbox("Readouts and plot", show_bottom_);
-    if (widgets::button("Standard panel sizes"))
-    {
-        sizes_ = PanelSizes{};
-    }
-    widgets::group_gap();
-    widgets::small("Size of text and controls");
-    for (const int percent : ui_percents)
-    {
-        const std::string label = std::to_string(percent) + "%";
-        if (ImGui::RadioButton(label.c_str(), ui_percent_ == percent))
+    ImGui::Dummy(ImVec2(px(310.0F), 0.0F));
+    const auto row = [](const char* name, Icon icon, const std::string& right = {},
+                        bool enabled = true) {
+        const bool pressed = widgets::menu_row(name, icon, right, enabled);
+        if (pressed)
         {
-            set_ui_percent(percent);
+            ImGui::CloseCurrentPopup();
         }
-        if (percent != ui_percents.back())
-        {
-            ImGui::SameLine();
-        }
-    }
-    widgets::group_gap();
-    widgets::small("Look of the world");
-    struct Choice
-    {
-        const char* name;
-        LookChoice choice;
-        const char* meaning;
+        return pressed;
     };
-    for (const Choice& c :
-         {Choice{"Automatic", LookChoice::Automatic, "Simpler when this computer is too slow"},
-          Choice{"Full", LookChoice::Full, "Light, shadows and a sky, however slow it gets"},
-          Choice{"Simple", LookChoice::Simple, "Plain shapes on a plain background"}})
+    const auto apart = [] {
+        ImGui::Spacing();
+        widgets::divider();
+        ImGui::Spacing();
+    };
+    if (row("Scenes", Icon::Scenes, "Ctrl+T"))
     {
-        if (ImGui::RadioButton(c.name, look_choice_ == c.choice))
-        {
-            look_choice_ = c.choice;
-        }
-        widgets::tip(c.meaning);
-        if (c.choice != LookChoice::Simple)
-        {
-            ImGui::SameLine();
-        }
+        open_scenes();
     }
-    widgets::checkbox("Points at true size", true_size_);
-    widgets::tip("A point has no size. Without this it is drawn as a ball, larger for more mass.");
-    widgets::group_gap();
-    widgets::small("Keys");
-    widgets::checkbox("Single-key shortcuts", single_keys_);
+    if (row("Open a file", Icon::Open, "Ctrl+O"))
+    {
+        actions.open_file = true;
+        actions.pause = true;
+    }
+    apart();
+    if (layout_.tiny && run != nullptr)
+    {
+        // What a wider window has at the top and at the right end of the bar.
+        const bool in_lab = tab_ == Tab::Lab;
+        if (row(in_lab ? "Show the world" : "Show the lab", Icon::Right))
+        {
+            tab_ = in_lab ? Tab::World : Tab::Lab;
+        }
+        if (row("What is shown", Icon::Shown))
+        {
+            card_ = Card::Shown;
+        }
+        if (row("Camera", Icon::Camera))
+        {
+            card_ = Card::Camera;
+        }
+        apart();
+    }
+    if (row("Scene settings", Icon::Settings, {}, run != nullptr))
+    {
+        card_ = Card::Settings;
+    }
+    apart();
+    size_menu();
+    if (widgets::menu_row("Single-key shortcuts", Icon::Keys, single_keys_ ? "on" : "off"))
+    {
+        single_keys_ = !single_keys_;
+    }
+    if (row("Help", Icon::Help, "F1"))
+    {
+        help_open_ = true;
+    }
+    apart();
+    if (row("Quit", Icon::Close, "Ctrl+Q"))
+    {
+        actions.quit = true;
+    }
     ImGui::EndPopup();
 }
 
-// --- 3D view --------------------------------------------------------------------
+// The size of everything, on a line of its own: smaller, how large, larger.
+void Interface::size_menu()
+{
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float high = px(32.0F);
+    const float right = at.x + ImGui::GetContentRegionAvail().x - px(6.0F);
+    const float mark = px(17.0F);
+    draw_icon(*ImGui::GetWindowDrawList(), Icon::Size,
+              ImVec2(at.x + px(10.0F), at.y + (high - mark) * 0.5F), mark,
+              widgets::color(palette::secondary));
+    words_at(at.x + px(38.0F), at.y + high * 0.5F, "Size of everything", widgets::text_size,
+             palette::text);
+    const auto here = std::find(ui_percents.begin(), ui_percents.end(), ui_percent_);
+    const float side = px(28.0F);
+    const float value = widgets::text_width("200 %", widgets::small_size) + px(8.0F);
+    widgets::place(right - 2.0F * side - value, at.y + px(2.0F));
+    if (widgets::button("-##smaller", here != ui_percents.begin(), widgets::ButtonKind::Plain,
+                        Icon::None, side))
+    {
+        set_ui_percent(*(here - 1));
+    }
+    const std::string percent = std::to_string(ui_percent_) + " %";
+    const float width = widgets::text_width(percent, widgets::small_size);
+    words_at(right - side - (value + width) * 0.5F, at.y + high * 0.5F, percent,
+             widgets::small_size, palette::secondary);
+    widgets::place(right - side, at.y + px(2.0F));
+    if (widgets::button("+##larger", here + 1 != ui_percents.end(), widgets::ButtonKind::Plain,
+                        Icon::None, side))
+    {
+        set_ui_percent(*(here + 1));
+    }
+    widgets::place(at.x, at.y + high);
+    ImGui::Dummy(ImVec2(0.0F, px(2.0F)));
+}
 
-void Interface::view_area(const RunView* run, Actions& actions)
+// --- the world --------------------------------------------------------------------
+
+void Interface::world(const RunView* run, Actions& actions)
 {
     const Rect& r = layout_.view;
-    if (!has(r))
+    if (r.empty())
     {
         return;
     }
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.0F, 0.0F, 0.0F, 0.0F));
-    begin_region("3D view", r,
-                 ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    ImGui::PopStyleColor();
+    Ground ground;
+    ground.cover = 0.0F;
+    begin_region("The world", r, ground);
     if (run == nullptr)
     {
-        const char* message = "No scenario loaded. Choose a scenario to begin.";
-        const float width = std::min(ImGui::CalcTextSize(message).x, r.w - px(20.0F));
-        ImGui::SetCursorScreenPos(ImVec2(r.x + (r.w - width) * 0.5F, r.y + r.h * 0.45F));
-        widgets::wrapped(message, palette::text);
-        note_focus(Panel::View);
+        const char* message = "Choose a scene to begin.";
+        const float width = widgets::text_width(message, widgets::title_size, Weight::SemiBold);
+        words_at(r.x + std::max((r.w - width) * 0.5F, px(10.0F)), r.y + r.h * 0.45F, message,
+                 widgets::title_size, palette::text, Weight::SemiBold);
+        note_focus(Part::World);
         ImGui::EndChild();
         return;
     }
 
-    // The whole view is one item, under the small controls in its corner.
-    focus_requested(Panel::View);
+    // All of it is one item, under everything that lies over it.
+    focus_requested(Part::World);
     ImGui::SetCursorScreenPos(ImVec2(r.x, r.y));
-    ImGui::SetNextItemAllowOverlap();
-    ImGui::InvisibleButton("scene", ImVec2(r.w, r.h),
+    ImGui::InvisibleButton("world", ImVec2(r.w, r.h),
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
                                ImGuiButtonFlags_EnableNav);
     const ImGuiIO& io = ImGui::GetIO();
@@ -885,19 +800,16 @@ void Interface::view_area(const RunView* run, Actions& actions)
     if (held && (left || right))
     {
         const ImGuiMouseButton with = left ? ImGuiMouseButton_Left : ImGuiMouseButton_Right;
-        if (!dragging_ && ImGui::IsMouseDragPastThreshold(with, px(click_slack)))
+        const bool panning = right || io.KeyShift;
+        ImVec2 moved = io.MouseDelta;
+        if (!dragging_)
         {
-            dragging_ = true;
+            dragging_ = ImGui::IsMouseDragPastThreshold(with, px(click_slack));
             // The part of the movement spent deciding it is a drag is not lost.
-            const ImVec2 so_far = ImGui::GetMouseDragDelta(with, 0.0F);
-            (right || io.KeyShift ? actions.pan_dx : actions.orbit_dx) = so_far.x / scale_;
-            (right || io.KeyShift ? actions.pan_dy : actions.orbit_dy) = so_far.y / scale_;
+            moved = dragging_ ? ImGui::GetMouseDragDelta(with, 0.0F) : ImVec2(0.0F, 0.0F);
         }
-        else if (dragging_)
-        {
-            (right || io.KeyShift ? actions.pan_dx : actions.orbit_dx) = io.MouseDelta.x / scale_;
-            (right || io.KeyShift ? actions.pan_dy : actions.orbit_dy) = io.MouseDelta.y / scale_;
-        }
+        (panning ? actions.pan_dx : actions.orbit_dx) = moved.x / scale_;
+        (panning ? actions.pan_dy : actions.orbit_dy) = moved.y / scale_;
     }
     if (ImGui::IsItemDeactivated() && !dragging_ &&
         ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
@@ -910,139 +822,40 @@ void Interface::view_area(const RunView* run, Actions& actions)
     {
         actions.zoom = io.MouseWheel;
     }
-    const bool focused = widgets::focused_item_owns(
-        {ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_UpArrow, ImGuiKey_DownArrow,
-         ImGuiKey_PageUp, ImGuiKey_PageDown, ImGuiKey_Space});
-    if (focused)
+    if (widgets::focused_item_owns({ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_UpArrow,
+                                    ImGuiKey_DownArrow, ImGuiKey_PageUp, ImGuiKey_PageDown,
+                                    ImGuiKey_Space}))
     {
-        scene_focused_ = true;
+        world_focused_ = true;
         camera_keys(*run, actions);
     }
-
-    view_controls(*run, actions);
     start_cue(*run);
-    note_focus(Panel::View);
+    note_focus(Part::World);
     ImGui::EndChild();
-}
-
-// Over the lower left corner of the view: two buttons and then the boxes, on a
-// second line where one has no room for all of them.
-void Interface::view_controls(const RunView& run, Actions& actions)
-{
-    const Rect& r = layout_.view;
-    const float pad = px(8.0F);
-    const float line = ImGui::GetFrameHeight();
-    const float gap = ImGui::GetStyle().ItemSpacing.x;
-    const auto box_width = [line](const char* label) {
-        return line + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(label).x;
-    };
-    const float buttons = widgets::button_width("Fit") + gap + widgets::button_width("Look from");
-    const float boxes =
-        box_width("Auto-fit") + (run.leaves_trails ? gap + box_width("Trails") : 0.0F);
-    const bool two_lines = pad + buttons + gap + boxes + pad > r.w;
-    const float width = two_lines ? std::max(buttons, boxes) : buttons + gap + boxes;
-    const float height = two_lines ? 2.0F * line + gap : line;
-    const ImVec2 corner(r.x + pad, r.y + r.h - height - pad);
-    const float edge = px(4.0F);
-    view_controls_width_ = pad + width + 2.0F * edge;
-    view_controls_height_ = pad + height + edge;
-    ImGui::GetWindowDrawList()->AddRectFilled(
-        ImVec2(corner.x - edge, corner.y - edge),
-        ImVec2(corner.x + width + 2.0F * edge, corner.y + height + edge),
-        widgets::color(palette::panel), px(4.0F));
-    widgets::place(corner.x, corner.y);
-    if (widgets::button("Fit"))
-    {
-        actions.refit = true;
-    }
-    widgets::tip(single_keys_ ? "Show everything (F)" : "Show everything");
-    ImGui::SameLine();
-    if (widgets::button("Look from"))
-    {
-        ImGui::OpenPopup("Look from menu");
-    }
-    widgets::tip(single_keys_ ? "From the top, front, side or at an angle (1 to 4)"
-                              : "From the top, front, side or at an angle");
-    // Upwards, where it covers the scene and not the numbers.
-    ImGui::SetNextWindowPos(
-        ImVec2(ImGui::GetItemRectMin().x, ImGui::GetItemRectMin().y - px(4.0F)),
-        ImGuiCond_Always, ImVec2(0.0F, 1.0F));
-    look_menu(actions);
-    if (two_lines)
-    {
-        widgets::place(corner.x, corner.y + line + gap);
-    }
-    else
-    {
-        ImGui::SameLine();
-    }
-    bool auto_fit = run.auto_fit;
-    if (widgets::checkbox("Auto-fit", auto_fit))
-    {
-        actions.toggle_auto_fit = true;
-    }
-    widgets::tip(single_keys_ ? "Keep everything in view while it moves (A)"
-                              : "Keep everything in view while it moves");
-    if (run.leaves_trails)
-    {
-        ImGui::SameLine();
-        widgets::checkbox("Trails", trails_);
-        widgets::tip(single_keys_ ? "Lines where each body has been (T)"
-                                  : "Lines where each body has been");
-    }
-}
-
-void Interface::look_menu(Actions& actions)
-{
-    if (!ImGui::BeginPopup("Look from menu"))
-    {
-        return;
-    }
-    for (std::size_t i = 0; i < angles.size(); ++i)
-    {
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const float high = px(26.0F);
-        ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0F, 0.5F));
-        if (ImGui::Selectable(angles[i].name, false, ImGuiSelectableFlags_None,
-                              ImVec2(px(120.0F), high)))
-        {
-            actions.look_from = angles[i].angle;
-        }
-        ImGui::PopStyleVar();
-        if (single_keys_)
-        {
-            const std::string key = std::to_string(i + 1);
-            ImGui::GetWindowDrawList()->AddText(
-                ImVec2(at.x + px(108.0F), at.y + (high - ImGui::GetTextLineHeight()) * 0.5F),
-                widgets::color(palette::secondary), key.c_str());
-        }
-    }
-    ImGui::EndPopup();
 }
 
 // A word to someone who has not started a run yet.
 void Interface::start_cue(const RunView& run)
 {
     const Rect& r = layout_.view;
-    if (played_ || run.state != RunState::Ready)
+    played_ = played_ || run.run->state() == RunState::Running;
+    if (played_ || run.run->state() != RunState::Ready || tab_ != Tab::World)
     {
         return;
     }
     const char* const words =
         single_keys_ ? "Press Play, or Space, to start" : "Press Play to start";
-    const ImVec2 size = ImGui::CalcTextSize(words);
-    const float pad = px(8.0F);
-    const ImVec2 at(r.x + (r.w - size.x) * 0.5F,
-                    r.y + r.h - view_controls_height_ - size.y - px(24.0F));
-    if (size.x + 2.0F * pad > r.w || at.y < r.y + r.h * 0.4F)
+    const ImVec2 size(widgets::text_width(words) + 2.0F * px(10.0F),
+                      widgets::line_height(widgets::text_size) + 2.0F * px(7.0F));
+    const ImVec2 at(r.x + (r.w - size.x) * 0.5F, r.y + r.h - size.y - px(56.0F));
+    if (size.x > r.w || at.y < r.y + r.h * 0.4F)
     {
-        return; // the scene needs the room more
+        return; // the world needs the room more
     }
     ImGui::GetWindowDrawList()->AddRectFilled(
-        ImVec2(at.x - pad, at.y - pad), ImVec2(at.x + size.x + pad, at.y + size.y + pad),
-        widgets::color(palette::panel), px(4.0F));
-    widgets::place(at.x, at.y);
-    widgets::text(words);
+        at, ImVec2(at.x + size.x, at.y + size.y),
+        widgets::color(palette::panel, palette::panel_cover), px(8.0F));
+    words_at(at.x + px(10.0F), at.y + size.y * 0.5F, words, widgets::text_size, palette::text);
 }
 
 void Interface::camera_keys(const RunView& run, Actions& actions)
@@ -1068,57 +881,153 @@ void Interface::camera_keys(const RunView& run, Actions& actions)
         actions.step = actions.step || pressed(ImGuiKey_RightArrow);
         actions.zoom += (pressed(ImGuiKey_PageUp) ? 1.0 : 0.0) -
                         (pressed(ImGuiKey_PageDown) ? 1.0 : 0.0);
-        // Without single-key shortcuts the space bar belongs to the focused
-        // item like any other, and here it plays and pauses.
+        // Without single-key shortcuts the space bar belongs to the focused item like
+        // any other, and here it plays and pauses.
         if (!single_keys_ && ImGui::IsKeyPressed(ImGuiKey_Space, false))
         {
-            (run.state == RunState::Running ? actions.pause : actions.play) = true;
+            (run.run->moving() ? actions.pause : actions.play) = true;
         }
     }
 }
 
-// What the colors and markers of this domain stand for, where the scene does
-// not say it by itself.
+// What a person has to know at once, one under the other below the scene's name.
+void Interface::notices(const RunView& run)
+{
+    notices_end_ = 0.0F;
+    const Playback& now = *run.run;
+    const Rect& r = layout_.view;
+    struct Notice
+    {
+        const char* word;
+        std::string text;
+        const Rgb* color;
+    };
+    std::vector<Notice> all;
+    const RunState state = now.state();
+    if (state == RunState::Failed)
+    {
+        all.push_back({"Error",
+                       "Step " + grouped(now.tick() + 1) + " failed. " +
+                           status_sentence(now.failure()) + ". This is step " +
+                           grouped(now.tick()) +
+                           (now.tick() > 0
+                                ? ", the last one that could be taken. Go back to an earlier moment."
+                                : ", the start."),
+                       &palette::error});
+    }
+    if (const auto target = now.going_to())
+    {
+        all.push_back({"", "Going to step " + grouped(*target) + ". This is step " +
+                               grouped(now.tick()) + ".",
+                       &palette::edge});
+    }
+    if (state == RunState::Finished)
+    {
+        all.push_back({"", "The end of this scene. Play goes on from here.", &palette::edge});
+    }
+    if (run.behind && state == RunState::Running)
+    {
+        all.push_back({"", "Running behind: this computer cannot keep up with this speed. Every "
+                           "step is still taken.",
+                       &palette::warning});
+    }
+    if (run.dropped > 0)
+    {
+        all.push_back({"Warning",
+                       grouped(run.dropped) +
+                           " things are not drawn, because their values are not finite.",
+                       &palette::warning});
+    }
+    if (settings_changed(run) && card_ != Card::Settings)
+    {
+        all.push_back({"", "Changed settings are not used yet", &palette::warning});
+    }
+    else if (run.modified)
+    {
+        all.push_back({"", "Settings changed from the file", &palette::warning});
+    }
+    if (all.empty())
+    {
+        return;
+    }
+    const float width = std::min(r.w - px(16.0F), px(360.0F));
+    if (width < px(120.0F))
+    {
+        return;
+    }
+    // As high as they turn out to be, and nothing of it takes a press.
+    ImGui::SetCursorScreenPos(ImVec2(r.x + px(8.0F), std::max(r.y, layout_.top) + px(8.0F)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.0F, 0.0F, 0.0F, 0.0F));
+    ImGui::BeginChild("Notices", ImVec2(width, 0.0F), ImGuiChildFlags_AutoResizeY,
+                      ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoScrollbar);
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+    ImVec2 at = ImGui::GetCursorScreenPos();
+    for (const Notice& n : all)
+    {
+        widgets::place(at.x, at.y);
+        at.y += widgets::notice(n.word, n.text, *n.color, width) + px(4.0F);
+    }
+    widgets::place(at.x, at.y);
+    ImGui::Dummy(ImVec2(0.0F, 0.0F));
+    notices_end_ = at.y + px(4.0F);
+    ImGui::EndChild();
+}
+
+// What the colors and markers of this science stand for, where the world does not say
+// it by itself.
 std::vector<const char*> Interface::legend(const RunView& run)
 {
-    const run_layer::Scenario& s = *run.scenario;
-    switch (s.type)
+    const malloy::scene::Worlds& worlds = run.run->worlds();
+    std::vector<const char*> lines;
+    switch (run.run->type())
     {
     case run_layer::ScenarioType::NBody3D:
-        return {true_size_ ? "Dots: bodies, which are points"
-                           : "Sizes and looks of bodies are for show: each is a point",
-                "Lines behind them: trails"};
-    case run_layer::ScenarioType::Particles3D:
-        return {"Frame: the walls"};
+        lines.push_back(true_size_ ? "Dots: bodies, which are points"
+                                   : "Sizes and looks are for show: each body is a point");
+        break;
     case run_layer::ScenarioType::Rigid3D:
         if (!shapeless_)
         {
-            shapeless_ = false;
-            const std::size_t bodies = run_layer::count(s, run_layer::EntityKind::Body);
-            for (std::size_t i = 0; i < bodies && !*shapeless_; ++i)
-            {
-                shapeless_ =
-                    run_layer::summary(s, Entity{run_layer::EntityKind::Body, i}) == "No collider";
-            }
+            const std::vector<Id>& bodies = worlds.ids(EntityKind::Body);
+            shapeless_ = std::any_of(bodies.begin(), bodies.end(), [&](Id id) {
+                const auto object = worlds.object(id);
+                return object && object->kind == run_layer::ObjectKind::RigidBody3 &&
+                       !(run_layer::values_of(*object, "radius")[0] > 0);
+            });
         }
-        return *shapeless_ ? std::vector<const char*>{"Purple: no collision shape, drawn as a "
-                                                      "box of equal inertia"}
-                           : std::vector<const char*>{};
+        if (*shapeless_)
+        {
+            lines.push_back("Purple: no collision shape, drawn as a box of equal inertia");
+        }
+        break;
     case run_layer::ScenarioType::Springs3D:
-        return {"Balls: nodes, which are points",
-                "Springs: red stretched, blue compressed, gray at rest"};
+        lines.push_back("Springs: red stretched, blue compressed, gray at rest");
+        break;
     case run_layer::ScenarioType::Charges3D:
-        return {"Charges: red positive, blue negative, gray neutral",
-                "Arrows: yellow electric field, cyan magnetic field"};
+        lines.push_back("Charges: red positive, blue negative, gray neutral");
+        lines.push_back("Arrows: yellow electric field, cyan magnetic field");
+        break;
     default:
-        return {};
+        break;
     }
+    if (!run.can_draw_full && look_choice_ != LookChoice::Simple)
+    {
+        lines.push_back("Drawn simply: this computer cannot draw the full look");
+    }
+    else if (look_choice_ == LookChoice::Automatic && run.detail != Detail::Full)
+    {
+        lines.push_back(run.detail == Detail::Low ? "Drawn less sharp, to keep up"
+                                                  : "Drawn simply, to keep up");
+    }
+    return lines;
 }
 
-void Interface::draw_overlay(const Overlay& overlay, const RunView* run)
+void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
 {
     const Rect& r = layout_.view;
-    if (run == nullptr || !has(r))
+    if (r.empty())
     {
         return;
     }
@@ -1128,22 +1037,31 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView* run)
         return ImVec2(r.x + static_cast<float>((ndc.x + 1.0) * 0.5) * r.w,
                       r.y + static_cast<float>((1.0 - ndc.y) * 0.5) * r.h);
     };
-    const float line = ImGui::GetTextLineHeight();
-    const auto label = [&](ImVec2 where, std::string_view s) {
-        const ImVec2 size = ImGui::CalcTextSize(s.data(), s.data() + s.size());
-        const float pad = px(4.0F);
-        where.x = std::clamp(where.x, r.x + pad, std::max(r.x + r.w - size.x - pad, r.x + pad));
-        where.y = std::clamp(where.y, r.y + pad, std::max(r.y + r.h - size.y - pad, r.y + pad));
-        list.AddRectFilled(ImVec2(where.x - pad, where.y - pad * 0.5F),
-                           ImVec2(where.x + size.x + pad, where.y + size.y + pad * 0.5F),
-                           widgets::color(palette::panel));
-        list.AddText(where, widgets::color(palette::text), s.data(), s.data() + s.size());
+    // Where names stand already. One that would be on top of another is left out until
+    // there is room for it; the selected thing's name comes first.
+    std::vector<ImVec4> taken;
+    const auto tag = [&](ImVec2 where, const std::string& name, const Rgb& ink) {
+        const float width = widgets::text_width(name, widgets::small_size, Weight::Medium);
+        const float high = widgets::line_height(widgets::small_size);
+        where.x = std::clamp(where.x - width * 0.5F, r.x + px(4.0F),
+                             std::max(r.x + r.w - width - px(4.0F), r.x + px(4.0F)));
+        where.y = std::clamp(where.y - high - px(6.0F), r.y + px(4.0F),
+                             std::max(r.y + r.h - high - px(4.0F), r.y + px(4.0F)));
+        const ImVec4 box(where.x, where.y, where.x + width, where.y + high);
+        const bool free = std::none_of(taken.begin(), taken.end(), [&box](const ImVec4& other) {
+            return box.x < other.z && other.x < box.z && box.y < other.w && other.y < box.w;
+        });
+        if (free)
+        {
+            taken.push_back(box);
+            widgets::world_text(list, where, name, ink);
+        }
     };
 
-    if (overlay.outline && selection_ && overlay.outline->points.size() >= 2)
+    if (overlay.outline && overlay.outline->points.size() >= 2)
     {
-        // Far outside the view a point says only which way its edge goes, and
-        // the drawing keeps floats, so it is brought nearer first.
+        // Far outside the view a point says only which way its edge goes, and the
+        // drawing keeps floats, so it is brought nearer first.
         std::vector<ImVec2> points;
         points.reserve(overlay.outline->points.size());
         for (const malloy::math::Vec2& p : overlay.outline->points)
@@ -1158,19 +1076,20 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView* run)
         };
         stroke(palette::outline_dark, 5.0F);
         stroke(palette::outline_light, 2.0F);
-        const std::string tag = run_layer::name(run->scenario->type, *selection_);
-        ImVec2 where = at(overlay.outline->label);
-        where.x -= ImGui::CalcTextSize(tag.c_str()).x * 0.5F;
-        where.y -= line + px(8.0F);
-        label(where, tag);
+        tag(at(overlay.outline->label), run.run->scene().label(selection_), palette::focus);
+    }
+    for (const Overlay::Name& name : overlay.names)
+    {
+        if (name.id != selection_)
+        {
+            tag(at(name.at), run.run->scene().label(name.id), palette::text);
+        }
     }
 
-    // The axis marker, in the lower right corner: letters, not colors alone.
-    const float arm = px(30.0F);
-    // Above the view's controls where they reach under it.
-    const float reach = arm + px(20.0F);
-    const float lift = view_controls_width_ + 2.0F * reach > r.w ? view_controls_height_ : 0.0F;
-    const ImVec2 origin(r.x + r.w - reach, r.y + r.h - reach - lift);
+    // Which way is which, in the lower right corner: letters, not colors alone.
+    const float arm = px(26.0F);
+    const float reach = arm + px(18.0F);
+    const ImVec2 origin(r.x + r.w - reach, r.y + r.h - reach);
     constexpr std::array<Rgb, 3> axis_colors{Rgb{255, 138, 138}, Rgb{140, 224, 161},
                                              Rgb{142, 197, 255}};
     constexpr std::array<const char*, 3> axis_names{"x", "y", "z"};
@@ -1178,7 +1097,7 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView* run)
     std::sort(order.begin(), order.end(), [&overlay](std::size_t a, std::size_t b) {
         return overlay.axes[a].z < overlay.axes[b].z;
     });
-    const bool room_for_axes = lift + 2.0F * reach <= r.h;
+    const bool room_for_axes = 2.0F * reach <= r.h && r.w >= px(300.0F);
     for (const std::size_t i : order)
     {
         if (!room_for_axes)
@@ -1190,154 +1109,315 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView* run)
                          origin.y - static_cast<float>(axis.y) * arm);
         list.AddLine(origin, tip, widgets::color(palette::outline_dark), px(4.0F));
         list.AddLine(origin, tip, widgets::color(axis_colors[i]), px(2.0F));
-        const ImVec2 size = ImGui::CalcTextSize(axis_names[i]);
+        const float width = widgets::text_width(axis_names[i], widgets::small_size);
+        const float high = widgets::line_height(widgets::small_size);
         const ImVec2 name(origin.x + static_cast<float>(axis.x) * (arm + px(10.0F)) -
-                              size.x * 0.5F,
+                              width * 0.5F,
                           origin.y - static_cast<float>(axis.y) * (arm + px(10.0F)) -
-                              size.y * 0.5F);
-        list.AddText(name, widgets::color(axis_colors[i]), axis_names[i]);
+                              high * 0.5F);
+        widgets::world_text(list, name, axis_names[i], axis_colors[i]);
     }
 
-    // Under each other in the upper left corner, in small letters, and only all
-    // of it: a part would leave the rest unexplained.
-    ImFont* const font = ImGui::GetFont();
-    const float small = px(widgets::small_size);
-    const float row = small + px(4.0F);
-    const std::vector<const char*> lines = legend(*run);
-    bool fits = row * static_cast<float>(lines.size()) <= r.h * 0.3F;
+    // In the lower left corner, and only all of it: a part would leave the rest
+    // unexplained.
+    const std::vector<const char*> lines = legend(run);
+    const float row = widgets::line_height(widgets::small_size) + px(1.0F);
+    const float high = row * static_cast<float>(lines.size());
+    bool fits = high <= r.h * 0.3F;
     for (const char* entry : lines)
     {
-        fits = fits && widgets::text_width(entry, widgets::small_size) + px(24.0F) <= r.w;
+        fits = fits && widgets::text_width(entry, widgets::small_size) +
+                               (room_for_axes ? 2.0F * reach : 0.0F) + px(28.0F) <=
+                           r.w;
     }
-    float y = r.y + px(8.0F);
+    float y = r.y + r.h - high - px(12.0F);
     for (const char* entry : fits ? lines : std::vector<const char*>{})
     {
-        const ImVec2 where(r.x + px(12.0F), y);
-        const float width = widgets::text_width(entry, widgets::small_size);
-        list.AddRectFilled(ImVec2(where.x - px(4.0F), y - px(2.0F)),
-                           ImVec2(where.x + width + px(4.0F), y + small + px(2.0F)),
-                           widgets::color(palette::panel));
-        list.AddText(font, small, where, widgets::color(palette::secondary), entry);
+        widgets::world_text(list, ImVec2(r.x + px(14.0F), y), entry, palette::secondary,
+                            widgets::small_size, Weight::Regular);
         y += row;
     }
     list.PopClipRect();
 }
 
-// --- status bar and splitters -------------------------------------------------------
+// --- the bar ------------------------------------------------------------------------
 
-void Interface::status_bar(const RunView* run, double fps)
+void Interface::bar(const RunView* run, Actions& actions)
 {
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,
-                        ImVec2(ImGui::GetStyle().WindowPadding.x, px(6.0F)));
-    begin_region("Status bar", layout_.status, ImGuiWindowFlags_NoScrollbar);
-    ImGui::PopStyleVar();
-    const float small = widgets::small_size;
-    widgets::Flow flow{px(small), px(6.0F)};
-    const auto part = [&](const std::string& words, float width = 0.0F) {
-        flow.skip(px(10.0F));
-        flow.words(words, small, palette::secondary, width);
-    };
-    if (run != nullptr)
-    {
-        const malloy::scenario::Scenario& s = *run->scenario;
-        part("Fixed timestep " + run_layer::format_number(s.simulation.dt) + ' ' +
-             run_layer::unit_label(run_layer::dimension::time));
-        if (s.type == run_layer::ScenarioType::Particles3D) // the only one that draws numbers
-        {
-            part("Seed: " + run_layer::seed_text(s));
-        }
-        part("Units: normalized");
-        widgets::tip("L, M, T and Q are the world's own units of length, mass, time and "
-                     "charge.");
-    }
-    if (run != nullptr && !run->can_draw_full && look_choice_ != LookChoice::Simple)
-    {
-        part("Drawn simply: this computer cannot draw the full look");
-    }
-    else if (run != nullptr && run->detail != Detail::Full &&
-             look_choice_ == LookChoice::Automatic)
-    {
-        part(run->detail == Detail::Low ? "Drawn less sharp, to keep up"
-                                        : "Drawn simply, to keep up");
-        widgets::tip("View, Look of the world changes this.");
-    }
-    part(std::to_string(static_cast<int>(std::lround(std::clamp(fps, 0.0, 99999.0)))) + " fps",
-         widgets::text_width("0000 fps", small));
-    widgets::panel_edge(layout_.status, true);
-    status_height_ = flow.bottom() + px(6.0F) - layout_.status.y;
+    Ground ground;
+    ground.round = 0.0F;
+    ground.solid = true;
+    begin_region("Bar", layout_.bar, ground);
+    bar_run(run, actions);
+    bar_end(run);
+    note_focus(Part::Bar);
     ImGui::EndChild();
+    timeline(run, actions);
 }
 
-void Interface::splitters()
+// The run: back to the start, play and pause, one step, the time, and the speed.
+void Interface::bar_run(const RunView* run, Actions& actions)
 {
-    ImDrawList& list = *ImGui::GetWindowDrawList();
-    const float thin = std::max(std::floor(px(1.0F)), 1.0F);
-    struct Edge
-    {
-        const char* id;
-        Rect rect;
-        float PanelSizes::* size;
-        bool across; // moves left and right
-        float sign;  // of the size for a movement right or down
+    const bool loaded = run != nullptr;
+    const bool can_step = loaded && run->run->can_step();
+    const bool moving = loaded && run->run->moving();
+    const auto key = [this](const char* name) { return single_keys_ ? name : nullptr; };
+    const float side = px(widgets::bar_button);
+    const float y = layout_.bar.y + px(timeline_height) + (px(bar_height) - side) * 0.5F;
+    float x = px(8.0F);
+    const auto next = [&](float gap = 2.0F) {
+        widgets::place(x, y);
+        x += side + px(gap);
     };
-    const std::array<Edge, 3> edges{
-        Edge{"resize objects", layout_.left_splitter, &PanelSizes::left, true, 1.0F},
-        Edge{"resize inspector", layout_.right_splitter, &PanelSizes::right, true, -1.0F},
-        Edge{"resize readouts", layout_.bottom_splitter, &PanelSizes::bottom, false, -1.0F}};
-    for (const Edge& edge : edges)
+
+    next();
+    focus_requested(Part::Bar);
+    if (widgets::icon_button({"Start", Icon::Start, key("R"), "Back to step 0", widgets::bar_button,
+                              loaded && (run->run->tick() > 0 || moving)}))
     {
-        if (!has(edge.rect))
-        {
-            continue;
-        }
-        ImGui::SetCursorScreenPos(ImVec2(edge.rect.x, edge.rect.y));
-        ImGui::InvisibleButton(edge.id, ImVec2(edge.rect.w, edge.rect.h),
-                               ImGuiButtonFlags_EnableNav);
-        const bool active = ImGui::IsItemActive();
-        const bool hovered = ImGui::IsItemHovered();
-        if (active || hovered)
-        {
-            ImGui::SetMouseCursor(edge.across ? ImGuiMouseCursor_ResizeEW
-                                              : ImGuiMouseCursor_ResizeNS);
-        }
-        if (ImGui::IsItemActivated())
-        {
-            drag_from_ = clamp_sizes(sizes_);
-        }
-        if (active && drag_from_ && ImGui::IsMouseDown(ImGuiMouseButton_Left))
-        {
-            const ImVec2 moved = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left, 0.0F);
-            sizes_ = *drag_from_;
-            sizes_.*edge.size += edge.sign * (edge.across ? moved.x : moved.y) / scale_;
-            sizes_ = clamp_sizes(sizes_);
-        }
-        const ImGuiKey less = edge.across ? ImGuiKey_LeftArrow : ImGuiKey_UpArrow;
-        const ImGuiKey more = edge.across ? ImGuiKey_RightArrow : ImGuiKey_DownArrow;
-        if (widgets::focused_item_owns({less, more}))
-        {
-            const float by = (ImGui::IsKeyPressed(more) ? 16.0F : 0.0F) -
-                             (ImGui::IsKeyPressed(less) ? 16.0F : 0.0F);
-            sizes_ = clamp_sizes(sizes_);
-            sizes_.*edge.size += edge.sign * by;
-            sizes_ = clamp_sizes(sizes_);
-        }
-        // The gap belongs to the panels: their color, a line along it, and a
-        // short grip that says it can be dragged.
-        const Rect& gap = edge.rect;
-        const ImVec2 middle(gap.x + gap.w * 0.5F, gap.y + gap.h * 0.5F);
-        const auto bar_along = [&](float along, float thick, const Rgb& c, float round) {
-            list.AddRectFilled(ImVec2(middle.x - (edge.across ? thick : along),
-                                      middle.y - (edge.across ? along : thick)),
-                               ImVec2(middle.x + (edge.across ? thick : along),
-                                      middle.y + (edge.across ? along : thick)),
-                               widgets::color(c), round);
-        };
-        list.AddRectFilled(ImVec2(gap.x, gap.y), ImVec2(gap.x + gap.w, gap.y + gap.h),
-                           widgets::color(palette::panel));
-        bar_along((edge.across ? gap.h : gap.w) * 0.5F, thin * 0.5F,
-                  active || hovered ? palette::focus : palette::line, 0.0F);
-        bar_along(px(14.0F), px(1.5F), active || hovered ? palette::focus : palette::edge,
-                  px(1.5F));
+        actions.go_to = 0;
+        actions.pause = true;
     }
+    next();
+    if (loaded && focus_play_ && !any_popup())
+    {
+        focus_play_ = false;
+        // Shown to a person who came here by the keys, and quietly to one with a mouse.
+        widgets::focus_next_item(ImGui::GetIO().NavVisible);
+    }
+    // One control that plays and pauses, so it keeps its place and the focus.
+    if (widgets::icon_button({moving ? "Pause###play" : "Play###play",
+                              moving ? Icon::Pause : Icon::Play, key("Space"), nullptr,
+                              widgets::bar_button, moving || can_step, false, true}))
+    {
+        (moving ? actions.pause : actions.play) = true;
+    }
+    next(10.0F);
+    ImGui::PushItemFlag(ImGuiItemFlags_ButtonRepeat, true);
+    if (widgets::icon_button({"One step", Icon::Step, key("N"), nullptr, widgets::bar_button,
+                              can_step}))
+    {
+        actions.step = true;
+    }
+    ImGui::PopItemFlag();
+    bar_time(run, x, y);
+    bar_speed(run, actions, x, y);
+}
+
+// The time, and the step under it. Each keeps its width, so nothing moves while it
+// counts.
+void Interface::bar_time(const RunView* run, float& x, float y)
+{
+    if (run == nullptr)
+    {
+        return;
+    }
+    const Playback& now = *run->run;
+    const std::string time = steady_time(now.time(), now.dt());
+    const std::string unit = now.unit(run_layer::dimension::time);
+    const std::string step = "step " + grouped(now.tick());
+    const float width = std::max(
+        widgets::text_width(time, widgets::group_size, Weight::SemiBold),
+        widgets::text_width("000.000", widgets::group_size, Weight::SemiBold));
+    words_at(x, y + px(12.0F), time, widgets::group_size, palette::text, Weight::SemiBold);
+    words_at(x + widgets::text_width(time, widgets::group_size, Weight::SemiBold) + px(5.0F),
+             y + px(12.5F), unit, widgets::small_size, palette::secondary);
+    words_at(x, y + px(30.0F), step, widgets::tiny_size, palette::secondary);
+    const float wide =
+        std::max(width + px(5.0F) + widgets::text_width(unit, widgets::small_size),
+                 std::max(widgets::text_width("step 000,000", widgets::tiny_size),
+                          widgets::text_width(step, widgets::tiny_size)));
+    x += wide + px(14.0F);
+}
+
+// How much time of the scene passes for each second of waiting.
+void Interface::bar_speed(const RunView* run, Actions& actions, float& x, float y)
+{
+    if (run == nullptr)
+    {
+        return;
+    }
+    const int exponent = run->run->speed_exponent();
+    const std::string unit = run->run->unit(run_layer::dimension::time);
+    const std::string speed = speed_text(exponent) + ' ' + unit + " a second";
+    const float words = widgets::text_width("1/64 " + unit + " a second");
+    const float side = px(widgets::icon_size);
+    const float end = layout_.bar.w - bar_end_width(layout_);
+    if (x + 2.0F * side + words + px(20.0F) > end)
+    {
+        return; // the keys still change it
+    }
+    const auto key = [this](const char* name) { return single_keys_ ? name : nullptr; };
+    ImGui::GetWindowDrawList()->AddLine(ImVec2(x, y + px(6.0F)),
+                                        ImVec2(x, y + px(34.0F)), widgets::color(palette::line));
+    x += px(10.0F);
+    const float middle = y + px(widgets::bar_button) * 0.5F;
+    widgets::place(x, middle - side * 0.5F);
+    if (widgets::icon_button({"Slower", Icon::Slower, key("["), nullptr, widgets::icon_size,
+                              exponent > -max_speed_exponent}))
+    {
+        actions.speed_exponent = exponent - 1;
+    }
+    x += side;
+    const float shown = widgets::text_width(speed);
+    words_at(x + (words - shown) * 0.5F, middle, speed, widgets::text_size, palette::text);
+    widgets::tip("Changes how fast it is shown. The step size stays the same.");
+    x += words;
+    widgets::place(x, middle - side * 0.5F);
+    if (widgets::icon_button({"Faster", Icon::Faster, key("]"), nullptr, widgets::icon_size,
+                              exponent < max_speed_exponent}))
+    {
+        actions.speed_exponent = exponent + 1;
+    }
+    x += side + px(10.0F);
+}
+
+// At the right: what opens a drawer or a card.
+void Interface::bar_end(const RunView* run)
+{
+    const bool loaded = run != nullptr;
+    const float side = px(widgets::bar_button);
+    const float y = layout_.bar.y + px(timeline_height) + (px(bar_height) - side) * 0.5F;
+    float x = layout_.bar.w - bar_end_width(layout_);
+    const auto next = [&] {
+        widgets::place(x, y);
+        x += side + px(2.0F);
+    };
+    next();
+    const bool things = drawer_ == Drawer::Things;
+    if (widgets::icon_button({"Things in this scene", Icon::Things, nullptr, nullptr,
+                              widgets::bar_button, loaded, things}))
+    {
+        drawer_ = things ? Drawer::None : Drawer::Things;
+        reveal_selection_ = true;
+        if (layout_.narrow)
+        {
+            scenes_open_ = false; // one at a time
+        }
+    }
+    if (layout_.tiny)
+    {
+        return; // the rest is in the menu
+    }
+    const auto opens = [&](const char* name, Icon icon, Card which) {
+        next();
+        if (widgets::icon_button(
+                {name, icon, nullptr, nullptr, widgets::bar_button, loaded, card_ == which}))
+        {
+            card_ = card_ == which ? Card::None : which;
+        }
+    };
+    opens("What is shown", Icon::Shown, Card::Shown);
+    opens("Camera", Icon::Camera, Card::Camera);
+    next();
+    if (widgets::icon_button({"Help", Icon::Help, "F1", nullptr, widgets::bar_button}))
+    {
+        help_open_ = true;
+    }
+}
+
+// Where the run is, along the upper edge of the bar. Dragging it, or the arrow keys on
+// it, go to another moment.
+void Interface::timeline(const RunView* run, Actions& actions)
+{
+    const Rect& r = layout_.timeline;
+    const float top = layout_.bar.y;
+    const float bottom = top + px(timeline_height);
+    const auto along = [&](float from, float to, const Rgb& c) {
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(from, top), ImVec2(to, bottom), widgets::color(c));
+    };
+    if (run == nullptr)
+    {
+        along(0.0F, r.w, palette::line);
+        return;
+    }
+    const Playback& now = *run->run;
+    Ground ground;
+    ground.cover = 0.0F;
+    begin_region("Timeline region", r, ground);
+    widgets::place(r.x, r.y);
+    ImGui::InvisibleButton("Timeline", ImVec2(r.w, r.h), ImGuiButtonFlags_EnableNav);
+    const bool held = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    const bool lit = held || ImGui::IsItemHovered();
+    // The scale stands still while the handle is held. It would otherwise grow with the
+    // step that is asked for, and ask for a later one, in every frame.
+    if (!held)
+    {
+        timeline_end_ = now.end();
+    }
+    const std::uint64_t end = timeline_end_;
+    const auto place_of = [&](std::uint64_t tick) {
+        const double part = end > 0 ? static_cast<double>(tick) / static_cast<double>(end) : 1.0;
+        return static_cast<float>(std::clamp(part, 0.0, 1.0)) * r.w;
+    };
+    const auto step_at = [&](float x) {
+        const double part = std::clamp(static_cast<double>(x - r.x) / std::max(r.w, 1.0F), 0.0, 1.0);
+        return static_cast<std::uint64_t>(std::llround(part * static_cast<double>(end)));
+    };
+    const float mouse = ImGui::GetIO().MousePos.x;
+    if (held)
+    {
+        actions.go_to = step_at(mouse);
+    }
+    if (widgets::focused_item_owns({ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_PageUp,
+                                    ImGuiKey_PageDown, ImGuiKey_Home, ImGuiKey_End,
+                                    ImGuiKey_Space}))
+    {
+        timeline_focused_ = true;
+        const auto pressed = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, true); };
+        const std::uint64_t here = now.going_to().value_or(now.tick());
+        const std::uint64_t far = std::max<std::uint64_t>(end / 20, 1);
+        const auto back = [&](std::uint64_t by) { actions.go_to = here - std::min(by, here); };
+        if (pressed(ImGuiKey_LeftArrow))
+        {
+            back(1);
+        }
+        else if (pressed(ImGuiKey_RightArrow))
+        {
+            actions.go_to = here + 1;
+        }
+        else if (pressed(ImGuiKey_PageDown))
+        {
+            back(far);
+        }
+        else if (pressed(ImGuiKey_PageUp))
+        {
+            actions.go_to = std::max(std::min(here + far, end), here);
+        }
+        else if (pressed(ImGuiKey_Home))
+        {
+            actions.go_to = 0;
+        }
+        else if (pressed(ImGuiKey_End))
+        {
+            actions.go_to = now.scene().reached();
+        }
+        if (!single_keys_ && ImGui::IsKeyPressed(ImGuiKey_Space, false))
+        {
+            (now.moving() ? actions.pause : actions.play) = true;
+        }
+    }
+    if (lit)
+    {
+        const std::uint64_t tick = step_at(mouse);
+        ImGui::SetTooltip("%s", ("Step " + grouped(tick) + ", " +
+                                 run_layer::format_number(now.time_at(tick)) + ' ' +
+                                 now.unit(run_layer::dimension::time))
+                                    .c_str());
+    }
+    note_focus(Part::Bar);
+    ImDrawList& over = *ImGui::GetWindowDrawList();
+    along(0.0F, r.w, palette::line);
+    along(0.0F, place_of(now.scene().reached()), palette::reached);
+    const float knob = place_of(now.tick());
+    along(0.0F, knob, palette::focus);
+    const float radius = px(lit ? 7.0F : 6.0F);
+    const ImVec2 middle(std::clamp(knob, radius, std::max(r.w - radius, radius)),
+                        (top + bottom) * 0.5F);
+    over.PushClipRect(ImVec2(0.0F, r.y - px(2.0F)), ImVec2(r.w, r.y + r.h + px(2.0F)));
+    over.AddCircleFilled(middle, radius + px(1.5F), widgets::color(palette::panel));
+    over.AddCircleFilled(middle, radius, widgets::color(palette::text));
+    over.PopClipRect();
+    ImGui::EndChild();
 }
 } // namespace viewer

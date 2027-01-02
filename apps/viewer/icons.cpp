@@ -1,0 +1,166 @@
+#include "icons.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace viewer
+{
+namespace
+{
+// Each icon is a few strokes with a semicolon between them: a letter, and numbers.
+//   L width, x y ...       a line through the points
+//   P x y ...              a filled outline
+//   D x y radius           a filled circle
+//   O width, x y radius    a circle
+//   B x y w h round        a filled box
+//   R width, x y w h round a box
+constexpr std::array<const char*, icon_count> drawings{
+    "",
+    "L1.8 2 4 16 4;L1.8 2 9 16 9;L1.8 2 14 16 14",
+    "R1.5 1.5 1.5 6 6 1.5;R1.5 10.5 1.5 6 6 1.5;R1.5 1.5 10.5 6 6 1.5;R1.5 10.5 10.5 6 6 1.5",
+    "L1.6 1.5 15 1.5 3 6.6 3 8.6 5.4 16.5 5.4 16.5 15 1.5 15;L1.4 1.5 8.6 16.5 8.6",
+    "L1.7 3 3 15 3;L1.7 3 9 15 9;L1.7 3 15 11 15;D7 3 2.2;D12 9 2.2;D6 15 2.2",
+    "R1.6 1.5 9 7.5 7.5 1.5;L1.7 9 9 15 3;P17 1 16 7.4 10.6 2",
+    "P10.5 0.5 3 10.4 8 10.4 6.6 17.5 15 7 9.6 7",
+    "O1.5 9 9 7.4;L1.7 6.6 7 6.9 5.6 8 4.7 9.4 4.6 10.7 5.2 11.4 6.4 11.2 7.7 10.2 8.7 9.2 "
+    "9.5 9 10.8;D9 13.3 1.1",
+    "L1.9 4 4 14 14;L1.9 14 4 4 14",
+    "O1.7 7.6 7.6 5.2;L2 11.6 11.6 16.2 16.2",
+    "B2 3 2.4 12 1;P15 3 15 15 6 9",
+    "P4 2 4 16 15 9",
+    "B3 2 4 14 1;B11 2 4 14 1",
+    "P3 3 3 15 11 9;B12 3 3 12 1",
+    "P8.5 3 8.5 15 1 9;P17 3 17 15 9.5 9",
+    "P1 3 1 15 8.5 9;P9.5 3 9.5 15 17 9",
+    "D3 4 1.5;L1.8 7 4 16.5 4;D3 9 1.5;L1.8 7 9 16.5 9;D3 14 1.5;L1.8 7 14 16.5 14",
+    "L1.4 1 9 5 5 9 3.8 13 5 17 9 13 13 9 14.2 5 13 1 9;D9 9 2.6",
+    "R1.6 1 4.5 16 11 2.5;O1.6 9 10 3;L1.5 6 4.5 7.4 2.4 10.6 2.4 12 4.5",
+    "P4 6 14 6 9 12",
+    "P5 3 5 15 13 9",
+};
+
+struct Stroke
+{
+    char kind{'L'};
+    float width{1.0F};
+    std::vector<float> numbers;
+};
+
+std::vector<Stroke> read(const char* drawing)
+{
+    std::vector<Stroke> strokes;
+    std::istringstream all{drawing};
+    for (std::string one; std::getline(all, one, ';');)
+    {
+        Stroke stroke;
+        stroke.kind = one[0];
+        std::istringstream numbers{one.substr(1)};
+        if (stroke.kind == 'L' || stroke.kind == 'O' || stroke.kind == 'R')
+        {
+            numbers >> stroke.width;
+        }
+        for (float number = 0.0F; numbers >> number;)
+        {
+            stroke.numbers.push_back(number);
+        }
+        strokes.push_back(std::move(stroke));
+    }
+    return strokes;
+}
+
+const std::vector<Stroke>& strokes_of(Icon icon)
+{
+    static const auto all = [] {
+        std::array<std::vector<Stroke>, icon_count> made;
+        std::transform(drawings.begin(), drawings.end(), made.begin(), read);
+        return made;
+    }();
+    return all[static_cast<std::size_t>(icon)];
+}
+} // namespace
+
+bool icon_is_whole(Icon icon)
+{
+    const std::vector<Stroke>& strokes = strokes_of(icon);
+    return !strokes.empty() &&
+           std::all_of(strokes.begin(), strokes.end(), [](const Stroke& s) {
+               const std::size_t n = s.numbers.size();
+               switch (s.kind)
+               {
+               case 'L':
+                   return n >= 4 && n % 2 == 0;
+               case 'P':
+                   return n >= 6 && n % 2 == 0;
+               case 'D':
+               case 'O':
+                   return n == 3;
+               case 'B':
+               case 'R':
+                   return n == 5;
+               default:
+                   return false;
+               }
+           });
+}
+
+void draw_icon(ImDrawList& list, Icon icon, const ImVec2& at, float size, ImU32 ink)
+{
+    const float z = size / 18.0F;
+    for (const Stroke& s : strokes_of(icon))
+    {
+        const std::vector<float>& n = s.numbers;
+        const auto point = [&](std::size_t i) { return ImVec2(at.x + n[i] * z, at.y + n[i + 1] * z); };
+        if (s.kind == 'L' || s.kind == 'P')
+        {
+            std::vector<ImVec2> points;
+            for (std::size_t i = 0; i + 1 < n.size(); i += 2)
+            {
+                points.push_back(point(i));
+            }
+            const int count = static_cast<int>(points.size());
+            if (s.kind == 'L')
+            {
+                list.AddPolyline(points.data(), count, ink, ImDrawFlags_None, s.width * z);
+                continue;
+            }
+            // The toolkit wants the points of a filled outline in one direction.
+            float around = 0.0F;
+            for (std::size_t i = 0; i < points.size(); ++i)
+            {
+                const ImVec2& a = points[i];
+                const ImVec2& b = points[(i + 1) % points.size()];
+                around += a.x * b.y - b.x * a.y;
+            }
+            if (around < 0.0F)
+            {
+                std::reverse(points.begin(), points.end());
+            }
+            list.AddConcavePolyFilled(points.data(), count, ink);
+            continue;
+        }
+        if (s.kind == 'D')
+        {
+            list.AddCircleFilled(point(0), n[2] * z, ink);
+            continue;
+        }
+        if (s.kind == 'O')
+        {
+            list.AddCircle(point(0), n[2] * z, ink, 0, s.width * z);
+            continue;
+        }
+        const ImVec2 end(at.x + (n[0] + n[2]) * z, at.y + (n[1] + n[3]) * z);
+        if (s.kind == 'B')
+        {
+            list.AddRectFilled(point(0), end, ink, n[4] * z);
+        }
+        else
+        {
+            list.AddRect(point(0), end, ink, n[4] * z, ImDrawFlags_None, s.width * z);
+        }
+    }
+}
+} // namespace viewer

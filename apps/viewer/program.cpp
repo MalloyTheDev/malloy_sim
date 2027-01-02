@@ -9,6 +9,7 @@
 #include <malloy/scenario/templates.hpp>
 
 #include "file_dialog.hpp"
+#include "headless.hpp"
 #include "session.hpp"
 
 namespace viewer
@@ -88,42 +89,9 @@ bool Program::carry_out(const Actions& actions)
 
 namespace
 {
-// Starts the session of the scenario's own type and hands `use` to it: one
-// switch, one concrete world per type (ADR 0006). The 2D types are refused
-// before this; the terminal app runs them.
-template <typename Use>
-auto with_session(const Options& options, std::string path, Scenario scenario, double now,
-                  Use&& use)
-{
-    const auto start = [&]<typename World>(World (*make)(const Scenario&)) {
-        Session<World> session{options, std::move(path), std::move(scenario), make, now};
-        return use(session);
-    };
-    switch (scenario.type)
-    {
-    case ScenarioType::NBody3D:
-        return start(run::make_nbody3d_world);
-    case ScenarioType::Rigid3D:
-        return start(run::make_rigid3d_world);
-    case ScenarioType::Charges3D:
-        return start(run::make_charge3d_world);
-    case ScenarioType::Springs3D:
-        return start(run::make_spring3d_world);
-    case ScenarioType::Particles3D:
-        return start(run::make_particle3d_world);
-    case ScenarioType::NBody:
-    case ScenarioType::Particles:
-    case ScenarioType::Rigid:
-    case ScenarioType::Springs:
-    case ScenarioType::Charges:
-        break;
-    }
-    return decltype(start(run::make_nbody3d_world)){};
-}
-
-// The window with nothing loaded: the picker and the empty view, until the
-// person has chosen a scenario or quits.
-std::optional<Loaded> choose_scenario(Program& program)
+// The window with nothing open: the scenes and the empty view, until the person has
+// chosen one or quits.
+std::optional<Loaded> choose_scene(Program& program)
 {
     while (program.next_frame())
     {
@@ -146,7 +114,7 @@ std::optional<Loaded> choose_scenario(Program& program)
 
 } // namespace
 
-// One scenario after another in the same window.
+// One scene after another in the same window.
 int run_interactive(Program& program)
 {
     std::cout << "F1 in the window lists the keys.\n";
@@ -154,7 +122,7 @@ int run_interactive(Program& program)
     bool play = false;
     if (program.options.path.empty())
     {
-        program.gui.open_picker();
+        program.gui.open_scenes();
     }
     else
     {
@@ -170,19 +138,32 @@ int run_interactive(Program& program)
     {
         if (!next)
         {
-            next = choose_scenario(program);
+            next = choose_scene(program);
             if (!next)
             {
                 return 0;
             }
         }
+        Playback::Begun begun =
+            Playback::begin(next->scenario, program.options.stop_at, program.clock());
+        if (!begun.run)
+        {
+            // Every scenario that loads makes a scene today. If one ever does not, its
+            // reason belongs where every other reason is.
+            const Problem problem{next->path,
+                                  run::file_name(next->path) + " could not be opened",
+                                  begun.problem};
+            std::cerr << problem.title << ": " << problem.message << '\n';
+            program.gui.refuse(problem);
+            next.reset();
+            continue;
+        }
         set_window_title("MalloySim - " + run::title(run::file_name(next->path)));
-        std::cout << "scenario: " << next->path << '\n';
-        program.gui.run_replaced();
-        Ending ending =
-            with_session(program.options, std::move(next->path), std::move(next->scenario),
-                         program.clock(),
-                         [&](auto& session) { return session.run_interactive(program, play); });
+        std::cout << "scene: " << next->path << '\n';
+        program.gui.run_replaced(next->scenario);
+        Session session{program.options, std::move(next->path), std::move(next->scenario),
+                        std::move(*begun.run)};
+        Ending ending = session.run_interactive(program, play);
         if (!ending.next)
         {
             return ending.exit_code;
@@ -192,15 +173,45 @@ int run_interactive(Program& program)
     }
 }
 
-int run_headless(const Options& options, Scenario scenario)
+// One switch and one concrete world per type (ADR 0006). The 2D types are refused
+// before this; the terminal app runs them.
+int run_headless(const Options& options, const Scenario& scenario)
 {
-    return with_session(options, options.path, std::move(scenario), 0.0,
-                        [](auto& session) { return session.run_headless(); });
+    const auto go = [&](auto make) {
+        return run_headless(options, scenario, make, std::cout, std::cerr);
+    };
+    switch (scenario.type)
+    {
+    case ScenarioType::NBody3D:
+        return go(run::make_nbody3d_world);
+    case ScenarioType::Rigid3D:
+        return go(run::make_rigid3d_world);
+    case ScenarioType::Charges3D:
+        return go(run::make_charge3d_world);
+    case ScenarioType::Springs3D:
+        return go(run::make_spring3d_world);
+    case ScenarioType::Particles3D:
+        return go(run::make_particle3d_world);
+    case ScenarioType::NBody:
+    case ScenarioType::Particles:
+    case ScenarioType::Rigid:
+    case ScenarioType::Springs:
+    case ScenarioType::Charges:
+        break;
+    }
+    return 1;
 }
 
 int run_self_test(Program& program, Scenario scenario)
 {
-    return with_session(program.options, program.options.path, std::move(scenario), 0.0,
-                        [&](auto& session) { return session.self_test(program); });
+    Playback::Begun begun = Playback::begin(scenario, program.options.stop_at, 0.0);
+    if (!begun.run)
+    {
+        std::cerr << program.options.path << ": " << begun.problem << '\n';
+        return 1;
+    }
+    Session session{program.options, program.options.path, std::move(scenario),
+                    std::move(*begun.run)};
+    return session.self_test(program);
 }
 } // namespace viewer

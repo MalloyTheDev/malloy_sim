@@ -338,13 +338,34 @@ All notable changes to MalloySim are recorded here. The format follows
     line an error names (`error_line`).
   - A new app check runs the terminal app on such a file. CTest runs 50 tests.
   - A step that fails during a run still reports only the category.
+- Issue #81, part three, first piece: the viewer has a new frame. The owner approved the
+  new screens on 2027-01-01. The world fills the window, and everything else lies over it.
+  - **The run is a scene** (ADR 0022). The window runs `scene::Timeline` and keeps Ids, not
+    indices. `--headless` still runs the scenario's own world, and its step lines are the
+    terminal app's for all 15 3D templates.
+  - **A timeline that goes back.** Press or drag on it, or use the arrow keys, to go to any
+    step. The state is the one that was there, bit for bit. Ahead of what was reached the
+    steps are worked out on the way.
+  - **The end of a scene is not a wall.** A run still stops at `steps`, and Play goes on.
+  - **Scenes, things, lab.** The list of scenes, the things in the scene and the numbers of
+    a thing are drawers beside the world. The **Lab** tab shows the world beside a graph
+    and the readouts, at the same step. Names stand over the world.
+  - **One bar** at the bottom, with our own icons. The settings of a scene, the look and the
+    camera are cards that open over the world.
+  - **The Inter font,** compiled in (ADR 0023), with Greek and Cyrillic letters and digits
+    of one width.
+  - **Gone:** the boundaries that could be dragged, the status bar, and the report lines
+    that the window printed while it ran. `--headless` prints them.
+  - **Not in yet:** changing things in the running scene, Undo, the start screen, saving.
+  - Tests: the run, the layout and the interface's tests are rewritten for it. CTest still
+    runs 58 tests. Checked with software OpenGL on Linux, not on a Windows display.
 - Issue #81: the viewer draws the world in a full look: a sky, a light with soft
   shadows, a floor, surfaces, trails that fade, and glow. Bodies under gravity are
   in space and lit by their star. No step, report line or readout changes.
   - **One frame, two looks.** The full look and the simple one of before are made
-    from the same frame and the same camera. **View** chooses. On Automatic the
-    viewer draws less when a picture takes longer than 45 ms on average, says so in
-    the status bar, and uses the simple look where OpenGL refuses the full one.
+    from the same frame and the same camera. **What is shown** chooses. On Automatic the
+    viewer draws less when a picture takes longer than 45 ms on average, says so,
+    and uses the simple look where OpenGL refuses the full one.
   - **The floor is the ground there is**, and ends where another plane rises above
     it. Without a plane there are only faint lines below the scene.
   - **Points have a size to be seen by.** `view3d::point_sizes()` gives it by mass,
@@ -358,7 +379,7 @@ All notable changes to MalloySim are recorded here. The format follows
 
 - Issue #81: the viewer's screens are redesigned, to one set of rules
   (`docs/12_GUI_DESIGN_RULES.md`, new). What the viewer computes is unchanged.
-  - **The run bar.** Two rows: the scenario by its name ("Box stack", with its file
+  - **The run bar** (since replaced, part three). Two rows: the scenario by its name ("Box stack", with its file
     beside it) and the program's own buttons, then the run. One button plays and
     pauses. The time, a bar, "Step 2 of 5000" and the state stand beside it. When
     a run ends or fails, Reset is the button that stands out.

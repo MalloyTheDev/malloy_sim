@@ -657,6 +657,7 @@ if(MALLOY_BUILD_TESTS)
         apps/viewer/layout.cpp
         apps/viewer/picker.cpp
         apps/viewer/picture.cpp
+        apps/viewer/playback.cpp
         apps/viewer/plot.cpp
         apps/viewer/stage.cpp
         apps/viewer/world_picture.cpp
@@ -671,6 +672,7 @@ if(MALLOY_BUILD_TESTS)
     target_link_libraries(malloy_viewer_tests
         PRIVATE
             malloy::scenario
+            malloy::scene
             malloy::view3d
             malloy::project_options
             malloy::project_warnings
@@ -1001,19 +1003,44 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
     # Everything but main(), the window and the system's dialog is a list of its
     # own, because the interface's tests build it over a window they script.
     set(malloy_viewer_interface
+        apps/viewer/fonts.cpp
         apps/viewer/gui.cpp
         apps/viewer/gui_dialogs.cpp
-        apps/viewer/gui_panels.cpp
+        apps/viewer/gui_drawers.cpp
+        apps/viewer/gui_lab.cpp
         apps/viewer/gui_widgets.cpp
+        apps/viewer/icons.cpp
         apps/viewer/layout.cpp
         apps/viewer/picker.cpp
         apps/viewer/picture.cpp
+        apps/viewer/playback.cpp
         apps/viewer/plot.cpp
         apps/viewer/program.cpp
         apps/viewer/self_test.cpp
+        apps/viewer/session.cpp
         apps/viewer/stage.cpp
         apps/viewer/world_picture.cpp
     )
+    # Inter, in three weights, as arrays in one file that is made here (ADR 0023).
+    set(malloy_viewer_fonts "${CMAKE_CURRENT_BINARY_DIR}/viewer_fonts.cpp")
+    add_custom_command(
+        OUTPUT "${malloy_viewer_fonts}"
+        COMMAND ${CMAKE_COMMAND} "-DFONTS=${PROJECT_SOURCE_DIR}/apps/viewer/fonts"
+                "-DOUTPUT=${malloy_viewer_fonts}"
+                -P "${PROJECT_SOURCE_DIR}/apps/viewer/fonts/embed_fonts.cmake"
+        DEPENDS
+            apps/viewer/fonts/embed_fonts.cmake
+            apps/viewer/fonts/Inter-Regular.ttf
+            apps/viewer/fonts/Inter-Medium.ttf
+            apps/viewer/fonts/Inter-SemiBold.ttf
+        COMMENT "Writing the viewer's fonts as C++"
+        VERBATIM
+    )
+    add_library(viewer_fonts STATIC EXCLUDE_FROM_ALL "${malloy_viewer_fonts}")
+    target_compile_features(viewer_fonts PUBLIC cxx_std_20)
+    if(MSVC)
+        target_compile_options(viewer_fonts PRIVATE /guard:cf)
+    endif()
     add_executable(malloy_viewer
         apps/viewer/main.cpp
         apps/viewer/file_dialog.cpp
@@ -1030,7 +1057,9 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
     target_link_libraries(malloy_viewer
         PRIVATE
             malloy::scenario
+            malloy::scene
             malloy::view3d
+            viewer_fonts
             viewer_toolkit
             raylib
             malloy::project_options
@@ -1057,7 +1086,9 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         target_link_libraries(malloy_viewer_gui_tests
             PRIVATE
                 malloy::scenario
+                malloy::scene
                 malloy::view3d
+                viewer_fonts
                 viewer_toolkit_hooked
                 malloy::project_options
                 malloy::project_warnings

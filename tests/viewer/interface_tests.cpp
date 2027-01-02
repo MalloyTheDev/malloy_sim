@@ -18,9 +18,8 @@
 #include "layout.hpp"
 #include "palette.hpp"
 #include "picker.hpp"
+#include "playback.hpp"
 #include "plot.hpp"
-#include "run.hpp"
-#include "shown.hpp"
 #include "stage.hpp"
 #include "world_picture.hpp"
 
@@ -47,9 +46,6 @@ LayoutInput window(float width, float height, float scale)
     in.width = width;
     in.height = height;
     in.scale = scale;
-    in.run_bar_height = 86.0F * scale;
-    in.status_height = 32.0F * scale;
-    in.tab_strip_height = 50.0F * scale;
     return in;
 }
 
@@ -67,138 +63,124 @@ bool overlap(const Rect& a, const Rect& b)
 
 int run_layout()
 {
-    // The sizes docs/11 section 3 gives, worked out by hand for 1280 x 720.
+    using viewer::Tab;
+    // The sizes docs/12 gives, worked out by hand for 1280 x 720: the world from the top
+    // of the window down to a bar of 52 under a timeline of 6.
     const Layout full = viewer::make_layout(window(1280, 720, 1));
-    MALLOY_CHECK_FALSE(full.objects_in_right);
-    MALLOY_CHECK_TRUE(full.bottom_open);
-    MALLOY_CHECK_EQ(full.left.w, 200.0F);
-    MALLOY_CHECK_EQ(full.right.w, 372.0F);
-    MALLOY_CHECK_EQ(full.right.x, 908.0F);
-    MALLOY_CHECK_EQ(full.bottom.h, 200.0F);
-    MALLOY_CHECK_EQ(full.bottom.y, 488.0F); // 720 - 32 - 200
-    MALLOY_CHECK_EQ(full.view.x, 208.0F);
-    MALLOY_CHECK_EQ(full.view.w, 692.0F); // 1280 - 200 - 372 and two gaps of 8
-    MALLOY_CHECK_EQ(full.view.y, 86.0F);
-    MALLOY_CHECK_EQ(full.view.h, 394.0F); // 488 - 8 - 86
-    MALLOY_CHECK_EQ(full.status.y, 688.0F);
+    MALLOY_CHECK_EQ(full.bar.y, 662.0F);
+    MALLOY_CHECK_EQ(full.bar.h, 58.0F);
+    MALLOY_CHECK_EQ(full.bar.w, 1280.0F);
+    MALLOY_CHECK_TRUE(full.view.x == 0.0F && full.view.y == 0.0F);
+    MALLOY_CHECK_TRUE(full.view.w == 1280.0F && full.view.h == 662.0F);
+    MALLOY_CHECK_TRUE(full.left.empty() && full.right.empty() && full.lab.empty());
+    MALLOY_CHECK_EQ(full.top, 44.0F);
+    // What takes a press is higher than the line, and has it in its middle.
+    MALLOY_CHECK_EQ(full.timeline.h, 14.0F);
+    MALLOY_CHECK_EQ(full.timeline.y + 7.0F, full.bar.y + 3.0F);
+
+    // A drawer takes its side of the world, from the top of the window.
+    LayoutInput both = window(1280, 720, 1);
+    both.left_open = both.right_open = true;
+    const Layout drawers = viewer::make_layout(both);
+    MALLOY_CHECK_TRUE(drawers.left.x == 0.0F && drawers.left.w == 300.0F);
+    MALLOY_CHECK_TRUE(drawers.left.y == 0.0F && drawers.left.h == 662.0F);
+    MALLOY_CHECK_TRUE(drawers.right.x == 980.0F && drawers.right.w == 300.0F);
+    MALLOY_CHECK_TRUE(drawers.view.x == 300.0F && drawers.view.w == 680.0F);
+
+    // The lab: 44 parts of a hundred for the world, under the strip at the top.
+    LayoutInput lab = window(1280, 720, 1);
+    lab.tab = Tab::Lab;
+    const Layout numbers = viewer::make_layout(lab);
+    MALLOY_CHECK_TRUE(numbers.view.y == 52.0F && numbers.view.w == 563.0F);
+    MALLOY_CHECK_TRUE(numbers.lab.x == 563.0F && numbers.lab.w == 717.0F);
+    MALLOY_CHECK_EQ(numbers.lab.h, 610.0F);
+    // A drawer there stands beside both while there is room, and over them if not.
+    lab.right_open = true;
+    const Layout beside = viewer::make_layout(lab);
+    MALLOY_CHECK_TRUE(beside.view.w == 431.0F && beside.lab.w == 549.0F);
+    MALLOY_CHECK_EQ(beside.lab.x + beside.lab.w, beside.right.x);
+    lab.left_open = true;
+    lab.width = 1239;
+    MALLOY_CHECK_TRUE(overlap(viewer::make_layout(lab).lab, viewer::make_layout(lab).right));
+    lab.width = 1240;
+    MALLOY_CHECK_FALSE(overlap(viewer::make_layout(lab).lab, viewer::make_layout(lab).right));
 
     // At twice the scale a window of twice the size has the same layout.
-    const Layout twice = viewer::make_layout(window(2560, 1440, 2));
-    MALLOY_CHECK_EQ(twice.view.w, 2.0F * full.view.w);
-    MALLOY_CHECK_EQ(twice.view.h, 2.0F * full.view.h);
-    MALLOY_CHECK_EQ(twice.bottom.y, 2.0F * full.bottom.y);
+    both = window(2560, 1440, 2);
+    both.left_open = both.right_open = true;
+    const Layout twice = viewer::make_layout(both);
+    MALLOY_CHECK_EQ(twice.view.w, 2.0F * drawers.view.w);
+    MALLOY_CHECK_EQ(twice.view.h, 2.0F * drawers.view.h);
+    MALLOY_CHECK_EQ(twice.timeline.y, 2.0F * drawers.timeline.y);
 
-    // Both thresholds, from either side.
-    MALLOY_CHECK_TRUE(viewer::make_layout(window(999, 720, 1)).objects_in_right);
-    MALLOY_CHECK_TRUE(viewer::make_layout(window(999, 720, 1)).left.empty());
-    MALLOY_CHECK_FALSE(viewer::make_layout(window(1000, 720, 1)).objects_in_right);
-    MALLOY_CHECK_FALSE(viewer::make_layout(window(1280, 599, 1)).bottom_open);
-    MALLOY_CHECK_EQ(viewer::make_layout(window(1280, 599, 1)).bottom.h, 50.0F);
-    MALLOY_CHECK_TRUE(viewer::make_layout(window(1280, 600, 1)).bottom_open);
-    MALLOY_CHECK_TRUE(viewer::make_layout(window(1999, 1440, 2)).objects_in_right);
-    MALLOY_CHECK_FALSE(viewer::make_layout(window(2000, 1440, 2)).objects_in_right);
-    MALLOY_CHECK_FALSE(viewer::make_layout(window(2560, 1199, 2)).bottom_open);
-    MALLOY_CHECK_TRUE(viewer::make_layout(window(2560, 1200, 2)).bottom_open);
-    // Readouts beside the plot: in a wide window, while the panel is open.
-    MALLOY_CHECK_TRUE(full.bottom_split);
-    MALLOY_CHECK_TRUE(viewer::make_layout(window(1200, 720, 1)).bottom_split);
-    MALLOY_CHECK_FALSE(viewer::make_layout(window(1199, 720, 1)).bottom_split);
-    MALLOY_CHECK_FALSE(viewer::make_layout(window(2399, 1440, 2)).bottom_split);
-    MALLOY_CHECK_FALSE(viewer::make_layout(window(1280, 599, 1)).bottom_split);
-    // The right panel keeps its width when the objects move into it, or has the
-    // one that is asked for.
-    MALLOY_CHECK_EQ(viewer::make_layout(window(999, 720, 1)).right.w, 372.0F);
-    LayoutInput wide = window(999, 720, 1);
-    wide.sizes.right = 450.0F;
-    MALLOY_CHECK_EQ(viewer::make_layout(wide).right.w, 450.0F);
+    // Both thresholds, from either side. In a narrow window only one drawer is open, and
+    // it leaves the groups at the top free; in the lab the numbers go under the world.
+    MALLOY_CHECK_TRUE(viewer::make_layout(window(999, 720, 1)).narrow);
+    MALLOY_CHECK_FALSE(viewer::make_layout(window(1000, 720, 1)).narrow);
+    MALLOY_CHECK_TRUE(viewer::make_layout(window(1999, 720, 2)).narrow);
+    MALLOY_CHECK_TRUE(viewer::make_layout(window(699, 720, 1)).tiny);
+    MALLOY_CHECK_FALSE(viewer::make_layout(window(700, 720, 1)).tiny);
+    LayoutInput narrow = window(800, 600, 1);
+    narrow.left_open = narrow.right_open = true;
+    const Layout one = viewer::make_layout(narrow);
+    MALLOY_CHECK_TRUE(one.left.empty() && one.right.w == 300.0F);
+    MALLOY_CHECK_EQ(one.right.y, 52.0F);
+    narrow.tab = Tab::Lab;
+    narrow.left_open = narrow.right_open = false;
+    const Layout under = viewer::make_layout(narrow);
+    MALLOY_CHECK_TRUE(under.view.w == 800.0F && under.lab.w == 800.0F);
+    MALLOY_CHECK_EQ(under.lab.y, under.view.y + under.view.h);
+    // One that would leave the world no room covers it.
+    LayoutInput small = window(480, 360, 1);
+    small.right_open = true;
+    MALLOY_CHECK_EQ(viewer::make_layout(small).right.w, 480.0F);
+    MALLOY_CHECK_EQ(viewer::make_layout(small).view.w, 480.0F);
 
-    // A window too low to open the bottom panel in does without it, so that the
-    // view has the room.
-    const Layout low = viewer::make_layout(window(1280, 300, 1));
-    MALLOY_CHECK_FALSE(low.bottom_can_open);
-    MALLOY_CHECK_TRUE(low.bottom.empty());
-    MALLOY_CHECK_EQ(low.view.h, 182.0F); // 300 - 86 - 32
-
-    // What the person said wins over the height, where there is room.
-    LayoutInput asked = window(1280, 560, 1);
-    asked.open_bottom = true;
-    MALLOY_CHECK_TRUE(viewer::make_layout(asked).bottom_open);
-    asked = window(1280, 720, 1);
-    asked.open_bottom = false;
-    MALLOY_CHECK_FALSE(viewer::make_layout(asked).bottom_open);
-
-    // A hidden panel takes no space and has no edge to drag.
-    LayoutInput bare = window(1280, 720, 1);
-    bare.show_left = bare.show_right = bare.show_bottom = false;
-    const Layout only_view = viewer::make_layout(bare);
-    MALLOY_CHECK_TRUE(only_view.left.empty() && only_view.right.empty() &&
-                      only_view.bottom.empty());
-    MALLOY_CHECK_TRUE(only_view.left_splitter.empty() && only_view.right_splitter.empty() &&
-                      only_view.bottom_splitter.empty());
-    MALLOY_CHECK_EQ(only_view.view.w, 1280.0F);
-    // Hiding the inspector must not hide the objects of a narrow window.
-    bare = window(900, 720, 1);
-    bare.show_right = false;
-    MALLOY_CHECK_FALSE(viewer::make_layout(bare).right.empty());
-    bare.show_left = false;
-    MALLOY_CHECK_TRUE(viewer::make_layout(bare).right.empty());
-
-    // Every window, however small, and every panel size: nothing is negative,
-    // outside the window or on top of something else, and the view keeps its
-    // smallest size for as long as the window has it.
+    // Every window, however small: nothing is negative or outside the window, nothing
+    // lies on the bar, and the world is not under a drawer that stands beside it.
     for (const float scale : {1.0F, 1.5F, 2.0F, 4.0F})
     {
         for (float w = 0; w <= 2600; w += 97)
         {
             for (float h = 0; h <= 1600; h += 89)
             {
-                for (const float size : {0.0F, 300.0F, 5000.0F})
+                for (const int open : {0, 1, 2, 3, 4, 5, 6, 7})
                 {
-                    for (const int shown : {0, 1, 2, 3, 4, 5, 6, 7})
+                    LayoutInput in = window(w, h, scale);
+                    in.left_open = (open & 1) != 0;
+                    in.right_open = (open & 2) != 0;
+                    in.tab = (open & 4) != 0 ? Tab::Lab : Tab::World;
+                    const Layout l = viewer::make_layout(in);
+                    for (const Rect* r :
+                         {&l.view, &l.lab, &l.left, &l.right, &l.timeline, &l.bar})
                     {
-                        LayoutInput in = window(w, h, scale);
-                        in.sizes = viewer::PanelSizes{size, size, size};
-                        in.show_left = (shown & 1) != 0;
-                        in.show_right = (shown & 2) != 0;
-                        in.show_bottom = (shown & 4) != 0;
-                        in.open_bottom = (shown % 2) == 0;
-                        const Layout l = viewer::make_layout(in);
-                        const std::vector<const Rect*> all{
-                            &l.run_bar,       &l.left,           &l.view,
-                            &l.right,         &l.bottom,         &l.status,
-                            &l.left_splitter, &l.right_splitter, &l.bottom_splitter};
-                        for (std::size_t i = 0; i < all.size(); ++i)
-                        {
-                            MALLOY_CHECK_TRUE(inside(*all[i], w, h));
-                            for (std::size_t j = i + 1; j < all.size(); ++j)
-                            {
-                                MALLOY_CHECK_FALSE(overlap(*all[i], *all[j]));
-                            }
-                        }
-                        const float least_w = std::min(w, viewer::min_view_width * scale);
-                        const float least_h =
-                            std::min(h - (86.0F + 32.0F + (in.show_bottom ? 50.0F : 0.0F)) * scale,
-                                     viewer::min_view_height * scale);
-                        MALLOY_CHECK_TRUE(l.view.w >= least_w - 0.01F);
-                        MALLOY_CHECK_TRUE(l.view.h >= least_h - 0.01F);
+                        MALLOY_CHECK_TRUE(inside(*r, w, h));
+                        MALLOY_CHECK_TRUE(r == &l.bar || r == &l.timeline || !overlap(*r, l.bar));
+                    }
+                    MALLOY_CHECK_FALSE(overlap(l.view, l.lab));
+                    MALLOY_CHECK_TRUE(l.left.w == w || !overlap(l.left, l.right));
+                    if (in.tab == Tab::World && l.right.w < w && l.left.w < w)
+                    {
+                        MALLOY_CHECK_FALSE(overlap(l.view, l.left));
+                        MALLOY_CHECK_FALSE(overlap(l.view, l.right));
+                        const float least = std::min(w, viewer::min_view_width * scale);
+                        MALLOY_CHECK_TRUE(l.view.w >= least - 1.0F);
                     }
                 }
             }
         }
     }
 
-    // Nonsense sizes fall back to the standard ones.
+    // Nonsense sizes fall back to ones that can be drawn.
     const float nan = std::numeric_limits<float>::quiet_NaN();
-    const viewer::PanelSizes fixed = viewer::clamp_sizes({nan, 1.0F, 9999.0F});
-    MALLOY_CHECK_EQ(fixed.left, 200.0F);
-    MALLOY_CHECK_EQ(fixed.right, 240.0F);
-    MALLOY_CHECK_EQ(fixed.bottom, 600.0F);
     LayoutInput bad = window(1280, 720, 1);
     for (const float scale : {nan, 0.0F, -2.0F, std::numeric_limits<float>::infinity()})
     {
         bad.scale = scale;
-        MALLOY_CHECK_EQ(viewer::make_layout(bad).left.w, 200.0F);
+        MALLOY_CHECK_EQ(viewer::make_layout(bad).bar.y, 662.0F);
     }
+    bad.width = bad.height = nan;
+    MALLOY_CHECK_TRUE(viewer::make_layout(bad).view.empty());
     return 0;
 }
 
@@ -207,40 +189,51 @@ int run_layout()
 int run_palette()
 {
     namespace p = viewer::palette;
-    // The ratios docs/11 section 10 states, to its two places.
+    // The ratios docs/12 section 4 states, to its two places.
     MALLOY_CHECK_NEAR(p::contrast(viewer::Rgb{0, 0, 0}, viewer::Rgb{255, 255, 255}), 21.0, 1e-9);
-    MALLOY_CHECK_NEAR(p::contrast(p::text, p::panel), 13.48, 0.006);
-    MALLOY_CHECK_NEAR(p::contrast(p::secondary, p::panel), 9.00, 0.006);
-    MALLOY_CHECK_NEAR(p::contrast(p::disabled, p::panel), 5.33, 0.006);
-    MALLOY_CHECK_NEAR(p::contrast(p::focus, p::panel), 9.11, 0.006);
-    MALLOY_CHECK_NEAR(p::contrast(p::primary_text, p::primary), 6.37, 0.006);
-    MALLOY_CHECK_NEAR(p::contrast(p::edge, p::panel), 6.18, 0.006);
-    MALLOY_CHECK_NEAR(p::contrast(p::warning, p::panel), 11.45, 0.006);
-    MALLOY_CHECK_NEAR(p::contrast(p::error, p::panel), 8.36, 0.006);
+    MALLOY_CHECK_NEAR(p::contrast(p::text, p::panel), 16.16, 0.006);
+    MALLOY_CHECK_NEAR(p::contrast(p::secondary, p::panel), 9.74, 0.006);
+    MALLOY_CHECK_NEAR(p::contrast(p::disabled, p::panel), 5.66, 0.006);
+    MALLOY_CHECK_NEAR(p::contrast(p::focus, p::panel), 10.09, 0.006);
+    MALLOY_CHECK_NEAR(p::contrast(p::edge, p::panel), 5.57, 0.006);
+    MALLOY_CHECK_NEAR(p::contrast(p::warning, p::panel), 12.69, 0.006);
+    MALLOY_CHECK_NEAR(p::contrast(p::error, p::panel), 9.26, 0.006);
+    MALLOY_CHECK_NEAR(p::contrast(p::primary_text, p::primary), 4.90, 0.006);
+    // The ground of a panel over the brightest world there could be.
+    const auto over_white = [](std::uint8_t c) {
+        return std::lround(static_cast<double>(c) * static_cast<double>(p::panel_cover) +
+                           255.0 * (1.0 - static_cast<double>(p::panel_cover)));
+    };
+    MALLOY_CHECK_EQ(over_white(p::panel.r), static_cast<long>(p::panel_over_white.r));
+    MALLOY_CHECK_EQ(over_white(p::panel.g), static_cast<long>(p::panel_over_white.g));
+    MALLOY_CHECK_EQ(over_white(p::panel.b), static_cast<long>(p::panel_over_white.b));
 
     // Text on every background it is ever drawn on.
-    for (const viewer::Rgb& back : {p::panel, p::control, p::hovered, p::pressed, p::selected})
+    for (const viewer::Rgb& back : {p::panel, p::panel_over_white, p::control, p::hovered,
+                                    p::pressed, p::selected})
     {
         MALLOY_CHECK_TRUE(p::contrast(p::text, back) >= 4.5);
         MALLOY_CHECK_TRUE(p::contrast(p::secondary, back) >= 4.5);
         MALLOY_CHECK_TRUE(p::contrast(p::edge, back) >= 3.0);
         MALLOY_CHECK_TRUE(p::contrast(p::focus, back) >= 3.0);
     }
-    // What is only ever written on a panel, and the edges that say the same
-    // around a field.
+    // What is only ever written on a panel, and the edges that say the same around a
+    // field.
     for (const viewer::Rgb& ink : {p::disabled, p::warning, p::error})
     {
         MALLOY_CHECK_TRUE(p::contrast(ink, p::panel) >= 4.5);
+        MALLOY_CHECK_TRUE(p::contrast(ink, p::panel_over_white) >= 4.5);
     }
     MALLOY_CHECK_TRUE(p::contrast(p::warning, p::control) >= 3.0);
     MALLOY_CHECK_TRUE(p::contrast(p::error, p::control) >= 3.0);
-    // The bar that shows how far a run is, on what is left of it.
+    // The played part of the timeline on what is left of it, and its handle on both.
     MALLOY_CHECK_TRUE(p::contrast(p::focus, p::line) >= 3.0);
+    MALLOY_CHECK_TRUE(p::contrast(p::reached, p::line) >= 3.0);
     for (const viewer::Rgb& back : {p::primary, p::primary_hovered, p::primary_pressed})
     {
         MALLOY_CHECK_TRUE(p::contrast(p::primary_text, back) >= 4.5);
     }
-    // The outline shows on anything: one of its tones always stands out.
+    // An outline and a name show on anything: one of their tones always stands out.
     for (int v = 0; v <= 255; v += 5)
     {
         const auto c = static_cast<std::uint8_t>(v);
@@ -652,15 +645,19 @@ int run_stage()
 
 // --- when the values shown are read again ---
 
+viewer::Playback begun(const std::string& file,
+                       std::optional<std::uint64_t> stop_at = std::nullopt)
+{
+    const scenario::LoadResult loaded =
+        scenario::load_scenario_file(scenario_dir + "/" + file);
+    return std::move(viewer::Playback::begin(loaded.scenario, stop_at, 0.0).run).value();
+}
+
 int run_shown()
 {
-    scenario::LoadResult loaded =
-        scenario::load_scenario_file(scenario_dir + "/hard_sphere_gas.scn");
-    MALLOY_CHECK_TRUE(loaded.ok());
-    using World = malloy::particles::ParticleWorld3D;
-    viewer::Run<World> run{std::move(loaded.scenario), scenario::make_particle3d_world, {}, 0.0};
-    viewer::Shown<World> shown;
-    const std::optional<scenario::Entity> none;
+    viewer::Playback run = begun("hard_sphere_gas.scn");
+    viewer::Shown shown;
+    const malloy::scene::Id none = malloy::scene::no_id;
 
     MALLOY_CHECK_TRUE(shown.refresh(run, none, 0.0));
     MALLOY_CHECK_FALSE(shown.refresh(run, none, 5.0)); // nothing changed
@@ -669,7 +666,7 @@ int run_shown()
     MALLOY_CHECK_EQ(shown.changes().size(), shown.readouts().size());
     MALLOY_CHECK_EQ(shown.changes()[0], std::string{"0 %"});
 
-    // Running: ten times a second and no more, all rows from one tick.
+    // Running: ten times a second and no more, all rows from one step.
     const std::vector<scenario::Quantity> start = shown.readouts();
     run.play(5.0);
     MALLOY_CHECK_TRUE(shown.refresh(run, none, 5.0)); // the state changed
@@ -682,7 +679,8 @@ int run_shown()
         {
             ++reads;
             MALLOY_CHECK_EQ(shown.tick(), run.tick());
-            MALLOY_CHECK_EQ(shown.readouts()[0].components[0].value, run.readout().energy);
+            MALLOY_CHECK_EQ(shown.readouts()[0].components[0].value,
+                            scenario::readout(*run.worlds().particles()).energy);
             MALLOY_CHECK_TRUE(shown.changes() == scenario::changes(start, shown.readouts()));
         }
         MALLOY_CHECK_TRUE(run.tick() - shown.tick() <= 11);
@@ -690,40 +688,38 @@ int run_shown()
     MALLOY_CHECK_TRUE(reads >= 9 && reads <= 10);
 
     // A choice and a pause are answered at once.
-    const std::optional<scenario::Entity> third{scenario::Entity{scenario::EntityKind::Body, 3}};
+    const malloy::scene::Id third = run.worlds().at({scenario::EntityKind::Body, 3});
     MALLOY_CHECK_TRUE(shown.refresh(run, third, 6.001));
     MALLOY_CHECK_FALSE(shown.selected().empty());
     run.advance(6.02, std::nullopt);
     run.pause(6.02);
     MALLOY_CHECK_TRUE(shown.refresh(run, third, 6.02));
     MALLOY_CHECK_EQ(shown.tick(), run.tick());
-    // So is every single step, and a reset.
+    // So is every single step, and a way back.
     for (int i = 0; i < 3; ++i)
     {
-        MALLOY_CHECK_TRUE(run.step());
+        MALLOY_CHECK_TRUE(run.step(6.021));
         MALLOY_CHECK_TRUE(shown.refresh(run, third, 6.021));
         MALLOY_CHECK_EQ(shown.tick(), run.tick());
         MALLOY_CHECK_EQ(shown.selected()[0].components[0].value,
-                        run.world().particles()[3].position.x);
+                        run.worlds().particles()->particles()[3].position.x);
         MALLOY_CHECK_FALSE(shown.refresh(run, third, 6.022));
     }
-    run.reset(6.03);
+    run.go_to(0, 6.03);
     MALLOY_CHECK_TRUE(shown.refresh(run, third, 6.03));
     MALLOY_CHECK_EQ(shown.tick(), std::uint64_t{0});
     MALLOY_CHECK_TRUE(shown.refresh(run, none, 6.03));
     MALLOY_CHECK_TRUE(shown.selected().empty());
 
-    // Without a reading at tick 0 there is no change to tell.
-    viewer::Shown<World> late;
-    run.step();
+    // Without a reading at step 0 there is no change to tell.
+    viewer::Shown late;
+    run.step(6.04);
     late.refresh(run, none, 7.0);
     MALLOY_CHECK_TRUE(late.changes().empty());
 
-    // The last tick is shown however soon it comes after the last reading.
-    loaded = scenario::load_scenario_file(scenario_dir + "/hard_sphere_gas.scn");
-    viewer::Run<World> brief{std::move(loaded.scenario), scenario::make_particle3d_world,
-                             viewer::Run<World>::Options{2, nullptr, false}, 0.0};
-    viewer::Shown<World> last;
+    // The last step is shown however soon it comes after the last reading.
+    viewer::Playback brief = begun("hard_sphere_gas.scn", 2);
+    viewer::Shown last;
     brief.play(0.0);
     last.refresh(brief, none, 0.0);
     brief.advance(0.03, std::nullopt);
@@ -861,16 +857,17 @@ int run_world_picture()
 
     // Trails: no more parts than can be seen, the newest strongest, up to the body.
     viewer::Trails trails;
+    const std::vector<malloy::scene::Id> bodies_of_it{7, 8, 9};
     view3d::Frame moving = orbits.frame;
-    for (int i = 0; i < 5000; ++i)
+    for (std::uint64_t i = 0; i < 5000; ++i)
     {
         moving.points[1].position.x += 1e-4;
-        trails.record(moving);
+        trails.record(i, moving, bodies_of_it);
     }
     viewer::WorldChoices choices;
     choices.place = viewer::Place::Space;
     choices.bounds = orbits.stage.bounds();
-    choices.trails = &trails;
+    choices.trails = trails.of(bodies_of_it);
     const viewer::WorldPicture traced = viewer::world_picture(moving, orbits.look, choices);
     MALLOY_CHECK_EQ(traced.ribbons.size(), std::size_t{3});
     const viewer::Ribbon& trail = traced.ribbons[1];
@@ -879,6 +876,19 @@ int run_world_picture()
     MALLOY_CHECK_TRUE(trail.parts.back().strength > 0.85F);
     MALLOY_CHECK_TRUE(apart(trail.parts.back().at, orbits.place(moving.points[1].position)) <
                       1e-6);
+
+    // Taken back, a trail ends at the last place it had by then, and it is thinned as a
+    // whole, so its ticks stay in step with its places.
+    const viewer::Trails::Path& path = trails.paths().at(8);
+    MALLOY_CHECK_EQ(path.ticks.size(), path.positions.size());
+    MALLOY_CHECK_TRUE(path.ticks.back() == 4999 &&
+                      std::is_sorted(path.ticks.begin(), path.ticks.end()));
+    trails.forget_after(4000);
+    MALLOY_CHECK_TRUE(path.ticks.back() <= 4000 && path.ticks.back() > 3900);
+    MALLOY_CHECK_EQ(path.ticks.size(), path.positions.size());
+    trails.forget_after(0);
+    MALLOY_CHECK_TRUE(trails.of(bodies_of_it)[1] == nullptr ||
+                      trails.of(bodies_of_it)[1]->ticks.size() <= 1);
 
     // The looks of bodies: no star among equals, a crowd of rocks, and a moon.
     view3d::Frame bodies = two_points(1);

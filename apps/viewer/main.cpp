@@ -245,7 +245,7 @@ int main(int argc, char** argv)
     }
     if (options->headless)
     {
-        return viewer::run_headless(*options, std::move(*scenario));
+        return viewer::run_headless(*options, *scenario);
     }
 
     viewer::WindowOptions window;

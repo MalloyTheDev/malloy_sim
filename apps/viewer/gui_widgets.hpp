@@ -11,6 +11,8 @@
 
 #include <malloy/scenario/quantity.hpp>
 
+#include "fonts.hpp"
+#include "icons.hpp"
 #include "layout.hpp"
 #include "palette.hpp"
 #include "window.hpp"
@@ -30,37 +32,46 @@ ImU32 color(const Rgb& c, float alpha = 1.0F);
 ImVec4 color_vector(const Rgb& c);
 
 // --- text, never through a format string ---
-// The three sizes of docs/12, section 3, in logical pixels.
+// The sizes of docs/12, section 3, in logical pixels. A size is that of the letters'
+// own square, and a line of them is higher.
 inline constexpr float title_size = 20.0F;
-inline constexpr float text_size = 16.0F;
+inline constexpr float group_size = 16.0F;
+inline constexpr float text_size = 15.0F;
 inline constexpr float small_size = 14.0F;
-// Everything made while it lives has this size.
+inline constexpr float tiny_size = 13.0F; // units, axis marks, the word under a picture
+inline constexpr float line_part = 1.21F; // the height of a line of Inter, for its size
+float line_height(float size);            // in window pixels
+// Everything made while it lives has this size and weight.
 class Sized
 {
 public:
-    explicit Sized(float logical) { ImGui::PushFont(nullptr, logical); }
+    explicit Sized(float logical, Weight weight = Weight::Regular)
+    {
+        ImGui::PushFont(font(weight), logical * line_part);
+    }
     ~Sized() { ImGui::PopFont(); }
     Sized(const Sized&) = delete;
     Sized& operator=(const Sized&) = delete;
 };
-float text_width(std::string_view s, float size = text_size);
+float text_width(std::string_view s, float size = text_size, Weight weight = Weight::Regular);
 
 void text(std::string_view s);
 void text(std::string_view s, const Rgb& c);
 void wrapped(std::string_view s, const Rgb& c); // to the width that is left
 // Small and quiet: a label, a unit, a note.
 void small(std::string_view s, const Rgb& c = palette::secondary);
-// Bold in all but name: the built-in font has one weight, so it is drawn twice.
-void draw_bold(ImDrawList& list, const ImVec2& at, ImU32 c, std::string_view s);
+void small_wrapped(std::string_view s, const Rgb& c = palette::secondary);
 void heading(std::string_view s); // of a part of a panel
 void title(std::string_view s);   // of a scenario, a dialog or an object; it wraps
 // The text, or as much of it as fits before three dots.
-std::string elided(const std::string& s, float width, float size = text_size);
+std::string elided(const std::string& s, float width, float size = text_size,
+                   Weight weight = Weight::Regular);
 // The space between two groups, and a quiet line across the panel.
 void group_gap();
 void divider();
-// The same along the upper or the lower edge of a whole panel, from inside it.
-void panel_edge(const Rect& panel, bool upper);
+// Words on the world itself, with a dark edge so that they can be read on anything.
+void world_text(ImDrawList& list, const ImVec2& at, std::string_view s, const Rgb& c,
+                float size = small_size, Weight weight = Weight::Medium);
 
 // Words for the item just made, when the pointer rests on it.
 void tip(const char* words);
@@ -97,18 +108,12 @@ private:
 };
 
 // --- controls: 32 logical pixels high, with a visible edge ---
+inline constexpr float bar_button = 40.0F;  // an icon button in the bar
+inline constexpr float icon_size = 36.0F;   // and everywhere else
 enum class ButtonKind
 {
     Plain,
     Primary, // the one thing this place is for
-};
-enum class Icon
-{
-    None,
-    Play,
-    Pause,
-    Step,
-    Reset,
 };
 // `width` in window pixels, or 0 to fit the words.
 bool button(const char* label, bool enabled = true, ButtonKind kind = ButtonKind::Plain,
@@ -117,11 +122,33 @@ float button_width(const char* label, Icon icon = Icon::None);
 // Whether the keyboard is on something that has no use for the space bar: a button
 // that cannot be used now, or the name of a row of numbers.
 bool focus_rests();
+// A button that is only an icon. Its name is in the tooltip, `more` after it, and with
+// it `key` where that works now.
+struct IconButton
+{
+    const char* name;
+    Icon icon;
+    const char* key{nullptr};
+    const char* more{nullptr};
+    float size{icon_size};
+    bool enabled{true};
+    bool on{false};    // what it opens is open
+    bool round{false}; // Play, which has a ring round it
+};
+bool icon_button(const IconButton& button);
+// A name at the left and a switch at the right, as wide as the region.
+bool toggle(const char* label, bool& value, const char* note = nullptr);
+// One of a few that stand side by side. The chosen one is marked.
+bool choice(const char* label, bool chosen, float width);
+// A row of a menu: an icon, a name, and a key or a state at the right.
+bool menu_row(const char* label, Icon icon, const std::string& right = {}, bool enabled = true);
+// A short message with an edge of its color, over the world. Returns its height.
+float notice(std::string_view word, std::string_view s, const Rgb& c, float width);
 bool checkbox(const char* label, bool& value);
 // A one-line text field; `submitted` is set when Enter ended the edit.
 bool text_field(const char* id, const char* hint, std::string& value, float width,
                 bool* submitted = nullptr, bool digits_only = false);
-// The same, for a field of a form (docs/12, section 6): an edge that says where
+// The same, for a field of a form (docs/12, section 7): an edge that says where
 // it stands, beside the words that do.
 enum class FieldState
 {
@@ -137,7 +164,7 @@ bool same_line_if_fits(float width);
 
 // --- keys ---
 // Gives the keyboard focus to the item submitted next, and shows that it has it.
-void focus_next_item();
+void focus_next_item(bool show = true);
 
 // Keeps the given keys for the item last submitted while it has the keyboard
 // focus, so the toolkit does not also move the focus or scroll with them. True
@@ -156,9 +183,12 @@ void end_text_area();
 struct ListItem
 {
     std::string text;
-    std::string detail; // after the text, quieter
+    std::string detail; // after the text, or under it in a list of high rows, quieter
     bool heading{false};
+    std::string right; // at the end of the row, quieter
 };
+inline constexpr float row_height = 26.0F;
+inline constexpr float high_row = 50.0F; // with the detail on a line of its own
 struct ListState
 {
     bool reveal{false}; // scroll to the current row on the next frame
@@ -171,7 +201,8 @@ struct ListResult
 // Only the visible rows are asked for and drawn, so a list may have 100,000.
 ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
                     std::optional<std::size_t> current,
-                    const std::function<ListItem(std::size_t)>& row_at, ListState& state);
+                    const std::function<ListItem(std::size_t)>& row_at, ListState& state,
+                    float height = row_height);
 
 // --- physical quantities ---
 // A label, quieter than what it names. One with a note is an item of its own, so
@@ -189,11 +220,12 @@ bool row_label(const std::string& label, const std::string& note, int index, flo
 
 // One under the other, to the width of the region: the label left, the number
 // at the right, and the three parts of a vector side by side with four digits.
-void quantity_rows(std::span<const malloy::scenario::Quantity> rows);
+using Units = malloy::scenario::Units;
+void quantity_rows(std::span<const malloy::scenario::Quantity> rows, Units units);
 // The same as a table with a column for how far each is from its start, or
 // without that column when `changes` is empty.
 void readout_rows(std::span<const malloy::scenario::Quantity> rows,
-                  std::span<const std::string> changes);
+                  std::span<const std::string> changes, Units units);
 
 // The mark on whatever has the keyboard focus: two logical pixels at every
 // scale, which the toolkit's own mark is not. Call once, after every window.

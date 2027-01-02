@@ -83,8 +83,8 @@ The steps are not milestone numbers: a milestone gets its number when it starts.
 | Step | What it brings | State |
 |---|---|---|
 | 1 | Change a running world: add, remove, replace and push things between steps (ADR 0020) | In the libraries, with no screen |
-| 2 | One scene: one set of units, materials, one undo and one file for every science (`malloy_scene`, ADR 0022; ADR 0016 for units) | Under way: one science, units, changes, undo and the scene file are in the library. Materials wait for friction and bounce per object in `malloy_rigid` |
-| 3 | A world view and a lab view of the same scene, with the error shown (#64 is a first part) | |
+| 2 | One scene: one set of units, materials, one undo and one file for every science (`malloy_scene`, ADR 0022; ADR 0016 for units) | Under way: one science, units, changes, undo and the scene file are in the library, and the viewer runs on it. Materials wait for friction and bounce per object in `malloy_rigid` |
+| 3 | A world view and a lab view of the same scene, with the error shown (#64 is a first part) | Under way: both views are in the viewer. Changing things in them, and what a run is compared with, are not |
 | 4 | A car on a straight road | |
 | 5 | Everyday pressure: tanks, pipes, pumps | |
 | 6 | Continuum heat, and hot metal in water | |

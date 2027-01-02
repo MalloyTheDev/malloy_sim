@@ -53,12 +53,16 @@ With `MALLOY_BUILD_VIEWER` on, the configure step fetches three archives with
   `viewer_toolkit`, with SYSTEM headers, none of the project's warning flags,
   and Control Flow Guard on MSVC. The two are upgraded together.
 
+The interface's font is not fetched. Inter, in three weights, is in `apps/viewer/fonts`
+with its license, and `embed_fonts.cmake` writes it into a source file when the viewer is
+built (ADR 0023). The viewer opens no font file when it runs.
+
 To build offline, point `FETCHCONTENT_SOURCE_DIR_RAYLIB`,
 `FETCHCONTENT_SOURCE_DIR_IMGUI` and `FETCHCONTENT_SOURCE_DIR_RLIMGUI` at verified
 copies.
 
 Every build with the viewer also copies `scenarios/` to a `scenarios` folder
-beside `malloy_viewer`, which its picker lists. Edit the templates in the
+beside `malloy_viewer`, which its **Scenes** drawer lists. Edit the templates in the
 repository, never the copies: the next build replaces them.
 
 Avoid package managers, complex CMake functions, source

@@ -83,8 +83,10 @@ over two pure layers it shares with the terminal app, the run layer
 (`include/malloy/scenario/run.hpp`) and the render model (`malloy_view3d`). The
 GUI (issue #81) is built over the same layers. The owner authorized it on
 2027-01-01 and chose its toolkit, Dear ImGui through rlImGui, for
-`malloy_viewer` only (ADR 0017). The GUI is in: a scenario picker, run controls,
-an object list, an inspector, readouts and plots. Its checks on a Windows
+`malloy_viewer` only (ADR 0017). The GUI is in: a list of scenes, run controls, a
+timeline that goes back to any step, the things in a scene with their numbers, and a lab
+with a graph and the readouts. It runs on `scene::Timeline` (ADR 0022) and never holds an
+index into a world. Its checks on a Windows
 display are still to do, and the milestone is not complete until they are. The
 settings of a whole scenario can be changed in it, by the owner's decision of
 2027-01-01; bodies cannot, and it writes no file
@@ -396,7 +398,7 @@ MalloySim nbody_terminal
 ```
 
 The viewer (`malloy_viewer [scenario]`, 3D types only) opens a window titled
-with the template's name, or on the scenario picker when none is given;
+with the template's name, or on the list of scenes when none is given;
 `--headless` prints the terminal app's report lines instead, which its app
 checks compare with the terminal app's byte for byte.
 

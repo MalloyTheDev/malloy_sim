@@ -64,7 +64,7 @@ alternative to them. See
 14. `docs/12_GUI_DESIGN_RULES.md`
 15. `docs/13_USING_THE_LIBRARIES.md`
 16. `docs/14_SCENE_FILE.md`
-17. `docs/decisions/` (ADRs 0001-0022; 0014 and 0015 are reserved by open issues #101 and #109 and have no file)
+17. `docs/decisions/` (ADRs 0001-0023; 0014 and 0015 are reserved by open issues #101 and #109 and have no file)
 
 `CHANGELOG.md` is the record of what each milestone actually shipped, and the
 open GitHub issues are the record of known defects and milestone candidates.
@@ -121,9 +121,10 @@ behind multi-domain dispatch, across ten scenario types.
 
 The GUI over the viewer (#81, the destination) is the milestone under way. The
 owner authorized it on 2027-01-01 and chose Dear ImGui through rlImGui (ADR
-0017). The GUI is in the repository (`CHANGELOG.md`, [Unreleased]): a scenario
-picker, run controls, an object list, an inspector, readouts and plots around the
-3D view. Its checks on a Windows display are still to do, so the milestone is not
+0017). The GUI is in the repository (`CHANGELOG.md`, [Unreleased]), and since part three
+the world fills its window: a list of scenes, run controls, a timeline that goes back to
+any step, the things in the scene with their numbers, and a lab with a graph and the
+readouts. Changing things in the running scene is the next piece. Its checks on a Windows display are still to do, so the milestone is not
 complete and has no number. The scope report is
 `docs/research/issue-81/SCOPE.md`, with the list of those checks in section 9,
 and the design is `docs/11_GUI_SPEC.md`, with the rules for how screens look in

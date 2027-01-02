@@ -3,153 +3,224 @@
 One set of rules for every screen of `malloy_viewer` (issue #81). `docs/11` says
 what the interface does; this file says how it looks, where things go and how
 they are worded. A screen added later follows both. The sizes are in
-`gui_widgets.hpp` and `layout.hpp`, and the colors in `palette.hpp`.
+`gui_widgets` and `layout`, and the colors in `palette.hpp`.
 
-The app has no drafts, no saving and no scripts today. What is said about them
-here is for the screens that will have them.
+The screens were approved by the owner on 2027-01-01 and are built one piece at a
+time. What is not built is left out of the app, and section 8 says what is to come.
 
-The reader to keep in mind is someone who opens the app, picks a scenario and
-wants to see correct science. Someone who writes scripts uses the same screens.
+The reader to keep in mind is someone who opens the app, picks a scene and wants to
+see correct science. Someone who writes scripts uses the same screens.
 
 ## 1. Where things go
 
-- **Top row:** which scenario is loaded, and what belongs to the app
-  (Scenarios, Open, View, Help). **Second row:** the run, and nothing else. In a
-  draft the second row is the draft's: Run draft, Undo, Redo, Save, and the way
-  back to the run.
-- **Left:** what there is. **Middle:** the scene. **Right:** the one thing that is
-  selected, and the settings of the whole scenario. **Bottom:** numbers over time
-  for a run, problems for a draft.
-- The 3D view gives way last. It keeps 240 x 160 logical pixels for as long as
-  the window has them (`layout.hpp`).
-- At most one primary (blue) button at a time in the window, and one in a dialog.
-  It is what a person most likely wants next: Play, then Pause, then Reset when
-  the run has ended; Apply and restart while edited settings are on show; Run
-  draft or Build; Load scenario.
+- **The world fills the window** and the rest lies over it. Tabs are ways of working on
+  the same scene at the same moment: today **World** and **Lab**. Changing tab never
+  stops, starts or changes the run.
+- **Top:** the menu and the scene's name at the left, the tabs in the middle.
+- **The bar at the bottom,** from the left: Start, Play or Pause, One step, the time,
+  Slower, the speed, Faster, and at its right end Things in this scene, What is shown,
+  Camera, Help. Its upper edge is the **timeline**.
+- **Drawers** at the sides: Scenes at the left, and at the right the things in the scene
+  or the one that is selected. The world moves over for an open drawer, so what it is
+  fitted to stays in sight.
+- **Cards** over the world for what is set now and then: What is shown, Camera, Scene
+  settings. One at a time, near what opens it.
+- **The lab** has the world at the left and the graph and the numbers at the right, or
+  under it in a narrow window.
+- The world gives way last: 240 logical pixels of its width stay beside a drawer, and a
+  drawer that would leave less covers it.
+- At most one primary (blue) button at a time in a drawer, a card or a dialog.
 - A button that changes meaning stays in its place and keeps its width.
-- A tab exists only when it has something to show.
+- A switch, a tab or a button exists only where it does something.
 
 ## 2. Spacing and sizes, in logical pixels
 
 | What | Size |
 |---|---|
-| Space inside a group | 4 |
+| Space inside a group / between groups | 4 / 16 |
 | Space between controls | 8 across, 6 down |
-| Space between groups | 16 |
-| Edge of a panel to its contents | 12 |
-| Button, field, tab | 32 high |
-| Row of a list | 26 high |
+| Edge of a drawer or card to its contents | 14 |
+| Groups at the top | 36 high, 8 from the edge |
+| Strip at the top in the lab | 52 high |
+| Bar / line of the timeline over it | 52 / 6 high; the line takes presses over 14 |
+| Icon button in the bar | 40 x 40 |
+| Icon button everywhere else | 36 x 36 |
+| Button, field | 32 high |
+| Row of a list / with a second line | 26 / 50 high |
 | Smallest target | 24 x 24 |
-| Left panel | 200 wide |
-| Right panel | 372 wide, so that three numbers fit on a line |
-| Bottom panel | 200 high |
+| Drawer | 300 wide |
+| Card | 296 wide, Scene settings 330 |
+| Corners | 6 on controls, 8 on cards |
 
-No other spacing between controls or groups. Inside a control or a row of numbers
-2 to 6 pixels may line things up. A new size is added here first.
+No other spacing between controls or groups. Inside a control or a row of numbers 2 to 6
+pixels may line things up. A new size is added here first.
 
 ## 3. Text
 
+Inter (ADR 0023): **Regular** to read, **Medium** for buttons, tabs and names over the world,
+**SemiBold** for other names, titles and what is selected.
+
 | Size | For |
 |---|---|
-| 20 | The name of the scenario, the dialog or the object; the time |
-| 16 | Everything a person reads or types |
-| 14 | Labels, units, the status bar, list headings, notes |
+| 20 | The title of a drawer or a dialog |
+| 16 | The name of the scene, the time, the title of a group or a card |
+| 15 | What a person types or presses, and values |
+| 14 | Labels, notes, list rows, names over the world |
+| 13 | The step under the time |
 
-One font, the toolkit's own, whose characters all have the same width, so a
-changing number does not move. It has no arrows, check marks or Greek: an icon is
-drawn, and always stands beside its word. Nothing is smaller than 14.
+Nothing is smaller than 13.
+
+**Digits have equal width,** so a changing number does not move, in text fields too.
+Inter has such digits only as a font feature, which the toolkit does not turn on. The
+viewer wraps the toolkit's font reader and gives 0 to 9 one cell, as wide as the widest
+digit of that weight, with the digit in its middle (`fonts.cpp`). The minus sign has a
+place of its own.
+
+**Text is drawn at whole pixel sizes** and begins at whole pixels, at every display
+scale. Otherwise letters lose a row at 125 and 150 per cent.
+
+The font is compiled into the app and none is ever loaded from a file (ADR 0017). It has
+Greek, Cyrillic and superscripts, and no Chinese, Japanese or Korean.
 
 ## 4. Color
 
-The colors and their contrast are in `palette.hpp` and `docs/11` section 10.
+Contrast. `malloy_viewer_tests` computes it from the palette, holds the Panel column to
+these values and the others to their limits. The last column is a
+see-through ground at its weakest, over a white world (#21252E).
 
-- **A bright edge means "you can use this":** buttons, fields and checkboxes.
-  Panels, lists and tables are divided by the quiet line.
-- **Blue** is the primary button, the selection and the keyboard focus.
-- **Amber** is a warning, which never stops anything, or a value that is not
-  applied. **Red** is an error, which does stop something. A message in either
-  begins with the word; a state says what it is ("Running behind", "Modified from
-  file").
+| Use | Color | Panel #10151E | Control #1F2836 | Hover #2A3547 | Selected #1E3A63 | Over white |
+|---|---|---|---|---|---|---|
+| Text | #EEF1F6 | 16.16 | 13.11 | 10.92 | 10.08 | 13.55 |
+| Quiet text | #B4BECD | 9.74 | 7.91 | 6.59 | 6.08 | 8.17 |
+| Disabled text | #8490A3 | 5.66 | 4.59 | never | never | 4.75 |
+| Control edge | #7F8FA8 | 5.57 | 4.52 | 3.77 | 3.48 | 4.67 |
+| Focus, selection | #8EC5FF | 10.09 | 8.18 | 6.82 | 6.29 | 8.46 |
+| Notice | #FFD166 | 12.69 | 10.29 | 8.57 | 7.91 | 10.64 |
+| Error | #FF9E9E | 9.26 | 7.52 | 6.26 | 5.78 | 7.77 |
+
+Primary blue #2A6FD0 carries white (4.90). The quiet line #2C3647 is 1.50 on a panel, so
+nothing depends on seeing it.
+
+- Text needs 4.5 to 1, and an edge, a focus mark or a picture with a meaning 3 to 1.
+- **A ground with text on it covers the world by at least 93 per cent,** and wholly where
+  there are other words behind it. A name or a short line may stand on the world itself,
+  with a dark edge (#05080E) all round.
+- **A bright edge means "you can use this".** Drawers, cards, lists and tables are
+  divided by the quiet line.
+- **Blue** is the primary button, the selection, the focus, and on the timeline what was
+  played. The paler blue after it is what was worked out and is still known.
+- **Amber** asks for notice and stops nothing: a warning, or a value that is not used yet.
+  **Red** is an error, which does stop something. A message in either says so in words.
 - No state is shown by color alone.
 - The world has colors of its own (section 11). The interface does not use them.
 
-## 5. Numbers
+## 5. Names and icons
 
-- The label stands left and the unit is quieter than the number. A single number
-  beside its label ends at the right; in a table the numbers of all rows begin in
-  one column.
-- A vector is one line under its label or beside it: X, Y and Z, each in a column
-  of its own, with four significant digits. A single value has six. **Copy**
-  gives all of them.
-- Columns have fixed widths and the minus sign has a place of its own, so nothing
-  moves while a run goes on. Where three columns do not fit, the parts stand
-  under each other. A number is never cut off.
-- A readout stands beside its **change** since the start. It is never called an
-  error: friction, a wall or an outside field changes energy or momentum for good
-  reason, and only the run layer could say that one should have stayed.
+Every control has one name. It is the same on the button, in its tooltip, in Help, in a
+message and in `docs/11`. A new control is added here first.
+
+| Where | Icon alone | With its word |
+|---|---|---|
+| Top | Menu | World, Lab (in the menu of a narrow window: Show the lab, Show the world) |
+| Bar | Start, Play, Pause, One step, Slower, Faster, Things in this scene, What is shown, Camera, Help | |
+| Bar, no buttons | | Timeline, Speed |
+| Drawers, by title | Close | Scenes, Things in this scene; the selected thing has its own name as the title |
+| Scenes | Clear search | Open this scene, Open a file, Also list 2D scenes; after an error Copy error, Try again, Dismiss |
+| Things in this scene | | Open its numbers |
+| The selected thing | | Follow (Following while it does), Copy |
+| Menu | | Scenes, Open a file, Scene settings, Size of everything, Single-key shortcuts, Help, Quit |
+| Scene settings | | Start again with these, Put back, Open the file again |
+| What is shown | | Names, Trails, True size; Automatic, Full, Simple |
+| Camera | | Fit everything, Follow, Top, Front, Side, Corner, Keep everything in view |
+| Lab | | Copy numbers, Copy run details |
+| Questions | | Open it, Open, Cancel |
+
+Icons are our own, drawn from lines in an 18 x 18 square (`icons.cpp`). An icon stands
+beside its word, except where the table has it in the second column. There it has a
+tooltip that begins with the name.
+
+- **The tooltip of a control with a key names it:** "One step (N)". An icon button shows
+  it on keyboard focus too, beside the button and not at the pointer.
+- Help lists the icons of the top and the bar, all but its own, with what they do.
+
+## 6. Numbers
+
+- The label stands left and the unit is quieter than the number. A number that stands
+  alone beside its label ends at the right, before its unit. In a table the numbers of
+  all rows share one column.
+- A vector is one line: X, Y and Z, each in a column of its own, with four significant
+  digits. A single value has six. **Copy** gives all of them.
+- Columns have fixed widths, so nothing moves while a run goes on. Where three do not
+  fit, the parts stand under each other. A number is never cut off.
+- A count that is only read has commas from 1,000 on. Fields and copies have none.
+- A readout stands beside its **change** since the start, which is never called an
+  error: friction, a wall or an outside field changes energy for good reason.
 - Every set of numbers says which step it is from.
-- No number is computed in the viewer (rule 14 of `CLAUDE.md`).
+- No number is computed in the interface (rule 14 of `CLAUDE.md`).
 
-## 6. Fields
+## 7. Fields and time
 
-The settings, a draft's objects and the values a script offers use one field.
+- The label and the unit stand above the field, and one line below it is for the value it
+  replaces or for the error.
+- What was typed stays, also when it is refused, and the field says what the value must
+  be: "Error: Restitution must be from 0 to 1". It is checked when it is used, not at
+  every key.
+- An edited field says "In this run: 5000". A difference from the file that the run has
+  says "In the file: 0.002".
+- A limit that several fields meet together stands under the button that uses them.
+- What needs a new run says so: "Starts the run again at step 0. The file is not changed."
+- **Start and the timeline only move the clock.** Playing again takes the same steps to
+  the same numbers.
+- The timeline is as long as the scene, or a little longer than what was reached. Its
+  scale stands still while its handle is held.
+- Going far ahead takes as long as the steps do. The world moves on the way, a line says
+  how far it has got, and Pause stops it there.
+- The end of a scene is a place to stop, not a wall: Play goes on from it.
 
-- The label and the unit stand above the field, and one line below it is for the
-  value it replaces or for the error.
-- A field is checked when it is applied, built or left, and not at every key.
-- What was typed stays, also when it is refused.
-- An edited field says "In this run: 5000". A refused one says what the value must
-  be: "Error: Restitution must be from 0 to 1".
-- An applied difference from the file says "In the file: 0.002".
-- A limit that several fields meet together stands under the button that applies
-  them.
-- A button that applies edits is primary only while there is something to apply,
-  and says what it costs: "Apply starts the run again
-  at step 0. The file is not changed."
+## 8. What is to come
 
-## 7. Problems of a draft or a script
+Approved and not built: the tabs Build, Nodes and Script, the start screen with the kinds
+of world, adding and changing things in the running scene, Undo and Redo, saving, known
+answers beside measured numbers, and the graph's change marks. None of them has a place
+on the screen until it works. The plan is in `docs/07`.
 
-- One list, at the bottom, with a line each: **Error** or **Warning**, where
-  ("Body 2", "Line 12, box 4"), and what is wrong in a sentence.
-- Enter or a click goes to the object and field, or to the line.
-- An error disables Run draft and the list says so. A warning does not.
-- The last picture that could be built stays on show, and says that it is the
-  last one.
+When something has to be shown before it works, it is marked "planned", in amber, with
+what is missing, and its button is disabled. The app never shows example numbers.
 
-## 8. Words
+## 9. Words
 
-- Sentence case, no abbreviations, no exclamation marks.
+- Sentence case, no exclamation marks, and no abbreviations but units.
+- A **scene** is what a person opens, the **world** is the view of it, a **thing** is
+  anything in it. A file on the disk is a scenario file.
 - The plain name first ("Box stack"), the file's name after it, quieter.
-- "Step" everywhere for the count of fixed steps.
-- A button begins with a verb or is one word everybody knows: Run draft, Apply and
-  restart, Back to run, Save.
-- An empty panel says what to do next.
-- An error says what is wrong, where, and what to change.
-- "Modified from file" is a run whose settings are not the file's. "Not saved" is
-  a draft that is not in any file. "Not applied" is an edit that no run has.
+- "Step" everywhere for the count of fixed steps, "step size" for their length, "start"
+  for step 0. Scene settings and Copy run details still say "Fixed timestep", and the
+  second "Tick", as the run layer names them.
+- A button begins with a verb or is one word everybody knows.
+- An empty drawer says what to do next. An error says what is wrong, where, and what to
+  change.
+- "Settings changed from the file" is a run whose settings are not the file's. "Not used
+  yet" is an edit that the run does not have.
 
-## 9. Keyboard, pointer and small windows
+## 10. Keyboard, pointer and small windows
 
-- Every action has a control that can be seen and reached with Tab, in reading
-  order. The focus mark is 2 pixels wide.
-- The tooltip of a control with a key names it: "One step (N)".
-- Why a control is disabled is in visible text near it, because the keyboard
-  cannot reach it to ask.
-- Nothing flashes. The camera moves by itself only under Auto-fit or Follow.
-- Below 1200 wide readouts and plot are two tabs, and below 1000 the object list is
-  a tab on the right. Below 600 high the bottom panel starts closed.
+- Every action has a control that can be seen and reached with Tab, in reading order:
+  world, top, lab, drawers, card, bar. What is done by dragging has keys as well.
+- The focus mark is the viewer's own (`draw_focus_mark()`): a line 2 pixels wide round
+  whatever has the keyboard, at every scale.
+- Why a control is disabled is in visible text near it, or plain from where it stands.
+- A press on a drawer or a card never reaches the world. Esc closes one thing at
+  a time: a dialog or menu, a card, Scenes, the drawer at the right. Then it clears the
+  selection.
+- Nothing flashes. The camera moves by itself only under Keep everything in view or
+  Follow.
+- Below 1000 wide one drawer is open at a time and begins under the groups at the top,
+  and the lab has its numbers under the world. Below 700 the tabs, What is shown,
+  Camera and Help are in the menu. A low window gives up what stands under a list before it gives
+  up the list, and the buttons last.
 - What holds more than fits scrolls with the arrow keys as well as the wheel.
-- A button that becomes disabled under the focus keeps it, so that Tab goes on
-  from there.
-
-## 10. Before a screen is done
-
-- Every state has been looked at in a picture: empty, ready, running, paused,
-  ended, failed, an error, a long name.
-- It works at 1280 x 720, 800 x 600 and 480 x 360, and at 100 and 200 per cent.
-- It works with the keyboard alone.
-- Each text and edge is in the contrast test on the background it is drawn on.
-- `malloy_viewer_gui_tests` drives it, and the pixel self-test passes.
+- A button that becomes disabled under the focus keeps it, so that Tab goes on from
+  there.
 
 ## 11. The look of the world
 
@@ -162,22 +233,32 @@ camera, with everything where the render model has it.
 - **Simple:** plain shapes on one color. It is for computers that cannot draw the
   full look, and for the pixel self-test, which needs exact colors.
 
-**View** chooses. On **Automatic**, the standard, the picture gets less sharp and
-then simple when drawing takes longer than 45 ms on average, and the status bar
-says so. It never goes back by itself, so the look does not jump to and fro.
+**What is shown** chooses. On **Automatic**, the standard, the picture gets less sharp
+and then simple when drawing takes longer than 45 ms on average, and a line over the
+world says so. It never goes back by itself, so the look does not jump to and fro.
 
 A look must not say more than the simulation knows:
 
 - **The ground that is drawn is the ground there is.** A floor ends where another
   one rises above it. Where nothing holds anything up there are only faint lines.
 - **A point has no size.** It is shown as a ball so that it can be seen, larger for
-  more mass, and the view says that sizes and looks are for show. **Points at true
-  size** shows them as marks.
+  more mass. In space a line over the world says that sizes and looks are for show, and
+  everywhere the tooltip of **True size** does, which shows them as marks.
 - **Surfaces are chosen by the order of the list**, never read as a material. When
   materials exist, an object shows its own.
 - **A turn is shown only where there is one.** A rigid ball has stripes; a particle,
   which has no turn, has none.
-- **The axes** of a body are drawn when it is selected, since its surface already
-  shows how it is turned.
+- **The axes** of a body are drawn in the full look only when it is selected, since its
+  surface already shows how it is turned. The simple look draws them for every body.
 - **Picking** follows the exact shapes. What the look leaves out, such as the axes of
   the others or a floor seen from below, cannot be picked.
+
+## 12. Before a screen is done
+
+- Every state has been looked at in a picture: empty, ready, running, paused, looking
+  back, at the end, failed, an error, a long name.
+- It works over a white world and a black one, at 1280 x 720, 800 x 600 and 480 x 360,
+  and at 100, 125, 150 and 200 per cent.
+- It works with the keyboard alone.
+- Each text and edge is in the contrast test on the background it is drawn on.
+- `malloy_viewer_gui_tests` drives it, and the pixel self-test passes.

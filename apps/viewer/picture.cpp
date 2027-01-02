@@ -132,25 +132,49 @@ double point_radius(const Look& look, const view3d::Point& point)
                                                        ndc.z, look.point_pixels));
 }
 
-void Trails::record(const view3d::Frame& frame)
+void Trails::record(std::uint64_t tick, const view3d::Frame& frame, const std::vector<Id>& ids)
 {
     for (const view3d::Point& p : frame.points)
     {
-        if (p.role != Role::Mass && p.role != Role::Charge)
+        if ((p.role != Role::Mass && p.role != Role::Charge) || p.source >= ids.size())
         {
             continue;
         }
-        Path& path = paths_[p.source];
-        path.role = p.role;
+        Path& path = paths_[ids[p.source]];
+        path.ticks.push_back(tick);
         path.positions.push_back(p.position);
         // Kept between capacity and twice it, so dropping the oldest is cheap.
         if (path.positions.size() >= 2 * capacity_)
         {
-            path.positions.erase(path.positions.begin(),
-                                 path.positions.begin() +
-                                     static_cast<std::ptrdiff_t>(path.positions.size() - capacity_));
+            const auto drop = static_cast<std::ptrdiff_t>(path.positions.size() - capacity_);
+            path.ticks.erase(path.ticks.begin(), path.ticks.begin() + drop);
+            path.positions.erase(path.positions.begin(), path.positions.begin() + drop);
         }
     }
+}
+
+void Trails::forget_after(std::uint64_t tick)
+{
+    for (auto& [id, path] : paths_)
+    {
+        const auto keep = std::upper_bound(path.ticks.begin(), path.ticks.end(), tick) -
+                          path.ticks.begin();
+        path.ticks.resize(static_cast<std::size_t>(keep));
+        path.positions.resize(static_cast<std::size_t>(keep));
+    }
+    std::erase_if(paths_, [](const auto& entry) { return entry.second.ticks.empty(); });
+}
+
+TrailList Trails::of(const std::vector<Id>& ids) const
+{
+    TrailList list;
+    list.reserve(ids.size());
+    for (const Id id : ids)
+    {
+        const auto found = paths_.find(id);
+        list.push_back(found == paths_.end() ? nullptr : &found->second);
+    }
+    return list;
 }
 
 const std::vector<view3d::Triangle>& Painter::unit_sphere(const view3d::SphereDetail& d)
@@ -163,7 +187,7 @@ const std::vector<view3d::Triangle>& Painter::unit_sphere(const view3d::SphereDe
     return unit;
 }
 
-void Painter::paint(const view3d::Frame& frame, const Look& look, const Trails* trails,
+void Painter::paint(const view3d::Frame& frame, const Look& look, const TrailList& trails,
                     bool subjects_only, DrawList& out)
 {
     out.clear();
@@ -279,17 +303,19 @@ void Painter::paint(const view3d::Frame& frame, const Look& look, const Trails* 
             sink.line(s.a, s.b, line_color(a.role));
         }
     }
-    if (trails != nullptr)
+    for (const view3d::Point& p : frame.points)
     {
-        for (const auto& [source, path] : trails->paths())
+        if (p.source >= trails.size() || trails[p.source] == nullptr)
         {
-            const Rgb base = path.role == Role::Charge ? kNeutral : kMass;
-            const Rgb color = scaled(base, 0.7);
-            for (std::size_t i = 1; i < path.positions.size(); ++i)
-            {
-                sink.line(path.positions[i - 1], path.positions[i], color);
-            }
+            continue;
         }
+        const std::vector<Vec3>& past = trails[p.source]->positions;
+        const Rgb color = scaled(p.role == Role::Charge ? kNeutral : kMass, 0.7);
+        for (std::size_t i = 1; i < past.size(); ++i)
+        {
+            sink.line(past[i - 1], past[i], color);
+        }
+        sink.line(past.back(), p.position, color);
     }
 }
 

@@ -145,7 +145,7 @@ Floor floor_of(const Scale& scale, const view3d::Patch& patch, const Vec3& targe
     return floor;
 }
 
-void add_trails(const view3d::Frame& frame, const Trails& trails,
+void add_trails(const view3d::Frame& frame, const TrailList& trails,
                 const std::vector<Surface>& surfaces, const Scale& scale, float pixels,
                 std::vector<Ribbon>& out)
 {
@@ -156,12 +156,11 @@ void add_trails(const view3d::Frame& frame, const Trails& trails,
                    0.06F, 1.0F);
     for (const view3d::Point& p : frame.points)
     {
-        const auto found = trails.paths().find(p.source);
-        if (found == trails.paths().end() || found->second.positions.size() < 2)
+        if (p.source >= trails.size() || trails[p.source] == nullptr)
         {
             continue;
         }
-        const std::vector<Vec3>& past = found->second.positions;
+        const std::vector<Vec3>& past = trails[p.source]->positions;
         Ribbon ribbon;
         ribbon.color = p.role == Role::Mass ? surface_color(surfaces[p.source])
                        : p.weight > 0       ? positive
@@ -402,10 +401,7 @@ WorldPicture world_picture(const view3d::Frame& frame, const Look& look,
             picture.ribbons.push_back(straight(scale, s, line_color(a.role), pixels(3.0)));
         }
     }
-    if (choices.trails != nullptr)
-    {
-        add_trails(frame, *choices.trails, surfaces, scale, pixels(2.4), picture.ribbons);
-    }
+    add_trails(frame, choices.trails, surfaces, scale, pixels(2.4), picture.ribbons);
     return picture;
 }
 

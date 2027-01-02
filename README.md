@@ -309,8 +309,8 @@ draws the same run in 3D.
 
 The presets also build the viewer. The configure step downloads raylib 6.0, Dear
 ImGui and rlImGui once per build directory and checks the SHA-256 of each. The
-viewer draws the five 3D types. Started without a file, it opens on a list of the
-templates, which the build copies beside it:
+viewer runs the five 3D types. Started without a file, it opens on a list of the
+template scenes, which the build copies beside it:
 
 ```powershell
 .\out\build\windows-msvc-release\Release\malloy_viewer.exe
@@ -318,40 +318,43 @@ templates, which the build copies beside it:
 ```
 
 A file given on the command line plays at once, unless `--paused` is given; one
-chosen in the window waits for Play. Around the 3D view are the run controls, the
-list of objects, an inspector for the selected one, the scenario's settings,
-and live readouts and plots, all with units.
+chosen in the window waits for Play. The world fills the window. Along the bottom is a
+timeline: press or drag on it to go back to any step, or ahead. Click a thing to see its
+numbers, and open the **Lab** tab for a graph and the readouts of the same run, all with
+units.
 
-The settings of the whole scenario, such as the timestep, the steps, gravity or
-restitution, can be changed in the **Scenario** tab. **Apply and restart** starts
-the same bodies again with them, and **Revert to file** brings the file's values
+The settings of the whole scene, such as the step size, the steps, gravity or
+restitution, can be changed in **Scene settings**, in the menu. **Start again with
+these** starts the same bodies again with them, and **Put back** brings the file's values
 back. The file itself is never changed; to change a body, edit it and choose
-**Reload file**. A screen for making and changing scenarios in the window is
-planned and not built yet (ADR 0018).
+**Open the file again**. Adding and changing things in the window while it runs is
+planned and not built yet (ADR 0020, ADR 0022).
 
-- **Run:** Space plays and pauses, N steps once, R resets to step 0 and stays
+- **Run:** Space plays and pauses, N takes one step, R goes back to step 0 and stays
   paused, `]` and `[` change the speed.
-- **Look:** left drag orbits, right drag (or Shift and left drag) pans, the wheel
-  zooms, a click selects an object. F shows everything, 1 to 4 look from the top,
-  the front, the side or at an angle, A toggles auto-fit and T toggles trails.
-  **View** has the full look, with a sky, light and shadows, and a simple one. On
+- **Look:** left drag turns the view, right drag (or Shift and left drag) moves it, the
+  wheel comes closer, a click selects a thing. F shows everything, 1 to 4 look from the
+  top, the front, the side or a corner. A turns Keep everything in view on or off, and T the trails.
+  **What is shown** has the full look, with a sky, light and shadows, and a simple one. On
   Automatic the viewer picks what the computer keeps up with.
-- **Window:** Ctrl+O opens a file, Ctrl+T the list of templates, F1 the help with
-  every key. Esc closes a dialog or clears the selection, and Ctrl+Q quits.
+- **Window:** Ctrl+O opens a file, Ctrl+T the list of scenes, F1 the help with
+  every key. Esc closes one thing at a time, then clears the selection, and Ctrl+Q quits.
 
-A run stops at the scenario's `steps` and holds its last frame. 2D scenarios are
+A run stops at the scenario's `steps`, and Play goes on from there. 2D scenarios are
 refused with a pointer to the terminal app. The GUI has been tried by hand on
 Linux only so far, with software OpenGL; display scaling and the open dialog have
 not been checked on Windows.
 
-The viewer contains code by others, fetched by the configure step and not kept
-in this repository. The notices are in the archives; ship them with any binary.
+The viewer contains work by others. The configure step fetches the code, and its notices
+are in the archives. The font is in `apps/viewer/fonts` with its license,
+`Inter-LICENSE.txt`. Ship all of them with any binary.
 
 | Software | Version | License |
 |---|---|---|
 | [raylib](https://github.com/raysan5/raylib), with GLFW inside it | 6.0 | zlib |
-| [Dear ImGui](https://github.com/ocornut/imgui), with its built-in font | 1.92.7 | MIT |
+| [Dear ImGui](https://github.com/ocornut/imgui) | 1.92.7 | MIT |
 | [rlImGui](https://github.com/raylib-extras/rlImGui) | commit `3bc5731c` | zlib |
+| [Inter](https://github.com/rsms/inter), three weights with fewer letters | 4.1 | SIL OFL 1.1 |
 
 ### Load a scenario from a file
 
@@ -506,11 +509,12 @@ Intended, not yet built, and never added speculatively
 (`docs/07_POST_M5_ROADMAP.md`):
 
 - **the rest of the GUI milestone**
-  ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)): its checks on a
-  Windows display.
+  ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)): changing and
+  adding things in the running scene, the start screen, and its checks on a Windows
+  display.
 - **one scene for every science** (ADR 0013, ADR 0022): objects of several sciences in
   one set of units, with one undo and one file. `malloy_scene` holds one science so
-  far, with its file. The screens are next.
+  far, with its file. The viewer runs on it and goes back with it.
 - **making scenarios in the app** (ADR 0018,
   `docs/research/scenario-making/SCOPE.md`): the draft screen, and then scripts
   that build a starting scenario. The library under both is in.

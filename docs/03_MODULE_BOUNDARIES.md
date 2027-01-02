@@ -120,14 +120,16 @@ The 3D render model (M41), the sibling of `malloy_ascii`. Responsible for turnin
 
 ## `malloy_viewer`
 
-The real-time 3D viewer (M41, ADR 0012), an executable and the only target that uses a graphics library (raylib, in `apps/viewer/window.cpp` and `world_look.cpp` alone). Draws the five 3D types, refuses 2D ones, stops at the scenario's `steps`, and resets by rebuilding the world from the parsed scenario. Not responsible for physics, geometry (that is `malloy_view3d`) or world building (the run layer).
+The real-time 3D viewer (M41, ADR 0012), an executable and the only target that uses a graphics library (raylib, in `apps/viewer/window.cpp` and `world_look.cpp` alone). Draws the five 3D types, refuses 2D ones, and runs a file as a scene (`malloy_scene`) that can go back to any step. `--headless` runs the scenario's own world instead, so that its lines stay the terminal app's. Not responsible for physics, geometry (that is `malloy_view3d`) or world building (the run layer).
 
 Since #81 it has a GUI, in parts that each know as little as they can:
 
-- **Run controls** (`run.hpp`). `viewer::Run<World>`, a template over the concrete world, owns the world, the tick, the pacer, the trails and the plot samples, and offers play, pause, step, reset and speed.
-- **Sessions** (`session.hpp`, `program.cpp`). `Session<World>` runs one scenario in the window or headless. One switch over the type starts the next one in the same window; nothing holds "one of five worlds" (ADR 0006).
-- **The interface** (`gui*.cpp`), with Dear ImGui. It is handed values to show and returns what the user asked for. It never sees a world, so it cannot change one.
-- **Without window or toolkit:** panel sizes (`layout`), choosing and loading a scenario (`picker`), plot arithmetic (`plot`), the camera (`stage`), when the values shown are read again (`shown.hpp`), and colors (`palette.hpp`). `malloy_viewer_tests` builds these and the run controls in every build.
+- **The run** (`playback.hpp`). `viewer::Playback` owns one `scene::Timeline`, the pacer, the trails and the plot samples, and offers play, pause, one step, going to a step, and speed. It reads the worlds and changes them only through the timeline.
+- **Sessions** (`session.hpp`, `program.cpp`). A `Session` runs one scene in the window. The interface keeps the selection, as an Id and never an index.
+- **Without a window** (`headless.hpp`). The scenario's own world, built by the switch over the type in `program.cpp`.
+- **The interface** (`gui*.cpp`), with Dear ImGui. It reads the run and returns what the user asked for. It is handed nothing that it could change.
+- **Icons and letters** (`icons`, `fonts`). Our own icons as lines, and the Inter font, which the build compiles in (ADR 0023).
+- **Without window or toolkit:** where things go (`layout`), choosing and loading a scenario (`picker`), plot arithmetic (`plot`), the camera (`stage`), and colors (`palette.hpp`). `malloy_viewer_tests` builds these and the run in every build.
 - **The looks** (`docs/12`, section 11). `world_picture` turns a frame into a sky, a light, floors, balls, blocks and lines as plain data, and `picture` into plain triangles. Neither sees a graphics type.
 - **The platform:** `window.cpp` (raylib, GLFW, rlImGui), `world_look.cpp` (raylib; draws a `WorldPicture` with the shaders of `world_shaders.hpp`, for `window.cpp` alone) and `file_dialog.cpp` (the Windows open dialog). Everything else reaches the window through `window.hpp`, which is plain data, so `malloy_viewer_gui_tests` runs the whole program over a window of its own.
 

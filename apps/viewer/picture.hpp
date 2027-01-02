@@ -1,10 +1,12 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <utility>
 #include <vector>
 
+#include <malloy/scene/scene.hpp>
 #include <malloy/view3d/mesh.hpp>
 #include <malloy/view3d/view3d.hpp>
 
@@ -32,25 +34,36 @@ double point_radius(const Look& look, const malloy::view3d::Point& point);
 
 // The past positions of the point masses and charges, so an orbit or a helix
 // shows its path. Sampled by the stepping loop at fixed step intervals, never
-// per drawn frame, so a trail does not depend on the frame rate.
+// per drawn frame, so a trail does not depend on the frame rate. A trail belongs to an
+// object and not to its place in a list.
 class Trails
 {
 public:
+    using Id = malloy::scene::Id;
+
     explicit Trails(std::size_t capacity = 2048) : capacity_{capacity} {}
     void clear() { paths_.clear(); }
-    void record(const malloy::view3d::Frame& frame);
-    // The kept positions of each traced point, oldest first, with its role.
+    // The points of the frame at a tick, which is after every one recorded before.
+    // `ids` are the objects of the frame's bodies.
+    void record(std::uint64_t tick, const malloy::view3d::Frame& frame,
+                const std::vector<Id>& ids);
+    void forget_after(std::uint64_t tick); // the run has been taken back there
+    // The kept positions of a traced point, oldest first.
     struct Path
     {
-        malloy::view3d::Role role{malloy::view3d::Role::Mass};
+        std::vector<std::uint64_t> ticks;
         std::vector<malloy::view3d::Vec3> positions;
     };
-    const std::map<std::size_t, Path>& paths() const { return paths_; }
+    const std::map<Id, Path>& paths() const { return paths_; }
+    // The path of each of these objects, or null where there is none.
+    std::vector<const Path*> of(const std::vector<Id>& ids) const;
 
 private:
     std::size_t capacity_;
-    std::map<std::size_t, Path> paths_;
+    std::map<Id, Path> paths_;
 };
+// By the places of the bodies in a frame.
+using TrailList = std::vector<const Trails::Path*>;
 
 class Painter
 {
@@ -58,7 +71,7 @@ public:
     // Fills `out` with `frame` as seen through `look`. With `subjects_only`,
     // only spheres, boxes and points are drawn, flat on the background, which
     // is what the pixel self-test reads.
-    void paint(const malloy::view3d::Frame& frame, const Look& look, const Trails* trails,
+    void paint(const malloy::view3d::Frame& frame, const Look& look, const TrailList& trails,
                bool subjects_only, DrawList& out);
 
 private:

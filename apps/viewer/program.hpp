@@ -18,7 +18,7 @@ namespace viewer
 {
 struct Options
 {
-    std::string path; // empty: start with the picker
+    std::string path; // empty: start with the list of scenes
     bool headless{false};
     bool self_test{false};
     bool paused{false};
@@ -27,7 +27,7 @@ struct Options
     std::optional<std::uint64_t> frames;
 };
 
-// The frame rate as the status bar shows it: twice a second.
+// The frame rate as What is shown gives it: twice a second.
 class FrameRate
 {
 public:
@@ -87,11 +87,11 @@ struct Ending
 
 Viewport to_viewport(const Rect& r);
 
-// The program in its window, from the first picker or the scenario on the
+// The program in its window, from the list of scenes or the scenario on the
 // command line until the person quits. Returns the exit code.
 int run_interactive(Program& program);
 
 // The two modes for which the scenario has to load (docs/11, section 4).
-int run_headless(const Options& options, malloy::scenario::Scenario scenario);
+int run_headless(const Options& options, const malloy::scenario::Scenario& scenario);
 int run_self_test(Program& program, malloy::scenario::Scenario scenario);
 } // namespace viewer

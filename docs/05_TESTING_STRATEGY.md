@@ -69,8 +69,8 @@ in their domain's library (ADR 0009), so their tests do too.
 
 Each test executable should return 0 on success, return nonzero on failure, print useful failure messages, and link only the module it tests.
 
-Two of them test part of an app. `malloy_viewer_tests` builds the viewer's run
-controls, layout, picker, camera and plot arithmetic without raylib and without
+Two of them test part of an app. `malloy_viewer_tests` builds the viewer's run,
+layout, list of scenes, camera and plot arithmetic without raylib and without
 the GUI's toolkit, so it runs in every build, with the viewer or without it.
 `malloy_viewer_gui_tests` builds the whole viewer but its window. It needs Dear
 ImGui, which is fetched only for the viewer, but no raylib, display or OpenGL.
@@ -116,10 +116,11 @@ The pixel self-test (`--self-test`) needs OpenGL, so it runs on the Linux CI job
 under Xvfb and Mesa. It checks that:
 
 - the picture is not blank, every subject is drawn where the render model
-  projects it, clear pixels are background, and the picture after a restart is
-  the first one again;
-- with the interface around the scene, every panel is drawn where the layout
-  puts it, and the scene shows where the 3D view is;
+  projects it, clear pixels are background, and the picture after going back
+  to step 0 is the first one again;
+- with the interface around the scene, the bar and the drawer at the right
+  are drawn where the layout puts them, and the world shows beside them;
+- the full look draws every subject where the render model has it;
 - the selected object has its outline, which is not there with nothing selected.
 
 The render model itself is unit tested in `malloy_view3d_tests` without any
@@ -167,11 +168,11 @@ Nothing here needs a window, and each expected answer comes from something
 other than the code under test:
 
 - **Run controls** (`malloy_viewer_tests`). One template of each 3D type is
-  stepped, played, paused, sped up, slowed down, reset and played to the end.
-  Each state compared is the one a plain loop with no viewer code reaches, bit
-  for bit, and the printed lines are the same. Separate tests cover the state
-  `bodies()` does not show (the thermal walls' generator and the rigid warm
-  start), a step that fails, `--stop-at`, a stall, and trails.
+  stepped, played, paused, sped up, slowed down, sent back and ahead, and played to the
+  end and past it. Each state compared is the one a plain loop with no viewer code
+  reaches, bit for bit, and so are the plot's samples after going back. Separate tests
+  cover the state `bodies()` does not show (the thermal walls' generator and the rigid
+  warm start), a step that fails, `--stop-at`, a stall, and trails.
 - **Picking and outlines** (`malloy_view3d_tests`). Picking casts a ray, so the
   tests never do: they use `project()` and triangles tested in screen space.
   Every 3D template is also picked from its default view.
@@ -186,31 +187,31 @@ other than the code under test:
   change that crosses a limit gets the parser's own message for such a file.
 - **The interface's own arithmetic** (`malloy_viewer_tests`,
   `interface_tests.cpp`).
-  - Layout: the sizes in `docs/11` worked out by hand, and then about 2,000
-    combinations of window size and scale, each with several panel sizes and
-    with panels hidden. Nothing may overlap, leave the window or be negative,
-    and the 3D view keeps its least size.
-  - Contrast: the ratios of `docs/11` by the WCAG formula, and text, boundaries
+  - Layout: the sizes in `docs/12` worked out by hand, and then many combinations of
+    window size, scale, tab and open drawers. Nothing may overlap that should not, leave
+    the window or be negative, and the world keeps its least size.
+  - Contrast: the ratios of `docs/12` by the WCAG formula, and text, boundaries
     and the focus mark on every background they are drawn on.
-  - Plots, the picker, the camera, and when the values shown are read again.
+  - Plots, choosing a scene, the camera, and when the values shown are read again.
 - **The interface as a whole** (`malloy_viewer_gui_tests`, `gui_tests.cpp`). The
   program runs over a window made by the test. A script presses keys and moves
   the mouse, one thing a frame, and reads the text that was drawn; Dear ImGui's
   test hooks tell it where each control is. It covers:
-  - the picker, the run bar, selection, both dialogs for a file, the help, the
-    question before a run is discarded, and a failed step;
+  - the scenes, the bar, the timeline with mouse and keys, selection, names over the
+    world, the lab, the dialog for a file, the help, the question before a run is left,
+    and a failed step;
   - files dropped while a dialog is open or the run plays, the camera with the
     mouse, and reading a plot;
-  - changing the settings: nothing happens before they are applied, a refused
-    edit leaves the run alone, reverting, and a gas changed by typing whose
-    report lines are those of a file with the same values;
-  - the keyboard alone: every control is reached with Tab, panels with F6, and
-    every row of numbers with the arrow keys; the focus stays useful when a run
-    ends under it or a panel folds;
+  - changing the settings: nothing happens before they are used, a refused
+    edit leaves the run alone, putting them back, and a gas changed by typing whose
+    numbers are those of a file with the same values;
+  - the keyboard alone: every control is reached with Tab, the parts of the window with
+    F6, and every row of numbers with the arrow keys; the focus stays useful when a
+    drawer closes under it;
   - following an object with the camera, and the standard views;
   - small windows, and scaling with the scale the display reports;
-  - a run during which 120 random things are pressed, whose report lines must be
-    those of an untouched run;
+  - a run during which 120 random things are pressed, whose numbers must be those of a
+    plain loop;
   - that the toolkit reports no misuse, such as a font that is not taken back,
     or two controls with one name under the pointer;
   - that no `imgui.ini` or `imgui_log.txt` is written.

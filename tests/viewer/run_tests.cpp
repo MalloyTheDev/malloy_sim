@@ -16,15 +16,17 @@
 #include <malloy/scenario/quantity.hpp>
 #include <malloy/scenario/run.hpp>
 
+#include "headless.hpp"
 #include "picture.hpp"
-#include "run.hpp"
+#include "playback.hpp"
 
-// The viewer's run controls (issue #81), driven without a window: whatever is
-// pressed, the state at a tick is the state a plain loop reaches.
+// The run as the window has it (issue #81), driven without one: whatever is pressed,
+// and however far it is taken back, the state at a step is the state a plain loop of
+// the scenario reaches.
 namespace
 {
 namespace run = malloy::scenario;
-using viewer::Run;
+using viewer::Playback;
 using viewer::RunState;
 
 const std::string scenario_dir = MALLOY_SCENARIO_DIR;
@@ -83,9 +85,25 @@ std::string state_of(const World& world)
     return bodies + run::copy_text(run::quantities(run::readout(world)));
 }
 
+// The same of the run, whichever world it has.
+std::string state_of(const Playback& r)
+{
+    return viewer::with_world(r.worlds(), [](const auto& world) { return state_of(world); });
+}
+
+Playback begun(const run::Scenario& scenario, std::optional<std::uint64_t> stop_at = std::nullopt,
+               double now = 0.0)
+{
+    Playback::Begun b = Playback::begin(scenario, stop_at, now);
+    if (!b.run)
+    {
+        std::cerr << "a test scenario did not begin: " << b.problem << '\n';
+    }
+    return std::move(b.run).value();
+}
+
 // Advances one synthetic frame at a time until `done`.
-template <typename World>
-void play_until(Run<World>& r, double& now, const std::function<bool()>& done)
+void play_until(Playback& r, double& now, const std::function<bool()>& done)
 {
     for (int frame = 0; frame < 100000 && !done(); ++frame)
     {
@@ -94,8 +112,8 @@ void play_until(Run<World>& r, double& now, const std::function<bool()>& done)
     }
 }
 
-// A run that is paused, stepped, sped up, slowed down, reset and played again
-// passes through the states of an uninterrupted loop, and prints its lines.
+// A run that is stepped, played, paused, sped up, slowed down, taken back and ahead
+// passes through the states of an uninterrupted loop.
 template <typename World>
 int check_same_states(const std::string& file, World (*make)(const run::Scenario&))
 {
@@ -103,10 +121,9 @@ int check_same_states(const std::string& file, World (*make)(const run::Scenario
     const std::uint64_t end = static_cast<std::uint64_t>(scenario.steps);
     MALLOY_CHECK_TRUE(end > 600);
 
-    // The reference: no viewer code at all.
+    // The reference: no viewer code, and no scene either.
     World plain = make(scenario);
     std::vector<std::string> states{state_of(plain)};
-    std::string lines = run::report_line(0, run::readout(plain)) + '\n';
     for (std::uint64_t tick = 1; tick <= end; ++tick)
     {
         MALLOY_CHECK_TRUE(plain.step().ok());
@@ -116,74 +133,64 @@ int check_same_states(const std::string& file, World (*make)(const run::Scenario
         {
             states.push_back(state_of(plain));
         }
-        if (tick % static_cast<std::uint64_t>(scenario.output_every) == 0)
-        {
-            lines += run::report_line(static_cast<std::int64_t>(tick), run::readout(plain)) + '\n';
-        }
     }
 
-    std::ostringstream reports;
     double now = 3.5;
-    Run<World> r{scenario, make, {std::nullopt, &reports, true}, now};
+    Playback r = begun(scenario, std::nullopt, now);
     MALLOY_CHECK_EQ(r.state(), RunState::Ready);
-    MALLOY_CHECK_TRUE(reports.str().empty());
+    MALLOY_CHECK_TRUE(state_of(r) == states[0]);
 
-    // Three single steps, play at 2x, pause, a long wait, slower, a reset.
+    // Three single steps, play at 2x, pause, a long wait, slower.
     for (std::uint64_t tick = 1; tick <= 3; ++tick)
     {
-        MALLOY_CHECK_TRUE(r.step());
+        MALLOY_CHECK_TRUE(r.step(now));
         MALLOY_CHECK_EQ(r.tick(), tick);
-        MALLOY_CHECK_TRUE(state_of(r.world()) == states[tick]);
+        MALLOY_CHECK_TRUE(state_of(r) == states[tick]);
     }
     MALLOY_CHECK_EQ(r.state(), RunState::Paused);
     r.set_speed_exponent(1, now);
     r.play(now);
     MALLOY_CHECK_EQ(r.state(), RunState::Running);
-    MALLOY_CHECK_FALSE(r.step()); // refused while it plays
+    MALLOY_CHECK_FALSE(r.step(now)); // refused while it plays
     play_until(r, now, [&] { return r.tick() >= 150; });
     r.pause(now);
     const std::uint64_t held = r.tick();
-    MALLOY_CHECK_TRUE(held >= 150 && held < 600);
+    MALLOY_CHECK_TRUE(held >= 150 && held < 560);
     now += 1000.0;
     r.advance(now, std::nullopt);
     MALLOY_CHECK_EQ(r.tick(), held); // paused time is not made up
-    MALLOY_CHECK_TRUE(state_of(r.world()) == states[held]);
+    MALLOY_CHECK_TRUE(state_of(r) == states[held]);
     r.play(now);
     r.advance(now, std::nullopt);
     MALLOY_CHECK_EQ(r.tick(), held); // nor repaid on play
     r.set_speed_exponent(-2, now);
     play_until(r, now, [&] { return r.tick() >= held + 20; });
+    r.pause(now);
     MALLOY_CHECK_TRUE(r.tick() < 600);
-    MALLOY_CHECK_TRUE(state_of(r.world()) == states[r.tick()]);
+    MALLOY_CHECK_TRUE(state_of(r) == states[r.tick()]);
 
-    reports.str("");
-    r.reset(now);
-    MALLOY_CHECK_EQ(r.state(), RunState::Ready);
-    MALLOY_CHECK_EQ(r.tick(), std::uint64_t{0});
-    MALLOY_CHECK_EQ(r.speed_exponent(), -2);
-    MALLOY_CHECK_TRUE(state_of(r.world()) == states[0]);
-    MALLOY_CHECK_EQ(r.history().size(), std::size_t{1});
-    MALLOY_CHECK_TRUE(r.trails().paths().empty() ||
-                      r.trails().paths().begin()->second.positions.size() == 1);
+    // Back to a moment between two kept ones, ahead past what was reached, and to the
+    // start: each is the same state as when it was first come to.
+    for (const std::uint64_t tick : {std::uint64_t{97}, std::uint64_t{580}, std::uint64_t{1},
+                                     std::uint64_t{333}, std::uint64_t{0}, std::uint64_t{0}})
+    {
+        r.go_to(tick, now);
+        play_until(r, now, [&] { return r.state() != RunState::Going; });
+        MALLOY_CHECK_EQ(r.tick(), tick);
+        MALLOY_CHECK_TRUE(state_of(r) == states[tick]);
+        MALLOY_CHECK_EQ(r.state(), tick == 0 ? RunState::Ready : RunState::Paused);
+        MALLOY_CHECK_EQ(r.speed_exponent(), -2);
+    }
 
     // To the end, by way of every kind of control again.
-    r.step();
+    r.step(now);
     r.set_speed_exponent(6, now);
     r.play(now);
     play_until(r, now, [&] { return r.state() != RunState::Running; });
     MALLOY_CHECK_EQ(r.state(), RunState::Finished);
     MALLOY_CHECK_EQ(r.tick(), end);
-    MALLOY_CHECK_TRUE(state_of(r.world()) == states.back());
-    MALLOY_CHECK_EQ(reports.str(), lines);
-
-    // Finished holds: nothing moves it but a reset.
-    r.play(now);
-    now += 1.0;
-    r.advance(now, std::nullopt);
-    MALLOY_CHECK_FALSE(r.step());
-    r.pause(now);
-    MALLOY_CHECK_EQ(r.state(), RunState::Finished);
-    MALLOY_CHECK_EQ(r.tick(), end);
+    MALLOY_CHECK_EQ(r.end(), end);
+    MALLOY_CHECK_TRUE(state_of(r) == states.back());
 
     // The plots end at the last tick, and hold its readout.
     const run::History& h = r.history();
@@ -191,6 +198,14 @@ int check_same_states(const std::string& file, World (*make)(const run::Scenario
     MALLOY_CHECK_EQ(h.ticks().back(), end);
     MALLOY_CHECK_EQ(h.channels().front().label, std::string{"Total energy"});
     MALLOY_CHECK_TRUE(h.channels().front().values.back() == run::readout(plain).energy);
+
+    // The end of the file is not the end of the world: playing goes on past it.
+    MALLOY_CHECK_TRUE(plain.step().ok());
+    r.set_speed_exponent(0, now);
+    MALLOY_CHECK_TRUE(r.step(now));
+    MALLOY_CHECK_EQ(r.state(), RunState::Paused);
+    MALLOY_CHECK_TRUE(state_of(r) == state_of(plain));
+    MALLOY_CHECK_TRUE(r.end() > end + 1);
     return 0;
 }
 
@@ -207,49 +222,108 @@ int test_same_states()
     return 0;
 }
 
-// Two things bodies() does not hold, and a reset must still restore: the
-// thermal walls' generator and the rigid solver's warm start.
-int test_reset_restores_hidden_state()
+// Two things bodies() does not hold, and going back must still restore: the thermal
+// walls' generator and the rigid solver's warm start.
+int test_going_back_restores_hidden_state()
 {
     const run::Scenario gas = parsed("type particles3d\ndt 0.01\nsteps 900\noutput_every 0\n"
                                      "bounds3 -1 -1 -1 1 1.5 1\nwall_temperature min_x 2.0\n"
                                      "wall_temperature max_y 0.5\nseed 18446744073709551615\n"
                                      "lattice3 2 3 2 1.0 0.05 1.0\n");
-    Run<malloy::particles::ParticleWorld3D> g{gas, run::make_particle3d_world, {}, 0.0};
-    const std::uint64_t seeded = g.world().random_state();
-    const auto run_to_end = [](auto& r) {
-        while (r.step())
+    const auto run_to = [](Playback& r, std::uint64_t tick) {
+        while (r.tick() < tick && r.step(0.0))
         {
         }
-        return state_of(r.world());
+        return state_of(r);
     };
-    const std::string first = run_to_end(g);
-    MALLOY_CHECK_TRUE(g.world().random_state() != seeded); // it did draw
-    g.reset(0.0);
-    MALLOY_CHECK_EQ(g.world().random_state(), seeded);
-    MALLOY_CHECK_TRUE(run_to_end(g) == first);
+    Playback g = begun(gas);
+    const std::uint64_t seeded = g.worlds().particles()->random_state();
+    run_to(g, 411);
+    const std::uint64_t drawn = g.worlds().particles()->random_state();
+    const std::string first = run_to(g, 900);
+    MALLOY_CHECK_TRUE(drawn != seeded); // it did draw
+    g.go_to(411, 0.0);
+    double now = 0.0;
+    play_until(g, now, [&] { return g.state() != RunState::Going; });
+    MALLOY_CHECK_EQ(g.worlds().particles()->random_state(), drawn);
+    MALLOY_CHECK_TRUE(run_to(g, 900) == first);
+    g.go_to(0, 0.0);
+    MALLOY_CHECK_EQ(g.worlds().particles()->random_state(), seeded);
+    MALLOY_CHECK_TRUE(run_to(g, 900) == first);
 
-    run::Scenario stack = load("box_stack.scn");
-    stack.steps = 800;
-    Run<malloy::rigid::Rigid3DWorld> b{stack, run::make_rigid3d_world, {}, 0.0};
-    const std::string settled = run_to_end(b);
-    MALLOY_CHECK_FALSE(b.world().warm_contacts().empty());
-    b.reset(0.0);
-    MALLOY_CHECK_TRUE(b.world().warm_contacts().empty());
-    MALLOY_CHECK_TRUE(run_to_end(b) == settled);
+    Playback b = begun(load("box_stack.scn"));
+    const std::string settled = run_to(b, 800);
+    MALLOY_CHECK_FALSE(b.worlds().rigid()->warm_contacts().empty());
+    b.go_to(0, 0.0);
+    MALLOY_CHECK_TRUE(b.worlds().rigid()->warm_contacts().empty());
+    MALLOY_CHECK_TRUE(run_to(b, 800) == settled);
     return 0;
 }
 
-// A body flies out of the range whose square is finite, so a step fails. The
-// run keeps the last good state, says which step failed, and resets.
+// Going somewhere takes as many frames as it takes. It can be called off on the way or
+// sent elsewhere, and a run that was playing plays on from there.
+int test_going()
+{
+    double now = 0.0;
+    Playback r = begun(load("inclined_orbits.scn"));
+    r.play(now);
+    r.advance(0.1, std::nullopt);
+    MALLOY_CHECK_EQ(r.tick(), std::uint64_t{100});
+    r.go_to(9000, 0.1);
+    MALLOY_CHECK_EQ(r.state(), RunState::Going);
+    MALLOY_CHECK_TRUE(r.going_to() == std::optional<std::uint64_t>{9000});
+    MALLOY_CHECK_FALSE(r.can_step());
+    MALLOY_CHECK_FALSE(r.step(0.1));
+    r.advance(0.2, 0.0); // no time at all: one step, so that it always gets there
+    MALLOY_CHECK_EQ(r.tick(), std::uint64_t{101});
+    r.go_to(50, 0.2); // somebody is still dragging
+    now = 0.2;
+    play_until(r, now, [&] { return r.state() != RunState::Going; });
+    MALLOY_CHECK_EQ(r.tick(), std::uint64_t{50});
+    MALLOY_CHECK_EQ(r.state(), RunState::Running);
+    r.advance(now + 0.0105, std::nullopt);
+    MALLOY_CHECK_EQ(r.tick(), std::uint64_t{60}); // and no step for the time on the way
+
+    r.go_to(9000, now);
+    r.advance(now, 0.0);
+    r.pause(now);
+    MALLOY_CHECK_EQ(r.state(), RunState::Paused);
+    MALLOY_CHECK_FALSE(r.going_to().has_value());
+    const std::uint64_t stopped = r.tick();
+    r.advance(now + 5.0, std::nullopt);
+    MALLOY_CHECK_EQ(r.tick(), stopped);
+
+    // To where it is: there at once, and it stays as it was.
+    r.go_to(stopped, now);
+    MALLOY_CHECK_EQ(r.state(), RunState::Paused);
+    // To the end of the scene, which is where a playing run stops too.
+    r.play(now);
+    r.go_to(12000, now);
+    play_until(r, now, [&] { return r.state() != RunState::Going; });
+    MALLOY_CHECK_EQ(r.state(), RunState::Finished);
+    // From the end, play goes on.
+    r.play(now);
+    r.advance(now + 0.0105, std::nullopt);
+    MALLOY_CHECK_EQ(r.tick(), std::uint64_t{12010});
+    MALLOY_CHECK_FALSE(r.stop().has_value());
+
+    // The time line always has a place for now, for what was reached and for a target.
+    MALLOY_CHECK_TRUE(r.end() > r.tick());
+    r.pause(now);
+    r.go_to(3, now);
+    MALLOY_CHECK_TRUE(r.end() > r.scene().reached() && r.scene().reached() == 12010);
+    return 0;
+}
+
+// A body flies out of the range whose square is finite, so a step fails. The run keeps
+// the last good state, says why, and goes back from there.
 int test_failed_step()
 {
     const run::Scenario s = parsed("type nbody3d\ndt 1.0\nsteps 50\noutput_every 1\ng 0\n"
                                    "body3 2.0 1.0 2.0 3.0 0.5 0.0 0.0\n"
                                    "body3 1.0 1.0e154 0.0 0.0 1.0e153 0.0 0.0\n");
     MALLOY_CHECK_TRUE(run::validate(s) == malloy::sim_core::StepStatus::Ok);
-    std::ostringstream reports;
-    Run<malloy::nbody::NBody3DWorld> r{s, run::make_nbody3d_world, {{}, &reports, true}, 0.0};
+    Playback r = begun(s);
     r.play(0.0);
     r.advance(1.5, std::nullopt);
     r.advance(2.5, std::nullopt);
@@ -261,23 +335,30 @@ int test_failed_step()
     MALLOY_CHECK_TRUE(r.failure() == malloy::sim_core::StepStatus::InvalidState);
     MALLOY_CHECK_EQ(r.tick(), std::uint64_t{3}); // 1.3e154 squares, 1.4e154 does not
     MALLOY_CHECK_TRUE(before < 3);
-    MALLOY_CHECK_EQ(r.world().tick_count(), std::uint64_t{3});
 
-    // A selection is an index, so it still reads the right body after the
-    // failed step swapped the world's buffers.
-    const std::vector<run::Quantity> rows =
-        run::inspect(r.world(), run::Entity{run::EntityKind::Body, 0});
-    MALLOY_CHECK_NEAR(rows.at(0).components.at(0).value, 2.5, 0.0);
+    // The selected body is still the same one in the last good state.
+    const malloy::scene::Id first = r.worlds().at({run::EntityKind::Body, 0});
+    MALLOY_CHECK_NEAR(r.scene().inspect(first).at(0).components.at(0).value, 2.5, 0.0);
 
-    // Failed holds, and only a reset leaves it.
-    MALLOY_CHECK_FALSE(r.step());
+    // Failed holds: nothing goes on from it, and going ahead does not either.
+    MALLOY_CHECK_FALSE(r.step(now));
     r.play(now);
     r.advance(now + 5.0, std::nullopt);
+    r.go_to(7, now);
+    r.advance(now + 6.0, std::nullopt);
+    MALLOY_CHECK_EQ(r.state(), RunState::Failed);
     MALLOY_CHECK_EQ(r.tick(), std::uint64_t{3});
-    r.reset(now);
-    MALLOY_CHECK_EQ(r.state(), RunState::Ready);
+    // Going back leaves it, and the way ahead ends at the same step.
+    r.go_to(1, now);
     MALLOY_CHECK_TRUE(r.failure() == malloy::sim_core::StepStatus::Ok);
-    MALLOY_CHECK_TRUE(r.step());
+    play_until(r, now, [&] { return r.state() != RunState::Going; });
+    MALLOY_CHECK_EQ(r.tick(), std::uint64_t{1});
+    r.go_to(7, now);
+    r.advance(now, std::nullopt);
+    MALLOY_CHECK_EQ(r.state(), RunState::Failed);
+    MALLOY_CHECK_EQ(r.tick(), std::uint64_t{3});
+    r.go_to(0, now);
+    MALLOY_CHECK_EQ(r.state(), RunState::Ready);
     return 0;
 }
 
@@ -285,11 +366,10 @@ int test_failed_step()
 int test_playback_details()
 {
     const run::Scenario s = load("inclined_orbits.scn"); // dt 0.001, a sample every 6
-    using Orbits = Run<malloy::nbody::NBody3DWorld>;
 
-    // Play while playing is not a fresh start: the part of a step already
-    // waited for is kept.
-    Orbits twice{s, run::make_nbody3d_world, {}, 0.0};
+    // Play while playing is not a fresh start: the part of a step already waited for
+    // is kept.
+    Playback twice = begun(s);
     twice.play(0.0);
     twice.advance(0.0008, std::nullopt);
     MALLOY_CHECK_EQ(twice.tick(), std::uint64_t{0});
@@ -297,13 +377,26 @@ int test_playback_details()
     twice.advance(0.0012, std::nullopt);
     MALLOY_CHECK_EQ(twice.tick(), std::uint64_t{1});
 
-    // A single step is sampled although no sample is due at tick 1.
-    Orbits stepped{s, run::make_nbody3d_world, {{}, nullptr, true}, 0.0};
-    stepped.step();
+    // A single step is sampled although no sample is due at step 1, and is not sampled
+    // again when it is come to once more.
+    Playback stepped = begun(s);
+    stepped.step(0.0);
     MALLOY_CHECK_EQ(stepped.history().ticks().back(), std::uint64_t{1});
+    for (int i = 0; i < 20; ++i)
+    {
+        stepped.step(0.0);
+    }
+    const std::vector<std::uint64_t> known = stepped.history().ticks();
+    stepped.go_to(0, 0.0);
+    MALLOY_CHECK_TRUE(stepped.history().ticks() == known); // what is ahead stays drawn
+    for (int i = 0; i < 20; ++i)
+    {
+        stepped.step(0.0);
+    }
+    MALLOY_CHECK_TRUE(stepped.history().ticks() == known);
 
     // At 64x the pacer's own cap is the one reached, and it too means behind.
-    Orbits fastest{s, run::make_nbody3d_world, {}, 0.0};
+    Playback fastest = begun(s);
     fastest.set_speed_exponent(6, 0.0);
     fastest.play(0.0);
     MALLOY_CHECK_EQ(s.steps, 12000);
@@ -311,59 +404,50 @@ int test_playback_details()
     MALLOY_CHECK_FALSE(fastest.behind(0.2));
     run::Scenario longer = s;
     longer.steps = 40000;
-    Orbits far{longer, run::make_nbody3d_world, {}, 0.0};
+    Playback far = begun(longer);
     far.set_speed_exponent(6, 0.0);
     far.play(0.0);
     far.advance(0.3, std::nullopt); // owes 19200
     MALLOY_CHECK_EQ(far.tick(), std::uint64_t{16000});
     MALLOY_CHECK_TRUE(far.behind(0.4));
 
-    // A run that played to its end, or to a failure, still counts as playing,
-    // so the viewer's restart key replays it; one that was paused does not.
-    Orbits ended{s, run::make_nbody3d_world, {std::uint64_t{3}, nullptr, false}, 0.0};
-    MALLOY_CHECK_TRUE(ended.paused());
-    ended.play(0.0);
-    ended.advance(1.0, std::nullopt);
-    MALLOY_CHECK_EQ(ended.state(), RunState::Finished);
-    MALLOY_CHECK_FALSE(ended.paused());
-    ended.reset(1.0);
-    MALLOY_CHECK_TRUE(ended.paused());
-
-    // The readout is the current tick's, before and after a step and a reset.
-    const double start = stepped.readout().momentum.x;
-    MALLOY_CHECK_TRUE(start == run::readout(stepped.world()).momentum.x);
-    stepped.step();
-    MALLOY_CHECK_TRUE(stepped.readout().energy == run::readout(stepped.world()).energy);
-    stepped.reset(0.0);
-    MALLOY_CHECK_TRUE(stepped.readout().energy == run::readout(stepped.world()).energy);
+    // The readouts are the current step's, before and after a step and a way back.
+    const auto same = [](const Playback& r) {
+        const std::vector<run::Quantity> fresh = run::quantities(run::readout(*r.worlds().nbody()));
+        return run::copy_text(r.readouts()) == run::copy_text(fresh);
+    };
+    MALLOY_CHECK_TRUE(same(stepped));
+    stepped.step(0.0);
+    MALLOY_CHECK_TRUE(same(stepped));
+    stepped.go_to(0, 0.0);
+    MALLOY_CHECK_TRUE(same(stepped));
     return 0;
 }
 
 int test_limits()
 {
     const run::Scenario s = load("inclined_orbits.scn");
-    using Orbits = Run<malloy::nbody::NBody3DWorld>;
 
     // --stop-at ends the run early, and never late.
-    Orbits early{s, run::make_nbody3d_world, {std::uint64_t{7}, nullptr, true}, 0.0};
+    Playback early = begun(s, 7);
     early.play(0.0);
     early.advance(10.0, std::nullopt);
     MALLOY_CHECK_EQ(early.tick(), std::uint64_t{7});
     MALLOY_CHECK_EQ(early.state(), RunState::Finished);
     MALLOY_CHECK_EQ(early.history().ticks().back(), std::uint64_t{7}); // not a due tick
-    Orbits late{s, run::make_nbody3d_world, {std::uint64_t{1000000}, nullptr, false}, 0.0};
-    MALLOY_CHECK_EQ(late.end_tick(), static_cast<std::uint64_t>(s.steps));
-    MALLOY_CHECK_EQ(late.history().size(), std::size_t{0}); // not asked for
+    const Playback late = begun(s, 1000000);
+    MALLOY_CHECK_EQ(late.end(), static_cast<std::uint64_t>(s.steps));
 
-    // No steps at all: finished from the start.
+    // No steps at all: at the end from the start, and still a world that can be played.
     run::Scenario still = s;
     still.steps = 0;
-    const Orbits none{still, run::make_nbody3d_world, {}, 0.0};
+    Playback none = begun(still);
     MALLOY_CHECK_EQ(none.state(), RunState::Finished);
+    MALLOY_CHECK_TRUE(none.step(0.0));
 
-    // A stall is not repaid: at most a quarter of a second's steps run, and the
-    // run says it is behind for half a second.
-    Orbits stalled{s, run::make_nbody3d_world, {}, 0.0};
+    // A stall is not repaid: at most a quarter of a second's steps run, and the run
+    // says it is behind for half a second.
+    Playback stalled = begun(s);
     stalled.play(0.0);
     MALLOY_CHECK_FALSE(stalled.behind(0.0));
     stalled.advance(4.0, std::nullopt);
@@ -372,25 +456,23 @@ int test_limits()
     MALLOY_CHECK_FALSE(stalled.behind(4.6));
     stalled.advance(4.0 + 10.4 * 0.001, std::nullopt);
     MALLOY_CHECK_EQ(stalled.tick(), std::uint64_t{260});
-    stalled.reset(4.2);
-    MALLOY_CHECK_FALSE(stalled.behind(4.3));
 
     // A frame out of real time stops after the step it is in, and is behind.
-    Orbits slow{s, run::make_nbody3d_world, {}, 0.0};
+    Playback slow = begun(s);
     slow.play(0.0);
     slow.advance(0.2, 0.0);
     MALLOY_CHECK_TRUE(slow.tick() >= 1 && slow.tick() < 200);
     MALLOY_CHECK_TRUE(slow.behind(0.3));
 
-    // Speed is clamped, labelled, and scales the steps due.
+    // Speed is clamped, in words, and scales the steps due.
     slow.set_speed_exponent(99, 0.2);
     MALLOY_CHECK_EQ(slow.speed_exponent(), 6);
     slow.set_speed_exponent(-99, 0.2);
     MALLOY_CHECK_EQ(slow.speed_exponent(), -6);
-    MALLOY_CHECK_EQ(viewer::speed_text(0), std::string{"1x"});
-    MALLOY_CHECK_EQ(viewer::speed_text(6), std::string{"64x"});
-    MALLOY_CHECK_EQ(viewer::speed_text(-2), std::string{"1/4x"});
-    Orbits fast{s, run::make_nbody3d_world, {}, 0.0};
+    MALLOY_CHECK_EQ(viewer::speed_text(0), std::string{"1"});
+    MALLOY_CHECK_EQ(viewer::speed_text(6), std::string{"64"});
+    MALLOY_CHECK_EQ(viewer::speed_text(-2), std::string{"1/4"});
+    Playback fast = begun(s);
     fast.set_speed_exponent(3, 0.0);
     fast.play(0.0);
     fast.advance(0.0502, std::nullopt);
@@ -398,24 +480,78 @@ int test_limits()
     return 0;
 }
 
-// Trails belong to the two types whose bodies are points, sampled on the plot
-// interval, never per frame.
+// Trails belong to the two sciences whose bodies are points, sampled on the plot
+// interval, never per frame, and end where the run is.
 int test_trails()
 {
-    const run::Scenario s = load("inclined_orbits.scn"); // 12000 steps: every 6 ticks
-    Run<malloy::nbody::NBody3DWorld> r{s, run::make_nbody3d_world, {{}, nullptr, true}, 0.0};
+    Playback r = begun(load("inclined_orbits.scn")); // 12000 steps: every 6 ticks
     r.play(0.0);
     r.advance(0.0205, std::nullopt);
     MALLOY_CHECK_EQ(r.tick(), std::uint64_t{20});
     MALLOY_CHECK_EQ(r.history().interval(), std::uint64_t{6});
-    MALLOY_CHECK_EQ(r.trails().paths().size(), s.bodies3d.size());
-    MALLOY_CHECK_EQ(r.trails().paths().begin()->second.positions.size(), std::size_t{4});
-    MALLOY_CHECK_EQ(r.history().size(), std::size_t{4});
+    MALLOY_CHECK_TRUE(r.leaves_trails());
+    const std::vector<malloy::scene::Id>& bodies = r.worlds().ids(run::EntityKind::Body);
+    MALLOY_CHECK_EQ(r.trails().paths().size(), std::size_t{3});
+    using Ticks = std::vector<std::uint64_t>;
+    MALLOY_CHECK_TRUE(r.trails().paths().at(bodies[1]).ticks == (Ticks{0, 6, 12, 18}));
+    const malloy::math::Vec3 at_12 = r.trails().paths().at(bodies[1]).positions[2];
+    r.pause(0.1);
+    r.go_to(13, 0.1);
+    r.advance(0.1, std::nullopt);
+    MALLOY_CHECK_EQ(r.tick(), std::uint64_t{13});
+    MALLOY_CHECK_TRUE(r.trails().paths().at(bodies[1]).ticks == (Ticks{0, 6, 12}));
+    while (r.tick() < 20)
+    {
+        r.step(0.1);
+    }
+    MALLOY_CHECK_TRUE(r.trails().paths().at(bodies[1]).ticks == (Ticks{0, 6, 12, 18}));
+    MALLOY_CHECK_TRUE(r.trails().paths().at(bodies[1]).positions[2].x == at_12.x);
+    // By the bodies' places in a frame, which is how they are drawn.
+    const viewer::TrailList list = r.trails().of({bodies[2], malloy::scene::no_id, bodies[0]});
+    MALLOY_CHECK_TRUE(list.size() == 3 && list[1] == nullptr);
+    MALLOY_CHECK_TRUE(list[0] == &r.trails().paths().at(bodies[2]));
 
-    const Run<malloy::springs::SpringWorld3D> springs{load("spring_tetrahedron.scn"),
-                                                      run::make_spring3d_world, {}, 0.0};
-    static_assert(!decltype(springs)::leaves_trails);
+    const Playback springs = begun(load("spring_tetrahedron.scn"));
+    MALLOY_CHECK_FALSE(springs.leaves_trails());
     MALLOY_CHECK_TRUE(springs.trails().paths().empty());
+    return 0;
+}
+
+// The viewer without a window prints the lines of a plain loop, stops where it is told
+// to, and says which step failed.
+int test_headless()
+{
+    const run::Scenario s = load("spring_tetrahedron.scn");
+    auto plain = run::make_spring3d_world(s);
+    std::string lines = run::report_line(0, run::readout(plain)) + '\n';
+    std::string short_lines = lines;
+    for (int tick = 1; tick <= s.steps; ++tick)
+    {
+        MALLOY_CHECK_TRUE(plain.step().ok());
+        if (tick % s.output_every == 0)
+        {
+            lines += run::report_line(tick, run::readout(plain)) + '\n';
+            short_lines = tick <= 2 * s.output_every ? lines : short_lines;
+        }
+    }
+    viewer::Options options;
+    options.path = "net.scn";
+    std::ostringstream out;
+    std::ostringstream errors;
+    MALLOY_CHECK_EQ(viewer::run_headless(options, s, run::make_spring3d_world, out, errors), 0);
+    MALLOY_CHECK_EQ(out.str(), lines);
+    options.stop_at = static_cast<std::uint64_t>(2 * s.output_every + 1);
+    out.str("");
+    MALLOY_CHECK_EQ(viewer::run_headless(options, s, run::make_spring3d_world, out, errors), 0);
+    MALLOY_CHECK_EQ(out.str(), short_lines);
+    MALLOY_CHECK_TRUE(errors.str().empty());
+
+    const run::Scenario gone = parsed("type nbody3d\ndt 1.0\nsteps 50\noutput_every 1\ng 0\n"
+                                      "body3 1.0 1.0e154 0.0 0.0 1.0e153 0.0 0.0\n");
+    options = viewer::Options{};
+    options.path = "gone.scn";
+    MALLOY_CHECK_EQ(viewer::run_headless(options, gone, run::make_nbody3d_world, out, errors), 1);
+    MALLOY_CHECK_EQ(errors.str(), std::string{"gone.scn: step 4 failed\n"});
     return 0;
 }
 } // namespace
@@ -425,9 +561,9 @@ int run_interface_tests();
 
 int main()
 {
-    if (test_same_states() != 0 || test_reset_restores_hidden_state() != 0 ||
-        test_failed_step() != 0 || test_playback_details() != 0 || test_limits() != 0 ||
-        test_trails() != 0 || run_interface_tests() != 0)
+    if (test_same_states() != 0 || test_going_back_restores_hidden_state() != 0 ||
+        test_going() != 0 || test_failed_step() != 0 || test_playback_details() != 0 || test_limits() != 0 ||
+        test_trails() != 0 || test_headless() != 0 || run_interface_tests() != 0)
     {
         return 1;
     }

@@ -15,7 +15,6 @@ namespace viewer::widgets
 {
 namespace
 {
-constexpr float row_height = 26.0F;
 constexpr float column_gap = 8.0F; // between the parts of a vector
 constexpr float after_letter = 5.0F;
 constexpr const char* note_mark = " (?)";
@@ -48,40 +47,18 @@ const char* end_of(std::string_view s)
     return s.data() + s.size();
 }
 
+// A label without the part that only tells it from another.
+std::string_view words_of(std::string_view label)
+{
+    return label.substr(0, label.find("##"));
+}
+
 float width_of(std::string_view s)
 {
     return ImGui::CalcTextSize(begin_of(s), end_of(s)).x;
 }
 
-// The icons, which the font has none of: 12 logical pixels high, in a square of
-// 14, with its corner at `at`.
-void draw_icon(ImDrawList& list, Icon icon, const ImVec2& at, ImU32 ink)
-{
-    const auto p = [&at](float x, float y) { return ImVec2(at.x + px(x), at.y + px(y)); };
-    switch (icon)
-    {
-    case Icon::Play:
-        list.AddTriangleFilled(p(1, 1), p(1, 13), p(12, 7), ink);
-        return;
-    case Icon::Pause:
-        list.AddRectFilled(p(1, 1), p(5, 13), ink);
-        list.AddRectFilled(p(8, 1), p(12, 13), ink);
-        return;
-    case Icon::Step:
-        list.AddTriangleFilled(p(1, 1), p(1, 13), p(9, 7), ink);
-        list.AddRectFilled(p(10, 1), p(13, 13), ink);
-        return;
-    case Icon::Reset:
-        // Most of a circle, and the head of an arrow where it begins.
-        list.PathArcTo(p(7, 7.5F), px(5.0F), -2.3F, 2.9F);
-        list.PathStroke(ink, ImDrawFlags_None, px(2.0F));
-        list.AddTriangleFilled(p(0, 4), p(6, 5), p(2, 0), ink);
-        return;
-    case Icon::None:
-        return;
-    }
-}
-constexpr float icon_room = 20.0F; // the square and the space to the words
+constexpr float icon_room = 24.0F; // the square of an icon and the space to the words
 
 // A number that starts at `x`, where its minus sign has a place of its own, so
 // that the digits stay where they are when the sign comes and goes.
@@ -117,7 +94,7 @@ void components(const malloy::scenario::Quantity& q, float left, float width, in
     const float cell = (width - gap * static_cast<float>(columns - 1)) /
                        static_cast<float>(columns);
     const float top = ImGui::GetCursorScreenPos().y;
-    const float line = px(size) + px(4.0F);
+    const float line = line_height(size) + px(2.0F);
     for (std::size_t i = 0; i < q.components.size(); ++i)
     {
         const malloy::scenario::Component& c = q.components[i];
@@ -141,14 +118,16 @@ void set_style(float scale)
 {
     current_scale = std::isfinite(scale) && scale > 0.0F ? scale : 1.0F;
     ImGuiStyle style;
-    style.FontSizeBase = text_size;
+    style.FontSizeBase = text_size * line_part;
     style.DisabledAlpha = 1.0F; // a disabled control keeps its contrast
-    style.WindowPadding = ImVec2(12.0F, 8.0F);
-    style.FramePadding = ImVec2(10.0F, 8.0F); // with the text, 32 high
+    style.WindowPadding = ImVec2(14.0F, 14.0F);
+    style.FramePadding = ImVec2(10.0F, 7.0F); // with the text, 32 high
     style.ItemSpacing = ImVec2(8.0F, 6.0F);
     style.ItemInnerSpacing = ImVec2(8.0F, 4.0F);
     style.CellPadding = ImVec2(6.0F, 3.0F);
-    style.ScrollbarSize = 12.0F;
+    style.ScrollbarSize = 10.0F;
+    style.ScrollbarRounding = 5.0F;
+    style.PopupRounding = 8.0F;
     style.GrabMinSize = 24.0F;
     style.FrameBorderSize = 1.0F;
     style.ChildBorderSize = 1.0F;
@@ -156,8 +135,8 @@ void set_style(float scale)
     style.WindowBorderSize = 0.0F;
     style.WindowRounding = 0.0F;
     style.ChildRounding = 0.0F;
-    style.FrameRounding = 4.0F;
-    style.TabRounding = 4.0F;
+    style.FrameRounding = 6.0F;
+    style.TabRounding = 6.0F;
     style.TabBorderSize = 0.0F;
     style.TabBarBorderSize = 1.0F;
     style.HoverStationaryDelay = 0.1F;
@@ -212,6 +191,11 @@ float px(float logical)
     return logical * current_scale;
 }
 
+float line_height(float size)
+{
+    return std::round(px(size * line_part));
+}
+
 ImVec4 color_vector(const Rgb& c)
 {
     return ImVec4(static_cast<float>(c.r) / 255.0F, static_cast<float>(c.g) / 255.0F,
@@ -244,9 +228,15 @@ void wrapped(std::string_view s, const Rgb& c)
     ImGui::PopTextWrapPos();
 }
 
-float text_width(std::string_view s, float size)
+void small_wrapped(std::string_view s, const Rgb& c)
 {
-    const Sized sized(size);
+    const Sized sized(small_size);
+    wrapped(s, c);
+}
+
+float text_width(std::string_view s, float size, Weight weight)
+{
+    const Sized sized(size, weight);
     return width_of(s);
 }
 
@@ -256,30 +246,21 @@ void small(std::string_view s, const Rgb& c)
     text(s, c);
 }
 
-void draw_bold(ImDrawList& list, const ImVec2& at, ImU32 c, std::string_view s)
-{
-    list.AddText(at, c, begin_of(s), end_of(s));
-    list.AddText(ImVec2(at.x + px(0.7F), at.y), c, begin_of(s), end_of(s));
-}
-
 void heading(std::string_view s)
 {
-    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const Sized sized(group_size, Weight::SemiBold);
     text(s);
-    // The second pass, which makes it bold; the first is what a log reads.
-    ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + px(0.7F), at.y), color(palette::text),
-                                        begin_of(s), end_of(s));
 }
 
 void title(std::string_view s)
 {
-    const Sized sized(title_size);
+    const Sized sized(title_size, Weight::SemiBold);
     wrapped(s, palette::text);
 }
 
-std::string elided(const std::string& s, float width, float size)
+std::string elided(const std::string& s, float width, float size, Weight weight)
 {
-    const Sized sized(size);
+    const Sized sized(size, weight);
     if (width_of(s) <= width)
     {
         return s;
@@ -301,15 +282,21 @@ void divider()
     ImGui::Separator();
 }
 
-void panel_edge(const Rect& panel, bool upper)
+void world_text(ImDrawList& list, const ImVec2& at, std::string_view s, const Rgb& c, float size,
+                Weight weight)
 {
-    const float thin = std::max(std::floor(px(1.0F)), 1.0F);
-    const float y = upper ? panel.y : panel.y + panel.h - thin;
-    ImDrawList& list = *ImGui::GetWindowDrawList();
-    list.PushClipRect(ImVec2(panel.x, panel.y), ImVec2(panel.x + panel.w, panel.y + panel.h));
-    list.AddRectFilled(ImVec2(panel.x, y), ImVec2(panel.x + panel.w, y + thin),
-                       color(palette::line));
-    list.PopClipRect();
+    const Sized sized(size, weight);
+    const ImVec2 where(std::round(at.x), std::round(at.y));
+    const float edge = std::max(std::round(px(1.0F)), 1.0F);
+    for (const ImVec2& by : {ImVec2(-edge, 0.0F), ImVec2(edge, 0.0F), ImVec2(0.0F, -edge),
+                             ImVec2(0.0F, edge), ImVec2(-edge, -edge), ImVec2(edge, edge),
+                             ImVec2(-edge, edge), ImVec2(edge, -edge)})
+    {
+        list.AddText(ImVec2(where.x + by.x, where.y + by.y), color(palette::outline_dark, 0.7F),
+                     begin_of(s), end_of(s));
+    }
+    list.AddText(where, color(c), begin_of(s), end_of(s));
+    ImGui::LogRenderedText(&where, begin_of(s), end_of(s)); // for whoever reads the screen
 }
 
 void tip(const char* words)
@@ -393,6 +380,7 @@ void Flow::new_row()
 
 bool button(const char* label, bool enabled, ButtonKind kind, Icon icon, float width)
 {
+    const Sized sized(text_size, Weight::Medium);
     const bool primary = kind == ButtonKind::Primary && enabled;
     if (primary)
     {
@@ -444,9 +432,11 @@ bool button(const char* label, bool enabled, ButtonKind kind, Icon icon, float w
     if (icon != Icon::None)
     {
         ImGui::PopStyleVar();
+        const float mark = px(17.0F);
         draw_icon(*ImGui::GetWindowDrawList(), icon,
                   ImVec2(at.x + (wide - words - room) * 0.5F,
-                         at.y + (ImGui::GetItemRectSize().y - px(14.0F)) * 0.5F),
+                         at.y + (ImGui::GetItemRectSize().y - mark) * 0.5F),
+                  mark,
                   color(!enabled ? palette::disabled
                         : primary ? palette::primary_text
                                   : palette::text));
@@ -463,9 +453,203 @@ bool focus_rests()
 
 float button_width(const char* label, Icon icon)
 {
+    const Sized sized(text_size, Weight::Medium);
     return ImGui::CalcTextSize(label, nullptr, true).x +
            2.0F * ImGui::GetStyle().FramePadding.x +
            (icon == Icon::None ? 0.0F : px(icon_room));
+}
+
+namespace
+{
+// An item that the keyboard reaches, of a size of its own, for a control that is drawn
+// here. One that cannot be used keeps the focus it has, as button() does.
+struct Pressed
+{
+    bool clicked{false};
+    bool lit{false}; // under the pointer, or held
+    ImVec2 from{};
+    ImVec2 to{};
+};
+Pressed press_area(const char* label, const ImVec2& size, bool enabled)
+{
+    const ImGuiID id = ImGui::GetID(label);
+    const bool kept = !enabled && ImGui::GetCurrentContext()->NavId == id;
+    if (kept)
+    {
+        resting = id;
+    }
+    else if (resting == id)
+    {
+        resting = 0;
+    }
+    ImGui::BeginDisabled(!enabled && !kept);
+    Pressed p;
+    p.clicked = ImGui::InvisibleButton(label, size, ImGuiButtonFlags_EnableNav) && enabled;
+    ImGui::EndDisabled();
+    p.lit = enabled && (ImGui::IsItemHovered() || ImGui::IsItemActive());
+    p.from = ImGui::GetItemRectMin();
+    p.to = ImGui::GetItemRectMax();
+    return p;
+}
+} // namespace
+
+bool icon_button(const IconButton& b)
+{
+    const float side = px(b.size);
+    const Pressed p = press_area(b.name, ImVec2(side, side), b.enabled);
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    const ImVec2 middle((p.from.x + p.to.x) * 0.5F, (p.from.y + p.to.y) * 0.5F);
+    if (b.round)
+    {
+        const float r = side * 0.475F;
+        list.AddCircleFilled(middle, r, color(p.lit ? palette::hovered : palette::control));
+        list.AddCircle(middle, r, color(b.enabled ? palette::edge : palette::line), 0, px(1.25F));
+    }
+    else if (b.on || p.lit)
+    {
+        list.AddRectFilled(p.from, p.to, color(b.on ? palette::selected : palette::hovered),
+                           px(6.0F));
+        if (b.on)
+        {
+            list.AddRect(p.from, p.to, color(palette::focus), px(6.0F), ImDrawFlags_None,
+                         px(1.25F));
+        }
+    }
+    const float mark = px(b.size >= bar_button ? 20.0F : 17.0F) * (b.round ? 0.9F : 1.0F);
+    draw_icon(list, b.icon, ImVec2(middle.x - mark * 0.5F, middle.y - mark * 0.5F), mark,
+              color(b.enabled ? palette::text : palette::disabled));
+    std::string words{words_of(b.name)};
+    if (b.key != nullptr)
+    {
+        words += std::string{" ("} + b.key + ")";
+    }
+    if (b.more != nullptr)
+    {
+        words += std::string{". "} + b.more;
+    }
+    // Also where the keyboard is, since the button has no word of its own. It stands
+    // beside the button, so that it covers neither that nor the pointer. For the pointer
+    // it goes once what the button opens is there, which has the same words as its title.
+    if ((ImGui::IsItemFocused() && ImGui::GetIO().NavVisible) ||
+        (!b.on && ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)))
+    {
+        const ImVec2 screen = ImGui::GetIO().DisplaySize;
+        const float half = text_width(words, text_size) * 0.5F + px(20.0F);
+        const bool below = middle.y < screen.y * 0.5F;
+        ImGui::SetNextWindowPos(
+            ImVec2(std::clamp(middle.x, half, std::max(screen.x - half, half)),
+                   below ? p.to.y + px(10.0F) : p.from.y - px(10.0F)),
+            ImGuiCond_Always, ImVec2(0.5F, below ? 0.0F : 1.0F));
+        if (ImGui::BeginTooltip())
+        {
+            text(words);
+            ImGui::EndTooltip();
+        }
+    }
+    return p.clicked;
+}
+
+bool toggle(const char* label, bool& value, const char* note)
+{
+    const float width = ImGui::GetContentRegionAvail().x;
+    const float high = px(28.0F);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const Pressed p = press_area(label, ImVec2(std::max(width, 1.0F), high), true);
+    if (note != nullptr)
+    {
+        tip(note);
+    }
+    if (p.clicked)
+    {
+        value = !value;
+    }
+    // For the toolkit's log, as its own checkbox does.
+    ImGui::LogRenderedText(&at, value ? "[x]" : "[ ]");
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    const ImVec2 size(px(36.0F), px(20.0F));
+    const ImVec2 from(p.to.x - size.x, at.y + (high - size.y) * 0.5F);
+    const ImVec2 to(from.x + size.x, from.y + size.y);
+    const float r = size.y * 0.5F;
+    list.AddRectFilled(from, to,
+                       color(value   ? p.lit ? palette::primary_hovered : palette::primary
+                             : p.lit ? palette::hovered
+                                     : palette::control),
+                       r);
+    list.AddRect(from, to, color(value ? palette::primary_text : palette::edge), r,
+                 ImDrawFlags_None, px(1.25F));
+    list.AddCircleFilled(ImVec2(value ? to.x - r : from.x + r, from.y + r), r - px(3.5F),
+                         color(value ? palette::primary_text : palette::secondary));
+    const std::string_view shown = words_of(label);
+    const ImVec2 words(at.x, at.y + (high - line_height(text_size)) * 0.5F);
+    list.AddText(words, color(palette::text), begin_of(shown), end_of(shown));
+    ImGui::LogRenderedText(&words, begin_of(shown), end_of(shown));
+    return p.clicked;
+}
+
+bool choice(const char* label, bool chosen, float width)
+{
+    ImGui::PushStyleColor(ImGuiCol_Button,
+                          color_vector(chosen ? palette::selected : palette::control));
+    ImGui::PushStyleColor(ImGuiCol_Border, color_vector(chosen ? palette::focus : palette::edge));
+    const bool pressed = button(label, true, ButtonKind::Plain, Icon::None, width);
+    ImGui::PopStyleColor(2);
+    return pressed;
+}
+
+bool menu_row(const char* label, Icon icon, const std::string& right, bool enabled)
+{
+    const float high = px(32.0F);
+    const float width = std::max(ImGui::GetContentRegionAvail().x, 1.0F);
+    const Pressed p = press_area(label, ImVec2(width, high), enabled);
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    if (p.lit)
+    {
+        list.AddRectFilled(p.from, p.to, color(palette::hovered), px(6.0F));
+    }
+    const float mark = px(17.0F);
+    draw_icon(list, icon, ImVec2(p.from.x + px(10.0F), p.from.y + (high - mark) * 0.5F), mark,
+              color(enabled ? palette::secondary : palette::disabled));
+    const ImVec2 words(p.from.x + px(38.0F),
+                       p.from.y + (high - line_height(text_size)) * 0.5F);
+    const std::string_view shown = words_of(label);
+    list.AddText(words, color(enabled ? palette::text : palette::disabled), begin_of(shown),
+                 end_of(shown));
+    ImGui::LogRenderedText(&words, begin_of(shown), end_of(shown));
+    if (!right.empty())
+    {
+        const Sized sized(small_size);
+        const ImVec2 end(p.to.x - px(10.0F) - width_of(right),
+                         p.from.y + (high - line_height(small_size)) * 0.5F);
+        list.AddText(end, color(palette::secondary), begin_of(right), end_of(right));
+        ImGui::LogRenderedText(&end, begin_of(right), end_of(right));
+    }
+    return p.clicked;
+}
+
+float notice(std::string_view word, std::string_view s, const Rgb& c, float width)
+{
+    const float pad = px(8.0F);
+    const float first = word.empty() ? 0.0F
+                                     : text_width(word, small_size, Weight::SemiBold) + px(7.0F);
+    const Sized sized(small_size);
+    const float room = std::max(width - first - 2.0F * pad, px(60.0F));
+    const ImVec2 size = ImGui::CalcTextSize(begin_of(s), end_of(s), false, room);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const ImVec2 to(at.x + first + size.x + 2.0F * pad, at.y + size.y + 2.0F * px(5.0F));
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    list.AddRectFilled(at, to, color(palette::panel, palette::panel_cover), px(6.0F));
+    list.AddRect(at, to, color(c), px(6.0F), ImDrawFlags_None, px(1.0F));
+    if (!word.empty())
+    {
+        place(at.x + pad, at.y + px(5.0F));
+        const Sized bold(small_size, Weight::SemiBold);
+        text(word, c);
+    }
+    place(at.x + pad + first, at.y + px(5.0F));
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + room + 1.0F);
+    text(s);
+    ImGui::PopTextWrapPos();
+    return to.y - at.y;
 }
 
 bool checkbox(const char* label, bool& value)
@@ -524,14 +708,21 @@ bool same_line_if_fits(float width)
     return true;
 }
 
-void focus_next_item()
+void focus_next_item(bool show)
 {
     // The item that has the focus now may come later in the frame, in another
     // flattened panel. It would then take the toolkit back to its own panel and
     // drop the request, so it lets go of the focus first.
     ImGui::GetCurrentContext()->NavId = 0;
     ImGui::SetKeyboardFocusHere();
-    ImGui::SetNavCursorVisible(true);
+    if (show)
+    {
+        ImGui::SetNavCursorVisible(true);
+    }
+    else
+    {
+        ImGui::GetCurrentContext()->NavMoveFlags |= ImGuiNavMoveFlags_NoSetNavCursorVisible;
+    }
 }
 
 bool focused_item_owns(std::initializer_list<ImGuiKey> keys)
@@ -577,7 +768,8 @@ float scroll_asked(float page, float all)
 
 ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
                     std::optional<std::size_t> current,
-                    const std::function<ListItem(std::size_t)>& row_at, ListState& state)
+                    const std::function<ListItem(std::size_t)>& row_at, ListState& state,
+                    float height_of_row)
 {
     ListResult result;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0F, 0.0F));
@@ -589,7 +781,7 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
         ImGui::EndChild();
         return result;
     }
-    const float row = px(row_height);
+    const float row = px(height_of_row);
     const ImVec2 inside = ImGui::GetContentRegionAvail();
     const float shown_height = ImGui::GetWindowHeight();
     const float all = row * static_cast<float>(rows);
@@ -695,7 +887,8 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
 
     ImDrawList& list = *ImGui::GetWindowDrawList();
     const auto first = static_cast<std::size_t>(std::max(scroll / row, 0.0F));
-    const float baseline = (row - ImGui::GetTextLineHeight()) * 0.5F;
+    const bool high = height_of_row > row_height;
+    const float baseline = high ? px(6.0F) : (row - ImGui::GetTextLineHeight()) * 0.5F;
     for (std::size_t r = first; r < rows; ++r)
     {
         const float y = corner.y + row * static_cast<float>(r) - scroll;
@@ -709,34 +902,47 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
         const bool is_marked = marked && *marked == r;
         if (is_marked || (under && *under == r))
         {
-            list.AddRectFilled(from, to,
-                               color(is_marked ? palette::selected : palette::hovered));
+            list.AddRectFilled(from, to, color(is_marked ? palette::selected : palette::hovered),
+                               px(6.0F));
         }
         float x = corner.x + px(8.0F);
-        const float quiet_y = y + (row - px(small_size)) * 0.5F;
+        const float quiet_y = y + baseline + px(0.5F);
         if (item.heading)
         {
-            list.AddText(nullptr, px(small_size), ImVec2(x, quiet_y), color(palette::secondary),
-                         begin_of(item.text), end_of(item.text));
+            const Sized sized(small_size);
+            list.AddText(ImVec2(x, quiet_y), color(palette::secondary), begin_of(item.text),
+                         end_of(item.text));
             continue;
         }
-        if (is_marked) // a bar at its start, and bold: not the background alone
+        if (is_marked) // an edge, and bold: not the background alone
         {
-            list.AddRectFilled(from, ImVec2(from.x + px(3.0F), to.y), color(palette::focus));
+            list.AddRect(from, to, color(palette::focus), px(6.0F), ImDrawFlags_None, px(1.25F));
         }
-        x += px(12.0F);
-        if (is_marked)
+        x += high ? px(4.0F) : px(12.0F);
+        float end = to.x - px(10.0F);
+        if (!item.right.empty())
         {
-            draw_bold(list, ImVec2(x, y + baseline), color(palette::text), item.text);
+            const Sized sized(small_size);
+            end -= width_of(item.right);
+            list.AddText(ImVec2(end, quiet_y), color(palette::secondary), begin_of(item.right),
+                         end_of(item.right));
+            end -= px(8.0F);
         }
-        else
         {
-            list.AddText(ImVec2(x, y + baseline), color(palette::text), begin_of(item.text),
-                         end_of(item.text));
+            const Weight weight = is_marked ? Weight::SemiBold
+                                  : high    ? Weight::Medium
+                                            : Weight::Regular;
+            const std::string name = elided(item.text, end - x, text_size, weight);
+            const Sized sized(text_size, weight);
+            list.AddText(ImVec2(x, y + baseline), color(palette::text), begin_of(name),
+                         end_of(name));
+            x += high ? 0.0F : width_of(name) + px(12.0F);
         }
-        x += width_of(item.text) + px(12.0F);
-        list.AddText(nullptr, px(small_size), ImVec2(x, quiet_y), color(palette::secondary),
-                     begin_of(item.detail), end_of(item.detail));
+        const std::string detail =
+            elided(item.detail, (high ? to.x - px(10.0F) : end) - x, small_size);
+        const Sized sized(small_size);
+        list.AddText(ImVec2(x, high ? y + baseline + line_height(text_size) + px(2.0F) : quiet_y),
+                     color(palette::secondary), begin_of(detail), end_of(detail));
     }
     ImGui::EndChild();
     return result;
@@ -812,9 +1018,9 @@ void reveal_row(bool arrived, float top, float bottom)
     }
 }
 
-std::string unit_of(const malloy::scenario::Quantity& q)
+std::string unit_of(const malloy::scenario::Quantity& q, Units units)
 {
-    const std::string unit = malloy::scenario::unit_label(q.dimension);
+    const std::string unit = malloy::scenario::unit_label(q.dimension, units);
     return q.has_value() && unit != "dimensionless" ? unit : std::string{};
 }
 
@@ -838,7 +1044,7 @@ void finish_at(float x, float y)
 }
 } // namespace
 
-void quantity_rows(std::span<const malloy::scenario::Quantity> rows)
+void quantity_rows(std::span<const malloy::scenario::Quantity> rows, Units units)
 {
     const float left = ImGui::GetCursorScreenPos().x;
     const float width = ImGui::GetContentRegionAvail().x;
@@ -848,7 +1054,7 @@ void quantity_rows(std::span<const malloy::scenario::Quantity> rows)
     int index = 0;
     for (const malloy::scenario::Quantity& q : rows)
     {
-        const std::string unit = unit_of(q);
+        const std::string unit = unit_of(q, units);
         const float unit_width = text_width(unit, small_size);
         if (q.components.size() > 1)
         {
@@ -903,7 +1109,7 @@ void quantity_rows(std::span<const malloy::scenario::Quantity> rows)
 }
 
 void readout_rows(std::span<const malloy::scenario::Quantity> rows,
-                  std::span<const std::string> changes)
+                  std::span<const std::string> changes, Units units)
 {
     const float gap = px(column_gap);
     const float wanted = 3.0F * part_width(small_size) + 2.0F * gap;
@@ -937,7 +1143,7 @@ void readout_rows(std::span<const malloy::scenario::Quantity> rows,
     for (std::size_t r = 0; r < rows.size(); ++r)
     {
         const malloy::scenario::Quantity& q = rows[r];
-        const std::string unit = unit_of(q);
+        const std::string unit = unit_of(q, units);
         const float top = y;
         list.AddLine(ImVec2(left, y), ImVec2(right, y), color(palette::line));
         y += px(4.0F);

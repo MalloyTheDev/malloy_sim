@@ -5,35 +5,40 @@
 
 #include "window.hpp"
 
-// The interface's colours (docs/11, section 10). Text keeps a contrast of at
-// least 4.5 to 1 on every background it is drawn on, and a control's edge or a
-// focus mark at least 3 to 1; the tests compute both, so a new colour cannot
-// quietly break them.
+// The interface's colors (docs/12, section 4). Text keeps a contrast of at least 4.5
+// to 1 on every background it is drawn on, and a control's edge or a focus mark at
+// least 3 to 1. The tests compute both, so a new color cannot quietly break them.
 namespace viewer::palette
 {
-inline constexpr Rgb text{0xE6, 0xE8, 0xEE};
-inline constexpr Rgb secondary{0xB8, 0xC0, 0xCC};
-inline constexpr Rgb disabled{0x8A, 0x93, 0xA3};
-inline constexpr Rgb focus{0x8E, 0xC5, 0xFF}; // and links
-inline constexpr Rgb edge{0x8F, 0xA0, 0xB5};
+inline constexpr Rgb text{0xEE, 0xF1, 0xF6};
+inline constexpr Rgb secondary{0xB4, 0xBE, 0xCD};
+inline constexpr Rgb disabled{0x84, 0x90, 0xA3};
+inline constexpr Rgb focus{0x8E, 0xC5, 0xFF}; // and the selection, and what was played
+inline constexpr Rgb edge{0x7F, 0x8F, 0xA8};
 inline constexpr Rgb warning{0xFF, 0xD1, 0x66};
 inline constexpr Rgb error{0xFF, 0x9E, 0x9E};
 inline constexpr Rgb primary_text{0xFF, 0xFF, 0xFF};
 
-inline constexpr Rgb panel{0x1B, 0x1F, 0x27};
-inline constexpr Rgb control{0x27, 0x2D, 0x38};
-inline constexpr Rgb line{0x3A, 0x44, 0x55}; // between panels: seen, not needed
-inline constexpr Rgb hovered{0x30, 0x38, 0x46};
-inline constexpr Rgb pressed{0x3A, 0x44, 0x55};
-inline constexpr Rgb selected{0x24, 0x3F, 0x63};
-inline constexpr Rgb primary{0x1F, 0x5F, 0xAD};
-inline constexpr Rgb primary_hovered{0x26, 0x69, 0xBA};
-inline constexpr Rgb primary_pressed{0x18, 0x4F, 0x92};
+inline constexpr Rgb panel{0x10, 0x15, 0x1E};
+inline constexpr Rgb control{0x1F, 0x28, 0x36};
+inline constexpr Rgb line{0x2C, 0x36, 0x47}; // between parts: seen, not needed
+inline constexpr Rgb hovered{0x2A, 0x35, 0x47};
+inline constexpr Rgb pressed{0x34, 0x41, 0x56};
+inline constexpr Rgb selected{0x1E, 0x3A, 0x63};
+inline constexpr Rgb primary{0x2A, 0x6F, 0xD0};
+inline constexpr Rgb primary_hovered{0x2F, 0x73, 0xD3};
+inline constexpr Rgb primary_pressed{0x22, 0x5D, 0xB2};
+inline constexpr Rgb reached{0x6F, 0x93, 0xC4}; // of the timeline: worked out, not played
 
-// The two tones of the selection outline: the light line reads on a dark
-// scene, its dark edge on a light object.
+// Panels over the world let a little of it through. Over a white world this is the
+// lightest their ground gets, and everything on them is readable on it.
+inline constexpr float panel_cover = 0.93F;
+inline constexpr Rgb panel_over_white{0x21, 0x25, 0x2E};
+
+// The two tones of a mark on the world itself, a name or an outline: the light one
+// reads on a dark world, its dark edge on a light one.
 inline constexpr Rgb outline_light{0xFF, 0xFF, 0xFF};
-inline constexpr Rgb outline_dark{0x08, 0x0A, 0x0E};
+inline constexpr Rgb outline_dark{0x05, 0x08, 0x0E};
 
 // The relative luminance and contrast ratio WCAG 2.2 defines.
 inline double luminance(const Rgb& c)

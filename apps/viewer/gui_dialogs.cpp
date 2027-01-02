@@ -11,11 +11,12 @@
 #include <malloy/scenario/quantity.hpp>
 #include <malloy/scenario/templates.hpp>
 
+#include "gui_parts.hpp"
 #include "gui_widgets.hpp"
 #include "palette.hpp"
 
-// The dialogs: the scenario picker, the path field, the question before a run
-// is discarded, and the help (docs/11, sections 4, 9 and 11). Whether each one
+// The dialogs: the path field, the question before a run is discarded, and the help
+// (docs/11, sections 4, 9 and 11). Whether each one
 // is open is the Interface's own state; the toolkit's windows follow it, and
 // give the keyboard focus back where it was when one closes.
 namespace viewer
@@ -87,256 +88,22 @@ std::string cleaned(std::string path)
 }
 } // namespace
 
-void Interface::dialogs(const RunView* run, Actions& actions)
+void Interface::dialogs(const RunView* run)
 {
-    dialog_tick_ = run != nullptr ? run->tick : 0;
-    picker_dialog(actions);
-    if (!picker_open_)
-    {
-        path_dialog();
-        confirm_dialog();
-    }
-    help_dialog();
-}
-
-void Interface::picker_dialog(Actions& actions)
-{
-    if (!begin_dialog("Choose a scenario", picker_open_, ImVec2(960.0F, 620.0F), scale_))
-    {
-        return;
-    }
-    const ImGuiStyle& style = ImGui::GetStyle();
-    const float frame = ImGui::GetFrameHeight();
-    const float whole = ImGui::GetContentRegionAvail().x;
-    widgets::title("Choose a scenario");
-    std::string search = picker_.search();
-    if (ImGui::IsWindowAppearing())
-    {
-        ImGui::SetKeyboardFocusHere();
-    }
-    bool load = false;
-    const float box =
-        frame + style.ItemInnerSpacing.x + ImGui::CalcTextSize("Show 2D scenarios").x + px(16.0F);
-    const char* const hint = "Search by name or description";
-    const float field = std::clamp(whole - box, std::min(px(180.0F), whole), px(360.0F));
-    const bool fits = ImGui::CalcTextSize(hint).x + 2.0F * style.FramePadding.x <= field;
-    if (widgets::text_field("##search", fits ? hint : "Search", search, field, &load))
-    {
-        picker_.set_search(search);
-        reveal_choice_ = true;
-    }
-    bool show_2d = picker_.show_2d();
-    if (widgets::same_line_if_fits(box - px(8.0F)))
-    {
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + px(8.0F));
-    }
-    if (widgets::checkbox("Show 2D scenarios", show_2d))
-    {
-        picker_.set_show_2d(show_2d);
-        reveal_choice_ = true;
-    }
-    widgets::divider();
-
-    // The list and the details share what the error and the buttons leave. Why
-    // the choice cannot be loaded stands between the buttons, or on a line that
-    // is always there for it, so that choosing moves nothing.
-    const auto buttons_with = [&style](const char* last) {
-        return widgets::button_width("Open file...") + widgets::button_width("Cancel") +
-               widgets::button_width(last) + 4.0F * style.ItemSpacing.x;
-    };
-    const char* const load_label =
-        buttons_with("Load scenario") <= whole ? "Load scenario###load" : "Load###load";
-    const float buttons = buttons_with(load_label);
-    const float longest = widgets::text_width("This file has an error and cannot be loaded.",
-                                              widgets::small_size);
-    const bool between = buttons + longest <= whole;
-    const float problem_height = picker_.problem() ? px(118.0F) : 0.0F;
-    const float below = frame + 3.0F * style.ItemSpacing.y + problem_height +
-                        (between ? 0.0F : px(widgets::small_size) + style.ItemSpacing.y);
-    const float middle = std::max(ImGui::GetContentRegionAvail().y - below, px(96.0F));
-    if (!picker_.found_any())
-    {
-        ImGui::BeginChild("no templates", ImVec2(0.0F, middle));
-        widgets::wrapped("No scenario files were found in " + picker_.directory() +
-                             ". Open a scenario file instead.",
-                         palette::text);
-        ImGui::EndChild();
-        load = false;
-    }
-    else if (picker_.rows().empty())
-    {
-        ImGui::BeginChild("no matches", ImVec2(0.0F, middle), ImGuiChildFlags_NavFlattened);
-        widgets::wrapped("No scenario matches \"" + picker_.search() + "\".", palette::text);
-        if (widgets::button("Clear search"))
-        {
-            picker_.set_search({});
-        }
-        ImGui::EndChild();
-        load = false;
-    }
-    else
-    {
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        const float list = std::floor(std::max(whole * 0.4F, std::min(px(230.0F), whole * 0.5F)));
-        const float apart = px(25.0F);
-        const std::vector<Picker::Row>& rows = picker_.rows();
-        widgets::ListState state{reveal_choice_};
-        const widgets::ListResult picked = widgets::list_box(
-            "##templates", ImVec2(list, middle), rows.size(), picker_.chosen_row(),
-            [&rows](std::size_t r) {
-                return widgets::ListItem{rows[r].text, rows[r].detail,
-                                         !rows[r].entry.has_value()};
-            },
-            state);
-        reveal_choice_ = false;
-        if (picked.chosen)
-        {
-            picker_.choose_row(*picked.chosen);
-        }
-        load = load || picked.activated;
-        const float line = at.x + list + apart * 0.5F;
-        ImGui::GetWindowDrawList()->AddRectFilled(
-            ImVec2(line - px(0.5F), at.y), ImVec2(line + px(0.5F), at.y + middle),
-            widgets::color(palette::line));
-        widgets::place(at.x + list + apart, at.y);
-        if (ImGui::BeginChild("details", ImVec2(0.0F, middle)))
-        {
-            picker_details();
-        }
-        widgets::end_text_area();
-    }
-    problem_area();
-    widgets::divider();
-
-    const std::string refusal = picker_.refusal();
-    if (!between)
-    {
-        widgets::small(refusal.empty() ? " " : refusal, palette::warning);
-    }
-    if (widgets::button("Open file..."))
-    {
-        actions.open_file = true;
-    }
-    ImGui::SameLine();
-    if (between && !refusal.empty())
-    {
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        widgets::place(at.x, at.y + (frame - px(widgets::small_size)) * 0.5F);
-        widgets::small(refusal, palette::warning);
-        ImGui::SameLine();
-        widgets::place(ImGui::GetCursorScreenPos().x, at.y);
-    }
-    push_right(widgets::button_width("Cancel") + style.ItemSpacing.x +
-               widgets::button_width(load_label));
-    if (widgets::button("Cancel"))
-    {
-        picker_open_ = false;
-    }
-    ImGui::SameLine();
-    load = widgets::button(load_label, refusal.empty(), widgets::ButtonKind::Primary) || load;
-    if (load && refusal.empty() && picker_.chosen() != nullptr)
-    {
-        picker_.request(picker_.chosen()->path, discards());
-    }
-
-    // On top of the picker, so that closing one comes back to it.
+    dialog_tick_ = run != nullptr ? run->run->tick() : 0;
     path_dialog();
     confirm_dialog();
-    ImGui::EndPopup();
-}
-
-void Interface::picker_details()
-{
-    const run_layer::TemplateInfo* info = picker_.chosen();
-    if (info == nullptr)
-    {
-        return; // the list is empty, and says so
-    }
-    widgets::title(run_layer::title(info->file_name));
-    widgets::small(info->file_name);
-    ImGui::Spacing();
-    if (!info->error.empty())
-    {
-        widgets::wrapped("Error: this file cannot be read.", palette::error);
-        widgets::wrapped(info->error, palette::text);
-        return;
-    }
-    if (!info->description.empty())
-    {
-        widgets::wrapped(info->description, palette::text);
-        ImGui::Spacing();
-    }
-    widgets::divider();
-    ImGui::Spacing();
-    const auto fact = [](const char* label, const std::string& value) {
-        const ImVec2 at = ImGui::GetCursorScreenPos();
-        widgets::place(at.x, at.y + px(1.5F));
-        widgets::small(label);
-        widgets::place(at.x + px(84.0F), at.y);
-        ImGui::PushTextWrapPos(0.0F);
-        widgets::text(value);
-        ImGui::PopTextWrapPos();
-    };
-    const bool is_3d = run_layer::is_3d(info->type);
-    std::string noun = info->entities == 1 ? run_layer::body_noun(info->type)
-                       : is_3d ? run_layer::plural(info->type, run_layer::EntityKind::Body)
-                               : "bodies";
-    noun[0] = static_cast<char>(noun[0] >= 'A' && noun[0] <= 'Z' ? noun[0] - 'A' + 'a' : noun[0]);
-    fact("Kind", std::string{run_layer::domain_name(run_layer::domain_of(info->type))} +
-                     (is_3d ? ", 3D" : ", 2D"));
-    fact("Objects", std::to_string(info->entities) + ' ' + noun);
-    fact("Length", std::to_string(info->steps) + (info->steps == 1 ? " step, " : " steps, ") +
-                       run_layer::format_number(info->duration) + ' ' +
-                       run_layer::unit_label(run_layer::dimension::time));
-    if (info->type == run_layer::ScenarioType::Particles3D ||
-        info->type == run_layer::ScenarioType::Particles)
-    {
-        fact("Seed", info->seed);
-    }
-}
-
-void Interface::problem_area()
-{
-    if (!picker_.problem())
-    {
-        return;
-    }
-    const Problem problem = *picker_.problem();
-    if (ImGui::BeginChild("problem", ImVec2(0.0F, px(110.0F)),
-                          ImGuiChildFlags_NavFlattened))
-    {
-        widgets::divider();
-        widgets::wrapped("Error: " + problem.title, palette::error);
-        widgets::wrapped(problem.message, palette::text);
-        if (widgets::button("Copy error"))
-        {
-            ImGui::SetClipboardText((problem.title + '\n' + problem.message).c_str());
-        }
-        if (!problem.path.empty())
-        {
-            widgets::same_line_if_fits(widgets::button_width("Try again"));
-            if (widgets::button("Try again"))
-            {
-                picker_.request(problem.path, discards());
-            }
-        }
-        widgets::same_line_if_fits(widgets::button_width("Dismiss"));
-        if (widgets::button("Dismiss"))
-        {
-            picker_.dismiss_problem();
-        }
-    }
-    ImGui::EndChild();
+    help_dialog();
 }
 
 void Interface::path_dialog()
 {
-    if (!begin_dialog("Open a scenario file", path_open_, ImVec2(620.0F, 0.0F), scale_))
+    if (!begin_dialog("Open a file", path_open_, ImVec2(620.0F, 0.0F), scale_))
     {
         return;
     }
-    widgets::title("Open a scenario file");
-    widgets::small("Type or paste the path of the file");
+    widgets::title("Open a file");
+    widgets::small("Type or paste the path of a scenario file");
     if (path_just_opened_)
     {
         ImGui::SetKeyboardFocusHere();
@@ -365,7 +132,7 @@ void Interface::path_dialog()
 void Interface::confirm_dialog()
 {
     const Loaded* waiting = picker_.waiting();
-    if (!begin_dialog("Discard the current run?", waiting != nullptr, ImVec2(520.0F, 0.0F),
+    if (!begin_dialog("Leave the current scene?", waiting != nullptr, ImVec2(520.0F, 0.0F),
                       scale_))
     {
         confirm_shown_ = false;
@@ -374,19 +141,19 @@ void Interface::confirm_dialog()
     // The run can have ended since the question came up; its step is then what is
     // left to name.
     std::string lost = discards_progress_ || !discards_settings_
-                           ? "the current run at step " + std::to_string(dialog_tick_)
+                           ? "the current run at step " + grouped(dialog_tick_)
                            : std::string{};
     if (discards_settings_)
     {
         lost += lost.empty() ? "the changed settings" : " and the changed settings";
     }
-    widgets::wrapped("Load " + run_layer::title(run_layer::file_name(waiting->path)) +
-                         " and discard " + lost + "?",
+    widgets::wrapped("Open " + run_layer::title(run_layer::file_name(waiting->path)) +
+                         " and leave " + lost + "?",
                      palette::text);
     ImGui::Spacing();
-    push_right(widgets::button_width("Load scenario") + ImGui::GetStyle().ItemSpacing.x +
+    push_right(widgets::button_width("Open it") + ImGui::GetStyle().ItemSpacing.x +
                widgets::button_width("Cancel"));
-    const bool load = widgets::button("Load scenario");
+    const bool load = widgets::button("Open it");
     ImGui::SameLine();
     if (!confirm_shown_)
     {
@@ -420,41 +187,63 @@ void Interface::help_dialog()
     constexpr std::array run_keys{
         Key{"Space", "Play or pause"},
         Key{"N", "One step, while paused"},
-        Key{"R", "Back to step 0"},
-        Key{"[  ]", "Half and twice the playback speed"},
+        Key{"R", "Back to the start"},
+        Key{"[  ]", "Half and twice the speed"},
     };
     constexpr std::array view_keys{
-        Key{"F", "Show everything"},
-        Key{"1  2  3  4", "Look from the top, front, side or at an angle"},
-        Key{"A", "Auto-fit on or off"},
+        Key{"F", "Fit everything"},
+        Key{"1  2  3  4", "Look from the top, front, side or a corner"},
+        Key{"A", "Keep everything in view, on or off"},
         Key{"T", "Trails on or off (bodies under gravity and charges)"},
     };
     constexpr std::array mouse{
-        Key{"Click", "Select an object, or clear the selection"},
+        Key{"Click", "Select a thing, or nothing"},
         Key{"Left drag", "Turn the view"},
         Key{"Right drag", "Move the view (also Shift and left drag)"},
-        Key{"Wheel", "Zoom"},
+        Key{"Wheel", "Come closer or go back"},
     };
     constexpr std::array camera_keys{
         Key{"Right arrow", "One step"},
         Key{"Ctrl+arrows", "Turn the view by 5 degrees"},
         Key{"Shift+arrows", "Move the view"},
-        Key{"Page Up/Down", "Zoom"},
+        Key{"Page Up/Down", "Come closer or go back"},
+    };
+    constexpr std::array timeline_keys{
+        Key{"Left, Right", "One step back or on"},
+        Key{"Page Up/Down", "A twentieth of it on or back"},
+        Key{"Home, End", "The start, and the last step reached"},
     };
     constexpr std::array program_keys{
-        Key{"Ctrl+T", "Choose a scenario"},
+        Key{"Ctrl+T", "Scenes"},
         Key{"Ctrl+O", "Open a file"},
-        Key{"Ctrl+Plus", "Larger text and controls (Ctrl+Minus: smaller, Ctrl+0: standard)"},
+        Key{"Ctrl+Plus", "Everything larger (Ctrl+Minus: smaller, Ctrl+0: standard)"},
         Key{"F1", "This help"},
         Key{"Ctrl+Q", "Quit"},
     };
     constexpr std::array moving_keys{
         Key{"Tab", "Next control (Shift+Tab: the one before)"},
-        Key{"F6", "Next panel (Shift+F6: the one before)"},
-        Key{"Arrows", "Move inside a list or a plot, or between tabs"},
-        Key{"Home, End", "First and last in a list or a plot"},
+        Key{"F6", "Next part of the window (Shift+F6: the one before)"},
+        Key{"Arrows", "Move inside a list or a graph"},
+        Key{"Home, End", "First and last in a list or a graph"},
         Key{"Enter, Space", "Use the control that has the focus"},
-        Key{"Esc", "Close a dialog, or clear the selection"},
+        Key{"Esc", "Close one thing at a time, then select nothing"},
+    };
+    struct Mark
+    {
+        Icon icon;
+        const char* name;
+        const char* action;
+    };
+    constexpr std::array marks{
+        Mark{Icon::Menu, "Menu", "Scenes, files, settings and the size of everything"},
+        Mark{Icon::Start, "Start", "Back to step 0. Playing again takes the same steps"},
+        Mark{Icon::Play, "Play", "Run, and pause"},
+        Mark{Icon::Step, "One step", "Take one step"},
+        Mark{Icon::Slower, "Slower", "Half the speed"},
+        Mark{Icon::Faster, "Faster", "Twice the speed"},
+        Mark{Icon::Things, "Things in this scene", "A list of everything in it"},
+        Mark{Icon::Shown, "What is shown", "Names, trails, sizes, and how it is drawn"},
+        Mark{Icon::Camera, "Camera", "Fit, follow, and where to look from"},
     };
     widgets::title("Help");
     const float footer = ImGui::GetFrameHeight() + 3.0F * ImGui::GetStyle().ItemSpacing.y;
@@ -481,13 +270,27 @@ void Interface::help_dialog()
             widgets::group_gap();
         };
         widgets::heading("Getting started");
-        widgets::wrapped("1. Press Scenarios and choose one. Each says what to watch for.",
+        widgets::wrapped("1. Open the menu, then Scenes, and choose one. Each says what to watch "
+                         "for.",
                          palette::text);
-        widgets::wrapped("2. Press Play. Step takes one step at a time, and Reset starts again.",
+        widgets::wrapped("2. Press Play. Drag the line over the bar to go back to an earlier "
+                         "moment, and play again from there.",
                          palette::text);
-        widgets::wrapped("3. Click an object in the view to see its numbers. The Scenario tab "
-                         "has the settings, which you can change and run again.",
+        widgets::wrapped("3. Click a thing in the world to see its numbers. The Lab has the "
+                         "numbers of the whole scene, and a graph.",
                          palette::text);
+        widgets::group_gap();
+        widgets::heading("Icons");
+        for (const Mark& mark : marks)
+        {
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            draw_icon(*ImGui::GetWindowDrawList(), mark.icon, ImVec2(at.x, at.y + px(0.5F)),
+                      px(17.0F), widgets::color(palette::text));
+            widgets::place(at.x + px(28.0F), at.y);
+            widgets::text(mark.name);
+            widgets::place(at.x + px(190.0F), at.y);
+            widgets::wrapped(mark.action, palette::secondary);
+        }
         widgets::group_gap();
         widgets::heading("Keys and mouse");
         keys("The run", run_keys);
@@ -495,29 +298,30 @@ void Interface::help_dialog()
         widgets::checkbox("Single-key shortcuts (the ones above)", single_keys_);
         keep_keys();
         widgets::group_gap();
-        keys("The mouse in the view", mouse);
-        keys("The keyboard in the view, once it has the focus", camera_keys);
+        keys("The mouse in the world", mouse);
+        keys("The keyboard in the world, once it has the focus", camera_keys);
+        keys("The timeline over the bar, once it has the focus", timeline_keys);
         keys("The program", program_keys);
         keys("Moving around with the keyboard", moving_keys);
         widgets::heading("Units");
         widgets::wrapped(
-            "Scenarios use normalized units unless they say otherwise. L, M, T and Q stand for "
+            "A scenario file has no units. L, M, T and Q stand for "
             "the world's own units of length, mass, time and electric charge, so a velocity "
             "reads L / T. Nothing is converted.",
             palette::text);
         widgets::group_gap();
         widgets::heading("Repeating a run");
         widgets::wrapped(
-            "The same binary, platform, initial state, fixed timestep, update order and seed "
+            "The same program, platform, start, step size, update order and seed "
             "repeat a run. Pausing, stepping and changing playback speed do not change the "
-            "result at a given step: speed changes how often a step is taken, and never the "
-            "fixed timestep. Identical results across different platforms are not "
+            "result at a given step, and neither does going back. Speed changes how often a step "
+            "is taken, and never the step size. Identical results across different platforms are not "
             "guaranteed.",
             palette::text);
         widgets::group_gap();
         widgets::heading("Made with");
-        widgets::wrapped("raylib (zlib licence), Dear ImGui (MIT licence) and rlImGui (zlib "
-                         "licence).",
+        widgets::wrapped("raylib (zlib licence), Dear ImGui (MIT licence), rlImGui (zlib "
+                         "licence) and the Inter font (SIL Open Font License 1.1).",
                          palette::secondary);
         const float by =
             widgets::scroll_asked(ImGui::GetWindowHeight(), ImGui::GetScrollMaxY());
@@ -530,6 +334,7 @@ void Interface::help_dialog()
     if (ImGui::IsWindowAppearing())
     {
         ImGui::SetKeyboardFocusHere();
+        ImGui::SetNavCursorVisible(true); // the keys move the text from here
     }
     widgets::divider();
     push_right(widgets::button_width("Close"));

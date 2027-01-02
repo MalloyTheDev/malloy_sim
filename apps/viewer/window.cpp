@@ -7,13 +7,14 @@
 #include <iostream>
 #include <memory>
 
+#include "fonts.hpp"
 #include "world_look.hpp"
 
 // The one file in the repository that includes GLFW and rlImGui, and with
-// world_look.cpp the only one that includes raylib (the gui*.cpp files include Dear ImGui, which draws nothing by itself). Their
-// include directories are SYSTEM ones (CMakeLists.txt), so their headers are
-// compiled under /external:W0 and -isystem and the project's own warnings,
-// errors included, stay on for this file.
+// world_look.cpp the only one that includes raylib (the interface's files include Dear
+// ImGui, which draws nothing by itself). Their include directories are SYSTEM ones
+// (CMakeLists.txt), so their headers are compiled under /external:W0 and -isystem and
+// the project's own warnings, errors included, stay on for this file.
 #include <raylib.h>
 #include <rlgl.h>
 
@@ -185,11 +186,9 @@ std::vector<std::string> take_dropped_files()
 
 void start_interface()
 {
-    // rlImGuiSetup() would add a font made for 13 pixels; the built-in vector
-    // font is drawn sharp at every size instead.
+    // rlImGuiSetup() would add the toolkit's own font.
     rlImGuiBeginInitImGui();
-    ImGui::GetIO().Fonts->Clear();
-    ImGui::GetIO().Fonts->AddFontDefaultVector();
+    add_fonts();
     rlImGuiEndInitImGui();
 }
 

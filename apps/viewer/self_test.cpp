@@ -230,6 +230,25 @@ std::string check_subjects(const std::vector<std::uint8_t>& with,
 
 namespace
 {
+// The same color but for how a graphics driver rounds a mixed one.
+bool is_near(const std::vector<std::uint8_t>& rgba, int width, int x, int y, Rgb c)
+{
+    const std::size_t i = 4U * (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                                static_cast<std::size_t>(x));
+    const auto near = [](int a, int b) { return std::abs(a - b) <= 1; };
+    return near(rgba[i], c.r) && near(rgba[i + 1], c.g) && near(rgba[i + 2], c.b);
+}
+
+// The color of a ground that covers another by this much.
+Rgb over(const Rgb& ground, const Rgb& behind, float cover)
+{
+    const auto mixed = [cover](std::uint8_t a, std::uint8_t b) {
+        return static_cast<std::uint8_t>(
+            std::lround(static_cast<float>(a) * cover + static_cast<float>(b) * (1.0F - cover)));
+    };
+    return Rgb{mixed(ground.r, behind.r), mixed(ground.g, behind.g), mixed(ground.b, behind.b)};
+}
+
 double brightness(const std::vector<std::uint8_t>& rgba, int width, int x, int y)
 {
     const std::size_t i = 4U * (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
@@ -246,16 +265,20 @@ std::string check_panels(const std::vector<std::uint8_t>& rgba, int width, int h
     {
         return "no pixels were read back";
     }
+    // A drawer lets a little through of what is behind it, which is one color here.
+    const Rgb through = over(palette::panel, background_color, palette::panel_cover);
     struct Panel
     {
         const char* name;
         Rect rect;
+        Rgb ground;
     };
-    const Panel panels[]{{"run bar", layout.run_bar},
-                         {"objects", layout.left},
-                         {"right panel", layout.right},
-                         {"bottom panel", layout.bottom},
-                         {"status bar", layout.status}};
+    // Of the bar, the part under its timeline.
+    const float line = layout.timeline.y + layout.timeline.h - layout.bar.y;
+    const Panel panels[]{
+        {"bar", Rect{layout.bar.x, layout.bar.y + line, layout.bar.w, layout.bar.h - line},
+         palette::panel},
+        {"right drawer", layout.right, through}};
     for (const Panel& p : panels)
     {
         const int x0 = static_cast<int>(p.rect.x) + 2;
@@ -269,7 +292,7 @@ std::string check_panels(const std::vector<std::uint8_t>& rgba, int width, int h
         }
         for (const auto& [x, y] : {std::pair{x0, y0}, std::pair{x1, y0}, std::pair{x0, y1}})
         {
-            if (!is_background(rgba, width, x, y, palette::panel))
+            if (!is_near(rgba, width, x, y, p.ground))
             {
                 return std::string{"the "} + p.name + " does not show its background at pixel (" +
                        std::to_string(x) + ", " + std::to_string(y) + ")";
@@ -280,7 +303,7 @@ std::string check_panels(const std::vector<std::uint8_t>& rgba, int width, int h
         {
             for (int x = x0; x <= x1; ++x)
             {
-                drawn += is_background(rgba, width, x, y, palette::panel) ? 0U : 1U;
+                drawn += is_near(rgba, width, x, y, p.ground) ? 0U : 1U;
             }
         }
         if (drawn < 50)

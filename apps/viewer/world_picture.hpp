@@ -127,7 +127,7 @@ struct WorldChoices
 {
     Place place{Place::Workshop};
     malloy::view3d::Bounds bounds{};  // of the scene
-    const Trails* trails{nullptr};
+    TrailList trails; // none where they are not wanted
     double scale{1.0};               // window pixels per logical pixel
 };
 
