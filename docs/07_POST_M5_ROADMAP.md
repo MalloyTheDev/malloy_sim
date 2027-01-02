@@ -76,8 +76,9 @@ M41 - real-time 3D rendering                [done]
 ## The order of work
 
 Approved by the owner on 2027-01-01 (ADR 0013, section 8). The same day the owner
-added step 6b and, as a direction only, steps 19 to 24 (ADR 0021). "Direction" means
-where the work is meant to go. This is the only copy of the order.
+added step 6b and, as a direction only, steps 19 to 24 (ADR 0021). Step 7b was added on
+2027-01-02 (ADR 0028). "Direction" means where the work is meant to go. This
+is the only copy of the order.
 The steps are not milestone numbers: a milestone gets its number when it starts.
 
 | Step | What it brings | State |
@@ -90,13 +91,14 @@ The steps are not milestone numbers: a milestone gets its number when it starts.
 | 6 | Continuum heat, and hot metal in water | |
 | 6b | Rates: one solver library for amounts that change each other. The first three packs are a heartbeat, a crop, and an outbreak with births and deaths (ADR 0021) | |
 | 7 | Nodes, scripts and imported models that fill a scene, and one run tried many times | Under way: scripts are in the library `malloy_script` and the Script tab (ADR 0025), and nodes in `malloy_nodes`, with nodes that people make themselves and typed formulas (ADR 0027). No screen shows a node yet. The node panel, importing models and "try many" are not in |
+| 7b | Models made by hand: a tab to shape points, edges and faces and to stack modifiers, with the real mass (`malloy_model`, ADR 0028) | The library is in. The tab, the scene's part and the nodes are not built and come after step 7 |
 | 8 | A steady force and turning push on one body, solved with its contacts (`CLAUDE.md` rule 5). On it, a person's own typed forces and When rules ("when this happens, do that"), approved on 2027-01-02 | |
 | 9 | The car on four wheels, and boats that float | |
 | 10 | The tides of a planet, then ponds and floods | |
 | 11 | A kettle, a wheel and a lamp, then a small factory | |
 | 12 | Imported shapes that collide, then joints and motors | |
 | 13 | A power plant, checked against real ones | |
-| 14 | Shape, material and texture nodes | |
+| 14 | Shape, material and texture nodes, and cutting one shape with another | Waits for step 7b |
 | 15 | Chemistry and circuits. The reactions are packs on the rates library | |
 | 16 | Large piles of bodies, fast enough for a game (#85) | |
 | 17 | Materials up close, sound and light | |
@@ -112,9 +114,11 @@ What depends on what:
 
 - Everything from step 3 on needs step 2.
 - After it, three lines of work can mostly move side by side: motion (4, 8, 9, 12,
-  16), the app (3, 7, 14), and water, heat, rates and power (5, 6, 6b, 10, 11, 13).
+  16), the app (3, 7, 7b, 14), and water, heat, rates and power (5, 6, 6b, 10, 11, 13).
 - Rates needs the scene with its units, and the shared check reader (#64). It comes
   right after heat because more sciences share it than any other kind of math.
+- Step 7b needs step 7, and step 14 needs step 7b. A model made by hand touches as one box
+  until step 12.
 - Boats also need step 5, shapes that collide need step 7, and the kettle's wheel
   needs step 8.
 - Step 15 comes after the third line, although chemistry itself needs only steps 6
@@ -139,9 +143,10 @@ Decided with it:
   (`docs/04`, Determinism scope).
 
 Approved by the owner on 2027-01-02: the code for nodes (ADR 0027) and for the ocean, a
-person's own typed forces and When rules in step 8, and three third-party libraries for step 7:
-imgui-node-editor (MIT), tinygltf (MIT) and Wuffs (Apache 2.0 or MIT). Each part still waits
-for its turn in the order, and none of the three libraries is in yet.
+person's own typed forces and When rules in step 8, and four third-party libraries:
+imgui-node-editor (MIT), tinygltf (MIT) and Wuffs (Apache 2.0 or MIT) for step 7, and
+Manifold (Apache 2.0), kept to one exact version, for cutting shapes at step 14 (ADR 0028).
+Each part still waits for its turn in the order, and none of the four libraries is in yet.
 
 These still need the owner's own yes: making 0.1.0 public, and any other new third-party
 library.
@@ -179,6 +184,10 @@ Tanks, pipes and pumps (step 5 above) were approved on 2027-01-02 (ADR 0026,
 `docs/research/everyday-pressure/SCOPE.md`). The library is in the repository, and so are
 tanks and pipes in a scene with their scene files, which the terminal app runs. The domain meets
 `CLAUDE.md` rule 16. The step is not done until its screens are, and it has no number.
+
+Models made by hand (step 7b above) were approved on 2027-01-02 (ADR 0028,
+`docs/research/model/SCOPE.md`). The library `malloy_model` is in the repository, and nothing
+uses it yet. It has no number.
 
 Packaging the libraries for other projects
 ([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)) was approved
@@ -467,6 +476,7 @@ immovable 3D bodies                     [candidate, #74]
 a per-point iterative contact solver    [done, M40: resting boxes and short stacks, ADR 0011]
 rendering in 3D         [done, M41: malloy_viewer over the run layer and malloy_view3d, ADR 0012]
 a GUI, UI and UX        [under way, #81: the GUI is in (ADR 0017); its checks on a Windows display are not done]
+models made by hand                     [under way, ADR 0028: the library is in; the tab, the scene's part and the nodes are not built]
 making scenarios in the app             [under way, ADR 0018: new scenes, adding, saving and scripts are in the window]
 nodes that make things for a scene      [under way, ADR 0027: the library is in; the node panel is not built]
 the libraries as a CMake package        [in, #82: eleven libraries, ADR 0019; no release yet]

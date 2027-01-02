@@ -319,6 +319,9 @@ direction only, steps 19 to 24 (ADR 0021). `docs/07_POST_M5_ROADMAP.md`, "The or
 work", is its only copy. The gates above still hold, every step needs a scope report
 before code, and a milestone still gets its number only when it starts.
 
+On 2027-01-02 the owner added step 7b, models made by hand (ADR 0028), right after step 7.
+Step 14 waits for it.
+
 The correctness gate was still open on that day, for two pieces of work: the limit
 and the warning for fast pairs (#90), and the start of gravity and charges (#19).
 Both are in since (`CHANGELOG.md`). The first release waits for the owner.

@@ -45,7 +45,7 @@ should, holds determinism, and ships tested templates.
 - a render-first project (it WILL be rendered, but the rendering is built over
   a finished simulation, never the other way round)
 - a general-purpose editor (the app makes and changes scenes, and only what a
-  scene file can hold)
+  scene file can hold, the models of a scene among it: ADR 0028)
 - a plugin framework (a node that a person makes is data, ADR 0027)
 - a scripting framework (a script or a node makes objects for a scene and never
   computes physics)
@@ -155,6 +155,14 @@ and pipes are objects of a scene (`ScenarioType::Pipes`, for the scene alone), w
 and six scene files (`scenes/water_*.mscene`), which are its templates for rule 16. The viewer
 lists those files and cannot open them: it has no picture of water yet, and no script makes any.
 
+**Models will be made by hand in it.** The owner approved this on 2027-01-02 (ADR 0028,
+`docs/research/model/SCOPE.md`), as step 7b: a tab where a person shapes points, edges and
+faces, stacks modifiers on them, sees the real mass, and puts the shape in the running world.
+**Built:** the library `malloy_model`, which has no window, no scene and no world. Nothing uses it
+yet. **NOT built:** the tab, the scene's part and the nodes. A change to a model is on the scene's
+one list and one undo, but going back in time neither drops nor hides it. Only Use in world
+follows the clock. The mass of a shape is known or it is not: never show the last good one.
+
 **Its libraries are foundations.** The domain libraries are meant to be reused
 as the base of other science projects, linked on their own. That is one more
 reason for rules 12 to 15: each domain stands alone on `malloy_math` and the
@@ -253,7 +261,7 @@ follows M41 is in `docs/decisions/0013-the-roadmap-after-m41-is-gated.md`, which
 owner accepted with changes on 2027-01-01: publication, numerical
 correctness and library gates, in that order, and a classification of every
 capability (foundation, scientific domain, pack, application) before it is scheduled.
-The order of work has 24 numbered steps and a 6b, the last six as a direction only,
+The order of work has 24 numbered steps, a 6b and a 7b, the last six as a direction only,
 listed in `docs/07_POST_M5_ROADMAP.md`. Step 1 is in (ADR 0020). Step 2, the
 scene, is under way. Step 4, the car on a straight road, has its library, its scene files and
 its place in the viewer, which draws, changes and adds cars and road (ADR 0024). Step 5,

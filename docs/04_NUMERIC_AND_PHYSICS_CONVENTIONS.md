@@ -289,6 +289,29 @@ large spin and timestep are representable. Just above the limit of sqrt(DBL_MIN)
 moment of 1.6e-154. The free-rotation working scale is not a general extension
 of the supported numeric range.
 
+## Models made by hand
+
+What `malloy_model` (ADR 0028) means by its numbers:
+
+- **Units.** Meters, and kilograms per cubic meter for a density, so the mass is in kilograms. The
+  library converts nothing. A model has no scale of its own: a new size moves its points.
+- **Axes and winding.** Right-handed. The corners of a face run counter-clockwise as seen from
+  outside, as in `rigid::SolidMesh`, so its normal points out of the solid.
+- **How a face is split.** A face with more than three corners need not be flat, and where it is
+  folded changes the volume. One fixed rule splits it, and the same triangles are for weighing,
+  drawing and touching.
+- **A known mass.** The mass is known when every edge has a face on both sides, no two faces go
+  through each other, every face has the solid on its inner side, no piece lies inside another,
+  and every density that is needed is there and above 0. Otherwise there is a reason and no mass.
+  `rigid::mass_properties_3d()` alone does not look for faces that go through each other.
+- **The mass of what is shown.** It is that of the flat faces. A cylinder with 32 sides weighs 0.64
+  per cent less than a round one, and one with 64 sides 0.16 per cent less.
+- **Exact signs.** Which side of a plane a point is on is worked out in plain numbers, and exactly
+  when the result is smaller than its own rounding (Shewchuk 1997). That answer decides whether
+  faces cross. Faces that cross by no more than rounding moves their corners only touch.
+- **The same steps give the same mesh,** on the same program and platform. Another computer or a later
+  version may give another one. So what is saved is the mesh, and not its steps alone.
+
 ## Spring network timesteps
 
 Both spring worlds check the complete network before taking a fixed step

@@ -26,8 +26,7 @@ Before doing anything, read:
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
 - docs/decisions/ (ADRs 0001-0029; 0014 and 0015 are reserved by open issues
-  #101 and #109 and have no file, and ADR 0029 settles #109; 0028 is kept for
-  models)
+  #101 and #109 and have no file, and ADR 0029 settles #109)
 
 Current status:
 
@@ -113,6 +112,11 @@ The aim is every science (ADR 0021, not built). A science whose math is already 
 is a pack: text files with no code, run by a shared solver library, with a known
 answer, a trust label and credits. The rates library comes right after heat.
 
+Models made by hand were approved on 2027-01-02 (ADR 0028, docs/research/model/SCOPE.md),
+as step 7b. The library malloy_model is in: a mesh that hand tools and modifiers shape,
+what is wrong with it, and its mass. Nothing uses it yet. The Model tab, the scene's part
+and the nodes are not built and come after step 7.
+
 The classical mechanics track is complete and M38 opened thermodynamics.
 What comes next is the order of work in docs/07_POST_M5_ROADMAP.md, approved by the
 owner on 2027-01-01, its last six steps (19 to 24) as a direction only. The scene is
@@ -146,7 +150,8 @@ ECS, quantum, package managers, or Catch2
 unless the milestone I asked for explicitly requires it. Plugins are permanently
 rejected, and so is a general-purpose game or level editor. Making scenarios in
 the app, in boxes or with a script, is part of the simulator. Neither computes
-physics. A data-driven custom-universe builder, with user-defined constants
+physics. So is making the models a scene holds (ADR 0028), but not sculpting, rigging or
+painting textures. A data-driven custom-universe builder, with user-defined constants
 and laws that still run as a deterministic simulation, is planned as a future
 milestone candidate (#107). It is not shipped. A scenario file
 has no units unless it says so, and a new scene is in SI (ADR 0016). Nothing is

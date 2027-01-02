@@ -156,6 +156,26 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **Models made by hand: the library** (`malloy_model`, ADR 0028, `docs/research/model/SCOPE.md`). This
+  is the first part of step 7b in the order of work. The owner approved the design on 2027-01-02.
+  - **Not finished.** Nothing uses the library yet. The Model tab, the scene's part (shaping on the
+    one list of changes, and Use in world) and the modifiers as nodes are not built.
+  - **The mesh** has faces with any number of corners, edges that know the face on each side, and
+    numbers that are never used again.
+  - **Hand tools** are small records with typed numbers: start a box, a cylinder or a ball, pull out,
+    inset, cut, round, join, fill and more. A refused one says why and changes nothing.
+  - **Five modifiers:** Mirror, Round edges, Hollow, Repeat and Smooth.
+  - **The mass** is worked out from the shape and the densities that the caller hands in. While a model
+    is open, goes through itself, is inside out or overlaps, its mass is not known, and the library
+    says why. A hollow shape can have a material for each face.
+  - **Loose triangles,** as files have them, become faces that a hand can work with.
+  - **Two rules change.** Going back in time does not drop changes to a model (a note in ADR 0022), and
+    what the app may edit includes the models a scene holds (`CLAUDE.md`).
+  - **Approved and not added:** Manifold (Apache 2.0), for cutting shapes at step 14.
+  - **Tests.** `malloy_model_tests` is new, and CTest runs 68 tests with the viewer.
+  - The library is not in the package. No physics, report line, template result or file format
+    changes.
+
 - **The mark for things too far out** (#109, #81, ADR 0029, `docs/11`, section 7.1). In the
   window a thing that is too far from the middle to be calculated well has an amber triangle at
   its name, in the world and in the list. Its numbers say what is wrong. Nothing comes up by

@@ -71,7 +71,7 @@ alternative to them. See
 17. `docs/15_USER_GUIDE.md`
 18. `docs/16_SCRIPTS.md`
 19. `docs/17_NODES.md`
-20. `docs/decisions/` (ADRs 0001-0029; 0014 and 0015 are reserved by open issues #101 and #109 and have no file, and ADR 0029 settles #109; 0028 is kept for models)
+20. `docs/decisions/` (ADRs 0001-0029; 0014 and 0015 are reserved by open issues #101 and #109 and have no file, and ADR 0029 settles #109)
 
 `CHANGELOG.md` is the record of what each milestone actually shipped, and the
 open GitHub issues are the record of known defects and milestone candidates.
@@ -84,10 +84,10 @@ cmake --build --preset windows-msvc-debug
 ctest --preset windows-msvc-debug
 ```
 
-All 21 test executables should pass, and the two that come with the viewer
+All 22 test executables should pass, and the two that come with the viewer
 (`malloy_viewer_gui_tests` and `malloy_script_tests`), and
 `out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe` should run to
-completion. CTest runs 67 tests in all: the executables, twenty-six checks that
+completion. CTest runs 68 tests in all: the executables, twenty-six checks that
 run the terminal app, seventeen of the viewer and one of the installed libraries. CI runs the Debug and
 Release builds with every test, a Linux clang build with every test and the
 viewer's pixel self-test, a Linux GCC build in Debug and Release, every test of
@@ -186,7 +186,11 @@ with units (`malloy_formula`), graphs that a scene keeps and undoes with everyth
 the nodes that build, with nodes that people make themselves (`malloy_nodes`,
 `docs/17_NODES.md`). One scene that ships is made of nodes. No screen shows one yet.
 
-The aim is every science, not only physics (ADR 0021, the same day). Sciences that
+**Models made by hand** (step 7b) were approved on 2027-01-02 (ADR 0028,
+`docs/research/model/SCOPE.md`). The library `malloy_model` is in: a mesh that hand tools and
+modifiers shape, and its mass. Nothing uses it yet. The tab for it comes after step 7.
+
+The aim is every science, not only physics (ADR 0021, 2027-01-01). Sciences that
 share one kind of math will share one solver library, and each is then a pack of text
 files with a known answer and a trust label. None of that is built.
 

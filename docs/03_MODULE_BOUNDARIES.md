@@ -31,6 +31,8 @@ malloy_scenario
   -> every domain, malloy_collide, malloy_sim_core, malloy_math
 malloy_view3d
   -> every domain, malloy_collide, malloy_math
+malloy_model
+  -> malloy_rigid, malloy_math
 malloy_particles, malloy_rigid
   -> malloy_collide, malloy_sim_core, malloy_time, malloy_math
 malloy_nbody, malloy_springs, malloy_charges, malloy_cars, malloy_pipes
@@ -42,6 +44,9 @@ malloy_collide, malloy_ascii, malloy_formula, malloy_time, malloy_sim_core
 "Every domain" is seven: the five with a scenario type of their own, cars, and pipes.
 `malloy_view3d` links all but `malloy_pipes`, which it cannot draw yet.
 
+`malloy_model` is over `malloy_rigid` for its mass properties, and no library links it yet (ADR
+0028).
+
 `malloy_scene` is over every domain (ADR 0022). It may link every library under it. Two
 libraries may link it: `malloy_nodes`, which builds things from a graph (ADR 0027), and over
 that `malloy_script`, which is the one library that has Lua (ADR 0025). Solver
@@ -50,8 +55,8 @@ libraries such as rates will sit with the domains, under the same rules (ADR
 
 Eleven of these libraries are also the CMake package `malloy`, for use in other
 projects (#82, ADR 0019): all but `malloy_scenario`, `malloy_scene`, `malloy_formula`,
-`malloy_nodes`, `malloy_script`, `malloy_ascii` and `malloy_view3d`, which serve the apps.
-The graph is the same there, and
+`malloy_nodes`, `malloy_script`, `malloy_ascii` and `malloy_view3d`, which serve the apps, and
+`malloy_model`. The graph is the same there, and
 `tests/package` checks it on the installed copy.
 
 Each of the twelve worlds can be changed between two steps by calls of its own: add,
@@ -284,6 +289,18 @@ Its public headers:
 Three headers are private and sit in `include/malloy/pipes/detail`: `law.hpp`, what a pipe costs, `order.hpp`, the sparse matrix, and `solver.hpp`, one step for the whole network. They are not installed. The solver moves to a place of its own when a second science needs it.
 
 Not responsible for pressure waves (`hammer_pressure()` is there to warn with), air in pipes, half-full pipes, sealed tanks, waves and splashes, things that float (step 9 in `docs/07`), heat in the water (step 6), two liquids at once, where a tank stands on the ground, or scene files. No app, scene or scenario file uses it yet. Like every domain it knows no other domain exists (ADR 0006).
+
+## `malloy_model`
+
+Responsible for a shape that a person makes by hand, and for what it weighs (ADR 0028, `docs/research/model/SCOPE.md`). It has no world, no step and no scenario, so it is not a domain. Nothing uses it yet: the Model tab, the scene's part and the nodes are not built. Its public headers:
+
+- `mesh.hpp`: `Mesh`, with faces of any number of corners, edges that know the face on each side, lasting numbers (`Id`), and a `Mark` on each edge. It refuses an edge with more than two faces. `bounds()`.
+- `steps.hpp`: the hand tools as plain records. `apply()` does a `Step` or says in one sentence why not, and then nothing has changed. `replay()` does a list again from a start, and `check_new_size()` judges new numbers for an old step.
+- `modifiers.hpp`: Mirror, Round edges, Hollow, Repeat and Smooth. `evaluate()` makes a new mesh from a base and a list of them, and a problem names the one that failed.
+- `check.hpp`: `triangulate()`, by one fixed rule; `look_for_trouble()`, which finds open edges, faces that go through each other or are inside out, and pieces inside each other; `weigh()`, which gives `rigid::MassProperties3D` or the reason why the mass is not known; and `wall_of()`, how thick a wall really is.
+- `tidy.hpp`: loose faces, as a file has them, into a mesh, and flat triangles merged into faces.
+
+Not responsible for an undo or a history (the scene has the one list of changes, ADR 0022), a table of materials (whoever weighs hands in the densities), files, windows, drawing, picking, what a body touches with (one ball or one box until step 12), or cutting one shape with another (step 14).
 
 ## `malloy_script`
 

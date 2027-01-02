@@ -502,6 +502,32 @@ target_link_libraries(malloy_pipes
         malloy::project_warnings
 )
 
+# malloy_model (ADR 0028): a mesh that is shaped by hand with recorded steps, the changes
+# that follow a rule, and what the result weighs. Not packaged.
+add_library(malloy_model STATIC
+    src/model/mesh.cpp
+    src/model/steps.cpp
+    src/model/shapes.cpp
+    src/model/pull.cpp
+    src/model/cuts.cpp
+    src/model/joins.cpp
+    src/model/round.cpp
+    src/model/modifiers.cpp
+    src/model/triangles.cpp
+    src/model/check.cpp
+    src/model/tidy.cpp
+)
+add_library(malloy::model ALIAS malloy_model)
+target_include_directories(malloy_model PUBLIC include)
+target_link_libraries(malloy_model
+    PUBLIC
+        malloy::math
+        malloy::rigid
+        malloy::project_options
+    PRIVATE
+        malloy::project_warnings
+)
+
 if(MALLOY_BUILD_APPS)
     # The manifest makes UTF-8 the process code page (Windows 10 1903 and
     # later), so the narrow argv and the narrow path the scenario parser opens
@@ -876,6 +902,40 @@ if(MALLOY_BUILD_TESTS)
     )
 
     add_test(NAME malloy_pipes_tests COMMAND malloy_pipes_tests)
+
+    add_executable(malloy_model_tests
+        tests/model/model_tests.cpp
+        tests/model/helpers.cpp
+        tests/model/shuttle.cpp
+        tests/model/exact_side_tests.cpp
+        tests/model/known_answers_tests.cpp
+        tests/model/tools_tests.cpp
+        tests/model/rounding_tests.cpp
+        tests/model/modifiers_tests.cpp
+        tests/model/check_tests.cpp
+        tests/model/overlap_tests.cpp
+        tests/model/nearly_tests.cpp
+        tests/model/tidy_tests.cpp
+        tests/model/replay_tests.cpp
+        tests/model/judging_tests.cpp
+        tests/model/refusals_tests.cpp
+        tests/model/random_tests.cpp
+        tests/model/world_tests.cpp
+    )
+
+    target_include_directories(malloy_model_tests
+        PRIVATE
+            tests
+    )
+
+    target_link_libraries(malloy_model_tests
+        PRIVATE
+            malloy::model
+            malloy::project_options
+            malloy::project_warnings
+    )
+
+    add_test(NAME malloy_model_tests COMMAND malloy_model_tests)
 
     # The viewer's own logic (issue #81), the part that needs no window: the run
     # controls, the layout, choosing a scenario, the camera and the plots. Built

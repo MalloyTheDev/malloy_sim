@@ -28,8 +28,8 @@ header without linking it) still compiles. Since issue #13,
 a module it does not link, if any physics domain links or includes another
 (ADR 0006), or if `malloy_sim_core` depends on anything but `malloy_math`.
 Since M41 it also places every library on a layer (math 0; time, sim_core,
-collide, ascii and formula 1; the seven domains 2; scenario and view3d 3; scene 4; nodes 5;
-script 6) and fails if one
+collide, ascii and formula 1; the seven domains 2; scenario, view3d and model 3; scene 4;
+nodes 5; script 6) and fails if one
 links a library on its own layer or above, links anything but `malloy::`
 targets, includes a graphics or other third-party header (Lua's in `malloy_script` are the
 exception), has a quoted include, or if a domain links or includes the run layer, the render model, the scene, the
@@ -37,11 +37,11 @@ nodes or the scripts. It does not check the test executables themselves.
 
 ## Test executable layout
 
-All twenty-three exist and pass (one per module, the render model's
+All twenty-four exist and pass (one per module, the render model's
 `malloy_view3d_tests` among them, plus `malloy_quat_tests` for the quaternion
 half of `malloy_math`, `malloy_viewer_tests` and `malloy_viewer_gui_tests` for
 the viewer's own code, and `malloy_layering_tests`, which checks the build graph
-against the module boundaries). Twenty-one are in every build;
+against the module boundaries). Twenty-two are in every build;
 `malloy_viewer_gui_tests` is built only with the viewer, and `malloy_script_tests` with the
 viewer or with `MALLOY_BUILD_SCRIPT`:
 
@@ -66,6 +66,7 @@ malloy_springs_tests
 malloy_charges_tests
 malloy_cars_tests
 malloy_pipes_tests
+malloy_model_tests
 malloy_viewer_tests
 malloy_layering_tests
 malloy_viewer_gui_tests
@@ -150,7 +151,7 @@ installed file may name a folder of the build, and nothing of the apps may be
 installed. A sanitizer build refuses to install, and there the test
 `malloy_package_refuses_instrumented` takes this one's place.
 
-That makes 67 CTest tests with the viewer built: 23 executables, twenty-six app
+That makes 68 CTest tests with the viewer built: 24 executables, twenty-six app
 checks, seventeen viewer checks and the package's.
 
 ## What the fast-pair count (#90) is tested against
@@ -578,6 +579,43 @@ runs out of a hole, two tanks that level out, a swing that dies away in a bent p
 that fills a tower, a house on a town's mains, and a siphon. `tests/scene/pipe_tests.cpp` has
 water as objects of a scene: what each field changes and refuses, `pour`, what goes with a
 tank, what is read, and that a scene runs as the library does, bit for bit.
+
+## What a model made by hand (ADR 0028) is tested against
+
+All of it is in `malloy_model_tests`.
+
+- **Known answers.** Shapes with a formula for their volume: pulled, inset, cut, rounded, mirrored,
+  repeated and hollowed ones, and a wall of two materials. A cube under Smooth goes toward
+  0.32755 of its volume. Thirteen shapes have their mass, center and whole turning inertia
+  from numbers worked out without the library (`tests/model/known_answers.hpp`), within 1e-12,
+  and they keep their volume from a billionth of a meter to a hundred million.
+- **Exact signs.** Which side of a plane a point is on, against whole numbers and exact fractions,
+  many of them cases where the plain sum gives the wrong side.
+- **Refusals.** Every tool and modifier is asked for something it cannot do, and given numbers that
+  are not finite, too large or not whole, kinds that there are not, and things that are gone or
+  named twice. It has to say why, and the mesh has to be equal to what it was. Not reached by a
+  test: most places that ask whether there is room for more faces, since a mesh at the limit
+  takes too long here, and a few refusals for outlines that touch themselves in odd ways.
+- **The rules of the mesh.** Random steps and modifiers, with every rule asked after each, and the
+  same steps done again have to give the same mesh.
+- **Trouble.** Models that are open, inside out, crossing themselves or inside each other give a reason
+  and no mass, and shapes that only touch give no false alarm. For 9,000 pairs of slanted solids with
+  their corners on whole numbers, where edges often meet edges exactly, whether they overlap is
+  worked out in whole numbers, and both answers have to agree every time.
+- **Walls that are changed.** After each modifier and cut, a wall of one material keeps its mass, and
+  one of several has the right mass or none. The same when the inside is turned by itself.
+- **Rounding.** Boxes that stand on each other in whole centimeters, models that are turned, and pieces
+  a hundred million times smaller than the whole. None may raise a false alarm or hide a real one.
+  Cubes of 1 cm that are 1,000 km apart keep their mass.
+- **A whole model.** A cargo shuttle made by hand from its steps, half of it, then Mirror, Round edges
+  and Hollow. It has to come out closed, with the mass that was found before, and to fall onto
+  a floor in `Rigid3DWorld` as the closed form says.
+- **153 deliberate defects,** put in one at a time. The tests caught 138. Eight of the others take
+  away a second guard behind another one, and seven change no result. Not in CTest. More random use than
+  CTest has is `malloy_model_tests <models> <seed>`.
+
+The scope report (`docs/research/model/SCOPE.md`) has what the trial before the library measured. No
+screen and no scene is tested, since neither uses the library yet.
 
 ## Test helpers
 

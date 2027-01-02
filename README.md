@@ -195,8 +195,9 @@ in it yet.** The next pieces, roughly in order:
 1. Several sciences in one scene, with real materials.
 2. Water in tanks, pipes and pumps, which runs from scene files already, then heat.
 3. Things that change each other over time, such as a heartbeat, a crop or an outbreak.
-4. Building with nodes, and importing 3D models. The library for nodes is there already,
-   and nothing in the window uses it yet.
+4. Building with nodes, and importing 3D models, and then shaping models by hand. The
+   libraries for nodes and for hand-made models are there already, and nothing in the window
+   uses them yet.
 
 Later come boats and tides, a small factory, a power plant, chemistry and circuits, sound
 and light, and quantum as the last of the physics. Life, medical and social sciences are
@@ -230,7 +231,7 @@ Time moves in fixed steps, and numbers are `double`. CMake builds it, with warni
 errors. On GitHub, every change to `main` is built with MSVC, Clang and GCC and tested,
 with memory checks and a short run of random input files.
 
-21 test executables cover the libraries and the parts of the window that need no screen.
+22 test executables cover the libraries and the parts of the window that need no screen.
 Two more come with the window. To run everything:
 
 ```powershell

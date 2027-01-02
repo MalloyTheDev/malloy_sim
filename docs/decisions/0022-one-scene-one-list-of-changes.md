@@ -147,3 +147,15 @@ tick. Both are undone in one order, the one they were made in, since a person ha
 Edits are kept within 64 MB, the oldest are forgotten first, and the file has only the text
 as it stands. The texts of a scene and its builds have a limit together, which the timeline
 holds to as well, so that a run that could be made can be saved.
+
+## Note of 2027-01-02: changes to a model do not follow the clock
+
+The owner approved models made by hand that day (ADR 0028), with one exception to the rules
+above. A hand step on a model and a changed modifier are on the same list and the same undo, and
+they alter no number of the run. So going back in time does not hide them, and a change made
+after going back does not drop them. They are kept in the order they were made, and undoing one
+moves no clock.
+
+Only **Use in world** follows the clock. It is a change with a tick, it names the mesh by a hash
+of its content, and it goes through `Rigid3DWorld::replace`. When it is dropped, the older shape
+is back in the run and the model keeps its newest one. None of this is built in the scene yet.
