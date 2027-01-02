@@ -61,8 +61,12 @@ nodes::BuiltInto build(Playback& run, scene::Id recipe)
     nodes::BuiltInto built;
     run.change_by([&](scene::Timeline& timeline) {
         built = nodes::build_into(timeline, recipe);
-        return built.ok() ? std::vector<scene::Problem>{}
-                          : std::vector<scene::Problem>{{scene::no_id, {}, {}, "refused"}};
+        std::vector<scene::Problem> problems = built.problems;
+        if (problems.empty() && !built.ok())
+        {
+            problems.push_back({scene::no_id, {}, {}, built.rebuilt.error});
+        }
+        return problems;
     });
     return built;
 }
