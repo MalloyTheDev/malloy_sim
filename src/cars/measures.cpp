@@ -20,7 +20,10 @@ Real drive_limit(const Car& car, Real speed)
     {
         return 0.0; // also at a stand, or it would push without ever moving
     }
-    // Force times speed against the power, so nothing is divided by a speed of 0.
+    if (speed == Real{0})
+    {
+        return car.drive_force; // a push at a stand takes no power
+    }
     return car.drive_force * speed > car.power ? car.power / speed : car.drive_force;
 }
 
