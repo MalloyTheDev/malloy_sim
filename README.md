@@ -199,7 +199,6 @@ planned as packs of text files. Worlds with constants and laws of your own are p
 
 - A game engine, or a replacement for one.
 - A general level editor, or a framework for plugins.
-- A place for scripts that compute physics. A script will only set up a scene.
 - A graphics demo. The picture is drawn from the simulation and never changes it.
 - A source for making, improving, aiming or spreading a weapon, a germ or a poison, or a
   judge of whether a real person is ill, guilty or dangerous, or how they will vote.
