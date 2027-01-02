@@ -64,6 +64,213 @@ Aabb big_box()
 }
 } // namespace
 
+namespace
+{
+// --- Fast pairs (issue #90) ---
+
+// Particles of radius 0.5, so a pair touches at 1, moving along x. In 3D the
+// offset goes along (0, 0.6, 0.8), so the two dimensions see the same pair.
+Particle2D runner2(Real x, Real aside, Real speed, Real mass, Real radius)
+{
+    Particle2D p;
+    p.position = Vec2{x, aside};
+    p.velocity = Vec2{speed, 0.0};
+    p.mass = mass;
+    p.radius = radius;
+    return p;
+}
+
+Particle3D runner3(Real x, Real aside, Real speed, Real mass, Real radius)
+{
+    Particle3D p;
+    p.position = Vec3{x, 0.6 * aside, 0.8 * aside};
+    p.velocity = Vec3{speed, 0.0, 0.0};
+    p.mass = mass;
+    p.radius = radius;
+    return p;
+}
+
+// dt 0.01, so a speed of 100 is one touching distance a step.
+ParticleWorld fast_world(std::vector<Particle2D> particles)
+{
+    return ParticleWorld{SimulationSettings{0.01},
+                         ParticleSettings{1.0, Aabb{Vec2{-50.0, -50.0}, Vec2{50.0, 50.0}}},
+                         std::move(particles)};
+}
+
+ParticleWorld3D fast_world(std::vector<Particle3D> particles)
+{
+    ParticleSettings3D settings;
+    settings.bounds = Aabb3{Vec3{-50.0, -50.0, -50.0}, Vec3{50.0, 50.0, 50.0}};
+    return ParticleWorld3D{SimulationSettings{0.01}, settings, std::move(particles)};
+}
+
+// The rule is the collide layer's and is tested there. These are about what a
+// world does with it, in either dimension: `at` makes one particle.
+template <typename Particle>
+int test_missed_pairs(Particle (*at)(Real, Real, Real, Real, Real))
+{
+    using List = std::vector<Particle>;
+    {
+        // The issue's pair, behind a slow particle far away. It passes through,
+        // exactly as it did before it was counted, and it is counted once.
+        auto world = fast_world(List{at(9.0, 9.0, 1.0, 2.0, 0.5), at(-1.5, 0.0, 200.0, 1.0, 0.5),
+                                     at(1.5, 0.6, -200.0, 3.0, 0.5)});
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{0});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_step, std::uint64_t{0});
+        MALLOY_CHECK_TRUE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{1});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_step, std::uint64_t{1});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_a, std::size_t{1});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_b, std::size_t{2});
+        MALLOY_CHECK_EQ(world.particles()[1].velocity.x, 200.0);
+        MALLOY_CHECK_EQ(world.particles()[2].velocity.x, -200.0);
+        MALLOY_CHECK_EQ(world.particles()[1].position.x, 0.5);
+        for (int i = 0; i < 5; ++i)
+        {
+            MALLOY_CHECK_TRUE(world.step().ok());
+        }
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{1});
+    }
+    {
+        // Overlapping at the end of the step but past the middle: no impulse, and
+        // the correction pushes it out of the far side. A miss all the same.
+        auto world = fast_world(List{at(-1.1, 0.0, 180.0, 1.0, 0.5), at(0.0, 0.0, 0.0, 3.0, 0.5)});
+        MALLOY_CHECK_TRUE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{1});
+        MALLOY_CHECK_EQ(world.particles()[1].velocity.x, 0.0);
+        MALLOY_CHECK_TRUE(world.particles()[1].position.x < 0.0);
+    }
+    {
+        // Ending exactly side by side, so that the contact is square to the motion:
+        // it stops neither, and the next step takes them past each other.
+        auto world = fast_world(List{at(-2.0, 0.0, 200.0, 1.0, 0.5), at(2.0, 0.6, -200.0, 1.0, 0.5)});
+        MALLOY_CHECK_TRUE(world.step().ok() && world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{1});
+        MALLOY_CHECK_EQ(world.particles()[0].velocity.x, 200.0);
+        MALLOY_CHECK_TRUE(world.particles()[0].position.x > world.particles()[1].position.x);
+    }
+    {
+        // A ball and a point that share the movement, each slower than it would
+        // have to be to pass alone. The large one far away is only there to be
+        // neither.
+        auto world = fast_world(List{at(-0.505, 0.8, 49.0, 1.0, 1.0), at(0.0, 0.0, -2.0, 1.0, 0.0),
+                                     at(20.0, 20.0, 0.0, 1.0, 2.0)});
+        MALLOY_CHECK_TRUE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{1});
+
+        // The point alone, by little more than half the touching distance.
+        auto still = fast_world(List{at(-0.5, 0.8, 60.0, 1.0, 0.0), at(0.0, 0.0, 0.0, 1.0, 1.0)});
+        MALLOY_CHECK_TRUE(still.step().ok());
+        MALLOY_CHECK_EQ(still.missed_pairs().count, std::uint64_t{1});
+    }
+
+    // Nothing missed: a pair that collides, at nine tenths of the touching
+    // distance a step; a graze outside the core; no relative motion.
+    for (const List& pair :
+         {List{at(-1.4, 0.0, 90.0, 1.0, 0.5), at(0.0, 0.0, 0.0, 3.0, 0.5)},
+          List{at(-1.5, 0.9, 200.0, 1.0, 0.5), at(1.5, 0.0, -200.0, 3.0, 0.5)},
+          List{at(-1.5, 0.0, 200.0, 1.0, 0.5), at(1.5, 0.0, 200.0, 3.0, 0.5)}})
+    {
+        auto world = fast_world(pair);
+        MALLOY_CHECK_TRUE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{0});
+        MALLOY_CHECK_EQ(world.particles()[1].velocity.x > pair[1].velocity.x,
+                        pair[1].velocity.x == 0.0); // only the first one collides
+    }
+    {
+        // One particle past two in one step is two misses, in index order.
+        auto world = fast_world(List{at(1.2, 0.0, 0.0, 3.0, 0.5), at(0.0, 0.0, 0.0, 3.0, 0.5),
+                                     at(-2.0, 0.0, 400.0, 1.0, 0.5)});
+        MALLOY_CHECK_TRUE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{2});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_a, std::size_t{0});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_b, std::size_t{2});
+    }
+    {
+        // Past one particle in step 2 and another in step 4: the first is kept.
+        auto world = fast_world(List{at(-9.0, 0.0, 200.0, 1.0, 0.5), at(-1.5, 0.3, 0.0, 1.0, 0.5),
+                                     at(-5.5, 0.3, 0.0, 1.0, 0.5)});
+        const std::uint64_t counts[] = {0, 1, 1, 2};
+        for (const std::uint64_t count : counts)
+        {
+            MALLOY_CHECK_TRUE(world.step().ok());
+            MALLOY_CHECK_EQ(world.missed_pairs().count, count);
+        }
+        MALLOY_CHECK_EQ(world.missed_pairs().first_step, std::uint64_t{2});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_a, std::size_t{0});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_b, std::size_t{2});
+    }
+
+    // Each of the two moves little more than a quarter of the touching distance,
+    // the slowest a pass can be shared out, and both are still looked at. Then
+    // the same with a point, which can pass through a particle with a radius.
+    for (const Real radius : {0.5, 0.0})
+    {
+        auto world = fast_world(List{at(-0.2, 0.3, 26.0, 1.0, radius),
+                                     at(0.0, 0.0, -26.0, 1.0, 1.0 - radius),
+                                     at(20.0, 20.0, 0.0, 1.0, 2.0)});
+        MALLOY_CHECK_TRUE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{1});
+    }
+    {
+        // Points never touch each other, however fast.
+        auto world = fast_world(List{at(-1.5, 0.0, 200.0, 1.0, 0.0), at(1.5, 0.0, -200.0, 1.0, 0.0)});
+        MALLOY_CHECK_TRUE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{0});
+    }
+
+    // A failed step takes its misses back. The heavy particle reaches the wall in
+    // step 1 or step 2, and the impulse of its bounce overflows (issue #50).
+    {
+        auto world = fast_world(List{at(-1.5, 0.0, 200.0, 1.0, 0.5), at(1.5, 0.6, -200.0, 3.0, 0.5),
+                                     at(40.0, 0.0, 1200.0, 1e306, 0.5)});
+        MALLOY_CHECK_FALSE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{0});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_step, std::uint64_t{0});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_b, std::size_t{0});
+    }
+    {
+        auto world = fast_world(List{at(-9.0, 0.0, 200.0, 1.0, 0.5), at(-8.0, 0.3, 0.0, 1.0, 0.5),
+                                     at(-6.0, 0.3, 0.0, 1.0, 0.5), at(40.0, 0.0, 600.0, 1e306, 0.5)});
+        MALLOY_CHECK_TRUE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{1});
+        MALLOY_CHECK_FALSE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{1});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_step, std::uint64_t{1});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_b, std::size_t{1});
+    }
+
+    // A dense fast gas, where many pairs pass and many collide, counts the same
+    // twice over.
+    const auto gas = [&] {
+        List particles;
+        for (int i = 0; i < 60; ++i)
+        {
+            Particle p = at(-20.0 + 5.0 * (i % 8), 0.0, 25.0 * (i * 37 % 19 - 9), 1.0 + i % 3, 0.5);
+            p.position.y = -20.0 + 5.0 * (i / 8);
+            p.velocity.y = 25.0 * (i * 53 % 17 - 8);
+            particles.push_back(p);
+        }
+        auto world = fast_world(particles);
+        for (int i = 0; i < 300; ++i)
+        {
+            static_cast<void>(world.step());
+        }
+        return world;
+    };
+    const auto one = gas();
+    const auto two = gas();
+    MALLOY_CHECK_EQ(one.tick_count(), std::uint64_t{300});
+    MALLOY_CHECK_TRUE(one.missed_pairs().count > 20);
+    MALLOY_CHECK_EQ(one.missed_pairs().count, two.missed_pairs().count);
+    MALLOY_CHECK_EQ(one.missed_pairs().first_step, two.missed_pairs().first_step);
+    MALLOY_CHECK_EQ(one.missed_pairs().first_a, two.missed_pairs().first_a);
+    MALLOY_CHECK_EQ(one.missed_pairs().first_b, two.missed_pairs().first_b);
+    return 0;
+}
+} // namespace
+
 int main()
 {
     const Real eps = 1e-12;
@@ -2585,6 +2792,9 @@ int main()
         MALLOY_CHECK_TRUE(flat_world.set_particle_settings(other_seed) ==
                           StepStatus::InvalidSettings);
     }
+
+    MALLOY_CHECK_EQ(test_missed_pairs(runner2), 0);
+    MALLOY_CHECK_EQ(test_missed_pairs(runner3), 0);
 
     std::cout << "malloy_particles_tests passed\n";
     return 0;

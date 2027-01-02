@@ -305,6 +305,306 @@ int check_changes(const MakeBox& box, const Settings& settings, const Plane& oth
 }
 } // namespace
 
+namespace
+{
+// --- Fast pairs (issue #90) ---
+
+RigidBody2D fast_disc(Real x, Real y, Real speed, Real radius = 0.5)
+{
+    RigidBody2D b;
+    b.position = Vec2{x, y};
+    b.velocity = Vec2{speed, 0.0};
+    b.radius = radius;
+    return b;
+}
+
+RigidBody2D fast_box(Real x, Real y, Real speed, const Vec2& half_extents)
+{
+    RigidBody2D b = fast_disc(x, y, speed, 0.0);
+    b.half_extents = half_extents;
+    return b;
+}
+
+RigidBody2D immovable(RigidBody2D b)
+{
+    b.mass = std::numeric_limits<Real>::infinity();
+    b.inertia = std::numeric_limits<Real>::infinity();
+    return b;
+}
+
+malloy::rigid::RigidBody3D fast_sphere(Real x, Real y, Real speed, Real radius = 0.5)
+{
+    malloy::rigid::RigidBody3D b;
+    b.position = malloy::math::Vec3{x, y, 0.0};
+    b.velocity = malloy::math::Vec3{speed, 0.0, 0.0};
+    b.radius = radius;
+    return b;
+}
+
+malloy::rigid::RigidBody3D fast_box(Real x, Real y, Real speed,
+                                    const malloy::math::Vec3& half_extents)
+{
+    malloy::rigid::RigidBody3D b = fast_sphere(x, y, speed, 0.0);
+    b.half_extents = half_extents;
+    return b;
+}
+
+RigidWorld fast_world(std::vector<RigidBody2D> bodies)
+{
+    return RigidWorld{SimulationSettings{0.01}, std::move(bodies)};
+}
+
+malloy::rigid::Rigid3DWorld fast_world(std::vector<malloy::rigid::RigidBody3D> bodies)
+{
+    return malloy::rigid::Rigid3DWorld{SimulationSettings{0.01}, std::move(bodies)};
+}
+
+RigidWorld inelastic_world(std::vector<RigidBody2D> bodies)
+{
+    RigidSettings settings;
+    settings.restitution = 0.0;
+    return RigidWorld{SimulationSettings{0.01}, std::move(bodies), settings};
+}
+
+malloy::rigid::Rigid3DWorld inelastic_world(std::vector<malloy::rigid::RigidBody3D> bodies)
+{
+    malloy::rigid::Rigid3DSettings settings;
+    settings.restitution = 0.0;
+    return malloy::rigid::Rigid3DWorld{SimulationSettings{0.01}, std::move(bodies), settings};
+}
+
+// How many passes one step of these bodies counts.
+template <typename Body>
+std::uint64_t missed_in_one_step(std::vector<Body> bodies)
+{
+    auto world = fast_world(std::move(bodies));
+    return world.step().ok() ? world.missed_pairs().count : std::uint64_t{999};
+}
+
+// What a world does with the collide layer's rule, for two round bodies in
+// either dimension. A speed of 100 is one touching distance a step.
+template <typename Body>
+int test_missed_round_pairs(Body (*at)(Real, Real, Real, Real))
+{
+    using List = std::vector<Body>;
+    {
+        // The issue's pair, behind a slow body far away: it passes through,
+        // exactly as it did before it was counted, and it is counted once.
+        auto world = fast_world(
+            List{at(9.0, 9.0, 1.0, 0.5), at(-1.5, 0.0, 200.0, 0.5), at(1.5, 0.6, -200.0, 0.5)});
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{0});
+        MALLOY_CHECK_TRUE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{1});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_step, std::uint64_t{1});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_a, std::size_t{1});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_b, std::size_t{2});
+        MALLOY_CHECK_EQ(world.bodies()[1].velocity.x, 200.0);
+        MALLOY_CHECK_EQ(world.bodies()[2].velocity.x, -200.0);
+        MALLOY_CHECK_EQ(world.bodies()[1].position.x, 0.5);
+        for (int i = 0; i < 5; ++i)
+        {
+            MALLOY_CHECK_TRUE(world.step().ok());
+        }
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{1});
+    }
+    {
+        // A pair that collides is not a miss. It is seen overlapping after step
+        // 1, so step 2's contact turns it back.
+        auto world = fast_world(List{at(-1.4, 0.0, 90.0, 0.5), at(0.0, 0.0, 0.0, 0.5)});
+        MALLOY_CHECK_TRUE(world.step().ok() && world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{0});
+        MALLOY_CHECK_TRUE(world.bodies()[1].velocity.x > 0.0);
+    }
+    {
+        // Nor is a pair that starts inside the speculative margin, at any speed:
+        // the margin catches it. Just outside, the margin does nothing.
+        auto world = fast_world(List{at(-1.00004, 0.0, 300.0, 0.5), at(0.0, 0.0, 0.0, 0.5)});
+        MALLOY_CHECK_TRUE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{0});
+        MALLOY_CHECK_TRUE(world.bodies()[1].velocity.x > 0.0);
+        MALLOY_CHECK_EQ(missed_in_one_step(
+                            List{at(-1.00006, 0.0, 300.0, 0.5), at(0.0, 0.0, 0.0, 0.5)}),
+                        std::uint64_t{1});
+    }
+
+    {
+        // With restitution 0 a contact takes away the motion towards the other body
+        // and leaves the motion across it. Such a pair has collided and is not a
+        // miss, though it ends the step where the closest approach is, to within
+        // rounding. Many directions, since rounding goes either way.
+        for (int k = 0; k < 40; ++k)
+        {
+            auto world = inelastic_world(
+                List{at(0.0, 0.0, 0.0, 0.5), at(-1.35 + 0.001 * k, 0.55, 80.0, 0.5)});
+            for (int i = 0; i < 4; ++i)
+            {
+                MALLOY_CHECK_TRUE(world.step().ok());
+            }
+            MALLOY_CHECK_TRUE(world.bodies()[1].velocity.x < 75.0); // it collided
+            MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{0});
+        }
+
+        // Only a contact of the pair itself says so: the first body rests against
+        // the second while the third goes through it.
+        MALLOY_CHECK_EQ(missed_in_one_step(List{at(0.0, 0.0, 0.0, 0.5), at(0.0, 0.99, 0.0, 0.5),
+                                                at(-1.5, -0.3, 300.0, 0.5)}),
+                        std::uint64_t{1});
+    }
+
+    // Past two bodies in one step is two misses; a body with no collider, moving
+    // or not, is none.
+    MALLOY_CHECK_EQ(missed_in_one_step(List{at(1.2, 0.0, 0.0, 0.5), at(0.0, 0.0, 0.0, 0.5),
+                                            at(-2.0, 0.0, 400.0, 0.5)}),
+                    std::uint64_t{2});
+    MALLOY_CHECK_EQ(missed_in_one_step(List{at(-1.5, 0.0, 300.0, 0.0), at(0.0, 0.0, 0.0, 0.5)}),
+                    std::uint64_t{0});
+    MALLOY_CHECK_EQ(missed_in_one_step(List{at(-1.5, 0.0, 300.0, 0.5), at(0.0, 0.0, 0.0, 0.0)}),
+                    std::uint64_t{0});
+
+    // Each moves little more than a quarter of the touching distance, the slowest
+    // a pass can be shared out, from just apart to just past the closest
+    // approach, and both are still looked at.
+    MALLOY_CHECK_EQ(missed_in_one_step(List{at(-0.502, 0.866, 25.2, 0.5), at(0.0, 0.0, -25.2, 0.5),
+                                            at(20.0, 20.0, 0.0, 2.0)}),
+                    std::uint64_t{1});
+    {
+        // The first pass is in step 2, and a later one does not replace it.
+        auto world = fast_world(
+            List{at(-9.0, 0.0, 200.0, 0.5), at(-1.5, 0.3, 0.0, 0.5), at(-5.5, 0.3, 0.0, 0.5)});
+        const std::uint64_t counts[] = {0, 1, 1, 2};
+        for (const std::uint64_t count : counts)
+        {
+            MALLOY_CHECK_TRUE(world.step().ok());
+            MALLOY_CHECK_EQ(world.missed_pairs().count, count);
+        }
+        MALLOY_CHECK_EQ(world.missed_pairs().first_step, std::uint64_t{2});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_b, std::size_t{2});
+    }
+
+    // A failed step takes its misses back. The far body's position stops being
+    // squarable, past about 1.34078e154 (docs/04), in step 1 or step 2.
+    {
+        auto world = fast_world(List{at(-1.5, 0.0, 200.0, 0.5), at(1.5, 0.6, -200.0, 0.5),
+                                     at(1.34e154, 0.0, 1e154, 0.5)});
+        MALLOY_CHECK_FALSE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{0});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_step, std::uint64_t{0});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_b, std::size_t{0});
+    }
+    {
+        auto world = fast_world(List{at(-9.0, 0.0, 200.0, 0.5), at(-8.0, 0.3, 0.0, 0.5),
+                                     at(-6.0, 0.3, 0.0, 0.5), at(1.34e154, 0.0, 6e152, 0.5)});
+        MALLOY_CHECK_TRUE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{1});
+        MALLOY_CHECK_FALSE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{1});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_step, std::uint64_t{1});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_b, std::size_t{1});
+    }
+    return 0;
+}
+
+int test_missed_boxes_2d()
+{
+    const Real pi = 3.14159265358979323846;
+    const Vec2 small{0.1, 0.1};
+    const RigidBody2D wall = immovable(fast_box(0.0, 0.0, 0.0, Vec2{0.05, 2.0}));
+    {
+        // A box through a thin immovable wall, in one step.
+        auto world = fast_world(std::vector<RigidBody2D>{fast_box(-0.5, 0.3, 100.0, small), wall});
+        MALLOY_CHECK_TRUE(world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{1});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_a, std::size_t{0});
+        MALLOY_CHECK_EQ(world.missed_pairs().first_b, std::size_t{1});
+        MALLOY_CHECK_EQ(world.bodies()[0].velocity.x, 100.0);
+    }
+    {
+        // Slow enough to be seen inside the wall, and turned back by it.
+        auto world = fast_world(std::vector<RigidBody2D>{fast_box(-0.5, 0.3, 45.0, small), wall});
+        MALLOY_CHECK_TRUE(world.step().ok() && world.step().ok());
+        MALLOY_CHECK_EQ(world.missed_pairs().count, std::uint64_t{0});
+        MALLOY_CHECK_TRUE(world.bodies()[0].velocity.x < 0.0);
+    }
+
+    // The pairs this world never collides were not missed: a box and a disc
+    // (issue #48), either way round, and two immovable bodies.
+    using List = std::vector<RigidBody2D>;
+    MALLOY_CHECK_EQ(missed_in_one_step(List{fast_disc(-0.5, 0.03, 100.0, 0.1), wall}),
+                    std::uint64_t{0});
+    MALLOY_CHECK_EQ(missed_in_one_step(List{wall, fast_disc(-0.5, 0.03, 100.0, 0.1)}),
+                    std::uint64_t{0});
+    MALLOY_CHECK_EQ(missed_in_one_step(List{immovable(fast_box(-0.5, 0.3, 100.0, small)), wall}),
+                    std::uint64_t{0});
+    // An immovable body that moves is a platform, and does hit a movable one.
+    MALLOY_CHECK_EQ(missed_in_one_step(List{immovable(fast_box(-0.5, 0.3, 100.0, small)),
+                                            fast_box(0.0, 0.0, 0.0, Vec2{0.05, 2.0})}),
+                    std::uint64_t{1});
+
+    // A rod standing in the way counts. One that lies down during the step is
+    // judged as it ends, out of the way.
+    RigidBody2D rod = fast_box(0.0, 0.0, 0.0, Vec2{0.05, 2.0});
+    MALLOY_CHECK_EQ(missed_in_one_step(List{fast_box(-1.5, 1.0, 300.0, small), rod}),
+                    std::uint64_t{1});
+    rod.angular_velocity = pi / 2.0 / 0.01;
+    MALLOY_CHECK_EQ(missed_in_one_step(List{fast_box(-1.5, 1.0, 300.0, small), rod}),
+                    std::uint64_t{0});
+
+    // A disc whose centre of mass is off its centre swings round it. Its velocity
+    // is 0, but half a turn carries the disc from x = -1 to x = 1.
+    RigidBody2D swinging = fast_disc(-1.0, 0.0, 0.0, 0.1);
+    swinging.local_center_of_mass = Vec2{1.0, 0.0};
+    swinging.angular_velocity = pi / 0.01;
+    MALLOY_CHECK_EQ(missed_in_one_step(List{swinging, fast_disc(0.0, 0.05, 0.0, 0.1)}),
+                    std::uint64_t{1});
+    return 0;
+}
+
+int test_missed_boxes_3d()
+{
+    const Real pi = 3.14159265358979323846;
+    using malloy::math::Vec3;
+    using malloy::rigid::RigidBody3D;
+    using List = std::vector<RigidBody3D>;
+
+    // A box and a sphere through a thin plate, in either order of index, each fast
+    // enough to miss it and then slow enough to hit it.
+    const Vec3 small{0.1, 0.1, 0.1};
+    const RigidBody3D plate = fast_box(0.0, 0.0, 0.0, Vec3{0.05, 2.0, 2.0});
+    for (const bool round : {false, true})
+    {
+        const auto bullet = [&](Real speed) {
+            return round ? fast_sphere(-0.5, 0.3, speed, 0.1) : fast_box(-0.5, 0.3, speed, small);
+        };
+        for (const bool first : {true, false})
+        {
+            const auto pair = [&](Real speed) {
+                return first ? List{bullet(speed), plate} : List{plate, bullet(speed)};
+            };
+            auto fast = fast_world(pair(100.0));
+            MALLOY_CHECK_TRUE(fast.step().ok());
+            MALLOY_CHECK_EQ(fast.missed_pairs().count, std::uint64_t{1});
+            MALLOY_CHECK_EQ(fast.missed_pairs().first_a, std::size_t{0});
+            MALLOY_CHECK_EQ(fast.missed_pairs().first_b, std::size_t{1});
+            MALLOY_CHECK_EQ(fast.bodies()[first ? 0 : 1].velocity.x, 100.0);
+
+            auto slow = fast_world(pair(44.0));
+            MALLOY_CHECK_TRUE(slow.step().ok() && slow.step().ok());
+            MALLOY_CHECK_EQ(slow.missed_pairs().count, std::uint64_t{0});
+            MALLOY_CHECK_TRUE(slow.bodies()[first ? 0 : 1].velocity.x < 44.0);
+        }
+    }
+
+    // A rod that lies down during the step is out of the way, as in 2D.
+    RigidBody3D rod = fast_box(0.0, 0.0, 0.0, Vec3{0.05, 2.0, 0.05});
+    MALLOY_CHECK_EQ(missed_in_one_step(List{fast_box(-1.5, 1.0, 300.0, small), rod}),
+                    std::uint64_t{1});
+    rod.angular_velocity = Vec3{0.0, 0.0, pi / 2.0 / 0.01};
+    MALLOY_CHECK_EQ(missed_in_one_step(List{fast_box(-1.5, 1.0, 300.0, small), rod}),
+                    std::uint64_t{0});
+    return 0;
+}
+} // namespace
+
 int main()
 {
     const Real eps = 1e-12;
@@ -9833,6 +10133,11 @@ int main()
                                                          pressed.bodies()[i].position, 2e-7));
         }
     }
+
+    MALLOY_CHECK_EQ(test_missed_round_pairs(fast_disc), 0);
+    MALLOY_CHECK_EQ(test_missed_round_pairs(fast_sphere), 0);
+    MALLOY_CHECK_EQ(test_missed_boxes_2d(), 0);
+    MALLOY_CHECK_EQ(test_missed_boxes_3d(), 0);
 
     std::cout << "malloy_rigid_tests passed\n";
     return 0;

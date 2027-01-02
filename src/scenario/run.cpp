@@ -35,6 +35,22 @@ std::optional<math::Real> first_speed(const Particles& particles)
     return math::length(particles.front().velocity);
 }
 
+// The fast-pair warning about `things`, for either domain's tally: the two
+// structs are separate types because neither domain knows the other.
+template <typename MissedPairs>
+std::string missed_warning(const char* things, const MissedPairs& missed)
+{
+    if (missed.count == 0)
+    {
+        return {};
+    }
+    return std::string{"warning: fast "} + things + " passed through each other " +
+           std::to_string(missed.count) + (missed.count == 1 ? " time" : " times") +
+           " without colliding (first: " + std::to_string(missed.first_a) + " and " +
+           std::to_string(missed.first_b) + " in step " + std::to_string(missed.first_step) +
+           "). They moved too far in one step. Use a smaller dt.";
+}
+
 // The stream every report line is written to: the terminal app's own number
 // format (fixed, 8 digits) in the classic locale, so a global locale with a
 // different decimal point or digit grouping cannot change a byte.
@@ -206,6 +222,7 @@ Particle3DReadout readout(const particles::ParticleWorld3D& world)
     r.heat.max_y = heat_if_thermal(walls.max_y, heat.max_y);
     r.heat.min_z = heat_if_thermal(walls.min_z, heat.min_z);
     r.heat.max_z = heat_if_thermal(walls.max_z, heat.max_z);
+    r.missed = world.missed_pairs();
     return r;
 }
 
@@ -229,6 +246,7 @@ Rigid3DReadout readout(const rigid::Rigid3DWorld& world)
                rigid::total_force_potential3d(bodies, world.settings().force);
     r.angular_momentum = rigid::total_angular_momentum3d(bodies);
     r.momentum = rigid::total_linear_momentum3d(bodies);
+    r.missed = world.missed_pairs();
     return r;
 }
 
@@ -410,5 +428,17 @@ std::string report_line(std::int64_t step, const Charge3DReadout& r)
     optional_column(out, r.first_speed);
     out << "   |p| " << std::setw(16) << math::length(r.momentum);
     return out.str();
+}
+
+// --- Fast pairs ---
+
+std::string missed_pairs_warning(const particles::MissedPairs& missed)
+{
+    return missed_warning("particles", missed);
+}
+
+std::string missed_pairs_warning(const rigid::MissedPairs& missed)
+{
+    return missed_warning("bodies", missed);
 }
 } // namespace malloy::scenario

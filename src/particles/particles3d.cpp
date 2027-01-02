@@ -3,11 +3,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <optional>
 #include <utility>
 #include <vector>
 
 #include <malloy/collide/collide.hpp>
+#include <malloy/collide/sweep.hpp>
 #include <malloy/math/math.hpp>
 #include <malloy/sim_core/sim_core.hpp>
 
@@ -302,6 +305,60 @@ bool fits(const Particle3D& p, const collide::Aabb3& bounds)
            !(width > bounds.max.y - bounds.min.y) &&
            !(width > bounds.max.z - bounds.min.z);
 }
+
+// Counts the pairs this step's move carried through each other (issue #90), from
+// where each particle was and how far its velocity took it, before any contact
+// has changed either. A particle that touches several others in one step is
+// judged on this move alone.
+//
+// Most steps cost one pass over the particles and not one over the pairs, because
+// only a FAST particle is tested against the others. A pair that passes moves by
+// more than half its touching distance (collide/sweep.hpp), so if every particle
+// has a limit of its own, and no two limits add up to more than that half, one of
+// the two beats its limit. Half the radius would do, but for a point it is 0 and
+// every moving point would be fast. So each particle with a radius gives up a
+// quarter of the smallest radius, and a point, which can only hit a particle with a
+// radius, gets that quarter. Particles that all drift fast together are all tested.
+void count_missed(const std::vector<Particle3D>& before, const std::vector<Particle3D>& now,
+                  math::Real dt, std::uint64_t step, MissedPairs& missed)
+{
+    math::Real smallest = std::numeric_limits<math::Real>::infinity();
+    for (const Particle3D& p : now)
+    {
+        if (p.radius > math::Real{0})
+        {
+            smallest = std::min(smallest, p.radius);
+        }
+    }
+    const math::Real spare = smallest / math::Real{4}; // infinite: only points, none fast
+    const auto fast = [dt, spare](const Particle3D& p) {
+        const math::Vec3 move = p.velocity * dt;
+        const math::Real limit =
+            p.radius > math::Real{0} ? p.radius / math::Real{2} - spare : spare;
+        return math::dot(move, move) > limit * limit;
+    };
+
+    for (std::size_t i = 0; i < now.size(); ++i)
+    {
+        if (!fast(now[i]))
+        {
+            continue;
+        }
+        for (std::size_t j = 0; j < now.size(); ++j)
+        {
+            if (j == i || (j < i && fast(now[j])))
+            {
+                continue; // two fast ones were tested when j had its turn
+            }
+            if (collide::passes_through(collide::Sphere{before[i].position, now[i].radius},
+                                        collide::Sphere{before[j].position, now[j].radius},
+                                        (now[j].velocity - now[i].velocity) * dt))
+            {
+                missed.add(step, std::min(i, j), std::max(i, j));
+            }
+        }
+    }
+}
 } // namespace
 
 bool Particle3D::is_valid() const
@@ -434,6 +491,7 @@ sim_core::StepResult ParticleWorld3D::step()
     const WallImpulse3D previous_impulse = wall_impulse_;
     const WallHeat3D previous_heat = wall_heat_;
     const SplitMix64 previous_random = random_;
+    const MissedPairs previous_missed = missed_;
 
     const math::Real dt = simulation_settings_.dt;
     const math::Real restitution = particle_settings_.restitution;
@@ -451,6 +509,9 @@ sim_core::StepResult ParticleWorld3D::step()
     {
         particles_[i].position += particles_[i].velocity * dt;
     }
+
+    // The tick advances only when the step succeeds, so this one is the next.
+    count_missed(previous_, particles_, dt, step_->tick_count() + 1, missed_);
 
     // (3) contacts in a fixed ascending pair order, so a run repeats.
     for (std::size_t i = 0; i < count; ++i)
@@ -479,6 +540,7 @@ sim_core::StepResult ParticleWorld3D::step()
         particles_.swap(previous_);
         wall_impulse_ = previous_impulse;
         wall_heat_ = previous_heat;
+        missed_ = previous_missed;
         random_ = previous_random; // a failed step leaves no trace in the stream
         return sim_core::StepResult{sim_core::StepStatus::InvalidState};
     }

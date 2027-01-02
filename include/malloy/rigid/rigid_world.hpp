@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <malloy/math/vec2.hpp>
+#include <malloy/rigid/missed_pairs.hpp>
 #include <malloy/rigid/rigid_body2d.hpp>
 #include <malloy/rigid/rigid_settings.hpp>
 #include <malloy/sim_core/sim_core.hpp>
@@ -55,7 +56,8 @@ public:
     //      to 2 for a box). The queries are SPECULATIVE (kMarginFraction): a
     //      pair still apart by up to 1e-4 times the smaller body's size is kept,
     //      at a negative penetration (the gap), so a resting contact cannot drop
-    //      out on rounding.
+    //      out on rounding. The margin is for resting contacts. It does not
+    //      catch a fast pair.
     //
     //   B. IMPACT phase, only when the restitution is above 0: on the
     //      start-of-step velocities, a point is an impact when its normal
@@ -89,6 +91,9 @@ public:
     //      the integration semi-implicit (symplectic) Euler;
     //   3. advance the angle by angular_velocity * dt;
     //
+    //      Then count the pairs that this move carried through each other with
+    //      no contact to stop them (`missed_pairs`), which changes no body.
+    //
     //   D. PROJECT positions (nonlinear Gauss-Seidel, 3 passes): each point's
     //      penetration beyond the slop (1e-6 times the pair's size) is removed a
     //      fifth at a time (kProjectionFactor), at most 0.2 times the size per
@@ -114,7 +119,8 @@ public:
     // The world's state is the bodies AND the warm-start impulses: a world
     // rebuilt from `bodies()` alone starts without them and so differs for its
     // first steps, deterministically. On validation failure, before or after
-    // the update, both are left unchanged and the failing status is returned.
+    // the update, both are left unchanged and the failing status is returned,
+    // and the count of missed pairs, which no step reads, is restored with them.
     // Never throws.
     sim_core::StepResult step();
 
@@ -189,6 +195,11 @@ public:
     // (docs/04).
     const std::vector<WarmContact>& warm_contacts() const { return warm_; }
 
+    // Passes missed so far (missed_pairs.hpp). Reading the step's motion to count
+    // them changes nothing, so every trajectory is what it was before this
+    // existed. A step that is rolled back rolls this back too.
+    const MissedPairs& missed_pairs() const { return missed_; }
+
 private:
     sim_core::SimulationSettings simulation_settings_;
     RigidSettings settings_;
@@ -198,6 +209,7 @@ private:
     // is one merge per step. Snapshotted and rolled back with the bodies.
     std::vector<WarmContact> warm_;
     std::vector<WarmContact> previous_warm_;
+    MissedPairs missed_{};
     std::optional<time::FixedStep> step_;
 };
 

@@ -193,7 +193,10 @@ bool check_passes(const std::string& name, const TemplateCheck& check, ValueOf v
     return true;
 }
 
-// Runs a world to `steps`, evaluating checks at the step they name.
+// Runs a world to `steps`, evaluating checks at the step they name. In a world
+// that counts fast pairs (issue #90) none may have been missed by the end: a
+// template shows correct physics, so its dt must be small enough, and the app
+// must have nothing to warn about.
 //
 // A function template over the world type rather than a base class: the five
 // worlds share no ancestor (ADR 0006), only the shape of step(). The same
@@ -222,6 +225,16 @@ bool run_checked(World& world, const std::string& name, int steps,
             {
                 return false;
             }
+        }
+    }
+    if constexpr (requires { world.missed_pairs(); })
+    {
+        const std::string warning =
+            malloy::scenario::missed_pairs_warning(world.missed_pairs());
+        if (!warning.empty())
+        {
+            std::cerr << "template " << name << ": " << warning << '\n';
+            return false;
         }
     }
     return true;

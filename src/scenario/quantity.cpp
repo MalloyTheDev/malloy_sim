@@ -68,6 +68,23 @@ void add_heat(std::vector<Quantity>& rows, const char* wall,
                               "Negative when it has taken energy out."));
     }
 }
+
+// Only once a pair has been missed, so a run without one shows the rows it
+// always did. Text, because a count of events is not a quantity to plot.
+template <typename MissedPairs>
+void add_missed(std::vector<Quantity>& rows, const MissedPairs& missed)
+{
+    if (missed.count > 0)
+    {
+        rows.push_back(text("Missed collisions",
+                            std::to_string(missed.count) + " (first: " +
+                                std::to_string(missed.first_a) + " and " +
+                                std::to_string(missed.first_b) + " in step " +
+                                std::to_string(missed.first_step) + ")",
+                            "Objects that moved so far in one step that they passed through "
+                            "each other. Use a smaller timestep."));
+    }
+}
 } // namespace
 
 std::string unit_label(const Dimension& d)
@@ -233,16 +250,20 @@ std::vector<Quantity> quantities(const Particle3DReadout& r)
     add_heat(rows, "max_y", r.heat.max_y);
     add_heat(rows, "min_z", r.heat.min_z);
     add_heat(rows, "max_z", r.heat.max_z);
+    add_missed(rows, r.missed);
     return rows;
 }
 
 std::vector<Quantity> quantities(const Rigid3DReadout& r)
 {
-    return {scalar("Total energy", dimension::energy, r.energy,
-                   "Kinetic energy plus the potentials of gravity and of the applied force."),
-            vector("Linear momentum (world)", dimension::momentum, r.momentum),
-            vector("Angular momentum (world, about origin)", dimension::angular_momentum,
-                   r.angular_momentum, origin_note)};
+    std::vector<Quantity> rows{
+        scalar("Total energy", dimension::energy, r.energy,
+               "Kinetic energy plus the potentials of gravity and of the applied force."),
+        vector("Linear momentum (world)", dimension::momentum, r.momentum),
+        vector("Angular momentum (world, about origin)", dimension::angular_momentum,
+               r.angular_momentum, origin_note)};
+    add_missed(rows, r.missed);
+    return rows;
 }
 
 std::vector<Quantity> quantities(const Spring3DReadout& r)

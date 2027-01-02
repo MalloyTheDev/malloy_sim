@@ -78,7 +78,7 @@ ctest --preset windows-msvc-debug
 All 16 test executables should pass, and the 17th that comes with the viewer
 (`malloy_viewer_gui_tests`), and
 `out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe` should run to
-completion. CTest runs 51 tests in all: the executables, seventeen checks that
+completion. CTest runs 52 tests in all: the executables, eighteen checks that
 run the terminal app, sixteen of the viewer and one of the installed libraries. CI runs the Debug and
 Release builds with every test, a Linux clang build with every test and the
 viewer's pixel self-test, a Linux GCC build in Debug and Release, every test of

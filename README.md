@@ -94,9 +94,9 @@ thermodynamics (M38-M39); and the per-point contact solver for rigid bodies
 The project builds clean under MSVC (`/W4 /WX /permissive-`, with Control Flow
 Guard and CET shadow-stack compatibility on every target), and all
 16 test executables pass via CTest, and a 17th, the GUI's, that is built only
-with the viewer. Seventeen more checks run the terminal app, each requiring both an
+with the viewer. Eighteen more checks run the terminal app, each requiring both an
 exit code and its output, sixteen are the viewer's, and one installs the
-libraries and uses them from other projects (51 CTest tests in all).
+libraries and uses them from other projects (52 CTest tests in all).
 CI runs the Debug and Release builds with every test, a Linux clang build with
 every test and the viewer's pixel self-test, a Linux GCC build in Debug and
 Release, every test of the build without the
@@ -425,11 +425,15 @@ GitHub, and this list shrinks as they close.
   Windows
   ([#62](https://github.com/MalloyTheDev/malloy_sim/issues/62)).
 - **Fast pairs can pass through each other.** Contacts are detected from
-  positions at step boundaries. A pair on a collision course whose relative
-  displacement in one step is larger than its overlap window can change sides
-  without ever overlapping at a sampled instant, and the step still reports
-  Ok. This is open
-  ([#90](https://github.com/MalloyTheDev/malloy_sim/issues/90)).
+  positions at step boundaries, so a pair that moves too far in one step can
+  miss its collision, and the step still reports Ok. Two round bodies with
+  combined radius R whose paths pass at distance b are sure to collide while
+  their relative movement per step is at most sqrt(R^2 - b^2). Since
+  [#90](https://github.com/MalloyTheDev/malloy_sim/issues/90) the particle and
+  rigid worlds count such passes, the terminal app warns about them and the
+  viewer lists them in its readouts; a smaller `dt` is the cure. The count leaves
+  out shallow hits and turning within a step, so 0 is not proof that none was
+  missed (`docs/04`, Fast pairs and the timestep).
 - **3D rigid multi-point impacts can stop at the sweep cap.** The per-point
   solver stops after 100 sweeps even if the residual is still above tolerance.
   In the measured 3D drops that happened often for frictional multi-point

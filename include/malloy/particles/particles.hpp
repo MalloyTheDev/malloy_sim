@@ -2,6 +2,7 @@
 
 // Umbrella header for malloy_particles: colliding particles in two dimensions
 // and (since M32) three.
+#include <malloy/particles/missed_pairs.hpp>
 #include <malloy/particles/particle2d.hpp>
 #include <malloy/particles/particle3d.hpp>
 #include <malloy/particles/particle3d_settings.hpp>

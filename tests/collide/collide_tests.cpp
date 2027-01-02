@@ -21,6 +21,346 @@ using malloy::collide::overlaps;
 using malloy::math::Real;
 using malloy::math::Vec2;
 
+namespace
+{
+// --- Passing through (issue #90) ---
+//
+// Every answer here is the rule's own, by hand: sqrt(3)/2 of the touching
+// distance, half of it per step, and the closest approach inside the step. The
+// pairs are turned and moved off the origin, so nothing rests on an axis.
+
+const Real core_fraction = std::sqrt(3.0) / 2.0;
+const Real not_a_number = std::numeric_limits<Real>::quiet_NaN();
+const Real infinite = std::numeric_limits<Real>::infinity();
+
+Vec2 turned(const Vec2& v, Real angle)
+{
+    return Vec2{v.x * std::cos(angle) - v.y * std::sin(angle),
+                v.x * std::sin(angle) + v.y * std::cos(angle)};
+}
+
+// One relative path past a pair of round shapes with combined radius 1: `aside`
+// is the distance of the line from the first centre, `from` and `travel` the
+// start and the length along it. Both dimensions must give the same answer, so
+// they are asked together: 1 for yes, 0 for no, -1 when they disagree.
+struct RoundPath
+{
+    Real aside{0.0};
+    Real from{0.0};
+    Real travel{0.0};
+    Real scale{1.0};
+    Real radius_a{0.35};
+    Real radius_b{0.65};
+};
+
+int round_pass(const RoundPath& path)
+{
+    using malloy::collide::passes_through;
+    using malloy::collide::Sphere;
+    using malloy::math::Vec3;
+
+    const Real k = path.scale;
+    const Vec2 at = Vec2{11.5, -7.25} * k;
+    const bool flat = passes_through(
+        Circle{at, path.radius_a * k},
+        Circle{at + turned(Vec2{path.from, path.aside}, 0.7) * k, path.radius_b * k},
+        turned(Vec2{path.travel, 0.0}, 0.7) * k);
+
+    const malloy::math::Quat turn = malloy::math::from_axis_angle(Vec3{1.0, 2.0, 3.0}, 0.9);
+    const Vec3 at3 = Vec3{11.5, -7.25, 3.0} * k;
+    const Vec3 start{path.from, 0.6 * path.aside, 0.8 * path.aside};
+    const bool solid = passes_through(
+        Sphere{at3, path.radius_a * k},
+        Sphere{at3 + malloy::math::rotate(turn, start) * k, path.radius_b * k},
+        malloy::math::rotate(turn, Vec3{path.travel, 0.0, 0.0}) * k);
+    return flat == solid ? static_cast<int>(flat) : -1;
+}
+
+int test_round_passes()
+{
+    using malloy::collide::passes_through;
+
+    // Head-on, off centre, and either side of the core; at 1.2 they never touch.
+    MALLOY_CHECK_EQ(round_pass({0.0, -1.5, 3.0}), 1);
+    MALLOY_CHECK_EQ(round_pass({0.6, -3.0, 4.0}), 1);
+    MALLOY_CHECK_EQ(round_pass({core_fraction - 1e-6, -1.5, 3.0}), 1);
+    MALLOY_CHECK_EQ(round_pass({core_fraction + 1e-6, -1.5, 3.0}), 0);
+    MALLOY_CHECK_EQ(round_pass({-core_fraction + 1e-6, -1.5, 3.0}), 1);
+    MALLOY_CHECK_EQ(round_pass({-core_fraction - 1e-6, -1.5, 3.0}), 0);
+    MALLOY_CHECK_EQ(round_pass({1.2, -1.5, 3.0}), 0);
+
+    // The closest approach must fall inside the step. Ending just short of it,
+    // the contact there still pushes back.
+    MALLOY_CHECK_EQ(round_pass({0.3, -1.5, 1.5 - 1e-9}), 0);
+    MALLOY_CHECK_EQ(round_pass({0.3, -1.5, 1.5 + 1e-9}), 1);
+    MALLOY_CHECK_EQ(round_pass({0.3, -1e-9, 3.0}), 1);
+    MALLOY_CHECK_EQ(round_pass({0.3, 1e-9, 3.0}), 0);
+    MALLOY_CHECK_EQ(round_pass({0.3, 1.5, 3.0}), 0); // moving apart
+
+    // Ending exactly at the closest approach, the contact is square to the motion
+    // and stops nothing. Head on, the centres are together and it may point back.
+    // No turning here, so that the numbers are exact.
+    {
+        using malloy::collide::Sphere;
+        using malloy::math::Vec3;
+        const auto flat = [](Real aside) {
+            return passes_through(Circle{Vec2{0.0, 0.0}, 0.5}, Circle{Vec2{4.0, aside}, 0.5},
+                                  Vec2{-4.0, 0.0});
+        };
+        const auto solid = [](Real aside) {
+            return passes_through(Sphere{Vec3{0.0, 0.0, 0.0}, 0.5},
+                                  Sphere{Vec3{4.0, 0.0, aside}, 0.5}, Vec3{-4.0, 0.0, 0.0});
+        };
+        MALLOY_CHECK_TRUE(flat(0.5) && flat(-0.5) && solid(0.5) && solid(-0.5));
+        MALLOY_CHECK_FALSE(flat(0.0) || flat(0.875) || solid(0.0) || solid(0.875));
+    }
+
+    // The promise to a user: half the touching distance per step or less is
+    // never counted, from any start, here one already overlapping.
+    MALLOY_CHECK_EQ(round_pass({0.3, -0.2, 0.5 - 1e-9}), 0);
+    MALLOY_CHECK_EQ(round_pass({0.3, -0.2, 0.5 + 1e-9}), 1);
+
+    // No relative motion, and points: one can pass through a shape, but two
+    // never touch.
+    MALLOY_CHECK_EQ(round_pass({0.3, -1.5, 0.0}), 0);
+    MALLOY_CHECK_EQ(round_pass({0.0, -1.5, 3.0, 1.0, 0.0, 0.0}), 0);
+    MALLOY_CHECK_EQ(round_pass({0.2, -1.5, 3.0, 1.0, 0.0, 1.0}), 1);
+    MALLOY_CHECK_EQ(round_pass({0.9, -1.5, 3.0, 1.0, 0.0, 1.0}), 0);
+
+    // Any size a scenario can have.
+    for (const Real scale : {1e-60, 1e-20, 1e20, 1e60})
+    {
+        MALLOY_CHECK_EQ(round_pass({0.6, -1.5, 3.0, scale}), 1);
+        MALLOY_CHECK_EQ(round_pass({0.9, -1.5, 3.0, scale}), 0);
+    }
+
+    // Nothing to judge is never a pass: not a number, without end, or a shape
+    // with a radius below 0 that the other's would hide in the sum.
+    for (const Real bad : {not_a_number, infinite, -infinite})
+    {
+        MALLOY_CHECK_EQ(round_pass({0.3, -1.5, bad}), 0);
+        MALLOY_CHECK_EQ(round_pass({0.3, bad, 3.0}), 0);
+        MALLOY_CHECK_EQ(round_pass({bad, -1.5, 3.0}), 0);
+        MALLOY_CHECK_EQ(round_pass({0.3, -1.5, 3.0, 1.0, bad, 1.0}), 0);
+        MALLOY_CHECK_EQ(round_pass({0.3, -1.5, 3.0, 1.0, 1.0, bad}), 0);
+    }
+    MALLOY_CHECK_EQ(round_pass({0.3, -1.5, 3.0, 1.0, -0.5, 1.5}), 0);
+    MALLOY_CHECK_EQ(round_pass({0.3, -1.5, 3.0, 1.0, 1.5, -0.5}), 0);
+    return 0;
+}
+
+int test_box_passes_2d()
+{
+    using malloy::collide::Obb2;
+    using malloy::collide::passes_through;
+
+    // A small box and a thin wall, turned together: combined half-widths 0.15
+    // across the wall and 2.1 along it, so cores of 0.1299 and 1.8187.
+    const Vec2 at{11.5, -7.25};
+    const auto wall_pass = [&at](const Vec2& start, const Vec2& move) {
+        const Real turn = 0.7;
+        const Obb2 wall{at, Vec2{0.05, 2.0}, turn};
+        const Obb2 box{at + turned(start, turn), Vec2{0.1, 0.1}, turn};
+        const bool one = passes_through(wall, box, turned(move, turn));
+        // Seen from the box, the wall comes the other way.
+        const bool other = passes_through(box, wall, -turned(move, turn));
+        return one == other ? static_cast<int>(one) : -1;
+    };
+    MALLOY_CHECK_EQ(wall_pass(Vec2{-0.5, 0.0}, Vec2{1.0, 0.0}), 1);
+    MALLOY_CHECK_EQ(wall_pass(Vec2{0.5, 1.0}, Vec2{-1.0, 0.0}), 1);
+    MALLOY_CHECK_EQ(wall_pass(Vec2{-0.5, 1.80}, Vec2{1.0, 0.0}), 1);
+    MALLOY_CHECK_EQ(wall_pass(Vec2{-0.5, -1.80}, Vec2{1.0, 0.0}), 1);
+    MALLOY_CHECK_EQ(wall_pass(Vec2{-0.5, 1.83}, Vec2{1.0, 0.0}), 0);
+    MALLOY_CHECK_EQ(wall_pass(Vec2{-0.5, -1.83}, Vec2{1.0, 0.0}), 0);
+
+    // Short of the wall; overlapping it with the contact still pushing back;
+    // past its middle, where the contact pushes out of the far side.
+    MALLOY_CHECK_EQ(wall_pass(Vec2{-0.5, 0.0}, Vec2{0.3, 0.0}), 0);
+    MALLOY_CHECK_EQ(wall_pass(Vec2{-0.5, 0.0}, Vec2{0.45, 0.0}), 0);
+    MALLOY_CHECK_EQ(wall_pass(Vec2{-0.5, 0.0}, Vec2{0.55, 0.0}), 1);
+    MALLOY_CHECK_EQ(wall_pass(Vec2{-0.5, 0.0}, Vec2{0.0, 1.0}), 0); // alongside
+    MALLOY_CHECK_EQ(wall_pass(Vec2{-0.5, 0.0}, Vec2{-1.0, 0.0}), 0); // away
+    MALLOY_CHECK_EQ(wall_pass(Vec2{-0.1, 0.0}, Vec2{1.0, 0.0}), 0); // starts inside
+
+    // Two unit squares, one clipping the other's corner, at a step either side of
+    // half the combined half-thickness of 1. Slowly it is not counted.
+    const auto square_pass = [](const Vec2& start, const Vec2& move, Real turn) {
+        return passes_through(Obb2{Vec2{}, Vec2{0.5, 0.5}, 0.0},
+                              Obb2{start, Vec2{0.5, 0.5}, turn}, move);
+    };
+    MALLOY_CHECK_FALSE(square_pass(Vec2{-0.87, 0.7}, Vec2{0.04, 0.35}, 0.0));
+    MALLOY_CHECK_TRUE(square_pass(Vec2{-0.87, 0.7}, Vec2{0.08, 0.7}, 0.0));
+
+    // A square on its corner passing the other's corner. Along the diagonal the
+    // half-widths are sqrt(1/2) and 1/2, so the core's edge is at 1.0453. Both
+    // of the level square's axes overlap all the way: only the turned one's own
+    // can tell the two apart.
+    const Real pi = 3.14159265358979323846;
+    for (const Real away : {1.03, 1.06})
+    {
+        const Vec2 middle{std::sqrt(0.5) * away, std::sqrt(0.5) * away};
+        MALLOY_CHECK_EQ(square_pass(middle + Vec2{-1.0, 1.0}, Vec2{2.0, -2.0}, pi / 4.0),
+                        away < 1.0453);
+        MALLOY_CHECK_EQ(passes_through(Obb2{Vec2{}, Vec2{0.5, 0.5}, pi / 4.0},
+                                       Obb2{middle + Vec2{-1.0, 1.0}, Vec2{0.5, 0.5}, 0.0},
+                                       Vec2{2.0, -2.0}),
+                        away < 1.0453);
+    }
+
+    const Obb2 good{Vec2{}, Vec2{0.5, 0.5}, 0.0};
+    const Obb2 start{Vec2{-2.0, 0.0}, Vec2{0.5, 0.5}, 0.0};
+    MALLOY_CHECK_TRUE(passes_through(good, start, Vec2{4.0, 0.0}));
+    for (const Real bad : {not_a_number, infinite})
+    {
+        MALLOY_CHECK_FALSE(passes_through(good, start, Vec2{bad, 0.0}));
+        MALLOY_CHECK_FALSE(passes_through(good, start, Vec2{bad, bad}));
+        MALLOY_CHECK_FALSE(passes_through(good, Obb2{Vec2{-bad, 0.0}, Vec2{0.5, 0.5}, 0.0},
+                                          Vec2{4.0, 0.0}));
+    }
+    const Obb2 flat{Vec2{-2.0, 0.0}, Vec2{0.5, 0.0}, 0.0}; // not a box
+    MALLOY_CHECK_FALSE(passes_through(good, flat, Vec2{4.0, 0.0}));
+    MALLOY_CHECK_FALSE(passes_through(flat, good, Vec2{-4.0, 0.0}));
+    return 0;
+}
+
+int test_box_passes_3d()
+{
+    using malloy::collide::Box3;
+    using malloy::collide::passes_through;
+    using malloy::collide::Sphere;
+    using malloy::math::from_axis_angle;
+    using malloy::math::rotate;
+    using malloy::math::Vec3;
+
+    // A small box, and a sphere, against a plate 0.05 by 2 by 1, turned together.
+    // The cores are 0.1299, 1.8187 and 0.9526 for both.
+    const malloy::math::Quat turn = from_axis_angle(Vec3{1.0, -2.0, 0.5}, 1.1);
+    const Vec3 at{3.0, -4.0, 5.0};
+    const Box3 plate{at, Vec3{0.05, 2.0, 1.0}, turn};
+    for (const bool round : {false, true})
+    {
+        const auto pass = [&](const Vec3& start, const Vec3& move) {
+            const Vec3 from = at + rotate(turn, start);
+            const Vec3 by = rotate(turn, move);
+            if (round)
+            {
+                return static_cast<int>(passes_through(plate, Sphere{from, 0.1}, by));
+            }
+            const Box3 box{from, Vec3{0.1, 0.1, 0.1}, turn};
+            if (passes_through(plate, Sphere{from, 0.1}, by) !=
+                passes_through(Sphere{from, 0.1}, plate, -by))
+            {
+                return -1;
+            }
+            const bool one = passes_through(plate, box, by);
+            return one == passes_through(box, plate, -by) ? static_cast<int>(one) : -1;
+        };
+        MALLOY_CHECK_EQ(pass(Vec3{-0.5, 0.0, 0.0}, Vec3{1.0, 0.0, 0.0}), 1);
+        MALLOY_CHECK_EQ(pass(Vec3{-0.5, 1.80, 0.3}, Vec3{1.0, 0.0, 0.0}), 1);
+        MALLOY_CHECK_EQ(pass(Vec3{-0.5, 1.83, 0.3}, Vec3{1.0, 0.0, 0.0}), 0);
+        MALLOY_CHECK_EQ(pass(Vec3{-0.5, 0.2, -0.94}, Vec3{1.0, 0.0, 0.0}), 1);
+        MALLOY_CHECK_EQ(pass(Vec3{-0.5, 0.2, -0.96}, Vec3{1.0, 0.0, 0.0}), 0);
+        MALLOY_CHECK_EQ(pass(Vec3{-0.5, 0.0, 0.0}, Vec3{0.3, 0.0, 0.0}), 0);
+        // Overlapping and still opposed. Not at 0.45, which would end with the
+        // sphere's centre on the plate's face itself.
+        MALLOY_CHECK_EQ(pass(Vec3{-0.5, 0.0, 0.0}, Vec3{0.44, 0.0, 0.0}), 0);
+        MALLOY_CHECK_EQ(pass(Vec3{-0.5, 0.0, 0.0}, Vec3{0.55, 0.0, 0.0}), 1);
+        MALLOY_CHECK_EQ(pass(Vec3{-0.5, 0.0, 0.0}, Vec3{0.0, 1.0, 0.0}), 0);
+        MALLOY_CHECK_EQ(pass(Vec3{-0.5, 0.0, 0.0}, Vec3{-1.0, 0.0, 0.0}), 0);
+        MALLOY_CHECK_EQ(pass(Vec3{-0.1, 0.0, 0.0}, Vec3{1.0, 0.0, 0.0}), 0);
+        MALLOY_CHECK_EQ(pass(Vec3{-0.5, 0.0, 0.0}, Vec3{not_a_number, 0.0, 0.0}), 0);
+        MALLOY_CHECK_EQ(pass(Vec3{-0.5, 0.0, 0.0}, Vec3{infinite, infinite, infinite}), 0);
+    }
+
+    // The sphere going round the plate's corner. Both spans along the plate
+    // overlap all the way; the rounded corner decides, 0.0866 from the core's.
+    const auto corner_pass = [&](Real distance) {
+        const Real aside = core_fraction * 0.1 * distance * std::sqrt(0.5);
+        const Vec3 start{-0.5, core_fraction * 2.0 + aside, core_fraction * 1.0 + aside};
+        return passes_through(plate, Sphere{at + rotate(turn, start), 0.1},
+                              rotate(turn, Vec3{1.0, 0.0, 0.0}));
+    };
+    MALLOY_CHECK_TRUE(corner_pass(0.999));
+    MALLOY_CHECK_FALSE(corner_pass(1.001));
+
+    // Round a corner on a slant, so the closest approach lies between the face
+    // planes, not on one: past the unit cube's corner on the line x - y = k,
+    // z = 0. With the cube's core at 0.866, the centre comes nearest at the
+    // corner (-0.866, 0.866), (2 x 0.866 - k) / sqrt(2) from it, here measured
+    // against the core of a sphere of radius 0.5, 0.4330.
+    const Box3 cube{Vec3{}, Vec3{1.0, 1.0, 1.0}, malloy::math::Quat{}};
+    for (const Real distance : {0.4329, 0.4331})
+    {
+        const Real k = 2.0 * core_fraction + distance * std::sqrt(2.0);
+        const Vec3 middle{-k / 2.0, k / 2.0, 0.0};
+        const Vec3 move{3.0, 3.0, 0.0};
+        MALLOY_CHECK_EQ(passes_through(cube, Sphere{middle - move * 0.45, 0.5}, move),
+                        distance < 0.433);
+    }
+
+    // A point has a core of its own size, 0, and still passes through the cube.
+    MALLOY_CHECK_TRUE(passes_through(cube, Sphere{Vec3{-2.0, 0.3, 0.1}, 0.0},
+                                     Vec3{4.0, 0.0, 0.0}));
+    MALLOY_CHECK_FALSE(passes_through(cube, Sphere{Vec3{-2.0, 0.9, 0.1}, 0.0},
+                                      Vec3{4.0, 0.0, 0.0}));
+
+    // Two long bars of half-width 0.1, each turned on edge, crossing at right
+    // angles. Their edges meet at 0.2 sqrt(2), and only the axis across both
+    // edges can tell them apart.
+    const Real pi = 3.14159265358979323846;
+    const Box3 along_x{Vec3{}, Vec3{3.0, 0.1, 0.1},
+                       from_axis_angle(Vec3{1.0, 0.0, 0.0}, pi / 4.0)};
+    const Real edge = core_fraction * 0.2 * std::sqrt(2.0);
+    for (const Real height : {edge - 1e-6, edge + 1e-6})
+    {
+        const Box3 along_y{Vec3{-5.0, -5.0, height}, Vec3{0.1, 3.0, 0.1},
+                           from_axis_angle(Vec3{0.0, 1.0, 0.0}, pi / 4.0)};
+        MALLOY_CHECK_EQ(passes_through(along_x, along_y, Vec3{10.0, 10.0, 0.0}),
+                        height < edge);
+    }
+
+    // A unit cube sliding along another that points a corner straight at its face.
+    // Across the face the half-widths are sqrt(3)/2 and 1/2, and only that face's
+    // own axis can tell the two apart, whichever of the boxes it belongs to.
+    const Box3 level{Vec3{}, Vec3{0.5, 0.5, 0.5}, malloy::math::Quat{}};
+    const Box3 pointing{Vec3{}, Vec3{0.5, 0.5, 0.5},
+                        from_axis_angle(Vec3{0.0, 1.0, -1.0}, std::acos(1.0 / std::sqrt(3.0)))};
+    const Vec3 corner = rotate(pointing.orientation, Vec3{1.0, 1.0, 1.0});
+    MALLOY_CHECK_NEAR(corner.x, std::sqrt(3.0), 1e-12);
+    const Real face_edge = core_fraction * (std::sqrt(3.0) / 2.0 + 0.5);
+    for (const Real height : {face_edge - 1e-6, face_edge + 1e-6})
+    {
+        const Vec3 start{height, -2.0, 0.1};
+        const Vec3 move{0.0, 4.0, 0.0};
+        const Box3 level_there{start, level.half_extents, level.orientation};
+        const Box3 pointing_there{-start, pointing.half_extents, pointing.orientation};
+        MALLOY_CHECK_EQ(passes_through(pointing, level_there, move), height < face_edge);
+        MALLOY_CHECK_EQ(passes_through(level, pointing_there, -move), height < face_edge);
+    }
+
+    // The same corner clipped slowly and fast, either side of half the combined
+    // half-thickness of 1: by a cube as in 2D, and by a sphere.
+    MALLOY_CHECK_FALSE(passes_through(level, Box3{Vec3{-0.87, 0.7, 0.1}, level.half_extents, {}},
+                                      Vec3{0.04, 0.35, 0.0}));
+    MALLOY_CHECK_TRUE(passes_through(level, Box3{Vec3{-0.87, 0.7, 0.1}, level.half_extents, {}},
+                                     Vec3{0.08, 0.7, 0.0}));
+    const Sphere clipping{Vec3{-0.867, 0.4, 0.1}, 0.5};
+    MALLOY_CHECK_FALSE(passes_through(level, clipping, Vec3{0.06, 0.48, 0.0}));
+    MALLOY_CHECK_TRUE(passes_through(level, clipping, Vec3{0.066, 0.528, 0.0}));
+
+    const Box3 flat{Vec3{}, Vec3{1.0, 1.0, 0.0}, malloy::math::Quat{}}; // not a box
+    const Box3 start{Vec3{-4.0, 0.0, 0.0}, Vec3{1.0, 1.0, 1.0}, malloy::math::Quat{}};
+    MALLOY_CHECK_TRUE(passes_through(cube, start, Vec3{8.0, 0.0, 0.0}));
+    MALLOY_CHECK_FALSE(passes_through(flat, start, Vec3{8.0, 0.0, 0.0}));
+    MALLOY_CHECK_FALSE(passes_through(start, flat, Vec3{-8.0, 0.0, 0.0}));
+    MALLOY_CHECK_FALSE(passes_through(flat, Sphere{Vec3{-4.0, 0.0, 0.0}, 1.0},
+                                      Vec3{8.0, 0.0, 0.0}));
+    MALLOY_CHECK_FALSE(passes_through(cube, Sphere{Vec3{-4.0, 0.0, 0.0}, -0.5},
+                                      Vec3{8.0, 0.0, 0.0}));
+    return 0;
+}
+} // namespace
+
 int main()
 {
     const Real eps = 1e-12;
@@ -2129,6 +2469,10 @@ int main()
             MALLOY_CHECK_TRUE(fired > 10000);      // the preference really fired
         }
     }
+
+    MALLOY_CHECK_EQ(test_round_passes(), 0);
+    MALLOY_CHECK_EQ(test_box_passes_2d(), 0);
+    MALLOY_CHECK_EQ(test_box_passes_3d(), 0);
 
     std::cout << "malloy_collide_tests passed\n";
     return 0;

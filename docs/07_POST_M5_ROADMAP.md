@@ -189,8 +189,10 @@ Three gates, in order:
    - The free-precession test now uses physical moments (#94). Mass
      builders normalize accepted frames (#105). The rigid world checks
      the principal moments and the gyroscope uses a physical body (#86).
-   - Fast pairs passing through each other between steps still need a
-     scoped decision (#90).
+   - Fast pairs can still pass through each other between steps, by
+     decision: the limit is stated in docs/04, the particle and rigid worlds
+     count the passes, and the app warns (#90). No result changed. Continuous
+     collision would be its own milestone.
 3. **Library.** [#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)
    meets the acceptance criteria in ADR 0013, including a minimal external
    consumer: a separate project that installs the packages, links only

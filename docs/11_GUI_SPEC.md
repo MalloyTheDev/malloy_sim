@@ -548,6 +548,7 @@ magnitude is not built; the plots offer each vector's magnitude.
 | rigid3d | Total energy | M L^2 / T^2 | J | `Rigid3DReadout::energy` (kinetic plus gravity and applied-force potentials) | Live |
 | rigid3d | Linear momentum (world) | M L / T | kg m/s | `momentum` | Live |
 | rigid3d | Angular momentum (world, about origin) | M L^2 / T | kg m^2/s | `angular_momentum` | Live |
+| particles3d, rigid3d | Missed collisions | none | 3 (first: 0 and 1 in step 12) | `missed`, as text; the row is there only once a fast pair has passed through another (#90, `docs/04`) | Live |
 | springs3d | Total energy | M L^2 / T^2 | J | `energy` (kinetic plus elastic; damping removes energy) | Live |
 | springs3d | Kinetic energy | M L^2 / T^2 | J | `Spring3DReadout::kinetic` | Live |
 | springs3d | Elastic energy | M L^2 / T^2 | J | `elastic` | Live |
@@ -844,8 +845,8 @@ not treat as an impact.
 
 Show one row per entry in `phases`, in run order. In the proposed solver these
 are the impact phase followed by the rest phase, but the GUI iterates over the
-vector and does not assume exactly two entries or a fixed order, because #90
-may run a phase more than once in a step. If a kind occurs more than once,
+vector and does not assume exactly two entries or a fixed order, because a
+later solver may run a phase more than once in a step. If a kind occurs more than once,
 number its occurrences, for example **Impact 1**, **Impact 2**.
 
 | Quantity label | Proposed `PhaseRecord` field | Dimension | SI example | Update rate |

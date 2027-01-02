@@ -4,12 +4,14 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <optional>
 #include <utility>
 #include <vector>
 
 #include <malloy/collide/collide.hpp>
+#include <malloy/collide/sweep.hpp>
 #include <malloy/math/math.hpp>
 #include <malloy/sim_core/sim_core.hpp>
 
@@ -1448,6 +1450,91 @@ void free_rotation(RigidBody3D& body, math::Real dt)
         omega.z = momentum[2] / moment[2];
     }
 }
+
+// The least a collider reaches from its centre: a box's smallest half-extent, or
+// a sphere's radius (0 for a body that does not collide).
+math::Real half_thickness(const RigidBody3D& body)
+{
+    if (body_is_box(body))
+    {
+        return std::fmin(body.half_extents.x,
+                         std::fmin(body.half_extents.y, body.half_extents.z));
+    }
+    return body.radius;
+}
+
+// Counts the pairs this step's move carried through each other with no contact
+// to stop them (issue #90). `now` is after the contact phases and the move, so a
+// pair a contact turned back is already parting and does not count.
+//
+// Each collider is placed where it STARTED, turned as it ENDED: turning within
+// the step is not followed, and the end's orientation is the one its last
+// contact is judged at. It gave fewer wrong answers than the start's.
+//
+// A pair that had a contact in this step is not counted, whatever the move did:
+// the solver dealt with it. Judging it by the move alone is decided by rounding
+// when restitution is 0, since the contact then leaves only motion across it.
+//
+// Most steps cost one pass over the bodies and not one over the pairs, because
+// only a FAST body, one that moves by more than half its own half-thickness, is
+// tested against the others. A pair that passes moves by more than half the sum
+// (collide/sweep.hpp), so at least one of the two is fast. Bodies that all drift
+// fast together are all tested.
+void count_missed(const std::vector<RigidBody3D>& before, const std::vector<RigidBody3D>& now,
+                  const Contacts& contacts, std::uint64_t step, MissedPairs& missed)
+{
+    const auto moved = [&](std::size_t i) { return now[i].position - before[i].position; };
+    const auto collides = [&](std::size_t i) {
+        return half_thickness(now[i]) > math::Real{0};
+    };
+    const auto fast = [&](std::size_t i) {
+        const math::Vec3 move = moved(i);
+        const math::Real limit = half_thickness(now[i]) / math::Real{2};
+        return math::dot(move, move) > limit * limit;
+    };
+    const auto box = [&](std::size_t i) {
+        return collide::Box3{before[i].position, now[i].half_extents, now[i].orientation};
+    };
+    const auto sphere = [&](std::size_t i) {
+        return collide::Sphere{before[i].position, now[i].radius};
+    };
+
+    const auto had_contact = [&](std::size_t i, std::size_t j) {
+        return std::any_of(contacts.points.begin(), contacts.points.end(),
+                           [i, j](const ContactPoint& c) {
+                               return !c.ground && c.a == i && c.b == j;
+                           });
+    };
+
+    for (std::size_t one = 0; one < now.size(); ++one)
+    {
+        if (!collides(one) || !fast(one))
+        {
+            continue;
+        }
+        for (std::size_t other = 0; other < now.size(); ++other)
+        {
+            if (other == one || !collides(other) || (other < one && fast(other)))
+            {
+                continue; // two fast ones were tested when `other` had its turn
+            }
+            const std::size_t i = std::min(one, other);
+            const std::size_t j = std::max(one, other);
+            const bool a_box = body_is_box(now[i]);
+            const bool b_box = body_is_box(now[j]);
+            const math::Vec3 displacement = moved(j) - moved(i);
+            const bool through =
+                a_box && b_box ? collide::passes_through(box(i), box(j), displacement)
+                : a_box        ? collide::passes_through(box(i), sphere(j), displacement)
+                : b_box        ? collide::passes_through(sphere(i), box(j), displacement)
+                               : collide::passes_through(sphere(i), sphere(j), displacement);
+            if (through && !had_contact(i, j))
+            {
+                missed.add(step, i, j);
+            }
+        }
+    }
+}
 } // namespace
 
 bool RigidBody3D::is_valid() const
@@ -1658,9 +1745,10 @@ sim_core::StepResult Rigid3DWorld::step()
     }
 
     // The state is the bodies AND the warm-start impulses; a failed step
-    // restores both.
+    // restores both, and the count of missed pairs with them.
     previous_ = bodies_;
     previous_warm_ = warm_;
+    const MissedPairs previous_missed = missed_;
 
     const math::Real dt = simulation_settings_.dt;
 
@@ -1742,6 +1830,9 @@ sim_core::StepResult Rigid3DWorld::step()
         body.position += body.velocity * dt;
     }
 
+    // The tick advances only when the step succeeds, so this one is the next.
+    count_missed(previous_, bodies_, contacts, step_->tick_count() + 1, missed_);
+
     // (D) project the remaining penetration out, positions only.
     if (!contacts.points.empty())
     {
@@ -1755,6 +1846,7 @@ sim_core::StepResult Rigid3DWorld::step()
         {
             bodies_.swap(previous_);
             warm_.swap(previous_warm_);
+            missed_ = previous_missed;
             return sim_core::StepResult{sim_core::StepStatus::InvalidState};
         }
     }

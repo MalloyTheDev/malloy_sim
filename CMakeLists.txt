@@ -241,6 +241,7 @@ endif()
 add_library(malloy_collide STATIC
     src/collide/collide.cpp
     src/collide/collide3d.cpp
+    src/collide/sweep.cpp
 )
 add_library(malloy::collide ALIAS malloy_collide)
 target_include_directories(malloy_collide PUBLIC ${malloy_include_dirs})
@@ -671,12 +672,12 @@ endif()
 # ----------------------------------------------------------------------------
 # App checks: run the real terminal app on inputs it must refuse cleanly, with a
 # clear message rather than a crash or a "successful" empty run (issues #24 and
-# #31), on one it must explain (issue #71), on one it must open (issue #33), and
-# on one shipped template of every scenario type (issue #65). They run the app
-# rather than adding a test executable, so they are registered after the count
-# above, which is unchanged.
-# The refused inputs are written at configure time, so no fixture files live in
-# the repository.
+# #31), on one it must explain (issue #71), on one it must open (issue #33), on
+# one shipped template of every scenario type (issue #65), and on pairs too fast
+# to collide, which it must warn about (issue #90). They run the app rather than
+# adding a test executable, so they are registered after the count above, which
+# is unchanged. Inputs that are not templates are written at configure time, so no
+# fixture files live in the repository.
 #
 # Every check goes through cmake/run_app_check.cmake, which requires the exit
 # code AND the output (issue #65). PASS_REGULAR_EXPRESSION alone makes CTest
@@ -778,6 +779,31 @@ if(MALLOY_BUILD_TESTS AND MALLOY_BUILD_APPS)
     malloy_add_app_check(malloy_app_rigid3d_energy_includes_force
         "${PROJECT_SOURCE_DIR}/scenarios/applied_force.scn" 0
         "step +2000 +E +3.02083333e-01")
+
+    # Issue #90: a pair fast enough to pass through in one step runs to the end
+    # as it always did, exit 0 and its final report on stdout, and the app says so
+    # on stderr. One file per runner whose world has contacts, all the issue's
+    # own pair: combined radius 1, 0.6 off centre, 4 apart in one step.
+    set(fast_pairs "")
+    foreach(pair IN ITEMS
+            "particles|bounds -5 -5 5 5|particle 1 0.5 -1.5 0 200 0|particle 3 0.5 1.5 0.6 -200 0"
+            "particles3d|bounds3 -5 -5 -5 5 5 5|particle3 1 0.5 -1.5 0 0 200 0 0|particle3 3 0.5 1.5 0.6 0 -200 0 0"
+            "rigid|rigid_body 1 1 0.5 0 0 -1.5 0 0 200 0 0|rigid_body 3 1 0.5 0 0 1.5 0.6 0 -200 0 0"
+            "rigid3d|rigid_body3d 1 1 1 1 0.5 -1.5 0 0 0 0 1 0 200 0 0 0 0 0|rigid_body3d 3 1 1 1 0.5 1.5 0.6 0 0 0 1 0 -200 0 0 0 0 0")
+        string(REGEX MATCH "^[a-z0-9]+" type "${pair}")
+        string(REPLACE "|" "\n" lines "${pair}")
+        file(WRITE "${malloy_app_inputs}/fast_pair_${type}.scn"
+            "type ${lines}\ndt 0.01\nsteps 1\noutput_every 1\n")
+        list(APPEND fast_pairs "${malloy_app_inputs}/fast_pair_${type}.scn")
+    endforeach()
+    add_test(NAME malloy_app_warns_of_fast_pairs
+             COMMAND ${CMAKE_COMMAND}
+                 "-DAPP=$<TARGET_FILE:malloy_nbody_terminal>"
+                 "-DSCENARIO=${fast_pairs}"
+                 "-DEXPECT_EXIT=0"
+                 "-DEXPECT_OUTPUT=step +1 +E"
+                 "-DEXPECT_STDERR=fast_pair_[a-z0-9]+.scn: warning: fast (particles|bodies) passed through each other 1 time without colliding .first: 0 and 1 in step 1."
+                 -P "${PROJECT_SOURCE_DIR}/cmake/run_app_check.cmake")
 endif()
 
 # ----------------------------------------------------------------------------

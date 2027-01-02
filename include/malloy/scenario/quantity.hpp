@@ -101,7 +101,8 @@ Quantity text(std::string label, std::string value, std::string note = {});
 
 // The system readouts of each 3D type, in the order and wording of docs/11
 // section 6.4. A pressure or first speed that does not exist yet is a row that
-// says why; a wall that is not thermal has no heat row.
+// says why; a wall that is not thermal has no heat row, and a run in which no
+// fast pair was missed (issue #90) has no row for it.
 std::vector<Quantity> quantities(const NBody3DReadout& r);
 std::vector<Quantity> quantities(const Particle3DReadout& r);
 std::vector<Quantity> quantities(const Rigid3DReadout& r);

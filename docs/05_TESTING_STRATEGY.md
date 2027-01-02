@@ -78,7 +78,7 @@ ImGui, which is fetched only for the viewer, but no raylib, display or OpenGL.
 count that `malloy_scenario_tests` holds the README and docs/00 to is sixteen,
 with or without the viewer.
 
-CTest also runs seventeen app checks, registered after the executables are
+CTest also runs eighteen app checks, registered after the executables are
 counted (`CMakeLists.txt`). Each goes through `cmake/run_app_check.cmake`,
 which requires the exit code AND the output (issue #65), since
 `PASS_REGULAR_EXPRESSION` alone makes CTest ignore the exit code. The real
@@ -92,7 +92,10 @@ terminal app is run:
 - on one shipped template of every scenario type, which must exit 0 and print
   its final report;
 - on `applied_force.scn`, whose final energy pins the app's own `rigid3d` E
-  column.
+  column;
+- on a pair too fast to collide, in each of the four types whose objects
+  collide, which must exit 0 with its final report and a warning on stderr
+  (issue #90).
 
 Since M41 CTest also runs viewer checks, sixteen of them since #81 (registered
 only when the viewer is built). They need no window: refusals with `--headless`
@@ -133,8 +136,25 @@ installed file may name a folder of the build, and nothing of the apps may be
 installed. A sanitizer build refuses to install, and there the test
 `malloy_package_refuses_instrumented` takes this one's place.
 
-That makes 51 CTest tests with the viewer built: 17 executables, seventeen app
+That makes 52 CTest tests with the viewer built: 17 executables, eighteen app
 checks, sixteen viewer checks and the package's.
+
+## What the fast-pair count (#90) is tested against
+
+- **The rule** (`malloy_collide_tests`). Every answer is worked out by hand: the
+  core at sqrt(3)/2 of the touching distance, half that distance per step, and
+  the closest approach at either end of the step, each from both sides of the
+  boundary. Pairs are turned and moved off the origin, and sizes run from 1e-60
+  to 1e60. Some cases are built so that one axis, or the rounded corner of a box,
+  decides alone.
+- **The worlds** (`malloy_particles_tests`, `malloy_rigid_tests`). Pairs that
+  pass, that collide and that graze; pairs the world never collides; a step that
+  fails after a pass, which must restore the count; and the unchanged motion of a
+  pair that passes.
+- **The templates** (`malloy_scenario_tests`). Every shipped one must end with a
+  count of 0, since a template shows correct physics.
+- **The front ends.** The warning's text, the readout row that appears only once
+  a pair was missed, and the report line, which must not change.
 
 ## What the GUI (#81) is tested against
 

@@ -112,6 +112,34 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- Issue #90: a warning when fast objects pass through each other. Contacts are
+  looked for only at step boundaries, so a pair that moves too far in one step can
+  miss its collision while the step still returns Ok. That is now stated, counted
+  and reported. It is not prevented: no result, step status, template number or
+  report line changed.
+  - **The limit** (docs/04, Fast pairs and the timestep). Two round bodies with
+    combined radius R whose paths pass at distance b are sure to collide while
+    `|v_rel| dt <= sqrt(R^2 - b^2)`. The issue proposed twice that. In between, a
+    pair can be seen overlapping only after its closest approach. It is then
+    already separating, gets no impulse and is pushed out of the far side.
+  - **The count.** `missed_pairs()` on `ParticleWorld`, `ParticleWorld3D`,
+    `RigidWorld` and `Rigid3DWorld`: how many passes so far, and the step and the
+    two indices of the first. It is rolled back with a failed step. The geometry is
+    `collide::passes_through` (`sweep.hpp`). A pair of rigid bodies that had a contact
+    in the step is never counted.
+  - **When it stays silent.** A pair that moves less than half its combined
+    half-thickness per step is never counted. Neither are shallow hits (b above
+    0.87 R), which every gas has at any timestep, nor what a body does by turning
+    within a step. So 0 is not proof that none was missed.
+  - **Where it shows.** The terminal app prints one line on stderr after the run,
+    with the same exit code as before. The viewer's readouts gain a "Missed
+    collisions" row once there is one.
+  - **Templates.** All 33 end with a count of 0, which the scenario tests now
+    require, and print what they printed before, byte for byte.
+  - **Tests.** CTest runs 52 tests: `malloy_app_warns_of_fast_pairs` is new, and
+    `cmake/run_app_check.cmake` can now run several scenarios and match stderr on
+    its own. 127 of 128 deliberate defects in the new code fail a test. The other
+    one, no allowance for nearly parallel edges, changes no answer in any test.
 - Issue #82: the libraries can be used in other projects, as one CMake package
   named `malloy` (ADR 0019). The owner approved it on 2027-01-01. No version is
   released yet.

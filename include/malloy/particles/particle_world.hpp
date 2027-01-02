@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <malloy/math/vec2.hpp>
+#include <malloy/particles/missed_pairs.hpp>
 #include <malloy/particles/particle2d.hpp>
 #include <malloy/particles/particle_settings.hpp>
 #include <malloy/particles/splitmix64.hpp>
@@ -74,6 +75,8 @@ public:
     //   1. add gravity * dt to every velocity;
     //   2. move every particle by the UPDATED velocity * dt, which makes this
     //      semi-implicit (symplectic) Euler, the same order NBodyWorld uses;
+    //      then count the pairs that this move carried through each other
+    //      (`missed_pairs`), which changes no particle;
     //   3. resolve particle/particle contacts in ascending pair order;
     //   4. resolve wall contacts, particle by particle in ascending index, each
     //      particle's x walls before its y walls.
@@ -167,6 +170,11 @@ public:
     // it, so a failed step leaves no trace in the stream.
     std::uint64_t random_state() const { return random_.state(); }
 
+    // Passes missed so far (missed_pairs.hpp). Reading the step's motion to count
+    // them changes nothing, so every trajectory is what it was before this
+    // existed. A step that is rolled back rolls this back too.
+    const MissedPairs& missed_pairs() const { return missed_; }
+
 private:
     sim_core::SimulationSettings simulation_settings_;
     ParticleSettings particle_settings_;
@@ -178,6 +186,7 @@ private:
     WallImpulse2D wall_impulse_{};
     WallHeat2D wall_heat_{};
     SplitMix64 random_;
+    MissedPairs missed_{};
     // Tick counting and elapsed time come from malloy_time rather than being
     // reimplemented per domain. Empty when dt is unusable.
     std::optional<time::FixedStep> step_;

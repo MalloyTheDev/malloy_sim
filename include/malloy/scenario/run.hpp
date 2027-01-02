@@ -110,6 +110,9 @@ struct Particle3DReadout
     math::Real temperature{};
     std::optional<math::Real> pressure;
     WallHeatReadout3D heat;
+    // Pairs that passed through each other without colliding (issue #90). Not in
+    // the report line: a front end shows it beside the rest.
+    particles::MissedPairs missed{};
 };
 
 struct RigidReadout
@@ -126,6 +129,7 @@ struct Rigid3DReadout
     math::Real energy{};
     math::Vec3 angular_momentum{};
     math::Vec3 momentum{};
+    rigid::MissedPairs missed{}; // as for particles, and not in the report line
 };
 
 struct SpringReadout
@@ -198,4 +202,17 @@ std::string report_line(std::int64_t step, const SpringReadout& r);
 std::string report_line(std::int64_t step, const Spring3DReadout& r);
 std::string report_line(std::int64_t step, const ChargeReadout& r);
 std::string report_line(std::int64_t step, const Charge3DReadout& r);
+
+// --- Fast pairs (issue #90) ---
+//
+// The warning for a run in which pairs passed through each other without
+// colliding, in one line without its newline, or empty when there were none. It
+// is text about the run, not a result: the terminal app prints it on stderr and
+// exits as it would have. It starts with "warning: ", never with "step ", so it
+// cannot be taken for a report line. For example:
+//
+//   warning: fast particles passed through each other 1 time without colliding
+//   (first: 0 and 1 in step 1). They moved too far in one step. Use a smaller dt.
+std::string missed_pairs_warning(const particles::MissedPairs& missed);
+std::string missed_pairs_warning(const rigid::MissedPairs& missed);
 } // namespace malloy::scenario

@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <iomanip>
 #include <iostream>
+#include <string>
 #include <vector>
 
 // The terminal app (M5, M8): runs a scenario of any of the ten `type`s and
@@ -174,6 +175,20 @@ int validate_and_drive(const char* title, World& world, const Points& points_of,
     return drive(title, world, report, steps, output_every);
 }
 
+// Says so when pairs moved so fast that they passed through each other without
+// colliding (issue #90). On stderr and after the run, so the results on stdout
+// stay what they were, and the exit code does not change: the run did what it was
+// asked. A run that failed part way says it too.
+template <typename World>
+void warn_of_missed_pairs(const char* title, const World& world)
+{
+    const std::string warning = malloy::scenario::missed_pairs_warning(world.missed_pairs());
+    if (!warning.empty())
+    {
+        std::cerr << title << ": " << warning << '\n';
+    }
+}
+
 // The orthographic flattening of 3D positions onto the xy plane for the debug
 // view: plot (x, y), drop z.
 //
@@ -236,7 +251,9 @@ int run_particles(const char* title, ParticleWorld world, int steps, int output_
     std::cout << '\n';
 
     const auto points = [](const ParticleWorld& w) { return positions_of(w.particles()); };
-    return validate_and_drive(title, world, points, steps, output_every);
+    const int exit_code = validate_and_drive(title, world, points, steps, output_every);
+    warn_of_missed_pairs(title, world);
+    return exit_code;
 }
 
 // Runs one 3D colliding-particle scenario. A tenth concrete runner and the
@@ -255,7 +272,9 @@ int run_particles3d(const char* title, ParticleWorld3D world, int steps,
     std::cout << '\n';
 
     const auto points = [](const ParticleWorld3D& w) { return projected(w.particles()); };
-    return validate_and_drive(title, world, points, steps, output_every);
+    const int exit_code = validate_and_drive(title, world, points, steps, output_every);
+    warn_of_missed_pairs(title, world);
+    return exit_code;
 }
 
 // Runs one rigid-body scenario. A third concrete runner: RigidWorld shares no
@@ -267,7 +286,9 @@ int run_rigid(const char* title, RigidWorld world, int steps, int output_every)
               << "  dt=" << world.simulation_settings().dt << "  steps=" << steps << '\n';
 
     const auto points = [](const RigidWorld& w) { return rigid_points(w.bodies()); };
-    return validate_and_drive(title, world, points, steps, output_every);
+    const int exit_code = validate_and_drive(title, world, points, steps, output_every);
+    warn_of_missed_pairs(title, world);
+    return exit_code;
 }
 
 // Runs one 3D N-body scenario. A sixth concrete runner and a sixth branch of
@@ -298,7 +319,9 @@ int run_rigid3d(const char* title, malloy::rigid::Rigid3DWorld world, int steps,
     const auto points = [](const malloy::rigid::Rigid3DWorld& w) {
         return projected(w.bodies());
     };
-    return validate_and_drive(title, world, points, steps, output_every);
+    const int exit_code = validate_and_drive(title, world, points, steps, output_every);
+    warn_of_missed_pairs(title, world);
+    return exit_code;
 }
 
 // Runs one charged-particle scenario. A fifth concrete runner, and the fifth

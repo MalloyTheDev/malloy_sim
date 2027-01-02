@@ -160,6 +160,68 @@ What this gives, and its limits:
   cap. A body much heavier than the one under it (1e4 times) still sinks,
   slowly and without gaining energy.
 
+## Fast pairs and the timestep
+
+Contacts are looked for only at step boundaries. Two bodies that move too far in
+one step can pass through each other without colliding, and the step still
+returns `Ok` (issue #90).
+
+Take two round bodies with combined radius R whose paths would pass at distance
+b. With nothing else acting on them they always collide when
+
+```text
+|v_rel| dt <= sqrt(R^2 - b^2)
+```
+
+This is half the length of the overlap, not all of it. A pair first seen after
+its closest approach is already separating, so it gets no impulse and is pushed
+out of the far side. The limit says nothing about a pair that other contacts,
+forces or turning affect during the step. The speculative margin of the rigid
+worlds does not raise it: that margin is for resting contacts.
+
+The particle and rigid worlds count these passes in `missed_pairs()`. A pair is
+counted when all three hold (`collide/sweep.hpp`):
+
+- its relative movement in the step is more than half its combined half-thickness
+  (a radius, or a box's smallest half-width);
+- its path goes inside sqrt(3)/2 (87 per cent) of the distance at which it
+  touches;
+- at the end of the step it is apart, or no longer being pushed back.
+
+A pair of rigid bodies that had a contact in the step is never counted: the solver
+dealt with it.
+
+So a run in which every pair moves less than half its combined half-thickness per
+step is never warned about. A count above 0 means real collisions were missed:
+use a smaller dt. The terminal app says so on stderr after the run, with its
+results and its exit code unchanged, and the viewer's readouts gain a row.
+
+A count of 0 does not prove that every collision was right:
+
+- Shallow hits (b above 0.87 R) are left out, because every gas has a few at any
+  timestep.
+- For discs, spheres and particles the count follows the rule exactly. For boxes it
+  leaves some out, most of them corners clipped slowly. Of 20,000 random throws of
+  one 3D box at another, without spin, it left out 6 to 7 per cent of the deep
+  passes at 0.8 times the combined half-thickness per step, and 1 per cent at 3
+  times. For a thin plate at 0.8 times it was about 1 in 5.
+- Boxes are judged as if they did not turn during the step, so a spinning rod that
+  sweeps through a body is not counted, and boxes that turn a lot within one step
+  can be judged wrongly either way.
+- A pair that does collide can leave in the wrong direction. The contact is taken
+  where the step ends, not where the surfaces first met, so its normal is off by more
+  the further the pair moves in a step. Thrown at a fixed ball of restitution 1 from
+  within half of R, a ball left 4 degrees off on average at R/4 per step, and 24
+  degrees off at 0.8 R. Only a smaller dt helps.
+
+Counting changes nothing else: not the motion, not the energy, not the step
+status. A failed step restores the count.
+
+The walls of a particle box and ground planes cannot be passed. A wall made of an
+immovable 2D body can. A particle that overshoots a wall is put back in the same
+step. A rigid body can sink into the ground by up to one step's movement before it
+is pushed out.
+
 ## Principal frames for 3D mass properties
 
 A change of frame rotates the inertia tensor without changing its

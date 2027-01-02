@@ -68,7 +68,7 @@ The pressures to resist are the ones the rules already name:
 | Gate | Passes when |
 |---|---|
 | **Publication** | M41 is reviewed; its Linux CI job has run green on a branch and pull request; the owner approves the merge. Manual input and HiDPI checks stay explicitly open until done. **Passed for M41 on 2026-10-12:** CI was green on pull request #87 and again on `main` after the owner merged it (`2910de8`), and the manual input and HiDPI checks were done (`CHANGELOG.md`, [M41], Verified after merge). |
-| **Correctness** | Each measured defect requires a separately reviewed fix, regression tests and scientific documentation. Implemented items include 3D rotation (#88, PR #91, `dcef752`), spring network validation (#89), template and harness checks (#67 and #63) and the box and sphere contact point (#57). The precession fixture is corrected (#94). The mass builders normalize accepted frames (#105) and 3D bodies enforce the principal moment inequalities (#86). Fast-pair tunneling (#90) still needs a scoped decision between a documented envelope, a margin and continuous detection. |
+| **Correctness** | Each measured defect requires a separately reviewed fix, regression tests and scientific documentation. Implemented items include 3D rotation (#88, PR #91, `dcef752`), spring network validation (#89), template and harness checks (#67 and #63) and the box and sphere contact point (#57). The precession fixture is corrected (#94). The mass builders normalize accepted frames (#105) and 3D bodies enforce the principal moment inequalities (#86). Fast-pair tunneling (#90) was decided by the owner on 2027-01-01: the limit is documented and the passes are counted and reported, with no result changed (docs/04). |
 | **Library** | #82 meets the acceptance criteria in section 5, including the minimal external consumer test: a separate CMake project that installs the packages, finds them with `find_package`, links only `malloy::nbody`, and reproduces a verified N-body test case directly through the installed public API, without the scenario dispatcher or the repository source tree. |
 
 **Beside the order of work (section 8),** these are scheduled by dependency:
@@ -315,7 +315,7 @@ release waits for the gate and for the owner.
   create empty or single-consumer libraries, which rules 10 and 11 forbid.
 - **Packaging (#82) before correctness.** The rotation and inertia fixes
   changed template results, and the spring and inertia checks changed which
-  inputs are accepted. The fast-pair contract (#90) still needs a decision
+  inputs are accepted. The fast-pair contract (#90) still needed a decision
   before publishing a versioned API. On 2027-01-01 the owner approved building the
   package beside the open #90, with the first version held until it is decided
   (ADR 0019).
@@ -352,4 +352,5 @@ order without reading the research.
   median principal moment (#88). The measurements above describe the
   earlier M41 implementation.
 - **The tunneling policy** is the scope report's. If a warning-only envelope
-  is chosen, the limitation is stated wherever the domain is documented.
+  is chosen, the limitation is stated wherever the domain is documented. It was
+  chosen on 2027-01-01 (#90), and docs/04 states it.

@@ -674,6 +674,50 @@ int test_readouts()
     return 0;
 }
 
+// Fast pairs (issue #90): a warning and a row once one has been missed, nothing
+// before, and never a word in the report line.
+int test_missed_pairs()
+{
+    namespace particles = malloy::particles;
+    namespace rigid = malloy::rigid;
+    MALLOY_CHECK_EQ(missed_pairs_warning(particles::MissedPairs{}), std::string{});
+    MALLOY_CHECK_EQ(missed_pairs_warning(rigid::MissedPairs{}), std::string{});
+    MALLOY_CHECK_EQ(missed_pairs_warning(particles::MissedPairs{1, 12, 3, 5}),
+                    std::string{"warning: fast particles passed through each other 1 time without "
+                                "colliding (first: 3 and 5 in step 12). They moved too far in one "
+                                "step. Use a smaller dt."});
+    MALLOY_CHECK_EQ(missed_pairs_warning(rigid::MissedPairs{2, 12, 3, 5}),
+                    std::string{"warning: fast bodies passed through each other 2 times without "
+                                "colliding (first: 3 and 5 in step 12). They moved too far in one "
+                                "step. Use a smaller dt."});
+
+    // The issue's pair in both 3D worlds, from file to front end.
+    const Scenario gas = parsed("type particles3d\ndt 0.01\nbounds3 -5 -5 -5 5 5 5\n"
+                                "particle3 1 0.5 -1.5 0 0 200 0 0\n"
+                                "particle3 3 0.5 1.5 0.6 0 -200 0 0\n");
+    const Scenario bodies = parsed("type rigid3d\ndt 0.01\n"
+                                   "rigid_body3d 1 1 1 1 0.5 -1.5 0 0 0 0 1 0 200 0 0 0 0 0\n"
+                                   "rigid_body3d 3 1 1 1 0.5 1.5 0.6 0 0 0 1 0 -200 0 0 0 0 0\n");
+    const auto check = [](auto world) {
+        const std::size_t rows_before = quantities(readout(world)).size();
+        MALLOY_CHECK_TRUE(world.step().ok());
+        auto r = readout(world);
+        const std::vector<Quantity> rows = quantities(r);
+        MALLOY_CHECK_EQ(rows.size(), rows_before + 1);
+        MALLOY_CHECK_EQ(rows.back().label, std::string{"Missed collisions"});
+        MALLOY_CHECK_EQ(rows.back().text, std::string{"1 (first: 0 and 1 in step 1)"});
+        MALLOY_CHECK_FALSE(rows.back().has_value()); // text, so the plots offer nothing
+        const std::string line = report_line(1, r);
+        r.missed = {};
+        MALLOY_CHECK_EQ(line, report_line(1, r));
+        MALLOY_CHECK_EQ(quantities(r).size(), rows_before);
+        return 0;
+    };
+    MALLOY_CHECK_EQ(check(make_particle3d_world(gas)), 0);
+    MALLOY_CHECK_EQ(check(make_rigid3d_world(bodies)), 0);
+    return 0;
+}
+
 // The text of one value of a setting; "" when there is none of that name.
 std::string setting_text(const Scenario& s, const std::string& label, std::size_t which = 0)
 {
@@ -1165,7 +1209,8 @@ int front_end_tests()
 {
     return test_numbers() != 0 || test_changes() != 0 || test_units() != 0 || test_loading() != 0 ||
                    test_descriptions() != 0 || test_titles() != 0 || test_template_list() != 0 ||
-                   test_seed() != 0 || test_readouts() != 0 || test_settings() != 0 ||
+                   test_seed() != 0 || test_readouts() != 0 ||
+                   test_missed_pairs() != 0 || test_settings() != 0 ||
                    test_inspector() != 0 || test_history() != 0
                ? 1
                : 0;

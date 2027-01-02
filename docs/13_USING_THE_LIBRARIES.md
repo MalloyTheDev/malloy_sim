@@ -89,6 +89,10 @@ serve MalloySim's own apps.
   moves the world by its `dt`, whatever the frame rate is. When a frame is longer
   than `dt`, call it several times.
 - Check `step().ok()`. A step that fails leaves the world as it was.
+- Two objects that move too far in one step can pass through each other, and the step
+  is still ok. The particle and rigid worlds count the ones they notice in
+  `missed_pairs()`. Above 0, use a smaller `dt` (docs/04, Fast pairs and the
+  timestep).
 - Read positions with `bodies()` or `particles()` and draw them as you like.
 - There are no built-in units: every setting and value is in units you choose, as
   long as they agree (docs/04).
