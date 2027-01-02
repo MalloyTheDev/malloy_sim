@@ -54,7 +54,8 @@ choose **Open this scene**. You can also drop a file on the window.
   "Not saved" stands beside the name while something is in no file, and the window asks
   before it closes then. **Save as a new file,** in the menu, leaves the old file as it was.
   A scene from the list always asks for a new file. Keep yours in a folder of your own: the
-  one beside the program is made anew by every build.
+  one beside the program is made anew by every build. When a scene has a folder `models`
+  beside it, copy that folder along to another place: the window does not do it yet.
 - **On a road** the view goes along with the first car. Its throttle and brake are at the top
   of its panel, from 0 to 1. Move puts it elsewhere along the road, and Throw sets how
   fast it goes. The land, the lanes and the size of a car are only for show.
@@ -249,7 +250,8 @@ apart from a [rounding
 allowance](04_NUMERIC_AND_PHYSICS_CONVENTIONS.md#physical-principal-moments). Equal is
 right for a flat plate. If a file is refused for this, work the moments out again from the
 shape. With `rigid_box3d` you give the mass and the half sizes instead, and the moments are
-worked out for you.
+worked out for you. A `rigid_shape3d` line has both, for a body of another shape that touches
+as one box around its balance point. `include/malloy/scenario/scenario.hpp` lists its values.
 
 ## Scene files
 

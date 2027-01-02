@@ -280,6 +280,8 @@ int main()
              "\nbounds -2 -2 2 2\n"},
             {"rigid_body3d", "type rigid3d\nrigid_body3d 1 0.1 0.1 0.1 0.5 0 0 ",
              " 0 0 0 0 0 0 0 0 0 0\n"},
+            {"rigid_shape3d", "type rigid3d\nrigid_shape3d 1 0.1 ",
+             " 0.1 1 1 1 0 0 0 0 0 1 0 0 0 0 0 0 0\n"},
             {"spring", "type springs\nspring 0 1 ", " 1 0\n"},
         };
         for (const char* hex : hex_values)
@@ -2388,6 +2390,41 @@ int main()
         MALLOY_CHECK_FALSE(parse_scenario(wrong_type).ok);
         std::istringstream too_few("type rigid3d\nrigid_box3d 1 1 1 1 0 0 0\n");
         MALLOY_CHECK_FALSE(parse_scenario(too_few).ok);
+    }
+    {
+        // rigid_shape3d (ADR 0031): twenty fields, each where it belongs, and the moments
+        // as they are typed whatever the box beside them has.
+        std::istringstream in("type rigid3d\n"
+                              "rigid_shape3d 2  3 4 5  0.5 0.6 0.7  8 9 10  0 0 2 0.25  "
+                              "11 12 13  14 15 16\n");
+        const ScenarioParseResult r = parse_scenario(in);
+        MALLOY_CHECK_TRUE(r.ok && r.scenario.rigid_bodies3d.size() == 1);
+        const malloy::rigid::RigidBody3D& body = r.scenario.rigid_bodies3d[0];
+        using malloy::math::Vec3;
+        const auto is = [](const Vec3& v, double x, double y, double z) {
+            return v.x == x && v.y == y && v.z == z;
+        };
+        MALLOY_CHECK_TRUE(body.mass == 2.0 && body.radius == 0.0 && is(body.inertia, 3, 4, 5));
+        MALLOY_CHECK_TRUE(is(body.half_extents, 0.5, 0.6, 0.7) && is(body.position, 8, 9, 10));
+        MALLOY_CHECK_TRUE(is(body.velocity, 11, 12, 13) &&
+                          is(body.angular_velocity, 14, 15, 16));
+        MALLOY_CHECK_NEAR(body.orientation.w, std::cos(0.125), 1e-15);
+        MALLOY_CHECK_NEAR(body.orientation.v.z, std::sin(0.125), 1e-15);
+
+        const std::string rest = " 0 0 0 0 0 1 0 0 0 0 0 0 0";
+        const auto error = [](const std::string& text) {
+            std::istringstream input(text);
+            return parse_scenario(input).error;
+        };
+        MALLOY_CHECK_EQ(error("type rigid\nrigid_shape3d 1 1 1 1 1 1 1" + rest + "\n"),
+                        std::string{"line 2: rigid_shape3d belongs to type rigid3d"});
+        MALLOY_CHECK_EQ(error("type rigid3d\nrigid_shape3d 1 1 1 1 0 0 0" + rest + "\n"),
+                        std::string{"line 2: rigid_shape3d needs half-widths above 0"});
+        MALLOY_CHECK_EQ(error("type rigid3d\nrigid_shape3d 1 1 1 1 1 1 1 0 0 0\n"),
+                        std::string{"line 2: rigid_shape3d requires: mass Ix Iy Iz hx hy hz px py "
+                                    "pz axisx axisy axisz angle vx vy vz wx wy wz"});
+        MALLOY_CHECK_FALSE(
+            error("type rigid3d\nrigid_shape3d 1 1 1 1 1 1 1" + rest + " 0\n").empty());
     }
     {
         // `restitution` and `friction` are accepted for rigid3d (M22, M23),

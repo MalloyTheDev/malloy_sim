@@ -70,6 +70,8 @@ public:
     // Id and ask again.
     std::optional<scenario::Entity> seat(Id id) const;
     bool has(Id id) const { return seat(id).has_value(); }
+    // What a body was made as, or nothing for what is no body or is not there.
+    std::optional<scenario::ObjectKind> body_kind(Id id) const;
     // The Id of the science, which has no seat.
     Id science() const { return science_; }
     // The object that sits there, or no_id.
@@ -206,7 +208,7 @@ private:
     scenario::Rounding rounding_; // for each of bodies_, and empty for a network
 
     // What each body was made as. A world holds no kind, and one whose moments of inertia
-    // were typed can come to have those of a ball.
+    // were typed can come to have those of a ball or a box.
     std::vector<scenario::ObjectKind> kinds_;
 
     // The first two objects that passed through each other in one step (issue #90), with

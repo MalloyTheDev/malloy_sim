@@ -5,9 +5,8 @@
 Accepted. The owner approved importing glTF at step 7, and the two outside libraries for it, on
 2027-01-02 (`docs/07_POST_M5_ROADMAP.md`, ADR 0013).
 
-What is built is the library, `malloy_gltf`, with its tests and a fuzzer. **Not built:** the
-scene's part, so no scene can hold such a model, and every screen. The app cannot open a
-model yet. The scope report is `docs/research/gltf/SCOPE.md`.
+What is built is the library, `malloy_gltf`, with its tests and a fuzzer. A scene can hold such a
+model since ADR 0031. **Not built:** every screen. The app cannot open a model yet. The scope report is `docs/research/gltf/SCOPE.md`.
 
 ## Context
 
@@ -141,7 +140,7 @@ Measured on ten of them, with GCC 13 on Linux:
 **Not measured:** any screen, and Windows.
 
 **Not settled here:** how a saved scene holds a model. That comes with the scene's part, since files
-outlive the code that wrote them.
+outlive the code that wrote them. (ADR 0031 settles it.)
 
 ## Related
 

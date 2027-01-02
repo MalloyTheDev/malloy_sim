@@ -527,8 +527,11 @@ private:
         }
         const ObjectKind kind = now->second->object.kind;
         const Item* const before = gave(item);
-        const bool typed = live.object.kind == ObjectKind::RigidBody3 &&
-                           (kind == ObjectKind::Box3 || kind == ObjectKind::Sphere3);
+        const ObjectKind is = live.object.kind;
+        const bool typed =
+            (is == ObjectKind::RigidBody3 &&
+             (kind == ObjectKind::Box3 || kind == ObjectKind::Sphere3)) ||
+            (is == ObjectKind::Shape3 && kind == ObjectKind::Box3);
         return (before == nullptr || before->object.kind == kind ||
                 known_.unsure.contains(item)) &&
                (live.object.kind == kind || typed);
@@ -650,7 +653,7 @@ private:
             {
                 continue;
             }
-            // A box with moments of its own has no sides to set any more.
+            // A box with moments of its own may have no sides to set any more.
             if (!scenario::field_of(live.object.kind, name == "turn" ? "axisx" : name))
             {
                 ++out_.kept;

@@ -11,4 +11,5 @@ int pictures();
 int damage();
 int random_files();
 int edges();
+int in_a_scene();
 } // namespace gltf_test

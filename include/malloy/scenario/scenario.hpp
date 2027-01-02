@@ -251,6 +251,17 @@ struct ScenarioParseResult
 //     exactly as for rigid_body3d. A box collides with ground planes, with
 //     other boxes and with spheres.
 //
+//   rigid_shape3d <mass> <Ix> <Iy> <Iz> <hx> <hy> <hz>
+//                 <px> <py> <pz>
+//                 <axisx> <axisy> <axisz> <angle>
+//                 <vx> <vy> <vz>
+//                 <wx> <wy> <wz>
+//
+//     A body of any shape, whose principal moments of inertia are given as for
+//     rigid_body3d. It collides as ONE oriented box of half-widths hx, hy, hz,
+//     centered on its center of mass and along its principal axes. The box says
+//     nothing about its mass or its moments.
+//
 //   torque <tx> <ty> <tz>   a constant WORLD-frame torque on every body
 //                           (default 0 0 0, the torque-free M20 case)
 //

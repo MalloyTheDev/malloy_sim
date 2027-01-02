@@ -482,7 +482,7 @@ std::string suggested_file_name(const std::string& name)
     return stem + ".scn";
 }
 
-std::string save_text(const std::string& path, const std::string& text, bool replace)
+std::string save_text(const std::string& path, std::string_view text, bool replace)
 {
     namespace fs = std::filesystem;
     try

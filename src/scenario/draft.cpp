@@ -30,6 +30,11 @@ constexpr const char* normal_note =
     "Points out of the solid, into free space. Its length does not matter.";
 constexpr const char* offset_note = "How far the plane is from the origin, along its normal.";
 constexpr const char* collider_note = "0 is a body that collides with nothing.";
+constexpr const char* touching_box_note =
+    "Of the one box that it touches other things with, around its balance point and along its "
+    "own axes. They change neither its mass nor how it turns.";
+constexpr const char* moments_note =
+    "About the center of mass. None can be larger than the other two together.";
 
 // Fields that several kinds share.
 constexpr Field mass{"Mass", "mass", dimension::mass, 1, 1.0};
@@ -87,13 +92,23 @@ constexpr Field box3_fields[] = {
     position3, axis,
     angle,     velocity3,
     spin3};
+constexpr Field shape3_fields[] = {
+    mass,
+    {"Principal moments of inertia (body frame)", "Ix Iy Iz", dimension::inertia, 3, 1.0, false,
+     moments_note},
+    {"Half-widths (body frame)", "hx hy hz", dimension::length, 3, 0.5, false, touching_box_note},
+    position3,
+    axis,
+    angle,
+    velocity3,
+    spin3};
 constexpr Field sphere3_fields[] = {
     mass,  {"Radius", "radius", dimension::length, 1, 0.5}, position3, axis, angle,
     velocity3, spin3};
 constexpr Field rigid_body3_fields[] = {
     mass,
     {"Principal moments of inertia (body frame)", "Ix Iy Iz", dimension::inertia, 3, 1.0,
-     false, "About the center of mass. None can be larger than the other two together."},
+     false, moments_note},
     {"Radius", "radius", dimension::length, 1, 0.0, false, collider_note},
     position3,
     axis,
@@ -378,8 +393,8 @@ std::optional<Problem> wrong_kind(ScenarioType type, const Object& object, const
 }
 
 // What a file cannot say, or says in other words: an object with too few or too many
-// numbers, a number that is not one, and the radius a ball's computed moments of
-// inertia come from.
+// numbers, a number that is not one, the radius a ball's computed moments of
+// inertia come from, and a shape that would touch nothing.
 std::optional<Problem> bad_values(const Object& object, const Entity& entity)
 {
     const std::vector<Real>& values = object.values;
@@ -401,6 +416,12 @@ std::optional<Problem> bad_values(const Object& object, const Entity& entity)
     if (object.kind == ObjectKind::Sphere3 && vector_of(object, "radius").x == Real{0})
     {
         return Problem{entity, "radius must be above 0", "radius"};
+    }
+    if (const Vec3 half = vector_of(object, "hx");
+        object.kind == ObjectKind::Shape3 &&
+        !(half.x > Real{0} && half.y > Real{0} && half.z > Real{0}))
+    {
+        return Problem{entity, "half-widths must be above 0", "hx"};
     }
     if (object.kind == ObjectKind::Pipe)
     {
@@ -753,6 +774,8 @@ std::span<const Field> fields(ObjectKind kind)
         return rigid_box_fields;
     case ObjectKind::Box3:
         return box3_fields;
+    case ObjectKind::Shape3:
+        return shape3_fields;
     case ObjectKind::Sphere3:
         return sphere3_fields;
     case ObjectKind::RigidBody3:
@@ -830,6 +853,8 @@ const char* kind_name(ObjectKind kind)
     case ObjectKind::RigidBox:
     case ObjectKind::Box3:
         return "Box";
+    case ObjectKind::Shape3:
+        return "Model";
     case ObjectKind::Sphere3:
         return "Sphere";
     case ObjectKind::RigidBody3:
@@ -881,6 +906,8 @@ const char* key(ObjectKind kind)
         return "rigid_box";
     case ObjectKind::Box3:
         return "rigid_box3d";
+    case ObjectKind::Shape3:
+        return "rigid_shape3d";
     case ObjectKind::Sphere3:
     case ObjectKind::RigidBody3:
         return "rigid_body3d";
@@ -977,6 +1004,13 @@ Draft blank_draft(ScenarioType type)
         draft.planes.push_back(blank_object(ObjectKind::Plane3));
     }
     return draft;
+}
+
+Object shape_object(const rigid::RigidBody3D& b)
+{
+    const Turn turn = turn_of(b.orientation);
+    return object(ObjectKind::Shape3, b.mass, b.inertia, b.half_extents, b.position, turn.axis,
+                  turn.angle, b.velocity, b.angular_velocity);
 }
 
 Draft make_draft(const Scenario& s, std::string name, std::string notes)
@@ -1100,8 +1134,17 @@ Draft make_draft(const Scenario& s, std::string name, std::string notes)
         {
             const Turn turn = turn_of(b.orientation);
             const Real ball = ball_inertia(b.mass, b.radius);
-            if (b.half_extents.x != Real{0} || b.half_extents.y != Real{0} ||
-                b.half_extents.z != Real{0})
+            const Vec3& half = b.half_extents;
+            const bool sized = !same(half, Vec3{});
+            const bool box = sized && same(b.inertia, rigid::box_inertia(half, b.mass));
+            // One with a half-width of 0 touches nothing with its box, so it is no shape.
+            const bool flat = half.x >= Real{0} && half.y >= Real{0} && half.z >= Real{0} &&
+                              (half.x == Real{0} || half.y == Real{0} || half.z == Real{0});
+            if (sized && !box && !flat)
+            {
+                bodies.push_back(shape_object(b));
+            }
+            else if (box)
             {
                 bodies.push_back(object(ObjectKind::Box3, b.mass, b.half_extents, b.position,
                                         turn.axis, turn.angle, b.velocity,
@@ -1224,7 +1267,7 @@ std::vector<ObjectKind> kinds(ScenarioType type)
                 ObjectKind::Ground};
     case ScenarioType::Rigid3D:
         return {ObjectKind::Box3, ObjectKind::Sphere3, ObjectKind::Plane3,
-                ObjectKind::RigidBody3};
+                ObjectKind::RigidBody3, ObjectKind::Shape3};
     case ScenarioType::Springs:
         return {ObjectKind::SpringNode, ObjectKind::Spring};
     case ScenarioType::Springs3D:

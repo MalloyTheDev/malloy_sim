@@ -44,6 +44,10 @@ struct SceneFile
     std::vector<Check> checks;
 };
 
+// The models from files that something in a run is drawn as, at its start or later. The others
+// are left out of a file, and these are the ones whose files it needs (model_files.hpp).
+std::vector<ModelFile> models_in_use(const Record& record);
+
 // The text of a file. Every number reads back as the same double.
 std::string write_scene(const SceneFile& file);
 

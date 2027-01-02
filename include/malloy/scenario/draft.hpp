@@ -47,6 +47,7 @@ enum class ObjectKind
     RigidStatic, // rigid_static
     RigidBox,    // rigid_box
     Box3,        // rigid_box3d
+    Shape3,      // rigid_shape3d
     Sphere3,     // rigid_body3d
     RigidBody3,  // rigid_body3d
     SpringNode,  // spring_body
@@ -149,8 +150,12 @@ Draft blank_draft(ScenarioType type);
 // A scenario as a draft. Of a turned 3D body it keeps an axis and an angle that
 // give the same orientation, to the last bit where such a pair is found and
 // within a few units in the last place otherwise. A 3D sphere is a Sphere3 only
-// when its moments of inertia are exactly the computed ones.
+// when its moments of inertia are exactly the computed ones, and a body with half-widths is
+// a Box3 only when it has exactly those of that box. Otherwise it is a Shape3.
 Draft make_draft(const Scenario& scenario, std::string name = {}, std::string notes = {});
+
+// A 3D body with half-widths as a Shape3, also when its moments happen to be those of a box.
+Object shape_object(const rigid::RigidBody3D& body);
 
 // A run as it is now: the scenario it was started from, with the objects and the
 // settings its world has at this moment, changed or not (ADR 0020), and the random
@@ -241,7 +246,7 @@ std::string suggested_file_name(const std::string& name);
 // parse_scenario_file() opens a path in the program's own code page. On Windows that
 // is UTF-8 only with the manifest the apps here have, so a program without one should
 // keep to plain ASCII paths.
-std::string save_text(const std::string& path, const std::string& text, bool replace);
+std::string save_text(const std::string& path, std::string_view text, bool replace);
 
 // An axis of a draft as a person reads it. A world keeps a tiny turn in an axis as tiny, and
 // this is the same direction with a length of 1. One with parts of an ordinary size is

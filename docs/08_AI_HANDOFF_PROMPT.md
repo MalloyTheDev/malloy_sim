@@ -25,7 +25,7 @@ Before doing anything, read:
 - docs/06_CMAKE_AND_VSCODE_WORKFLOW.md
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
-- docs/decisions/ (ADRs 0001-0030; 0014 and 0015 are reserved by open issues
+- docs/decisions/ (ADRs 0001-0031; 0014 and 0015 are reserved by open issues
   #101 and #109 and have no file, and ADR 0029 settles #109)
 
 Current status:
@@ -97,7 +97,9 @@ one's own in the window is approved and not built.
 Importing models belongs to the same step (ADR 0030, docs/research/gltf/SCOPE.md). The library
 malloy_gltf is in: it reads one-file glTF (.glb), checks everything in the file itself,
 opens no other file, and weighs a part only when its surface is closed. It is the one library with
-tinygltf and Wuffs. Nothing uses it yet: no scene holds such a model and no screen opens one.
+tinygltf and Wuffs. A scene holds such models by the hash of their files, which lie in a folder
+beside the scene file, and a body of any shape touches as one box around its balance point (ADR
+0031). malloy_scene and malloy_gltf do not know each other. No screen opens or draws a model yet.
 
 Changing a simulation while it runs was approved later that day (ADR 0020,
 docs/research/live-changes/SCOPE.md). Every world has calls to add, remove, replace

@@ -7,6 +7,9 @@
 #include <utility>
 #include <vector>
 
+#include <malloy/math/quat.hpp>
+#include <malloy/math/vec3.hpp>
+#include <malloy/rigid/rigid_body3d.hpp>
 #include <malloy/scenario/draft.hpp>
 #include <malloy/scenario/quantity.hpp>
 #include <malloy/scenario/scenario.hpp>
@@ -23,9 +26,9 @@ namespace malloy::scene
 using math::Real;
 using scenario::Units;
 
-// The lasting number of an object, a science or a recipe. It is given once and never used again,
-// also after the object is gone, so a selection, a trail, a name or a change can hold
-// it. A world knows its objects by their place in a list, which shifts when one is
+// The lasting number of an object, a science, a recipe or a model file. It is given once and
+// never used again, also after the object is gone, so a selection, a trail, a name or a change
+// can hold it. A world knows its objects by their place in a list, which shifts when one is
 // removed; worlds.hpp keeps the two together.
 //
 // At most max_id, so that one fits a Real exactly: a spring's `a` and `b` and a pipe's `from`
@@ -45,6 +48,25 @@ struct Origin
     bool operator==(const Origin&) const = default;
 };
 
+// What a body is drawn as: a model from a file of the scene (ModelFile), or some parts of it.
+// No model when it is drawn as the shape it touches with. It is given with the object and never
+// changes, and no number of a run depends on it. Only a model, a box or a ball among the 3D
+// rigid bodies can have one.
+struct Shown
+{
+    Id model{no_id};
+    std::vector<std::uint32_t> parts; // by their place in the file, going up. Empty is all of it
+    math::Vec3 at{};   // the point of the scaled model that is at the body's place: where it
+                       // balances, which is MassProperties3D::center_of_mass
+    math::Quat turn{}; // the body's own axes in the model, MassProperties3D::orientation
+
+    bool operator==(const Shown& other) const;
+};
+
+// Where a point of the scaled model stands while the body is there.
+math::Vec3 point_of_model(const rigid::RigidBody3D& body, const Shown& shown,
+                          const math::Vec3& point);
+
 // One object. Its values are those of a line of a scenario file, by the names and in
 // the order of scenario::fields(), except that a Field marked `index` holds an Id
 // where the file has a place in a list. A pipe that ends in the open air has no_id there.
@@ -54,6 +76,7 @@ struct Thing
     std::string name; // UTF-8 on one line, and may be empty
     scenario::Object object;
     Origin origin{};
+    Shown shown{};
 
     bool operator==(const Thing&) const = default;
 };
@@ -71,7 +94,7 @@ std::string name_error(const std::string& name);
 // Why a scene, or a change to a run, is refused.
 struct Problem
 {
-    Id id{no_id};      // the object, science or recipe it is about, or no_id for the scene
+    Id id{no_id};      // the object, science, recipe or model it is about, or no_id for all
     std::string who;   // its label, or empty
     std::string field; // the value to mend, as in scenario::Problem, or empty
     std::string reason;
@@ -135,6 +158,45 @@ std::string origin_error(const Origin& origin, Id last_id);
 // a text, each named as the `field`.
 std::vector<Problem> problems(const Recipe& recipe);
 
+// A model from another program, in a file beside the scene file (model_files.hpp). The scene
+// keeps which file it is and not what is in it.
+struct ModelFile
+{
+    Id id{no_id};
+    std::string name;       // as an object's, and may be empty
+    std::string file;       // its name in the folder `models` beside the scene file
+    std::string hash;       // SHA-256 of the file, as 64 digits from 0 to 9 and a to f
+    std::uint64_t bytes{0}; // how large the file is
+    Real scale{1.0};        // how many times as large as in the file it is taken
+    std::string credit;     // who made it and under what license, on one line. May be empty
+
+    bool operator==(const ModelFile&) const = default;
+};
+
+// What a scene holds of them at most, and what each may be. malloy_gltf reads no larger file
+// and no more parts.
+inline constexpr std::size_t max_models = 1000;
+inline constexpr std::uint64_t max_model_bytes = std::uint64_t{256} << 20U;
+inline constexpr std::size_t max_model_parts = 10000;
+inline constexpr std::size_t max_file_name = 200; // bytes
+inline constexpr std::size_t max_credit = 2000;   // bytes
+
+// Its name, or "Model file 9".
+std::string label(const ModelFile& model);
+
+// Why a file of a model cannot have this name, or nothing when it can: one that ends in .glb
+// and names a file in its folder and nothing else, on Windows and on Linux. A scene file is a
+// stranger's, and no name in it may lead anywhere else.
+std::string file_name_error(const std::string& file);
+
+// Why a model file cannot be kept, each reason with its `field`.
+std::vector<Problem> problems(const ModelFile& model);
+
+// Why the second of two models cannot be in one scene with the first, or nothing when it can:
+// two files with one name that are not the same file. Windows takes "Ship.glb" and "ship.glb"
+// for one name, so they have to be written alike.
+std::string clash(const ModelFile& a, const ModelFile& b);
+
 struct Scene
 {
     std::string name;  // one line
@@ -144,6 +206,7 @@ struct Scene
     Science science;
     std::vector<Thing> things;
     std::vector<Recipe> recipes;
+    std::vector<ModelFile> models;
 
     // The highest Id ever given, those of objects that are gone included. A run
     // raises it as it gives new ones (timeline.hpp).
@@ -156,6 +219,13 @@ Thing* find(Scene& scene, Id id);
 
 // The recipe with this Id, or null.
 const Recipe* find_recipe(const Scene& scene, Id id);
+
+// The model file with this Id, or null.
+const ModelFile* find_model(const Scene& scene, Id id);
+
+// Why an object cannot be drawn as it says, or nothing when it can. The model must be one of
+// the scene, and the parts go up with none twice.
+std::string shown_error(const Thing& thing, const Scene& scene);
 
 // Puts an object at the end of the scene under the next Id, and returns that. When the
 // numbers have run out it adds nothing and returns no_id.
@@ -180,8 +250,8 @@ Scene open_draft(const scenario::Draft& draft, Units units = Units::None);
 // --- Back to a scenario ---
 
 // The draft a scene is checked and run as, with the Id of each of its objects. Also
-// how a scene is saved as a scenario file, which has no room for names, units or recipes,
-// and none for cars or pipes at all: write_draft() gives no text for them.
+// how a scene is saved as a scenario file, which has no room for names, units, recipes or
+// models, and none for cars or pipes at all: write_draft() gives no text for them.
 struct SceneDraft
 {
     scenario::Draft draft;
@@ -190,7 +260,7 @@ struct SceneDraft
     std::vector<Id> planes;
     // What a draft cannot hold: a type that does not fit a scene, an Id that is missing,
     // too large or used twice, a name that is none, a spring or a pipe that joins something
-    // other than two objects of the scene, or a recipe that cannot be kept.
+    // other than two objects of the scene, or a recipe or a model that cannot be kept.
     std::vector<Problem> problems;
 };
 SceneDraft to_draft(const Scene& scene);

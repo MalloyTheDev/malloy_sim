@@ -24,6 +24,8 @@ struct Size
 };
 
 // Nothing for what has no size: a point, a spring, a plane, and a car, whose size is for show.
+// Nor for a model (Shape3): its size is that of its picture, and the box it touches with is
+// set as a value.
 std::optional<Size> size_of(const Worlds& worlds, Id id);
 
 // The changes, to be made as one group, that make a thing `across` along one of its sides

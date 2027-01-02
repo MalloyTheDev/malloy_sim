@@ -142,7 +142,15 @@ int test_random_scenarios_come_back()
     {
         for (int round = 0; round < 200; ++round)
         {
-            const Scenario s = random_scenario(type, random);
+            Scenario s = random_scenario(type, random);
+            for (malloy::rigid::RigidBody3D& b : s.rigid_bodies3d)
+            {
+                if (b.half_extents.x > 0.0 && random.chance(2)) // with moments of its own
+                {
+                    b.inertia = Vec3{random.between(1.0, 1.9), random.between(1.0, 1.9),
+                                     random.between(1.0, 1.9)};
+                }
+            }
             MALLOY_CHECK_TRUE(comes_back(s));
             // What a template says about a draft of it holds for these too: a
             // second copy is the same text, unless a turned body moved.
@@ -563,6 +571,15 @@ int test_drafts_of_files()
                       (Object{ObjectKind::RigidBody3,
                               {5, 8, 8, 7, 2, 1, 2, 3, 0, 0, 1, 0, 4, 5, 6, 7, 8, 9}}));
     MALLOY_CHECK_TRUE(draft.bodies[4].kind == ObjectKind::RigidBody3);
+    // So are those of a body that touches as a box, unless they are that box's own.
+    const Draft shape =
+        make_draft(parsed("type rigid3d\nrigid_shape3d 3 1 2 2.5 0.1 0.2 0.3 4 5 6 0 0 1 0.5 7 8 "
+                          "9 1 2 3\nrigid_shape3d 48 80 160 208 3 2 1 0 0 0 0 0 1 0 0 0 0 0 0 "
+                          "0\n"));
+    MALLOY_CHECK_TRUE(shape.bodies[0] ==
+                      (Object{ObjectKind::Shape3, {3, 1, 2, 2.5, 0.1, 0.2, 0.3, 4, 5, 6, 0, 0, 1,
+                                                   0.5, 7, 8, 9, 1, 2, 3}}));
+    MALLOY_CHECK_TRUE(shape.bodies[1].kind == ObjectKind::Box3);
     MALLOY_CHECK_NEAR(ball_inertia(5.0, 2.0), 8.0, 0.0);
 
     const Draft flat = make_draft(parsed("type rigid\nground 3 0 -3\nrigid_static 0.5 1 2 3\n"
@@ -571,6 +588,33 @@ int test_drafts_of_files()
     MALLOY_CHECK_TRUE(flat.bodies[0] == (Object{ObjectKind::RigidStatic, {0.5, 1, 2, 3}}));
     MALLOY_CHECK_TRUE(flat.bodies[1] ==
                       (Object{ObjectKind::RigidBody, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}}));
+    return 0;
+}
+
+// A body that a program put together with moments and half-widths of its own. Until there was
+// a kind for it, its draft was a box, and it came back with the moments of one.
+int test_moments_of_a_shape_are_kept()
+{
+    Scenario s;
+    s.type = ScenarioType::Rigid3D;
+    malloy::rigid::RigidBody3D body;
+    body.mass = 3.0;
+    body.inertia = Vec3{1.0, 2.0, 2.5};
+    body.half_extents = Vec3{0.5, 0.6, 0.7};
+    s.rigid_bodies3d = {body};
+    const Draft draft = make_draft(s);
+    MALLOY_CHECK_TRUE(draft.bodies[0].kind == ObjectKind::Shape3);
+    MALLOY_CHECK_TRUE(shape_object(body) == draft.bodies[0]);
+    std::istringstream text(write_draft(draft));
+    const ScenarioParseResult back = parse_scenario(text);
+    MALLOY_CHECK_TRUE(back.ok);
+    const malloy::rigid::RigidBody3D& again = back.scenario.rigid_bodies3d[0];
+    MALLOY_CHECK_TRUE(again.inertia.x == 1.0 && again.inertia.y == 2.0 && again.inertia.z == 2.5);
+    MALLOY_CHECK_TRUE(again.half_extents.x == 0.5 && again.half_extents.y == 0.6 &&
+                      again.half_extents.z == 0.7);
+    // The box of that size has others, so the two are told apart.
+    const Vec3 of_box = malloy::rigid::box_inertia(body.half_extents, body.mass);
+    MALLOY_CHECK_TRUE(std::abs(of_box.x - 1.0) > 0.1);
     return 0;
 }
 
@@ -814,7 +858,7 @@ int test_kinds_and_fields()
                                    : EntityKind::Body));
         }
     }
-    MALLOY_CHECK_EQ(seen, std::size_t{18}); // all 17 kinds, a spring in both dimensions
+    MALLOY_CHECK_EQ(seen, std::size_t{19}); // all 18 kinds, a spring in both dimensions
     return 0;
 }
 
@@ -1241,7 +1285,7 @@ int test_problems_name_their_field()
             }
         }
     }
-    MALLOY_CHECK_EQ(tried, std::size_t{60}); // every pair of a kind and a field above
+    MALLOY_CHECK_EQ(tried, std::size_t{66}); // every pair of a kind and a field above
     MALLOY_CHECK_FALSE(field_of(ObjectKind::Body3, "radius").has_value());
     MALLOY_CHECK_FALSE(field_of(ObjectKind::Body3, "").has_value());
     MALLOY_CHECK_FALSE(field_of(ObjectKind::Body3, "py").has_value());
@@ -1361,7 +1405,8 @@ int draft_tests()
                    test_extreme_numbers_come_back() != 0 || test_written_text() != 0 ||
                    test_locale_changes_nothing() != 0 || test_opening_comment() != 0 ||
                    test_saving() != 0 || test_file_names() != 0 || test_blank_drafts() != 0 ||
-                   test_drafts_of_files() != 0 || test_turns_come_back() != 0 ||
+                   test_drafts_of_files() != 0 || test_moments_of_a_shape_are_kept() != 0 ||
+                   test_turns_come_back() != 0 ||
                    test_moments() != 0 || test_moment_of_a_changed_world() != 0 ||
                    test_kinds_and_fields() != 0 || test_new_objects_run_clean() != 0 ||
                    test_new_objects_find_room() != 0 || test_removing() != 0 || test_gas() != 0 ||

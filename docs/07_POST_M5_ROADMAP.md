@@ -90,7 +90,7 @@ The steps are not milestone numbers: a milestone gets its number when it starts.
 | 5 | Everyday pressure: tanks, pipes, pumps (`malloy_pipes`, ADR 0026) | Under way: the library is in, and tanks and pipes in a scene with six scene files, which the viewer draws and changes. Two graphs of the lab, and water in scripts, are not |
 | 6 | Continuum heat, and hot metal in water | |
 | 6b | Rates: one solver library for amounts that change each other. The first three packs are a heartbeat, a crop, and an outbreak with births and deaths (ADR 0021) | |
-| 7 | Nodes, scripts and imported models that fill a scene, and one run tried many times | Under way: scripts are in the library `malloy_script` and the Script tab (ADR 0025), and nodes in `malloy_nodes`, with nodes that people make themselves and typed formulas (ADR 0027). The Nodes tab shows a graph, changes it and builds from it. The library that reads models from other programs is in too (`malloy_gltf`, ADR 0030), and nothing uses it. Making a node of one's own in the window, models in a scene and on a screen, and "try many" are not in |
+| 7 | Nodes, scripts and imported models that fill a scene, and one run tried many times | Under way: scripts are in the library `malloy_script` and the Script tab (ADR 0025), and nodes in `malloy_nodes`, with nodes that people make themselves and typed formulas (ADR 0027). The Nodes tab shows a graph, changes it and builds from it. The library that reads models from other programs is in too (`malloy_gltf`, ADR 0030), and a scene can hold them (ADR 0031). Making a node of one's own in the window, models on a screen, and "try many" are not in |
 | 7b | Models made by hand: a tab to shape points, edges and faces and to stack modifiers, with the real mass (`malloy_model`, ADR 0028) | The library is in. The tab, the scene's part and the nodes are not built and come after step 7 |
 | 8 | A steady force and turning push on one body, solved with its contacts (`CLAUDE.md` rule 5). On it, a person's own typed forces and When rules ("when this happens, do that"), approved on 2027-01-02 | |
 | 9 | The car on four wheels, and boats that float | |
@@ -177,8 +177,8 @@ graphs that a scene keeps, and the nodes that build. So is the Nodes tab of the 
 making nodes of one's own in it. It has no number.
 
 Importing models belongs to the same step and was approved the same day (ADR 0030,
-`docs/research/gltf/SCOPE.md`). The library `malloy_gltf` is in the repository, and nothing uses it
-yet. A model in a scene, drawing it and opening it in the window are not built.
+`docs/research/gltf/SCOPE.md`). The library `malloy_gltf` is in the repository, and so are models
+in a scene and its file (ADR 0031). Drawing one and opening it in the window are not built.
 
 A car on a straight road (step 4 above) was approved on 2027-01-01 (ADR 0024,
 `docs/research/car/SCOPE.md`). Its library is in the repository, and so are cars in a scene

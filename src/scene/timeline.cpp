@@ -57,13 +57,17 @@ std::string too_much_text()
 }
 
 // What no run could have written: changes out of order, an object whose number is
-// another's, or a recipe that could not be there.
+// another's, a recipe that could not be there, or a model that is not.
 std::optional<Problem> list_problem(const Scene& start, const std::vector<TimedChange>& changes)
 {
     std::set<Id> used{start.science.id};
     for (const Thing& thing : start.things)
     {
         used.insert(thing.id);
+    }
+    for (const ModelFile& model : start.models)
+    {
+        used.insert(model.id);
     }
     std::set<Id> built;
     std::size_t text = text_of(start);
@@ -85,6 +89,10 @@ std::optional<Problem> list_problem(const Scene& start, const std::vector<TimedC
             if (std::string error = origin_error(add->thing.origin, start.last_id); !error.empty())
             {
                 return Problem{id, label(add->thing), "origin", std::move(error)};
+            }
+            if (std::string error = shown_error(add->thing, start); !error.empty())
+            {
+                return Problem{id, label(add->thing), "shown", std::move(error)};
             }
         }
         if (const Build* const build = std::get_if<Build>(&changes[i].change))
@@ -131,14 +139,10 @@ Timeline::Timeline(Scene start, Worlds worlds, std::vector<TimedChange> changes,
     : start_{std::move(start)}, worlds_{std::move(worlds)}, keep_{keep},
       changes_{std::move(changes)}
 {
-    const auto know = [&](const Thing& thing) {
-        kinds_.emplace(thing.id, thing.object.kind);
-        if (thing.origin != Origin{})
-        {
-            origins_.emplace(thing.id, thing.origin);
-        }
-    };
-    std::for_each(start_.things.begin(), start_.things.end(), know);
+    for (const Thing& thing : start_.things)
+    {
+        know(thing);
+    }
     for (const TimedChange& change : changes_)
     {
         if (const Add* const add = std::get_if<Add>(&change.change))
@@ -152,6 +156,20 @@ Timeline::Timeline(Scene start, Worlds worlds, std::vector<TimedChange> changes,
     recipes_ = start_.recipes;
     kept_.push_back(worlds_);
     load(0);
+}
+
+// What is said of an object once, when it comes, and holds also after it is gone.
+void Timeline::know(const Thing& thing)
+{
+    kinds_.emplace(thing.id, thing.object.kind);
+    if (thing.origin != Origin{})
+    {
+        origins_.emplace(thing.id, thing.origin);
+    }
+    if (thing.shown != Shown{})
+    {
+        shown_.emplace(thing.id, thing.shown);
+    }
 }
 
 // --- Reading ---
@@ -181,8 +199,18 @@ Origin Timeline::origin(Id id) const
     return at == origins_.end() ? Origin{} : at->second;
 }
 
+Shown Timeline::shown(Id id) const
+{
+    const auto at = shown_.find(id);
+    return at == shown_.end() ? Shown{} : at->second;
+}
+
 std::string Timeline::label(Id id) const
 {
+    if (const ModelFile* const known = model(id))
+    {
+        return scene::label(*known);
+    }
     if (const Recipe* const known = recipe(id))
     {
         return scene::label(*known);
@@ -312,8 +340,10 @@ Scene Timeline::now() const
     for (Thing& thing : out.things)
     {
         thing.origin = origin(thing.id);
+        thing.shown = shown(thing.id);
     }
     out.recipes = recipes_;
+    out.models = start_.models;
     return out;
 }
 
@@ -691,6 +721,11 @@ std::vector<Problem> Timeline::change(std::vector<Change> group, const std::stri
                 return {Problem{
                     add->thing.id, scene::label(add->thing), "origin", std::move(error)}};
             }
+            if (std::string error = shown_error(add->thing, start_); !error.empty())
+            {
+                return {Problem{
+                    add->thing.id, scene::label(add->thing), "shown", std::move(error)}};
+            }
         }
         const Build* const build = std::get_if<Build>(&change);
         if (build != nullptr && recipe(build->recipe) == nullptr)
@@ -758,11 +793,7 @@ std::vector<Problem> Timeline::change(std::vector<Change> group, const std::stri
         if (const Add* const add = std::get_if<Add>(&change))
         {
             given_.erase(add->thing.id);
-            kinds_.emplace(add->thing.id, add->thing.object.kind);
-            if (add->thing.origin != Origin{})
-            {
-                origins_.emplace(add->thing.id, add->thing.origin);
-            }
+            know(add->thing);
         }
         changes_.push_back(TimedChange{tick(), last_group_, std::move(change)});
         stamps_.push_back(last_stamp_);
@@ -812,6 +843,56 @@ std::vector<Problem> Timeline::remove(Id id)
 {
     std::vector<Change> group = worlds_.removal(id);
     return group.empty() ? change(Remove{id}) : change(std::move(group));
+}
+
+// --- Keeping a model ---
+
+Timeline::Kept Timeline::keep_model(ModelFile model)
+{
+    model.id = no_id;
+    for (const ModelFile& there : start_.models)
+    {
+        if (there.hash == model.hash && !there.hash.empty())
+        {
+            model.file = there.file; // one file is enough for two sizes
+            model.bytes = there.bytes;
+        }
+    }
+    if (std::vector<Problem> found = problems(model); !found.empty())
+    {
+        for (Problem& problem : found)
+        {
+            // It has no number yet to be called by.
+            problem.who = name_error(model.name).empty() ? model.name : std::string{};
+        }
+        return {no_id, std::move(found)};
+    }
+    const auto refuse = [&](const char* field, std::string reason) {
+        return Kept{no_id, {Problem{no_id, model.name, field, std::move(reason)}}};
+    };
+    for (const ModelFile& there : start_.models)
+    {
+        if (there.hash == model.hash && there.scale == model.scale)
+        {
+            return {there.id, {}};
+        }
+        if (std::string error = clash(there, model); !error.empty())
+        {
+            return refuse("file", std::move(error));
+        }
+    }
+    if (start_.models.size() >= max_models)
+    {
+        return refuse("", "is one too many: a scene can have at most " +
+                              std::to_string(max_models) + " models from files");
+    }
+    if (start_.last_id >= max_id)
+    {
+        return refuse("", "gets no number: the numbers of this scene have run out");
+    }
+    model.id = ++start_.last_id;
+    start_.models.push_back(std::move(model));
+    return {start_.last_id, {}};
 }
 
 // --- Editing a recipe ---

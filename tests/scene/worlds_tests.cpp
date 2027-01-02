@@ -942,9 +942,18 @@ int test_random_changes()
             }
             else
             {
-                // All of it stays but the field, as far as a turned body can say.
+                // All of it stays but the field, as far as a turned body can say, and the
+                // moments of a shape grow with its mass.
                 const Set& set = std::get<Set>(change);
                 Object expected = mine.at(id);
+                if (expected.kind == ObjectKind::Shape3 && set.field == "mass")
+                {
+                    const double times = set.values[0] / expected.values[0];
+                    for (double& moment : malloy::scenario::values_of(expected, "Ix"))
+                    {
+                        moment *= times;
+                    }
+                }
                 const bool turn = set.field == "turn";
                 const auto wanted =
                     malloy::scenario::values_of(expected, turn ? "axisx" : set.field);

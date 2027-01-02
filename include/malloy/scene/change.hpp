@@ -32,8 +32,9 @@ struct Remove
 
 // One field of an object, by the first of its names: "mass", "px". Everything else
 // about the object keeps its bits, except what is computed from the field: the
-// moments of inertia of a box or a ball follow its mass and its size. Of a spring,
-// "a" and "b" hold Ids, and of a pipe "from" and "to", where no_id is the open air.
+// moments of inertia of a box or a ball follow its mass and its size, and those of a model
+// (Shape3) grow as its mass does. Of a spring, "a" and "b" hold Ids, and of a pipe "from" and
+// "to", where no_id is the open air.
 //
 // A turn is set whole: "turn" takes the axis and the angle, four values, and either of
 // them alone is refused. A world holds a turn in another form, which has no axis while

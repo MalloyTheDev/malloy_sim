@@ -1,0 +1,7 @@
+type rigid3d
+dt 0.01
+steps 4
+output_every 2
+gravity3 0 0 -9.8
+rigid_shape3d 3 1 2 2.5 0.1 0.2 0.3 0 0 1 0 0 1 0.5 1 0 0 1 2 3
+rigid_shape3d 48 80 160 208 3 2 1 4 0 3 0 0 1 0 0 0 0 0 0 0

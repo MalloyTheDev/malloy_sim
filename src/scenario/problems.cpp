@@ -155,6 +155,10 @@ void explain(Findings& found, const rigid::RigidBody3D& b)
     const Body ok = valid<Body>();
     const math::Vec3& h = b.half_extents;
     const bool box = h.x != Real{0} || h.y != Real{0} || h.z != Real{0};
+    // Moments that were typed are to mend themselves, and those of a box follow its size.
+    const math::Vec3 of_box = rigid::box_inertia(h, b.mass);
+    const bool follows = box && b.inertia.x == of_box.x && b.inertia.y == of_box.y &&
+                         b.inertia.z == of_box.z;
     bool bad = motion(found, b);
     if (box && !(h.x > Real{0} && h.y > Real{0} && h.z > Real{0}))
     {
@@ -175,9 +179,9 @@ void explain(Findings& found, const rigid::RigidBody3D& b)
             {
                 bad = found.refuse(
                     with(ok, &Body::inertia, math::Vec3{moment, moment, moment}),
-                    box ? "hx" : "Ix",
-                    box ? inertia_range_reason
-                        : "moments of inertia must be above 0");
+                    follows ? "hx" : "Ix",
+                    follows ? inertia_range_reason
+                            : "moments of inertia must be above 0");
             }
         }
         if (!bad)

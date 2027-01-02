@@ -193,6 +193,13 @@ int test_refused_files()
           {"rigid_box3d -2 0.5 1 1 1 2 3 0 0 1 0 0 0 0 0 0 0", {"Body 1: mass must be above 0"}},
           {"rigid_box3d 2 1e200 1 1 1 2 3 0 0 1 0 0 0 0 0 0 0",
            {"Body 1: size and mass are out of the range a number can hold"}},
+          // The moments of a shape are typed, so they are what to mend, and not its box.
+          {"rigid_shape3d 0 1 1 1 0.5 0.5 0.5 1 2 3 0 0 1 0 0 0 0 0 0 0",
+           {"Body 1: mass must be above 0"}},
+          {"rigid_shape3d 2 1 1 0 0.5 0.5 0.5 1 2 3 0 0 1 0 0 0 0 0 0 0",
+           {"Body 1: moments of inertia must be above 0"}},
+          {"rigid_shape3d 2 1 3 1 0.5 0.5 0.5 1 2 3 0 0 1 0 0 0 0 0 0 0",
+           {"Body 1: " + not_solid}},
           {"gravity3 0 0 1e200", {"gravity is too large"}},
           {"force 1e200 0 0", {"force is too large"}},
           {"torque 0 1e200 0", {"torque is too large"}},

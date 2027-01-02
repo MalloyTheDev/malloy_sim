@@ -1,7 +1,9 @@
 #include <malloy/scene/scene.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -54,6 +56,68 @@ std::optional<char32_t> take_character(std::string_view& text)
 }
 
 bool is_control(char32_t c) { return c < 0x20 || (c >= 0x7F && c < 0xA0); }
+
+// Why a text cannot be a line of a scene, as what comes after its name, or nothing.
+std::string line_error(std::string_view text, std::size_t most)
+{
+    if (text.size() > most)
+    {
+        return "can have at most " + std::to_string(most) + " bytes";
+    }
+    while (!text.empty())
+    {
+        const std::optional<char32_t> c = take_character(text);
+        if (!c)
+        {
+            return "must be valid UTF-8";
+        }
+        // The line and paragraph separators end a line as well.
+        if (is_control(*c) || *c == 0x2028 || *c == 0x2029)
+        {
+            return "must be one line, without control characters";
+        }
+    }
+    return {};
+}
+
+// The letters of ASCII as small ones, since Windows takes both for the same.
+char lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; }
+
+bool same_but_for_case(std::string_view a, std::string_view b)
+{
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(),
+                      [](char x, char y) { return lower(x) == lower(y); });
+}
+
+// Whether Windows keeps a name for a device, whatever stands after its first dot: "con.glb"
+// would be the screen.
+bool is_device(std::string_view file)
+{
+    std::string_view name = file.substr(0, file.find('.'));
+    while (name.ends_with(' '))
+    {
+        name.remove_suffix(1);
+    }
+    constexpr std::array<std::string_view, 6> whole{"con",  "prn",    "aux",
+                                                    "nul", "conin$", "conout$"};
+    // The digits that are written small and high are kept as well.
+    constexpr std::array<std::string_view, 13> numbers{"0", "1", "2", "3",        "4",
+                                                       "5", "6", "7", "8",        "9",
+                                                       "\xC2\xB9", "\xC2\xB2", "\xC2\xB3"};
+    const auto is = [&](std::string_view other) { return same_but_for_case(name, other); };
+    if (std::any_of(whole.begin(), whole.end(), is))
+    {
+        return true;
+    }
+    const std::string_view port = name.substr(0, 3);
+    return (same_but_for_case(port, "com") || same_but_for_case(port, "lpt")) &&
+           std::find(numbers.begin(), numbers.end(), name.substr(port.size())) != numbers.end();
+}
+
+bool same(const math::Vec3& a, const math::Vec3& b)
+{
+    return a.x == b.x && a.y == b.y && a.z == b.z;
+}
 
 Problem about(const Thing& thing, std::string reason, std::string field = {})
 {
@@ -109,24 +173,8 @@ const char* joined_to_itself(Real end)
 
 std::string name_error(const std::string& name)
 {
-    if (name.size() > max_name)
-    {
-        return "a name can have at most " + std::to_string(max_name) + " bytes";
-    }
-    for (std::string_view rest = name; !rest.empty();)
-    {
-        const std::optional<char32_t> c = take_character(rest);
-        if (!c)
-        {
-            return "a name must be valid UTF-8";
-        }
-        // The line and paragraph separators end a line as well.
-        if (is_control(*c) || *c == 0x2028 || *c == 0x2029)
-        {
-            return "a name must be one line, without control characters";
-        }
-    }
-    return {};
+    const std::string error = line_error(name, max_name);
+    return error.empty() ? error : "a name " + error;
 }
 
 std::string origin_error(const Origin& origin, Id last_id)
@@ -205,6 +253,122 @@ std::vector<Problem> problems(const Recipe& recipe)
     return out;
 }
 
+// --- Models from files ---
+
+bool Shown::operator==(const Shown& other) const
+{
+    return model == other.model && parts == other.parts && same(at, other.at) &&
+           turn.w == other.turn.w && same(turn.v, other.turn.v);
+}
+
+math::Vec3 point_of_model(const rigid::RigidBody3D& body, const Shown& shown,
+                          const math::Vec3& point)
+{
+    const math::Vec3 in_body = math::rotate(math::conjugate(shown.turn), point - shown.at);
+    return body.position + math::rotate(body.orientation, in_body);
+}
+
+std::string label(const ModelFile& model)
+{
+    return model.name.empty() ? "Model file " + std::to_string(model.id) : model.name;
+}
+
+std::string file_name_error(const std::string& file)
+{
+    constexpr std::string_view ending = ".glb";
+    if (!file.ends_with(ending) || file.size() == ending.size())
+    {
+        return "the name of its file must end in .glb, with something before that";
+    }
+    if (file.size() > max_file_name)
+    {
+        return "the name of its file can have at most " + std::to_string(max_file_name) +
+               " bytes";
+    }
+    if (!name_error(file).empty())
+    {
+        return "the name of its file must be one line of valid UTF-8, without control "
+               "characters";
+    }
+    if (file.find_first_of("/\\:*?\"<>|") != std::string::npos)
+    {
+        return "the name of its file cannot have any of / \\ : * ? \" < > | in it";
+    }
+    // (One that ends in .glb ends in no dot or space, and is neither . nor ..)
+    return is_device(file) ? "the name of its file is one that Windows keeps for itself" : "";
+}
+
+std::string clash(const ModelFile& a, const ModelFile& b)
+{
+    return same_but_for_case(a.file, b.file) &&
+                   (a.file != b.file || a.hash != b.hash || a.bytes != b.bytes)
+               ? "its file has the name of the file of another model"
+               : "";
+}
+
+std::vector<Problem> problems(const ModelFile& model)
+{
+    std::vector<Problem> out;
+    ModelFile named;
+    named.id = model.id;
+    named.name = name_error(model.name).empty() ? model.name : std::string{};
+    const std::string who = label(named);
+    const auto judge = [&](const char* field, bool good, std::string error) {
+        if (!good)
+        {
+            out.push_back({model.id, who, field, std::move(error)});
+        }
+    };
+    const std::string name = name_error(model.name);
+    judge("name", name.empty(), name);
+    const std::string file = file_name_error(model.file);
+    judge("file", file.empty(), file);
+    const bool digits = std::all_of(model.hash.begin(), model.hash.end(), [](char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+    });
+    judge("hash", digits && model.hash.size() == 64,
+          "its hash must be 64 digits from 0 to 9 and a to f");
+    judge("bytes", model.bytes > 0 && model.bytes <= max_model_bytes,
+          "its file must have from 1 to " + std::to_string(max_model_bytes) + " bytes");
+    judge("scale", math::is_finite(model.scale) && model.scale > Real{0},
+          "its scale must be a number above 0");
+    const std::string credit = line_error(model.credit, max_credit);
+    judge("credit", credit.empty(), "its credit " + credit);
+    return out;
+}
+
+std::string shown_error(const Thing& thing, const Scene& scene)
+{
+    const Shown& shown = thing.shown;
+    if (shown == Shown{})
+    {
+        return {};
+    }
+    const scenario::ObjectKind kind = thing.object.kind;
+    if (kind != scenario::ObjectKind::Shape3 && kind != scenario::ObjectKind::Box3 &&
+        kind != scenario::ObjectKind::Sphere3)
+    {
+        return "cannot be drawn as a model, which is for a solid body, a box or a ball";
+    }
+    if (find_model(scene, shown.model) == nullptr)
+    {
+        return "is drawn as a model that is not in the scene";
+    }
+    if (shown.parts.size() > max_model_parts ||
+        std::adjacent_find(shown.parts.begin(), shown.parts.end(), std::greater_equal<>{}) !=
+            shown.parts.end() ||
+        (!shown.parts.empty() && shown.parts.back() >= max_model_parts))
+    {
+        return "is drawn as parts that must go up from 0 to at most " +
+               std::to_string(max_model_parts - 1) + ", with none of them twice";
+    }
+    if (!math::is_finite(shown.at))
+    {
+        return "is drawn from a point that is not a finite one";
+    }
+    return math::is_unit(shown.turn) ? "" : "is drawn with a turn that is not one";
+}
+
 std::string describe(const Problem& problem)
 {
     return problem.who.empty() ? problem.reason : problem.who + ": " + problem.reason;
@@ -227,6 +391,13 @@ const Recipe* find_recipe(const Scene& scene, Id id)
     const auto at = std::find_if(scene.recipes.begin(), scene.recipes.end(),
                                  [&](const Recipe& r) { return r.id == id; });
     return at == scene.recipes.end() ? nullptr : &*at;
+}
+
+const ModelFile* find_model(const Scene& scene, Id id)
+{
+    const auto at = std::find_if(scene.models.begin(), scene.models.end(),
+                                 [&](const ModelFile& m) { return m.id == id; });
+    return at == scene.models.end() ? nullptr : &*at;
 }
 
 Id add(Scene& scene, scenario::Object object, std::string name)
@@ -332,6 +503,10 @@ SceneDraft to_draft(const Scene& scene)
         {
             refuse(about(thing, std::move(error), "origin"));
         }
+        if (std::string error = shown_error(thing, scene); !error.empty())
+        {
+            refuse(about(thing, std::move(error), "shown"));
+        }
         switch (scenario::entity_kind(thing.object.kind))
         {
         case EntityKind::Body:
@@ -412,6 +587,40 @@ SceneDraft to_draft(const Scene& scene)
     {
         refuse({no_id, {}, {}, "the texts of the recipes can have at most " +
                                    std::to_string(max_scene_text) + " bytes"});
+    }
+
+    std::set<Id> models;
+    const std::size_t looked_at = std::min(scene.models.size(), max_models);
+    for (std::size_t i = 0; i < looked_at; ++i)
+    {
+        const ModelFile& model = scene.models[i];
+        const std::string who = "Model file " + std::to_string(model.id);
+        if (model.id == no_id || model.id > scene.last_id || model.id > max_id)
+        {
+            refuse({model.id, who, {}, no_number});
+        }
+        else if (model.id == science.id || seen.contains(model.id) ||
+                 recipes.contains(model.id) || !models.insert(model.id).second)
+        {
+            refuse({model.id, who, {}, "has the number of something else"});
+        }
+        for (Problem& problem : problems(model))
+        {
+            refuse(std::move(problem));
+        }
+        for (std::size_t j = 0; j < i; ++j)
+        {
+            if (std::string error = clash(scene.models[j], model); !error.empty())
+            {
+                refuse({model.id, who, "file", std::move(error)});
+                break;
+            }
+        }
+    }
+    if (scene.models.size() > max_models)
+    {
+        refuse({no_id, {}, {},
+                "a scene can have at most " + std::to_string(max_models) + " models from files"});
     }
     return out;
 }

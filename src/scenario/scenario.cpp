@@ -898,6 +898,44 @@ static ScenarioParseResult parse_scenario_lines(std::istream& input,
             body.orientation = math::from_axis_angle(math::Vec3{ax, ay, az}, angle);
             scenario.rigid_bodies3d.push_back(body);
         }
+        else if (key == "rigid_shape3d")
+        {
+            if (scenario.type != ScenarioType::Rigid3D)
+            {
+                return make_error(line_number, "rigid_shape3d belongs to type rigid3d");
+            }
+            saw_domain_key = true;
+            // A body of any shape: its moments are typed, as those of a
+            // rigid_body3d are, and it touches as the one box given beside
+            // them, which is centered on its center of mass.
+            rigid::RigidBody3D body;
+            math::Vec3 turned_about{};
+            math::Real angle{};
+            if (!(tokens >> body.mass >> body.inertia.x >> body.inertia.y >>
+                  body.inertia.z >> body.half_extents.x >> body.half_extents.y >>
+                  body.half_extents.z >> body.position.x >> body.position.y >>
+                  body.position.z >> turned_about.x >> turned_about.y >>
+                  turned_about.z >> angle >> body.velocity.x >> body.velocity.y >>
+                  body.velocity.z >> body.angular_velocity.x >>
+                  body.angular_velocity.y >> body.angular_velocity.z))
+            {
+                return make_error(line_number,
+                                  "rigid_shape3d requires: mass Ix Iy Iz hx hy hz "
+                                  "px py pz axisx axisy axisz angle vx vy vz "
+                                  "wx wy wz");
+            }
+            // To the world a body with a half-width of 0 is one that touches
+            // nothing, and that is a rigid_body3d. It would take this one.
+            if (!(body.half_extents.x > math::Real{0} &&
+                  body.half_extents.y > math::Real{0} &&
+                  body.half_extents.z > math::Real{0}))
+            {
+                return make_error(line_number,
+                                  "rigid_shape3d needs half-widths above 0");
+            }
+            body.orientation = math::from_axis_angle(turned_about, angle);
+            scenario.rigid_bodies3d.push_back(body);
+        }
         else if (key == "torque")
         {
             if (scenario.type != ScenarioType::Rigid3D)

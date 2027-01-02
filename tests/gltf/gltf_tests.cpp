@@ -22,6 +22,7 @@ int main()
     run("damage", gltf_test::damage);
     run("files by chance", gltf_test::random_files);
     run("edges", gltf_test::edges);
+    run("in a scene", gltf_test::in_a_scene);
     if (failed == 0)
     {
         std::cout << "All glTF tests passed.\n";

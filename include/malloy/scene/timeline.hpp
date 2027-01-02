@@ -66,6 +66,8 @@ inline constexpr std::size_t max_edit_text = std::size_t{64} << 20U;
 // Undo and rewind are two things. Undo takes the last change out of the run and goes
 // back to just before it. Rewind (go_to) moves the clock and leaves the list alone.
 //
+// Which files of models there are is no part of the run either, and no step for undo().
+//
 // A recipe as it is being edited is no part of the run. Going back leaves it alone, and so
 // does a change made after going back. What it built is part of the run, a Build among the
 // changes. Edits and changes share one undo, in the order in which they were made.
@@ -92,6 +94,15 @@ public:
     // Where an object came from, which is nowhere for what was put in by hand. Also for one
     // that was removed or undone.
     Origin origin(Id id) const;
+
+    // The models from files that the scene has, and one of them, until the next keep_model(),
+    // or null.
+    const std::vector<ModelFile>& models() const { return start_.models; }
+    const ModelFile* model(Id id) const { return find_model(start_, id); }
+
+    // What an object is drawn as, which is no model for most. Also for one that was removed
+    // or undone.
+    Shown shown(Id id) const;
 
     // The names at this moment, those of objects that have been removed included, and
     // the label of anything that the start or the list of
@@ -201,6 +212,25 @@ public:
         edit_field_.clear();
     }
 
+    // --- Keeping a model ---
+
+    // Adds a model from a file to the scene, or finds the one that is there already, with the
+    // same contents and the same scale. `id` is its number, for Shown::model. Its own `id` is not
+    // looked at, and neither is its `file` when the same contents are here already, since one file
+    // is enough for two sizes. Or it says why not, and nothing is kept.
+    //
+    // It alters no run, stays when the run goes back, and is not undone: a drawing that lies
+    // ready is no event. What is drawn as it comes and goes with the Adds. One that nothing is
+    // drawn as is left out when the scene is saved.
+    struct Kept
+    {
+        Id id{no_id};
+        std::vector<Problem> problems;
+
+        bool ok() const { return problems.empty(); }
+    };
+    Kept keep_model(ModelFile model);
+
     // --- Editing a recipe ---
 
     // Both alter no run, move no clock and stay when the run goes back. Each is one step
@@ -292,6 +322,7 @@ private:
     void arrive();
     void make_changes();
     void make_change(std::size_t index);
+    void know(const Thing& thing);
     void find_names();
     void take_name(const Change& change);
     void find_builds();
@@ -316,6 +347,7 @@ private:
 
     std::map<Id, scenario::ObjectKind> kinds_; // of every object that the run has had
     std::map<Id, Origin> origins_;             // of those that came from somewhere
+    std::map<Id, Shown> shown_;                // of those that are drawn as a model
 
     std::vector<Recipe> recipes_; // those of start_, with what was built by this tick
 

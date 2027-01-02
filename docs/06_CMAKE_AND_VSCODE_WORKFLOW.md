@@ -290,7 +290,7 @@ cmake -S . -B out/fuzz -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=
 cmake --build out/fuzz
 cmake -E make_directory out/fuzz/parse_corpus out/fuzz/app_corpus out/fuzz/formula_corpus out/fuzz/nodes_corpus out/fuzz/gltf_corpus
 out/fuzz/malloy_parse_scenario_fuzzer out/fuzz/parse_corpus scenarios -max_total_time=60 -artifact_prefix=out/fuzz/
-out/fuzz/malloy_app_fuzzer out/fuzz/app_corpus scenarios scenes -max_total_time=60 -timeout=10 -artifact_prefix=out/fuzz/
+out/fuzz/malloy_app_fuzzer out/fuzz/app_corpus scenarios scenes fuzz/app -max_total_time=60 -timeout=10 -artifact_prefix=out/fuzz/
 out/fuzz/malloy_formula_fuzzer out/fuzz/formula_corpus -dict=fuzz/formula.dict -max_total_time=60 -timeout=10 -artifact_prefix=out/fuzz/
 out/fuzz/malloy_nodes_fuzzer out/fuzz/nodes_corpus fuzz/nodes -dict=fuzz/nodes.dict -max_total_time=60 -timeout=10 -artifact_prefix=out/fuzz/
 out/fuzz/malloy_gltf_fuzzer out/fuzz/gltf_corpus fuzz/gltf -dict=fuzz/gltf.dict -max_total_time=60 -timeout=10 -artifact_prefix=out/fuzz/

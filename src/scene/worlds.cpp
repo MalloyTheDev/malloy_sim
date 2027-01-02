@@ -22,6 +22,7 @@ namespace
 using scenario::Entity;
 using scenario::EntityKind;
 using scenario::Object;
+using scenario::ObjectKind;
 using scenario::Scenario;
 using scenario::ScenarioType;
 using sim_core::StepStatus;
@@ -261,6 +262,21 @@ void take(pipes::Pipe& p, const pipes::Pipe& before, const pipes::Pipe& after)
                  &Pipe::pump_speed, &Pipe::pump_efficiency, &Pipe::pump_best_flow, &Pipe::flow);
 }
 
+// The moments of inertia of a shape are typed, and grow with its mass as those of the same
+// shape from a heavier material do.
+void follow_mass(Object& object, Real before)
+{
+    if (object.kind != ObjectKind::Shape3)
+    {
+        return;
+    }
+    const Real times = scenario::values_of(object, "mass")[0] / before;
+    for (Real& moment : scenario::values_of(object, "Ix"))
+    {
+        moment *= times;
+    }
+}
+
 // The network with one spring put in another's place.
 springs::SpringNetwork with_spring(const springs::SpringNetwork& network, std::size_t index,
                                    const springs::Spring& spring)
@@ -480,6 +496,14 @@ std::optional<Entity> Worlds::seat(Id id) const
     return std::nullopt;
 }
 
+std::optional<ObjectKind> Worlds::body_kind(Id id) const
+{
+    const auto at = std::find(bodies_.begin(), bodies_.end(), id);
+    return at == bodies_.end() ? std::nullopt
+                               : std::optional{kinds_[static_cast<std::size_t>(
+                                     at - bodies_.begin())]};
+}
+
 Id Worlds::at(const Entity& entity) const
 {
     const std::vector<Id>& here = ids(entity.kind);
@@ -554,11 +578,14 @@ void Worlds::give_back(Object& object, std::size_t index) const
                 value < Real{0} ? no_id : bodies_[static_cast<std::size_t>(value)]);
         }
     }
-    if (object.kind == scenario::ObjectKind::Sphere3 &&
-        kinds_[index] == scenario::ObjectKind::RigidBody3)
+    if (object.kind == ObjectKind::Box3 && kinds_[index] == ObjectKind::Shape3)
+    {
+        object = scenario::shape_object(rigid_->bodies()[index]);
+    }
+    if (object.kind == ObjectKind::Sphere3 && kinds_[index] == ObjectKind::RigidBody3)
     {
         // The same values, with the three moments of inertia after the mass.
-        object.kind = scenario::ObjectKind::RigidBody3;
+        object.kind = ObjectKind::RigidBody3;
         object.values.insert(object.values.begin() + 1, 3, rigid_->bodies()[index].inertia.x);
     }
 }
@@ -617,6 +644,17 @@ std::vector<scenario::Quantity> Worlds::inspect(Id id, const Names& names) const
             if (row.label == "Endpoints")
             {
                 row.text = end_label(ends.first) + ", " + end_label(ends.second);
+            }
+        }
+    }
+    if (where->kind == EntityKind::Body && kinds_[where->index] == ObjectKind::Shape3)
+    {
+        for (scenario::Quantity& row : rows)
+        {
+            if (row.label == "Collision shape")
+            {
+                row.text = "One box around its balance point";
+                row.note = "Whatever it looks like, it touches other things with this box.";
             }
         }
     }
@@ -1080,6 +1118,10 @@ std::vector<Problem> Worlds::make_change(const Set& change)
                        change.field);
     }
     std::copy(change.values.begin(), change.values.end(), values.begin());
+    if (change.field == "mass")
+    {
+        follow_mass(after, scenario::values_of(before, "mass")[0]);
+    }
 
     Scenario old_reading;
     Scenario new_reading;
@@ -1102,6 +1144,7 @@ std::vector<Problem> Worlds::make_change(const Set& change)
         for (Problem& problem : problems)
         {
             if (problem.id == change.id && (change.field == "turn" ||
+                                            (change.field == "mass" && problem.field == "Ix") ||
                                             scenario::values_of(after, problem.field).empty()))
             {
                 problem.field = change.field;

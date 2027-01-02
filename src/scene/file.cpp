@@ -7,7 +7,9 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <initializer_list>
 #include <istream>
+#include <iterator>
 #include <locale>
 #include <map>
 #include <set>
@@ -53,9 +55,10 @@ struct KindWord
 };
 // The words of a scenario file, and one more: there a ball is a body with the moments
 // of inertia of one.
-constexpr std::array<KindWord, 15> kind_words{{{ObjectKind::Body3, "body3"},
+constexpr std::array<KindWord, 16> kind_words{{{ObjectKind::Body3, "body3"},
                                                {ObjectKind::Particle3, "particle3"},
                                                {ObjectKind::Box3, "rigid_box3d"},
+                                               {ObjectKind::Shape3, "rigid_shape3d"},
                                                {ObjectKind::Sphere3, "rigid_sphere3d"},
                                                {ObjectKind::RigidBody3, "rigid_body3d"},
                                                {ObjectKind::Plane3, "plane3"},
@@ -192,6 +195,28 @@ void put_thing(std::ostream& out, const Thing& thing, Id science)
         out << " from " << thing.origin.recipe;
         put_text(out, thing.origin.item);
     }
+    if (const Shown& drawn = thing.shown; drawn != Shown{})
+    {
+        out << " shown " << drawn.model << " at";
+        put(out, std::array{drawn.at.x, drawn.at.y, drawn.at.z});
+        out << " axes";
+        put(out, std::array{drawn.turn.w, drawn.turn.v.x, drawn.turn.v.y, drawn.turn.v.z});
+        out << (drawn.parts.empty() ? "" : " parts");
+        for (const std::uint32_t part : drawn.parts)
+        {
+            out << ' ' << part;
+        }
+    }
+}
+
+void put_model(std::ostream& out, const ModelFile& model)
+{
+    out << "\nmodel " << model.id << " glb";
+    put_text(out, model.name);
+    put_text(out, model.file);
+    out << ' ' << model.hash << ' ' << model.bytes;
+    put(out, std::array{model.scale});
+    put_text(out, model.credit);
 }
 
 void put_change(std::ostream& out, const Change& change, const Scene& scene)
@@ -316,11 +341,11 @@ public:
         return out;
     }
 
-    // Every number that is left, or those before this word.
-    std::vector<Real> numbers(std::string_view until = {})
+    // Every number that is left, or those before one of these words.
+    std::vector<Real> numbers(std::initializer_list<std::string_view> until = {})
     {
         std::vector<Real> out;
-        while (more() && ahead() != until)
+        while (more() && std::find(until.begin(), until.end(), ahead()) == until.end())
         {
             out.push_back(number<Real>("a number"));
         }
@@ -400,6 +425,8 @@ private:
     void setting(Line& line);
     void finish_settings();
     Thing thing(Line& line);
+    Shown shown_as(Line& line) const;
+    void model(Line& line);
     void recipe(Line& line);
     void built(Line& line);
     void begin_text(std::string& text, const Recipe* same, Line& line);
@@ -756,6 +783,72 @@ void Reader::text(Line& line)
     }
 }
 
+// A model from a file. The kind of it comes first, since a later version can have others.
+void Reader::model(Line& line)
+{
+    ModelFile out;
+    out.id = line.number<Id>("the number of the model");
+    if (const std::string_view kind = line.word("its kind");
+        line.error().empty() && kind != "glb")
+    {
+        line.fail("is a kind of model this version does not have: " + shown(kind));
+    }
+    out.name = line.name("its name");
+    out.file = line.text("the name of its file");
+    out.hash = line.word("the SHA-256 of its file");
+    out.bytes = line.number<std::uint64_t>("how many bytes its file has");
+    out.scale = line.number<Real>("its scale");
+    out.credit = line.text("its credit");
+    if (line.error().empty())
+    {
+        for (const Problem& problem : problems(out))
+        {
+            line.fail("is a model that cannot be used: " + problem.reason);
+        }
+    }
+    new_number(out.id, line);
+    if (line.error().empty())
+    {
+        scene_.models.push_back(std::move(out));
+    }
+}
+
+// The model that an object is drawn as, after the word shown.
+Shown Reader::shown_as(Line& line) const
+{
+    Shown out;
+    line.word("the word shown");
+    out.model = line.number<Id>("the number of a model");
+    if (line.error().empty() && find_model(scene_, out.model) == nullptr)
+    {
+        line.fail("is drawn as a model that is not above it: " + std::to_string(out.model));
+    }
+    const auto need = [&](const char* word) {
+        if (line.word(word) != word)
+        {
+            line.fail(std::string{"needs the word "} + word);
+        }
+    };
+    need("at");
+    out.at.x = line.number<Real>("three numbers");
+    out.at.y = line.number<Real>("three numbers");
+    out.at.z = line.number<Real>("three numbers");
+    need("axes");
+    out.turn.w = line.number<Real>("four numbers");
+    out.turn.v.x = line.number<Real>("four numbers");
+    out.turn.v.y = line.number<Real>("four numbers");
+    out.turn.v.z = line.number<Real>("four numbers");
+    if (line.more())
+    {
+        need("parts");
+        do
+        {
+            out.parts.push_back(line.number<std::uint32_t>("the number of a part"));
+        } while (line.more());
+    }
+    return out;
+}
+
 Thing Reader::thing(Line& line)
 {
     Thing out;
@@ -780,7 +873,7 @@ Thing Reader::thing(Line& line)
     if (line.error().empty())
     {
         out.object.kind = kind->kind;
-        out.object.values = line.numbers("from");
+        out.object.values = line.numbers({"from", "shown"});
         const std::size_t needed = value_count(out.object.kind);
         if (line.error().empty() && out.object.values.size() != needed)
         {
@@ -792,6 +885,14 @@ Thing Reader::thing(Line& line)
             line.word("from");
             out.origin.recipe = recipe_number(line);
             out.origin.item = line.name("its name in the recipe");
+        }
+        if (line.ahead() == "shown")
+        {
+            out.shown = shown_as(line);
+            if (const std::string wrong = shown_error(out, scene_); !wrong.empty())
+            {
+                line.fail(wrong);
+            }
         }
         new_number(out.id, line);
         kinds_.emplace(out.id, out.object.kind);
@@ -978,6 +1079,10 @@ void Reader::statement(std::string_view word, Line& line)
     {
         built(line);
     }
+    else if (word == "model" && room(scene_.models.size(), max_models, "models", line))
+    {
+        model(line);
+    }
     else if (word == "text")
     {
         text(line);
@@ -1155,6 +1260,26 @@ void visit_numbers(const Timeline& run, Id id, const Visit& visit)
 }
 } // namespace
 
+std::vector<ModelFile> models_in_use(const Record& record)
+{
+    std::set<Id> used;
+    for (const Thing& thing : record.start.things)
+    {
+        used.insert(thing.shown.model);
+    }
+    for (const TimedChange& change : record.changes)
+    {
+        if (const Add* const add = std::get_if<Add>(&change.change))
+        {
+            used.insert(add->thing.shown.model);
+        }
+    }
+    std::vector<ModelFile> out;
+    std::copy_if(record.start.models.begin(), record.start.models.end(), std::back_inserter(out),
+                 [&](const ModelFile& model) { return used.contains(model.id); });
+    return out;
+}
+
 std::string write_scene(const SceneFile& file)
 {
     const Scene& scene = file.record.start;
@@ -1203,6 +1328,12 @@ std::string write_scene(const SceneFile& file)
         }
     }
     out << (scene.recipes.empty() ? "" : "\n");
+    const std::vector<ModelFile> models = models_in_use(file.record);
+    for (const ModelFile& model : models)
+    {
+        put_model(out, model);
+    }
+    out << (models.empty() ? "" : "\n");
     for (const Thing& thing : scene.things)
     {
         out << "\nobject";

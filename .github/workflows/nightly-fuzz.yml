@@ -33,7 +33,7 @@ jobs:
           - target: app
             binary: malloy_app_fuzzer
             input_timeout: 10
-            seeds: scenarios
+            seeds: scenarios scenes fuzz/app
           - target: formula
             binary: malloy_formula_fuzzer
             input_timeout: 10
@@ -81,7 +81,8 @@ jobs:
           WORDS: ${{ matrix.words }}
         run: |
           mkdir -p out/fuzz/corpus
-          out/fuzz/"$FUZZ_BINARY" out/fuzz/corpus "$SEEDS" ${WORDS:+"-dict=$WORDS"} \
+          read -ra seeds <<< "$SEEDS"
+          out/fuzz/"$FUZZ_BINARY" out/fuzz/corpus "${seeds[@]}" ${WORDS:+"-dict=$WORDS"} \
             -max_total_time="$FUZZ_SECONDS" -timeout="$INPUT_TIMEOUT" \
             -artifact_prefix=out/fuzz/
 

@@ -171,11 +171,27 @@ All notable changes to MalloySim are recorded here. The format follows
     SHA-256, and approved by the owner on 2027-01-02.
   - **Tests.** `tests/viewer/node_tests.cpp` is new, and the whole window is run with nine new
     scripts. `malloy_layering_tests` refuses the new header in every library.
+- **Models in a scene** (ADR 0031, `docs/14`). This is the scene's part of importing models, in step 7
+  of the order of work, which the owner approved on 2027-01-02.
+  - **Not finished.** Nothing is drawn yet. No window picks a file or shows a model.
+  - **A body of any shape,** `rigid_shape3d` in a file and "Model" for people: a mass, three principal
+    moments of inertia, and the half-widths of the one box that it touches with, around its balance
+    point. A new mass keeps the proportion of the moments. Scenario files have it too.
+  - **A scene keeps which file a model is:** its name, its SHA-256, its size, a scale and a credit. The
+    file itself goes into the folder `models` beside the scene file. A body says which model it is
+    drawn as, which parts of it, and how they stand on it. No number of a run depends on that.
+  - **Files from strangers.** The name of a file leads nowhere but into that folder. A file with other
+    contents is not used and never written over.
+  - **From a model to a body:** `make_body()` takes the mass and the points of a model, and the body
+    stands as the model was drawn.
+  - **Mended.** A body in memory with half-widths and moments that were not those of that box came out
+    of `make_draft()` as a box and lost its moments.
+  - No physics, report line or template result changes. Files from before read and write as they did.
+
 - **Models from other programs: the library that reads them** (`malloy_gltf`, ADR 0030,
   `docs/research/gltf/SCOPE.md`). It belongs to step 7 in the order of work. The owner approved
   importing glTF, tinygltf (MIT) and Wuffs (Apache 2.0 or MIT) on 2027-01-02.
-  - **Not finished.** Nothing uses the library yet. No scene can hold such a model, and the app
-    cannot open one.
+  - **Not finished.** The app cannot open such a model.
   - **What it reads.** glTF 2.0 in its one-file form, `.glb`: parts with their names and places, in
     meters with z up, normals, colors, looks and PNG pictures. A figure that bones hold is taken in
     the pose of the file, and shapes that the file mixes in count. What is left out is said in a sentence each. JPEG pictures are among it,

@@ -56,6 +56,10 @@ std::optional<Size> size_of(const Worlds& worlds, Id id)
     {
         const rigid::RigidBody3D& body = world->bodies()[where->index];
         const Vec3& half = body.half_extents;
+        if (worlds.body_kind(id) == scenario::ObjectKind::Shape3)
+        {
+            return std::nullopt;
+        }
         if (half.x > Real{0} && half.y > Real{0} && half.z > Real{0})
         {
             Size size;

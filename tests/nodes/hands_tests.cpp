@@ -305,6 +305,29 @@ int test_odd_ones()
     MALLOY_CHECK_EQ(counts(sides.rebuilt).substr(0, 5),
                     std::string{"+0 -0"}); // it is the same one
 
+    // One that touches as a box and has moments of its own goes on as well, with new sides,
+    // and is drawn as the model that it was drawn as.
+    Scene with_model = with_moments;
+    with_model.models.push_back(
+        {++with_model.last_id, "Crate", "Crate.glb", std::string(64, 'a'), 1, 1.0, ""});
+    const scene::Shown drawn{with_model.last_id, {2}, {0.1, 0, 0}, {}};
+    for (scene::Thing& thing : with_model.things)
+    {
+        if (thing.origin.recipe == fourth)
+        {
+            thing.shown = drawn;
+            thing.object = scene_tests::made(
+                ObjectKind::Shape3,
+                {{"mass", {1}}, {"px", {0, 0, 0.5}}, {"Ix", {1, 1, 1}}, {"hx", {0.5, 0.5, 0.5}}});
+        }
+    }
+    Timeline shape = begun(with_model);
+    MALLOY_CHECK_TRUE(edit(shape, fourth, one));
+    MALLOY_CHECK_EQ(counts(build_into(shape, fourth).rebuilt).substr(0, 8),
+                    std::string{"+0 -0 ~1"});
+    MALLOY_CHECK_TRUE(value(shape, "1", "hx") == 1 && value(shape, "1", "Ix") == 1);
+    MALLOY_CHECK_TRUE(shape.now().things.front().shown == drawn);
+
     // Its mass is a hand's where it is not what the nodes gave, and the moments stay.
     for (scene::Thing& thing : with_moments.things)
     {

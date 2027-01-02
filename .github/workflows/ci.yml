@@ -279,7 +279,7 @@ jobs:
       - name: Fuzz the app
         run: |
           mkdir -p out/fuzz/app_corpus
-          out/fuzz/malloy_app_fuzzer out/fuzz/app_corpus scenarios scenes \
+          out/fuzz/malloy_app_fuzzer out/fuzz/app_corpus scenarios scenes fuzz/app \
             -max_total_time="$APP_FUZZ_SECONDS" -timeout=10 -artifact_prefix=out/fuzz/
 
       - name: Fuzz the formulas

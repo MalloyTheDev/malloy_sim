@@ -112,8 +112,11 @@ one's own in the window, and the yes to a script in one.
 2027-01-02). The library is in: `malloy_gltf`, the only one that has tinygltf and Wuffs. A file is a
 stranger's: our own code asks about every number in it, no other file is opened, and a refusal is one
 sentence. A look says nothing of what a thing weighs. A mass comes from a closed shape or from
-the person, never from an open one. Nothing uses it yet: models in a scene and on a screen are NOT
-built.
+the person, never from an open one. A scene holds such models by the hash of their files, which are
+copied into the folder `models` beside the scene file (ADR 0031), and a name in a scene file never
+leads out of that folder. A body made from one is a `Shape3`: it has the moments of the model and touches as
+one box around its balance point. Keeping a model is no change of the run. `malloy_scene` and
+`malloy_gltf` do not know each other. Models on a screen are NOT built.
 **A running world can be changed between steps** (ADR 0020, approved 2027-01-01).
 Every world has its own calls to add, remove and replace an object, to replace its
 settings and to push an object. A refused call changes nothing, and the same
@@ -273,7 +276,7 @@ scene, is under way. Step 4, the car on a straight road, has its library, its sc
 its place in the viewer, which draws, changes and adds cars and road (ADR 0024). Step 5,
 everyday pressure, has its library, its scene files and its place in the viewer (ADR 0026).
 Step 7 has its libraries for scripts, nodes and models from other programs (ADR 0025, ADR 0027,
-ADR 0030).
+ADR 0030), and its part of the scene (ADR 0031).
 The order is not authorization: each milestone or numerical fix still needs its own
 scope report. Milestones are planned by the project lead without per-milestone owner
 approval. These still escalate to the owner, unchanged: spending or paid compute,

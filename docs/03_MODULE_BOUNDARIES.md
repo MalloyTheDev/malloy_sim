@@ -104,6 +104,8 @@ Responsible for parsing a scenario/config text file into a `Scenario` for whiche
 
 It also bounds what a file may ask for, because the scenario file is the one untrusted input: steps, entities, ground planes, total work (steps and reports times a step's work, each pair test weighted by its measured worst-case cost under the M40 solver, issues #46 and #84), potential contact points (at most 2000000, which bounds the solver's memory), reports, and line length are all capped, each refusal naming the line where it can (the limits are listed in `scenario.hpp`). A `type rigid` file that declares both a box and a disc that collides is refused, because box against disc is not implemented ([#48](https://github.com/MalloyTheDev/malloy_sim/issues/48)). Its error messages are printable ASCII, with any token it repeats escaped (issue #28); a UTF-8 byte-order mark is skipped and UTF-16 is refused (issue #32). `entity_count` tells the app whether a parsed file defines anything to simulate. It never throws.
 
+Since ADR 0031 a 3D body can be a shape (`rigid_shape3d`, `ObjectKind::Shape3`): typed principal moments and the half-widths of the one box that it touches with. A body in memory with half-widths and moments that are not that box's comes out of `make_draft()` as one.
+
 Not responsible for semantic validation (that stays in each domain's own `World::validate()`; `problems.hpp` only finds the words for a refusal), physics, printing, rendering, or CLI argument handling. Lines beginning `# check` are comments to the parser; only the scenario tests evaluate them (`docs/05`).
 
 Since M41 it also holds the RUN LAYER (`include/malloy/scenario/run.hpp`): a `make_<type>_world(const Scenario&)` per scenario type, a plain readout struct and `readout()` per world, and `report_line()`, the exact line the terminal app prints. Since issue #90 it also words the warning about fast pairs (`missed_pairs_warning()`), which the terminal app prints and which is never part of a report line. Since ADR 0029 `rounding.hpp` adds up what rounding can have taken from the moves of each thing in any of the eleven worlds, and marks those too far out to be calculated well; it reads a world and changes nothing in it. Both front ends call the run layer, each with its own switch over the type (ADR 0006, ADR 0012); there is no base class, variant or registry.
@@ -127,21 +129,22 @@ Not responsible for layout, colour, input, or which object is selected.
 
 ## `malloy_scene`
 
-Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types, cars on a road, or water in pipes), objects with lasting numbers and names, recipes that say how objects were built, and units (ADR 0016); the eight changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In these files:
+Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types, cars on a road, or water in pipes), objects with lasting numbers and names, recipes that say how objects were built, models from files that bodies are drawn as, and units (ADR 0016); the eight changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In these files:
 
-- `scene.hpp`: `Scene`, `Science`, `Thing`, `Recipe`, the lasting number (`Id`), where an object came from (`Origin`), where a scene starts (blank, or from a draft), why it cannot run (`problems()`) and what is probably a mistake (`warnings()`), and the constants of nature. `to_draft()` is how a scene is checked and how it is saved as a `.scn` file.
+- `scene.hpp`: `Scene`, `Science`, `Thing`, `Recipe`, `ModelFile`, the lasting number (`Id`), where an object came from (`Origin`), what it is drawn as (`Shown`), where a scene starts (blank, or from a draft), why it cannot run (`problems()`) and what is probably a mistake (`warnings()`), and the constants of nature. `to_draft()` is how a scene is checked and how it is saved as a `.scn` file.
 - `change.hpp`: add, remove, set a field, set a name, set a setting, push, build. Plain values that can be listed, compared and saved.
 - `worlds.hpp`: `Worlds`, a struct of concrete worlds of which one is there. It keeps which object sits at which index, steps by a function written by hand, and `apply()` is the one function that alters a run.
-- `timeline.hpp`: `Timeline`, the record of a run. Every change of a run goes through it: `change()`, `add()`, `remove()`, `undo()`, `redo()`, and `go_to()` to rewind. Recipes are edited through it as well, with the same undo: `set_recipe()` and `remove_recipe()`, which alter no run.
+- `timeline.hpp`: `Timeline`, the record of a run. Every change of a run goes through it: `change()`, `add()`, `remove()`, `undo()`, `redo()`, and `go_to()` to rewind. Recipes are edited through it as well, with the same undo: `set_recipe()` and `remove_recipe()`, which alter no run. `keep_model()` adds a model from a file, which is no change and has no undo.
 - `ready.hpp`: ready-made things, each as the changes that put it into a run: what there is for a science, how large and heavy it is, and where it goes. A new body in space gets the speed of a round path.
 - `starts.hpp`: what a new scene can begin with, in SI: the Sun with its real planets, a tower and a ball, a gas, a car on a road, or next to nothing. Each is an ordinary scene.
 - `answers.hpp`: what theory says about a run that was left alone, beside what it has: energies and momenta that stay, the exact path of two bodies, the pressure and the speeds of a gas. It uses the formulas of the domains.
 - `sizes.hpp`: how large a box or a ball is, and the changes that pull one side of it, or make all of it larger, while the rest stays where it was.
 - `file.hpp`: the scene file (`docs/14_SCENE_FILE.md`), read with limits and written so that every number comes back, and the checks a file can hold.
+- `model_files.hpp` (ADR 0031): the files of the models in the folder `models` beside the scene file: a name for one, its SHA-256, saving and opening, and nothing outside that folder. Also `make_body()`, from the mass and the points of a model to a body and what it is drawn as.
 
 A front end keeps an `Id` and asks for the rest. It never holds an index, and never changes what `Timeline::worlds()` shows it.
 
-Not responsible for physics, a second set of limits (the parser and the worlds judge, ADR 0018), what the text of a recipe means, drawing, windows, input, or what is selected.
+Not responsible for physics, a second set of limits (the parser and the worlds judge, ADR 0018), what the text of a recipe means, what is in the file of a model (`malloy_gltf`, which it does not know: whoever has both hands over the mass and the points), drawing, windows, input, or what is selected.
 
 ## `malloy_formula`
 
@@ -326,7 +329,7 @@ Not responsible for an undo or a history (the scene has the one list of changes,
 
 ## `malloy_gltf`
 
-Responsible for reading models that were made in another program, in the one-file form of glTF 2.0 (ADR 0030, `docs/research/gltf/SCOPE.md`). It has no world and no step, so it is not a domain. Nothing uses it yet: no scene can hold such a model and no screen opens one. Its one public header is `gltf.hpp`:
+Responsible for reading models that were made in another program, in the one-file form of glTF 2.0 (ADR 0030, `docs/research/gltf/SCOPE.md`). It has no world and no step, so it is not a domain. A scene can hold such a model (ADR 0031) without knowing this library, and no screen opens one yet. Its one public header is `gltf.hpp`:
 
 - `read()`: from the bytes of a file to a `Model` in meters with z up, or a sentence or two that say why not. A `Model` has parts with triangles, normals and colors, looks, and pictures as they are in the file. Notes say what was left out. The limits are constants there.
 - `ask_about_size()` and `resize()`: a question about a model that is unlikely in meters, and a new size.
@@ -334,7 +337,7 @@ Responsible for reading models that were made in another program, in the one-fil
 - `spread_over_surface()`: the balance point and turning inertia of a mass that a person typed, as a guess.
 - `unpack()`: a PNG to its pixels.
 
-Not responsible for opening files (it gets bytes and opens nothing), other kinds of file, pictures other than PNG, movements, drawing, threads, what a look weighs (nothing), or how a scene keeps a model. tinygltf and Wuffs show in no header, and `malloy_layering_tests` allows theirs in `src/gltf/` alone. What its sources share about the two is in headers beside them, which no other library may have.
+Not responsible for opening files (it gets bytes and opens nothing), other kinds of file, pictures other than PNG, movements, drawing, threads, what a look weighs (nothing), or how a scene keeps a model (`malloy_scene`). tinygltf and Wuffs show in no header, and `malloy_layering_tests` allows theirs in `src/gltf/` alone. What its sources share about the two is in headers beside them, which no other library may have.
 
 ## `malloy_script`
 

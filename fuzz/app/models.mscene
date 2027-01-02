@@ -1,0 +1,28 @@
+malloy_scene 1
+name "Seed"
+units SI
+last_id 6
+
+science 2 rigid3d ""
+setting 2 dt 0.001
+setting 2 steps 6
+setting 2 output_every 2
+setting 2 gravity 0 0 -9.8
+setting 2 force 0 0 0
+setting 2 torque 0 0 0
+setting 2 restitution 0
+setting 2 friction 0.5
+
+model 3 glb "Ship" "Ship-3f2a9c01.glb" 3f2a9c015d7e6b48a1c09f3352e8d4170b6ac92f8e1d5a7340bc26f9e17d08a4 52340 0.01 "Ann Example, CC BY 4.0"
+model 4 glb "" "Ship-3f2a9c01.glb" 3f2a9c015d7e6b48a1c09f3352e8d4170b6ac92f8e1d5a7340bc26f9e17d08a4 52340 0.001 ""
+
+object 1 in 2 plane3 "" 0 0 1 0
+
+change 0 1 add 5 in 2 rigid_shape3d "Ship" 12 2 3 4 1.7 1 1.1 0.3 0 2.9 0 0 1 0 0 0 0 0 0 0 shown 3 at 0.3 0 0.9 axes 1 0 0 0 parts 0 2 5
+change 3 2 add 6 in 2 rigid_shape3d "Small" 12 2 3 4 1.7 1 1.1 4.3 0 3.9 0 0 1 0 0 0 0 0 0 0 shown 4 at 0.3 0 0.9 axes 1 0 0 0
+change 3 3 set 6 mass 24
+change 3 4 push 6 1 2 3
+stood_at 3
+print 1 13064661347873514320
+print 2 14765171734718062024
+print 3 15237087111833779690

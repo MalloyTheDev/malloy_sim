@@ -664,7 +664,36 @@ All of it is in `malloy_gltf_tests`. Its files are put together byte by byte fro
   promise of the header. `malloy_gltf_fuzzer` goes on from there.
 
 35 sample models of the Khronos Group were compared by hand with a second reader. They are not in the
-repository (`docs/research/gltf/SCOPE.md`). No screen and no scene is tested, since nothing uses the library yet.
+repository (`docs/research/gltf/SCOPE.md`). No screen is tested, since none uses the library yet.
+
+## What a model in a scene (ADR 0031) is tested against
+
+It is in `malloy_scene_tests` (`model_tests.cpp`) but for the last point, and the new kind of body is in
+`malloy_scenario_tests` too.
+
+- **Rules.** Each rule of a model file and of what a body is drawn as, with its words: names that lead
+  out of the folder or that Windows keeps, hashes, sizes, scales, parts out of order. 2,000
+  random names give a name that can be used.
+- **In a run.** An `Add` that is drawn as a model is undone, put back and gone back over, and the
+  models stay. The run has the same bits with and without it. A record that names a model that is
+  not there is refused, with its object.
+- **The file.** There and back, unused models left out, a file without models unchanged, damaged
+  lines with the words of the error, 1,500 damaged files, and the lines of the guide.
+- **SHA-256.** The published answers of FIPS 180-4, and the lengths where the padding changes.
+- **The files beside the scene.** Saved, opened, saved into another folder, and not written twice. A
+  changed byte, a file cut short or too long, links, and a folder in its place are refused, and nothing
+  is written over.
+- **A thrown hammer.** Two boxes at a slant, so that neither the balance point nor the axes are those
+  of the drawing. Its mass is worked out again in the test. Its 16 corners stand where they were
+  drawn, within 1e-12, and after 1,000 steps of a throw with a spin they are within 1e-6 m of
+  where the closed form of the fall and a Runge-Kutta turn of their own put them.
+- **The kind of body.** A new mass keeps the proportion of the moments, new half-widths leave them alone, and
+  a body in memory with moments of its own comes back with them, which it did not before.
+
+- **From a file to a run** (`malloy_gltf_tests`, `in_a_scene_tests.cpp`, which has both libraries). A
+  crate is read, weighed, put on a floor, saved with its file and opened again.
+
+No test draws a model, since nothing does yet.
 
 ## Test helpers
 

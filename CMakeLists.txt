@@ -218,6 +218,8 @@ add_library(malloy_scene STATIC
     src/scene/sizes.cpp
     src/scene/answers.cpp
     src/scene/starts.cpp
+    src/scene/model_files.cpp
+    src/scene/sha256.cpp
 )
 add_library(malloy::scene ALIAS malloy_scene)
 target_include_directories(malloy_scene PUBLIC include)
@@ -245,7 +247,6 @@ add_library(malloy_nodes STATIC
     src/nodes/change.cpp
     src/nodes/model.cpp
     src/nodes/rebuild.cpp
-    src/nodes/sha256.cpp
     src/nodes/share.cpp
     src/nodes/text.cpp
 )
@@ -767,6 +768,7 @@ if(MALLOY_BUILD_TESTS)
         tests/scene/answers_tests.cpp
         tests/scene/sizes_tests.cpp
         tests/scene/recipe_tests.cpp
+        tests/scene/model_tests.cpp
     )
     target_include_directories(malloy_scene_tests
         PRIVATE
@@ -1120,12 +1122,14 @@ if(MALLOY_BUILD_TESTS AND TARGET malloy_gltf)
         tests/gltf/random_tests.cpp
         tests/gltf/damage_tests.cpp
         tests/gltf/edges_tests.cpp
+        tests/gltf/in_a_scene_tests.cpp
     )
 
     target_include_directories(malloy_gltf_tests PRIVATE tests)
     target_link_libraries(malloy_gltf_tests
         PRIVATE
             malloy::gltf
+            malloy::scene
             malloy::project_options
             malloy::project_warnings
     )
