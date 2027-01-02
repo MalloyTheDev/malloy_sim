@@ -66,6 +66,10 @@ Maxwell-Boltzmann) and thermal walls that conduct heat through it, drawing from
 a seeded generator; and a per-point iterative contact solver, so a box comes to
 rest and short stacks stand; and real-time 3D rendering (milestones M1-M41).
 
+A sixth, a car on a straight road of hills, has its library, `malloy_cars` (ADR 0024). It
+rolls, drives, brakes and climbs along one line, so it has no 2D or 3D form. No scene file
+and no screen uses it yet, so it does not count as finished.
+
 ## Locked baseline
 
 - Language: C++20
@@ -94,10 +98,10 @@ thermodynamics (M38-M39); and the per-point contact solver for rigid bodies
 
 The project builds clean under MSVC (`/W4 /WX /permissive-`, with Control Flow
 Guard and CET shadow-stack compatibility on every target), and all
-17 test executables pass via CTest, and an 18th, the GUI's, that is built only
+18 test executables pass via CTest, and a 19th, the GUI's, that is built only
 with the viewer. Twenty-three more checks run the terminal app, each requiring both an
 exit code and its output, sixteen are the viewer's, and one installs the
-libraries and uses them from other projects (58 CTest tests in all).
+libraries and uses them from other projects (59 CTest tests in all).
 CI runs the Debug and Release builds with every test, a Linux clang build with
 every test and the viewer's pixel self-test, a Linux GCC build in Debug and
 Release, every test of the build without the
@@ -120,6 +124,7 @@ and reports each domain's diagnostics alongside an ASCII view of the bodies.
 | `malloy_rigid` | STATIC | `RigidBody2D`/`RigidWorld`: mass properties, pose integration, impulses, disc-disc and box-box contacts, disc and box contacts with ground halfplanes, uniform gravity, friction; `RigidBody3D`/`Rigid3DWorld`: rotation free or under a constant torque, a constant applied force, sphere and box contacts with ground planes and with each other, and 3D mass properties from geometry (spheres, boxes, meshes, `combine`); since M40 both worlds solve every contact point with a warm-started, iterative solver (ADR 0011) |
 | `malloy_springs` | STATIC | `Spring`, `SpringNetwork`, deterministic force accumulation, `SpringWorld` and `SpringWorld3D` |
 | `malloy_charges` | STATIC | `ChargedParticle2D`/`ChargeWorld` and `ChargedParticle3D`/`Charge3DWorld`: signed Coulomb pairs, uniform E and B fields (B a scalar out of the plane in 2D, a vector in 3D) |
+| `malloy_cars` | STATIC | `Car`, `RoadSettings`, `CarWorld`: cars on a straight road of hills, each one mass with its published road load, a push and a power limit, one grip, a throttle and a brake; the forces on a car and where its energy went; coasting, stopping distance and top speed without a run; and eight real cars with the numbers that the US EPA prints (`real_cars.hpp`). The library alone so far: no app or scene file uses it (ADR 0024) |
 | `malloy_view3d` | STATIC | the 3D render model: a world's state as final world-space primitives and triangle meshes, camera fitting, frame pacing, and picking and outlining an object; no graphics library |
 | `malloy_viewer` | EXECUTABLE | the real-time 3D viewer (M41) and its GUI (#81): picks, runs, draws and inspects the five 3D types, with raylib and Dear ImGui; `--headless` prints the terminal's report lines |
 | `malloy_nbody_terminal` | EXECUTABLE | the terminal app, the development base (not the final product): runs any scenario file, or the built-in N-body demo |
@@ -539,8 +544,8 @@ Intended, not yet built, and never added speculatively
 - the rest of thermodynamics: work done by a moving piston, and partially
   diffuse walls (M38 shipped the kinetic theory of a hard-disk gas and M39
   thermal walls with heat flow)
-- the new sciences of that order: a car on a straight road first, then everyday
-  pressure, heat, and the rest
+- the new sciences of that order: a car on a straight road first, whose library is in
+  and whose scene files and screens are not, then everyday pressure, heat, and the rest
 
 ### Not until a milestone needs it
 

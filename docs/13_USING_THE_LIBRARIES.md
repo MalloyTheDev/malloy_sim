@@ -70,6 +70,7 @@ To try it with the example, run these two commands in a copy of
 | `malloy::rigid` | `<malloy/rigid/rigid.hpp>` | solid bodies that turn, collide, slide and stack |
 | `malloy::springs` | `<malloy/springs/springs.hpp>` | masses joined by springs |
 | `malloy::charges` | `<malloy/charges/charges.hpp>` | charged particles in electric and magnetic fields |
+| `malloy::cars` | `<malloy/cars/cars.hpp>` | cars on a straight road: coasting, hills, pedals, stopping |
 | `malloy::collide` | `<malloy/collide/collide.hpp>` | shapes, overlaps and contacts, without motion |
 | `malloy::math` | `<malloy/math/math.hpp>` | vectors, quaternions and matrices |
 | `malloy::time` | `<malloy/time/fixed_step.hpp>` | the fixed timestep counter |
@@ -93,13 +94,14 @@ serve MalloySim's own apps.
   is still ok. The particle and rigid worlds count the ones they notice in
   `missed_pairs()`. Above 0, use a smaller `dt` (docs/04, Fast pairs and the
   timestep).
-- Read positions with `bodies()` or `particles()` and draw them as you like.
+- Read positions with `bodies()`, `particles()` or `cars()` and draw them as you like.
 - There are no built-in units: every setting and value is in units you choose, as
-  long as they agree (docs/04).
+  long as they agree (docs/04). The cars are the exception: their gravity is 9.80665
+  unless you set it, and the real ones are in metres, kilograms and seconds.
 - The body lists are read-only. Change a world between steps through its calls
   (ADR 0020): `add()`, `remove()` and `replace()` an object, `set_settings()` or the
-  like for its settings, and `set_network()` for springs. One that is refused
-  returns why and changes nothing.
+  like for its settings, `set_road_settings()` for a road and `set_network()` for
+  springs. One that is refused returns why and changes nothing.
 - Push a body with `apply_impulse()`, or `apply_impulse_at()` in a rigid world, and
   not by replacing it with a faster one: that forgets what it rests on. An impulse
   is a hit or a throw. In `Rigid3DWorld` a constant force on every body is the
@@ -114,6 +116,45 @@ world.add(moon);                         // now bodies()[2]
 world.apply_impulse(2, {0.0, 1e-4, 0.0}); // a push: mass times change of velocity
 world.step();
 ```
+
+A car on a road is asked in the same way. This one drives up a hill and brakes. How far it
+needs to stop is known before the run, and the run comes to it:
+
+```cpp
+#include <iostream>
+#include <malloy/cars/cars.hpp>
+
+int main()
+{
+    using namespace malloy;
+
+    cars::RoadSettings road;
+    road.stretches = {{200.0, 0.0}, {1000.0, 0.06}}; // 200 m level, then up at 6 per cent
+
+    cars::Car car = cars::make_car(*cars::find_real_car("ford_focus_2007"));
+    car.velocity = 20.0; // m/s
+    car.throttle = 1.0;
+    cars::CarWorld world{{0.01}, road, {car}};
+    for (int i = 0; i < 1500 && world.step().ok(); ++i) // 15 s
+    {
+    }
+
+    car = world.cars()[0];
+    const auto distance = cars::stopping_distance(car, car.velocity, 0.06);
+    car.throttle = 0.0;
+    car.brake = 1.0;
+    world.replace(0, car); // how a pedal is moved
+    const double from = car.position;
+    while (world.cars()[0].velocity > 0.0 && world.step().ok())
+    {
+    }
+    std::cout << *distance << " m, and the run took " << world.cars()[0].position - from << '\n';
+}
+```
+
+Cars pass through each other and through everything else (ADR 0024). The weight and the
+road load of a real car are published. Its push, its power at the road and its grip are
+guesses, and `real_cars.hpp` says which.
 
 ## Compiler flags
 

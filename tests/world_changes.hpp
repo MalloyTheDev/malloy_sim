@@ -12,7 +12,7 @@
 #include <malloy/sim_core/sim_core.hpp>
 
 // What every world promises about being changed between steps (ADR 0020), asked
-// of each of the ten in its own domain's tests. The checks return what went
+// of each of them in its own domain's tests. The checks return what went
 // wrong, or nothing, so a test can say which world it was.
 namespace world_changes
 {
@@ -54,9 +54,27 @@ const auto& objects(const World& world)
     {
         return world.bodies();
     }
+    else if constexpr (requires { world.cars(); })
+    {
+        return world.cars();
+    }
     else
     {
         return world.particles();
+    }
+}
+
+// What an impulse is divided by. A car has wheels to turn faster as well.
+template <class Object>
+malloy::math::Real moved_mass(const Object& object)
+{
+    if constexpr (requires { object.turning_mass; })
+    {
+        return object.mass + object.turning_mass;
+    }
+    else
+    {
+        return object.mass;
     }
 }
 
@@ -78,6 +96,10 @@ bool same_state(const World& a, const World& b)
         same = same && a.random_state() == b.random_state() &&
                same_bits(a.wall_impulse(), b.wall_impulse()) &&
                same_bits(a.wall_heat(), b.wall_heat());
+    }
+    if constexpr (requires { a.tallies(); })
+    {
+        same = same && same_bits(a.tallies(), b.tallies());
     }
     if constexpr (requires { a.network(); })
     {
@@ -185,8 +207,9 @@ std::string check_object_changes(const Make& make, const std::vector<Object>& st
         return "a change from the world's own list";
     }
 
-    // A push is J / m of velocity and nothing else. Of the rigid worlds the domain
-    // asks more: where it is applied matters there.
+    // A push is J / m of velocity and nothing else, and for a car both are one number,
+    // along its road. Of the rigid worlds the domain asks more: where it is applied
+    // matters there.
     if constexpr (requires { world.apply_impulse(0, objects(world)[0].velocity); })
     {
         for (std::size_t i = 0; i < count; ++i)
@@ -194,7 +217,7 @@ std::string check_object_changes(const Make& make, const std::vector<Object>& st
             Object pushed = objects(world)[i];
             const auto impulse = pushed.velocity * 2.0 + objects(world)[0].position;
             World other = world;
-            pushed.velocity += impulse / pushed.mass;
+            pushed.velocity += impulse / moved_mass(pushed);
             if (!world.apply_impulse(i, impulse) || other.replace(i, pushed) != StepStatus::Ok ||
                 !same_future(world, other))
             {
@@ -204,7 +227,14 @@ std::string check_object_changes(const Make& make, const std::vector<Object>& st
         const World pushed = world;
         const auto sane = objects(world)[0].velocity;
         auto endless = sane;
-        endless.x = std::numeric_limits<malloy::math::Real>::infinity();
+        if constexpr (requires { endless.x; })
+        {
+            endless.x = std::numeric_limits<malloy::math::Real>::infinity();
+        }
+        else
+        {
+            endless = std::numeric_limits<malloy::math::Real>::infinity();
+        }
         if (world.apply_impulse(count, sane) || world.apply_impulse(0, endless) ||
             !same_state(world, pushed))
         {

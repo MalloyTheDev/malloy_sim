@@ -13,7 +13,9 @@ M1-M41 are complete: the math, time, sim-core, N-body, scenario, ASCII, view3d,
 collide, particles, rigid, springs and charges libraries are built, the terminal
 app runs all ten scenario types, and the viewer draws the five 3D ones. Gravity, colliding particles, rigid bodies,
 spring networks and charged particles are the finished domains, and all five of
-them run in three dimensions as well as two. Thirty-three templates in `scenarios/`
+them run in three dimensions as well as two. A sixth, a car on a straight road, has its
+library (`malloy_cars`, ADR 0024) and is not finished: nothing runs it from a file yet.
+Thirty-three templates in `scenarios/`
 cover all ten types. See `README.md` and `CHANGELOG.md`.
 
 ## Where this is going
@@ -27,8 +29,8 @@ plane, rolling with friction, and colliding with another sphere; M25 to M27 a
 body's mass and inertia computed from its geometry, for spheres, boxes and any
 closed triangle mesh; M28 a constant applied force; M29, M31 and M32 the charge,
 spring and particle domains in three dimensions; and M30, M33 and M34 the
-oriented box, resting on a plane and colliding with boxes and spheres. Every
-domain now runs in space as well as the plane, and any two 3D primitives
+oriented box, resting on a plane and colliding with boxes and spheres. All five
+domains now run in space as well as the plane, and any two 3D primitives
 collide. M36 and M37 brought the box back to the plane: 2D box against box, and
 a 2D box on the ground.
 
@@ -64,7 +66,7 @@ alternative to them. See
 14. `docs/12_GUI_DESIGN_RULES.md`
 15. `docs/13_USING_THE_LIBRARIES.md`
 16. `docs/14_SCENE_FILE.md`
-17. `docs/decisions/` (ADRs 0001-0023; 0014 and 0015 are reserved by open issues #101 and #109 and have no file; what #109 proposes is in `docs/research/issue-109/`)
+17. `docs/decisions/` (ADRs 0001-0024; 0014 and 0015 are reserved by open issues #101 and #109 and have no file; what #109 proposes is in `docs/research/issue-109/`)
 
 `CHANGELOG.md` is the record of what each milestone actually shipped, and the
 open GitHub issues are the record of known defects and milestone candidates.
@@ -77,10 +79,10 @@ cmake --build --preset windows-msvc-debug
 ctest --preset windows-msvc-debug
 ```
 
-All 17 test executables should pass, and the 18th that comes with the viewer
+All 18 test executables should pass, and the 19th that comes with the viewer
 (`malloy_viewer_gui_tests`), and
 `out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe` should run to
-completion. CTest runs 58 tests in all: the executables, twenty-three checks that
+completion. CTest runs 59 tests in all: the executables, twenty-three checks that
 run the terminal app, sixteen of the viewer and one of the installed libraries. CI runs the Debug and
 Release builds with every test, a Linux clang build with every test and the
 viewer's pixel self-test, a Linux GCC build in Debug and Release, every test of
@@ -110,7 +112,7 @@ out/build/windows-msvc-debug/Debug/malloy_viewer.exe
 
 M1-M41 are done. The classical mechanics track is complete, including the
 rigid-body contact response that M11 promised and never numbered, which became
-M14, and every domain has its 3D form. M38 then opened thermodynamics, reading a
+M14, and each of the five domains has its 3D form. M38 then opened thermodynamics, reading a
 box of colliding particles as a gas: its temperature, the pressure on its walls,
 and its relaxation to Maxwell-Boltzmann. M39 gave its walls a temperature, so
 heat flows through the gas, using the project's first random numbers: seeded,
@@ -153,6 +155,11 @@ holds one science so far (ADR 0022): objects with lasting numbers and names, uni
 0016), a record of every change, going back in a run, undo, and the scene file
 (`docs/14_SCENE_FILE.md`), which the terminal app runs. The screens are next. The scope
 report is `docs/research/scene/SCOPE.md`.
+
+**The first new science is a car on a straight road** (step 4). The owner approved its design
+on 2027-01-01 (ADR 0024, `docs/research/car/SCOPE.md`). The library `malloy_cars` is in: hills,
+pedals, road load and grip, tested against formulas and the US EPA's printed coasting times.
+Cars in a scene, with their scene files and then their screens, come next.
 
 The aim is every science, not only physics (ADR 0021, the same day). Sciences that
 share one kind of math will share one solver library, and each is then a pack of text

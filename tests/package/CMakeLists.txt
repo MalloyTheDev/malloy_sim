@@ -45,6 +45,7 @@ set(rests_on_particles collide math sim_core time)
 set(rests_on_rigid collide math sim_core time)
 set(rests_on_springs math sim_core time)
 set(rests_on_charges math sim_core time)
+set(rests_on_cars math sim_core time)
 string(REPLACE "," ";" libraries "${PACKAGE_LIBRARIES}")
 
 # Everything `name` links, at any depth, without the malloy:: in front.

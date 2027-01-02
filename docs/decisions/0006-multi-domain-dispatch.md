@@ -2,6 +2,11 @@
 
 ## Status
 
+Note, 2027-01-01: a car on a road (`malloy_cars`, ADR 0024) is the first domain that is
+neither 2D nor 3D. It moves along one line. It has its own library, world, settings and
+tests, as decided here, and no scenario `type`: its place will be in the scene file (ADR
+0022).
+
 Note, 2027-01-01: the goal now covers every science, not only physics (ADR 0021). A
 science whose math is already here is a pack of text files that a library runs. This
 decision is unchanged for libraries.

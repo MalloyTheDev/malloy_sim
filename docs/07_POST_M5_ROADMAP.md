@@ -85,7 +85,7 @@ The steps are not milestone numbers: a milestone gets its number when it starts.
 | 1 | Change a running world: add, remove, replace and push things between steps (ADR 0020) | In the libraries, with no screen |
 | 2 | One scene: one set of units, materials, one undo and one file for every science (`malloy_scene`, ADR 0022; ADR 0016 for units) | Under way: one science, units, changes, undo and the scene file are in the library, and the viewer runs on it. Materials wait for friction and bounce per object in `malloy_rigid` |
 | 3 | A world view and a lab view of the same scene, with the error shown (#64 is a first part) | Under way: both views are in the viewer. Changing things in them, and what a run is compared with, are not |
-| 4 | A car on a straight road | |
+| 4 | A car on a straight road (`malloy_cars`, ADR 0024) | Under way: the library is in. Cars in a scene, their scene files and the screens are not |
 | 5 | Everyday pressure: tanks, pipes, pumps | |
 | 6 | Continuum heat, and hot metal in water | |
 | 6b | Rates: one solver library for amounts that change each other. The first three packs are a heartbeat, a crop, and an outbreak with births and deaths (ADR 0021) | |
@@ -158,6 +158,10 @@ Changing a simulation while it runs was approved later that day (ADR 0020,
 `docs/research/live-changes/SCOPE.md`). The worlds have the calls for it. Recording
 the changes and going back belong to the scene (step 2 above). They are not
 built, and neither are the screens. Neither this nor making scenarios has a number.
+
+A car on a straight road (step 4 above) was approved on 2027-01-01 (ADR 0024,
+`docs/research/car/SCOPE.md`). Its library is in the repository. It is not finished until its
+scene files run (`CLAUDE.md` rule 16), and it has no number.
 
 Packaging the libraries for other projects
 ([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)) was approved
@@ -378,7 +382,8 @@ waves (a later candidate)
 fluids (SPH, 2D), the last kind of water, after the neighbour search
 solids (FEM), deferred; rotational objectivity to be validated for
     finite-rotation use
-vehicles (a car on a straight road at step 4, on four wheels at step 9)
+vehicles (a car on a straight road at step 4, whose library is in; on four
+    wheels at step 9)
 ```
 
 Electromagnetism came off this list and shipped as M18. Thermodynamics started
@@ -438,13 +443,13 @@ a translational force on a 3D body     [done, M28: constant force setting, F/m, 
 an oriented box against a plane        [done, M30: penetrating corners; every corner solved since M40]
 box against box (SAT, edge-edge)       [done, M33: the clipped manifold; every point solved since M40]
 box against a sphere                    [done, M34: the box's nearest point to the sphere centre, the last movable pair in 3D]
-3D versions of every domain            [done: nbody M19, rigid M20, charges M29, springs M31, particles M32]
+3D versions of every domain            [done: nbody M19, rigid M20, charges M29, springs M31, particles M32; not for a car on a road, which moves along a line]
 immovable 3D bodies                     [candidate, #74]
 a per-point iterative contact solver    [done, M40: resting boxes and short stacks, ADR 0011]
 rendering in 3D         [done, M41: malloy_viewer over the run layer and malloy_view3d, ADR 0012]
 a GUI, UI and UX        [under way, #81: the GUI is in (ADR 0017); its checks on a Windows display are not done]
 making scenarios in the app             [under way, ADR 0018: the library part is in; the draft screen and scripts are not built]
-the libraries as a CMake package        [in, #82: nine libraries, ADR 0019; no release yet]
+the libraries as a CMake package        [in, #82: ten libraries, ADR 0019; no release yet]
 ```
 
 M19 took the first step and deliberately took the smallest one. N-body is the

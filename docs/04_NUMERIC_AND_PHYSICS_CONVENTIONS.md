@@ -94,7 +94,8 @@ libraries have no unit system, and nothing converts to SI.
 The particle, rigid and spring worlds advance with semi-implicit (symplectic)
 Euler: velocities first, then positions from the updated velocities. Gravity and
 charges move half a step on each side of the kick instead ("How gravity and
-charges step", below). The specializations:
+charges step", below), and a car on a road takes an explicit midpoint ("How a car
+steps", below). The specializations:
 
 - **Charges** (2D and 3D): half the move, half the electric kick, an EXACT
   rotation of the velocity by the magnetic field, the other half of the kick,
@@ -521,6 +522,81 @@ move has to store the last pull in the world to keep to one evaluation a step.
 A close pass still needs a small enough dt. A fixed step has no way to slow down for
 it, and softening stays the way to keep a close encounter well behaved.
 
+## How a car steps
+
+A car on a road (`malloy_cars`, ADR 0024) has one place s along the road and one speed v.
+With m its mass, mt its turning parts, M = m + mt, and theta the slope it is on:
+
+```text
+M dv/dt = drive - m g sin(theta) - sign(v) (A + B |v| + C v^2 + brake)
+
+drive = min( throttle x min(most push, power / |v|), grip limit )      below the speed limit
+drive = what holds the limit, if it has that much, at it, and 0 above it
+brake = brake pedal x grip limit
+grip limit of a push d (+1 forwards, -1 back) = grip M g cos(theta) - d mt g sin(theta)
+```
+
+The drive and the grip limit are never below 0. A hill can push a car past its speed
+limit, since the drive does not brake. Gravity pulls on m alone: wheels are harder to speed
+up and not heavier. The brakes stop the wheels too, which the tires never feel, so the
+grip limit has both masses in it. Then full braking without a road load slows the car by
+exactly g (grip cos + sin), and it holds at rest up to a grade of exactly its grip. At rest
+the constant part A and the brake hold a car as long as they can.
+
+One step is the explicit midpoint for the force and the mean speed for the move, with a
+the whole force over M:
+
+```text
+vh = v + a(v) dt / 2
+v' = v + a(vh) dt
+s' = s + (v + v') / 2 dt
+```
+
+**It is cut in three places,** and the force is taken again after each:
+
+- **where the slope changes,** at the join of two stretches. Without this cut a car at its
+  speed limit that crosses a crest is off by an error of first order;
+- **where the car comes to rest.** For the rest of the step it stands, or starts to go the
+  other way. It starts from rest once in a step at most, or a car without drag at the
+  bottom of a dip would stop and start without end;
+- **where the car reaches its speed limit,** from below or from above. Without this cut a
+  hill that carries the car on past the limit loses it the rest of that step, which is an
+  error of first order.
+
+It is not cut where the push gives way to the power limit. That leaves an error of order
+dt^2 like the rest.
+
+What it gives:
+
+- **Second order** in place and speed. The cars in `real_cars.hpp`, coasting for two
+  minutes from 60 mph, are off by at most 4e-5 m at dt 1/60.
+- **One moment.** The place and the speed that a world shows belong to the same moment, as
+  in gravity and charges.
+- **The books close.** Each force works over the distance moved, which is the mean speed
+  times the time. So the work of the drive, less the heat to the road load and the brakes,
+  is the change of (1/2) M v^2 + m g h to rounding, at any dt, on any road, with any pedals.
+  This shows that nothing is lost, and not that a car is right: a wrong drag balances
+  just as well.
+- **No momentum is reported.** A road takes it up without limit.
+
+**The limits of dt.**
+
+- `dt (|B| + 2 C |v|)` has to stay below M. Above it the drag of one step could not be worked
+  out from its middle, and the car is refused as `InvalidState`. For the cars in
+  `real_cars.hpp` at dt 1/60 that is above 50 km/s.
+- **Not refused:** a strong push on next to no power, at a crawl, where power / v changes
+  within a step. Keep `dt F^2 / (M P)` below 1, with F the most push and P the power. It is 0.006
+  for a 2007 Ford Focus at dt 1/60. At 4, a car of 1500 kg with 6 kN and 100 W climbed a
+  30 per cent hill at half to three quarters of its right speed. At 20, on 20 W, it did not
+  move, although `forces()` shows a push.
+
+The step uses sums, products, divisions and square roots, and no sine, cosine or tangent,
+so that the same result on every computer stays possible. A slope comes from its grade by
+one square root.
+
+The library takes any consistent units, except that gravity is 9.80665 unless it is set and
+the cars in `real_cars.hpp` are in SI. Nothing is converted.
+
 ## The stored velocity is half a step behind, in the other worlds
 
 Worth knowing before reading the energy of a thrown or falling body.
@@ -555,7 +631,7 @@ worth remembering.
 
 ### The one you can actually reach: about 1e12
 
-In the particle, rigid and spring worlds `position += velocity * dt` stops advancing
+In the particle, rigid, spring and car worlds `position += velocity * dt` stops advancing
 once `|v * dt|` falls below half an ulp of the coordinate, and rounds to a FULL ulp
 when it sits just above half one. The threshold is `|x| > 2 v dt / eps`, which is `9.0e15 * (v dt)`.
 
@@ -638,10 +714,11 @@ bodies, a body below a ground plane, a particle outside its walls.
 
 Every world exposes its live state through a const reference to a vector it
 owns: `bodies()` in the N-body, rigid and spring worlds, `particles()` in the
-particle and charge worlds, and `warm_contacts()` in the two rigid worlds.
-The same contract applies to all ten worlds: `NBodyWorld`, `NBody3DWorld`,
+particle and charge worlds, `cars()` and `tallies()` in the car world, and
+`warm_contacts()` in the two rigid worlds.
+The same contract applies to all eleven worlds: `NBodyWorld`, `NBody3DWorld`,
 `ParticleWorld`, `ParticleWorld3D`, `RigidWorld`, `Rigid3DWorld`,
-`SpringWorld`, `SpringWorld3D`, `ChargeWorld` and `Charge3DWorld`.
+`SpringWorld`, `SpringWorld3D`, `ChargeWorld`, `Charge3DWorld` and `CarWorld`.
 
 The returned reference stays valid for the world's lifetime. Pointers,
 iterators and `.data()` taken from it do not survive a call to `step()`. A

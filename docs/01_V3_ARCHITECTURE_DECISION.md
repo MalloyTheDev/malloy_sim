@@ -102,7 +102,7 @@ another. `docs/03_MODULE_BOUNDARIES.md` has the current graph, and
 `malloy_layering_tests` checks it against the build files and the sources.
 
 `malloy_time` was linked by nothing but its own test until the worlds adopted
-`FixedStep` for tick counting and elapsed time. All ten worlds now hold one
+`FixedStep` for tick counting and elapsed time. All eleven worlds now hold one
 instead of reimplementing a counter each, which is also what gives them
 `elapsed_time()`.
 
@@ -118,7 +118,7 @@ It must not contain `ISimulation`, `virtual step()`, `WorldBase`, `Engine`, `Ent
 
 As of M39 this still holds: `malloy_sim_core` contains only
 `SimulationSettings`, `StepStatus`, and `StepResult`, depends on `malloy_math`
-alone (a rule `malloy_layering_tests` enforces), and all ten worlds are concrete
+alone (a rule `malloy_layering_tests` enforces), and all eleven worlds are concrete
 classes. Keep it that way.
 
 The all-in-one goal raises this risk rather than retiring it, because "support

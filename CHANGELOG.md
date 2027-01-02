@@ -156,6 +156,35 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **A car on a straight road: the library** (`malloy_cars`, ADR 0024,
+  `docs/research/car/SCOPE.md`). This is the first part of step 4 in the order of work, and the
+  first new science since charged particles. The owner approved the design on 2027-01-01.
+  - **Not finished.** Nothing runs a car from a file, and no screen shows one. Cars in a
+    scene, with their scene files, are the next part. Until those run, the domain is not
+    done (`CLAUDE.md` rule 16).
+  - **The road** is a list of straight stretches, each a length and a grade.
+  - **A car** is one moving mass with the road load that coast-down tests publish, turning
+    parts, a push and a power limit, one grip for all tires, a speed limit, a throttle and a
+    brake. It moves along the road and touches nothing. Cars pass through each other.
+  - **The step** is an explicit midpoint, cut where the slope changes, where the car comes to
+    rest and where it reaches its speed limit (docs/04, How a car steps). It is second order,
+    and the energy adds up to rounding at any timestep.
+  - **While it runs,** cars are added, removed, replaced and pushed, and the road is changed
+    (ADR 0020). `forces()` gives each force on a car, and a tally for each car says what the
+    drive did and how much heat went to the road load and the brakes.
+  - **Without a run:** coasting time and distance, stopping distance, top speed and the push
+    that holds a speed.
+  - **Real cars.** `real_cars()` has eight, with the numbers that the US Environmental
+    Protection Agency prints for them. What its list does not say, such as the grip and the
+    power at the road, is a guess, the same for every car, and each guess has a name.
+  - **What it is not.** It has no steering, gears, wheels that slip, wind or fuel. Times at
+    full throttle and stopping distances of the real cars rest on the guesses.
+  - **The package** has ten libraries: `malloy::cars` is new. Nothing in the other nine
+    changed.
+  - **Tests.** `malloy_cars_tests` is new, the 19th executable, and CTest runs 59 tests. The
+    package test and the layering test know the library. What it is compared with is in
+    docs/05.
+  - No physics, report line, template result or file format changes.
 - **The scene file** (`docs/14_SCENE_FILE.md`, ADR 0022). This is the second part of step 2
   in the order of work.
   - **What it holds.** A scene with its names, notes and units, every change of its run

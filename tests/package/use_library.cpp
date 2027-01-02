@@ -95,6 +95,21 @@ bool right()
     charges::ChargeWorld world({0.1}, field, {{{0.0, 0.0}, {0.0, 0.0}, 1.0, 2.0}});
     return world.step().ok() && close_to(world.particles()[0].velocity.x, 0.6);
 
+#elif defined(USE_CARS)
+    // 800 kg and wheels that count for 200 more, pushed by 2000 N from rest with
+    // nothing to slow it: 2 m/s^2. One step of 0.5 s gives a speed of 1, and the mean
+    // of 0 and 1 over that time a distance of 0.25. Without the turning parts it would
+    // be 1.25. With the new speed for the whole step, 0.5.
+    cars::Car car;
+    car.mass = 800.0;
+    car.turning_mass = 200.0;
+    car.drive_force = 2000.0;
+    car.power = 1e6;
+    car.throttle = 1.0;
+    cars::CarWorld world({0.5}, cars::RoadSettings{}, {car});
+    return world.step().ok() && close_to(world.cars()[0].velocity, 1.0) &&
+           close_to(world.cars()[0].position, 0.25);
+
 #else
 #error "tests/package/CMakeLists.txt names a library that this file does not use"
 #endif

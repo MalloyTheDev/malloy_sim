@@ -33,6 +33,10 @@ its description of M41 as merged holds.
 when the owner approved the plan for #82 (ADR 0019). The open items under
 "Consequences" are still open.
 
+**Note, 2027-01-01:** the first new science, a car on a straight road, has its scope report
+(`docs/research/car/SCOPE.md`) and the owner's approval (ADR 0024). Its library is in. Its
+scene files and screens are not.
+
 ## Context
 
 M41 finished the first rendering milestone. The next question is no longer

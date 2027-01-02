@@ -28,7 +28,7 @@ header without linking it) still compiles. Since issue #13,
 a module it does not link, if any physics domain links or includes another
 (ADR 0006), or if `malloy_sim_core` depends on anything but `malloy_math`.
 Since M41 it also places every library on a layer (math 0; time, sim_core,
-collide and ascii 1; the five domains 2; scenario and view3d 3; scene 4) and fails if one
+collide and ascii 1; the six domains 2; scenario and view3d 3; scene 4) and fails if one
 links a library on its own layer or above, links anything but `malloy::`
 targets, includes a graphics or other third-party header, or if a domain links
 or includes the run layer, the render model or the scene. It does not check the test
@@ -36,11 +36,11 @@ executables themselves.
 
 ## Test executable layout
 
-All eighteen exist and pass (one per module, the render model's
+All nineteen exist and pass (one per module, the render model's
 `malloy_view3d_tests` among them, plus `malloy_quat_tests` for the quaternion
 half of `malloy_math`, `malloy_viewer_tests` and `malloy_viewer_gui_tests` for
 the viewer's own code, and `malloy_layering_tests`, which checks the build graph
-against the module boundaries). Seventeen are in every build;
+against the module boundaries). Eighteen are in every build;
 `malloy_viewer_gui_tests` is built only with the viewer:
 
 ```text
@@ -59,13 +59,15 @@ malloy_particles_tests
 malloy_rigid_tests
 malloy_springs_tests
 malloy_charges_tests
+malloy_cars_tests
 malloy_viewer_tests
 malloy_layering_tests
 malloy_viewer_gui_tests
 ```
 
 Each domain's one executable covers both of its dimensions: the 3D worlds live
-in their domain's library (ADR 0009), so their tests do too.
+in their domain's library (ADR 0009), so their tests do too. A car on a road has no
+dimensions to cover but one.
 
 Each test executable should return 0 on success, return nonzero on failure, print useful failure messages, and link only the module it tests.
 
@@ -76,7 +78,7 @@ the GUI's toolkit, so it runs in every build, with the viewer or without it.
 ImGui, which is fetched only for the viewer, but no raylib, display or OpenGL.
 
 `CMakeLists.txt` counts the executables before it reaches the viewer, so the
-count that `malloy_scenario_tests` holds the README and docs/00 to is seventeen,
+count that `malloy_scenario_tests` holds the README and docs/00 to is eighteen,
 with or without the viewer.
 
 CTest also runs twenty-three app checks, registered after the executables are
@@ -142,7 +144,7 @@ installed file may name a folder of the build, and nothing of the apps may be
 installed. A sanitizer build refuses to install, and there the test
 `malloy_package_refuses_instrumented` takes this one's place.
 
-That makes 58 CTest tests with the viewer built: 18 executables, twenty-three app
+That makes 59 CTest tests with the viewer built: 19 executables, twenty-three app
 checks, sixteen viewer checks and the package's.
 
 ## What the fast-pair count (#90) is tested against
@@ -225,7 +227,7 @@ Verified after merge).
 
 ## What changing a running world (ADR 0020) is tested against
 
-`tests/world_changes.hpp` holds what all ten worlds promise, and each domain's test
+`tests/world_changes.hpp` holds what all eleven worlds promise, and each domain's test
 executable asks it of its own worlds. States are compared bit for bit, with the
 tick, the contact impulses, the random stream and the tallies.
 
@@ -296,6 +298,39 @@ are compared bit for bit.
   after it. Every scene in `scenes/` keeps to its checks.
 - **Cost.** How many copies are kept is counted by going back from copy to copy, and
   the newest changes must be undone without a step.
+
+## What a car on a road (ADR 0024) is tested against
+
+All of it is in `malloy_cars_tests`. The known answers are written again in the tests
+(`oracle.hpp`) and never taken from the library's own measures. Every tolerance on a run is
+worked out before it, from the error law of the step, and the derivation stands beside it.
+
+- **Closed forms** (`car_accuracy_tests.cpp`). Coasting, stopping on slopes, and speeding up
+  at constant power, at three timesteps, where the error has to fall with the square of the
+  timestep. The top speed on slopes and the speed a hill rolls a car to, both ways. Some of
+  the cars have a road load whose middle part is below 0, as real lists do.
+- **Energy.** What the drive puts in, less what the road load and the brakes take, is
+  compared with the change of energy, to rounding. The pedals change all the time, the car
+  stops and rolls back, and the road has joins.
+- **Whole trips** over hills, with the push, the power, the grip and the speed limit all at
+  work, against a driver with much smaller steps that the tests have for themselves. It is
+  first checked against a closed form.
+- **Single steps by hand** (`car_world_tests.cpp`), with a stop inside a step, a start, and a
+  car that rolls back. A car holds on a slope just below its limit and not just above it.
+  At rest on a join it leaves a crest and stays in a dip.
+- **Changes and bad input.** The promises of ADR 0020, asked through
+  `tests/world_changes.hpp`. Every value of a car and a road that can be wrong is refused, and
+  a step that overflows is taken back, the tallies too.
+- **The real cars** (`real_cars_tests.cpp`). The time that the US EPA prints for rolling from
+  55 to 45 mph is compared with a run, for the eight cars and 44 more lines of its list, and
+  has to agree within 0.2 per cent. Two of those lines fit only with another weight than the
+  printed one, and the test says so. This checks that a row was read right, that the units
+  are right and that the step adds up. It does not show that a car on a road coasts like
+  that, since EPA most likely worked the time out from the same numbers.
+
+**Not covered.** No test compares with a measured run of a car whose road load is known
+independently, because no public one was found. The scene files that `CLAUDE.md` rule 16
+asks for are not written yet, so no app runs a car.
 
 ## Test helpers
 

@@ -7,6 +7,9 @@ name, the version policy, static libraries and the nine libraries below.
 **Publishing a version is not part of this decision.** A release or a tag waits for
 the owner's own word.
 
+Note, 2027-01-01: there are ten since a car on a road was added, `malloy::cars` (ADR
+0024). Where this record says nine, it means the first ones.
+
 The scope report is `docs/research/issue-82/SCOPE.md`, and the guide for people who
 use the package is `docs/13_USING_THE_LIBRARIES.md`.
 

@@ -25,14 +25,14 @@ Before doing anything, read:
 - docs/06_CMAKE_AND_VSCODE_WORKFLOW.md
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
-- docs/decisions/ (ADRs 0001-0023; 0014 and 0015 are reserved by open issues
+- docs/decisions/ (ADRs 0001-0024; 0014 and 0015 are reserved by open issues
   #101 and #109 and have no file; what #109 proposes is in
   docs/research/issue-109/)
 
 Current status:
 
 M1-M41 are complete. Five finished domains sit behind one scenario `type` key,
-across ten scenario types, and every domain runs in two dimensions and three:
+across ten scenario types, and each of the five runs in two dimensions and three:
 
 - gravity (nbody, nbody3d);
 - colliding particles (particles, particles3d): uniform gravity (ballistics),
@@ -50,6 +50,11 @@ across ten scenario types, and every domain runs in two dimensions and three:
   rest and short stacks stand (ADR 0011);
 - spring networks (springs, springs3d);
 - charged particles in electric and magnetic fields (charges, charges3d).
+
+A sixth, a car on a straight road (malloy_cars, ADR 0024, docs/research/car/SCOPE.md), has
+its library and is not finished. It moves along one line, so it has no 2D or 3D form and no
+momentum to report. It has no scenario type: its templates will be scene files, which are
+not written yet, and no app uses it.
 
 Since M41 (ADR 0012) the five 3D types are drawn in real time by malloy_viewer,
 a second front end over a shared run layer (malloy_scenario, run.hpp) and a
@@ -136,7 +141,7 @@ That declaration is planned under #107 and is not implemented yet. Rendering lan
 M41 (ADR 0012): raylib, the window and the input live only in malloy_viewer,
 and the pure render model and camera calculations in malloy_view3d, which has
 no graphics dependency. The GUI's toolkit (#81) lives only in malloy_viewer and
-its interface tests. Nine libraries install as the CMake package malloy (#82, ADR
+its interface tests. Ten libraries install as the CMake package malloy (#82, ADR
 0019, docs/13): their public headers are an API, this build's own flags stay inside
 $<BUILD_INTERFACE:>, and malloy_package_consumers checks the installed copy.
 Publishing a version is the owner's decision.

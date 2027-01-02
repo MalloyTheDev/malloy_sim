@@ -4,7 +4,8 @@
 > in the shipped code; keep them when extending the project.
 
 > New physics domains follow the same shape: one library, one concrete world
-> type per dimension, its own settings type, one test executable. A domain
+> type per dimension (one alone for cars, which move along a line), its own
+> settings type, one test executable. A domain
 > depends on `malloy_math`, `malloy_sim_core` and `malloy_time`, plus a support
 > library such as `malloy_collide` where it needs geometry. No domain depends on
 > another and none derives from a shared base
@@ -26,23 +27,25 @@ malloy_view3d
   -> every domain, malloy_collide, malloy_math
 malloy_particles, malloy_rigid
   -> malloy_collide, malloy_sim_core, malloy_time, malloy_math
-malloy_nbody, malloy_springs, malloy_charges
+malloy_nbody, malloy_springs, malloy_charges, malloy_cars
   -> malloy_sim_core, malloy_time, malloy_math
 malloy_collide, malloy_ascii, malloy_time, malloy_sim_core
   -> malloy_math
 ```
+
+"Every domain" means the five with a scenario type. Nothing links `malloy_cars` yet.
 
 `malloy_scene` is the top layer (ADR 0022). It may link every library under it, and no
 library may link it. A library for Lua scripts will be the only one that links Lua (ADR
 0018). Solver libraries such as rates will sit with the domains, under the same rules (ADR
 0021). `malloy_layering_tests` gets each layer in the commit that adds the library.
 
-Nine of these libraries are also the CMake package `malloy`, for use in other
+Ten of these libraries are also the CMake package `malloy`, for use in other
 projects (#82, ADR 0019): all but `malloy_scenario`, `malloy_scene`, `malloy_ascii` and
 `malloy_view3d`, which serve the apps. The graph is the same there, and
 `tests/package` checks it on the installed copy.
 
-Each of the ten worlds can be changed between two steps by calls of its own: add,
+Each of the eleven worlds can be changed between two steps by calls of its own: add,
 remove and replace an object, replace the settings (the spring worlds: the
 network), and push an object with an impulse. They share rules (ADR 0020) and no
 code. A world keeps no record of its changes.
@@ -61,7 +64,7 @@ Not responsible for mass, force, velocity semantics, acceleration semantics, tim
 
 Responsible for fixed timestep representation, tick count, elapsed simulation time, and positive dt validation.
 
-Used by every world: all ten (`NBodyWorld`, `NBody3DWorld`, `ParticleWorld`, `ParticleWorld3D`, `RigidWorld`, `Rigid3DWorld`, `SpringWorld`, `SpringWorld3D`, `ChargeWorld`, `Charge3DWorld`) hold a `FixedStep` for tick counting and elapsed time rather than reimplementing a counter per domain. `SimulationSettings` remains the public place `dt` is configured; `FixedStep` is the runtime counter built from it.
+Used by every world: all eleven (`NBodyWorld`, `NBody3DWorld`, `ParticleWorld`, `ParticleWorld3D`, `RigidWorld`, `Rigid3DWorld`, `SpringWorld`, `SpringWorld3D`, `ChargeWorld`, `Charge3DWorld`, `CarWorld`) hold a `FixedStep` for tick counting and elapsed time rather than reimplementing a counter per domain. `SimulationSettings` remains the public place `dt` is configured; `FixedStep` is the runtime counter built from it.
 
 Not responsible for wall-clock time, frame pacing, sleeping, render interpolation, or physics formulas.
 
@@ -216,6 +219,20 @@ Responsible for `ChargedParticle2D`, `ChargeSettings` and `ChargeWorld` (M18): c
 The step is half the move, half the electric kick, an exact rotation of each velocity by the magnetic field, the other half of the kick, then the other half of the move (`docs/04`, issues #42 and #19): in uniform fields the energy is kept to rounding, and in crossed fields the drift is exactly perpendicular to E.
 
 Not responsible for collisions, induced or time-varying fields, radiation, or scenario loading. Like every domain it knows no other domain exists (ADR 0006).
+
+## `malloy_cars`
+
+Responsible for cars on one straight road of hills (ADR 0024): `Car`, `RoadSettings` with its `Stretch`es, and `CarWorld`. A car is one moving mass with a road load (A + B v + C v^2, as coast-down tests publish it), turning parts that resist a change of speed and weigh nothing, a push and a power limit, one grip for all four tires, a throttle and a brake. It moves along the road and nowhere else: its place and its speed are one number each, so the domain has neither a 2D nor a 3D form. The step is its own (`docs/04`, How a car steps).
+
+Its public headers:
+
+- `car.hpp`: `Car`, and `CarTally`, what each car has done since it joined: the distance, the work of the drive, and the heat lost to the road load and in the brakes. It is rolled back with a failed step.
+- `road.hpp`: the stretches, and `RoadProfile`, which answers the height, the distance over the ground and the grade at a distance along the road.
+- `car_world.hpp`: the world, its changes between steps (ADR 0020), and `forces()`, each force on a car at this moment.
+- `measures.hpp`: what can be said without a run, as pure functions: coasting time and distance, stopping distance, top speed, the push that holds a speed, and the energies. An answer that is never reached is empty.
+- `real_cars.hpp`: eight real cars with the numbers that the US EPA prints, and `make_car()`. What the list does not say is a guess, and each guess is a named constant.
+
+Not responsible for steering, bends, tires that slip, weight on each wheel or a suspension (step 9 in `docs/07`); gears, an engine, fuel or a battery; anything that a car could hit, since cars pass through each other and through everything else; wind; where a road lies in space; or scene files. No app, scene or scenario file uses it yet. Like every domain it knows no other domain exists (ADR 0006).
 
 ## `malloy_nbody_terminal`
 

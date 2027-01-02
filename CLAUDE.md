@@ -69,7 +69,8 @@ M34), and pushed by a constant applied force to go with the torque (M28), and
 their mass and inertia can be computed from geometry (M25), for spheres, boxes
 and arbitrary triangle meshes (M27) assembled into compound bodies (M26). All
 five domains now have a 3D form as well as a 2D one, and any two 3D primitives
-collide. Rendering landed in M41 (below); what remains of the 3D arc is
+collide. A sixth, a car on a road (below), has neither form: it moves along one
+line. Rendering landed in M41 (below); what remains of the 3D arc is
 immovable 3D bodies (#74) and the last checks of the GUI (#81, below), each its
 own milestone.
 
@@ -122,11 +123,17 @@ then a folder of text files with no code in it, a known answer, a trust label an
 credits. Life, medical and social sciences come in this way. The first such library is
 rates, step 6b of the order of work. NONE of this is built.
 
+**A car on a straight road is the first new science.** The owner approved it on 2027-01-01
+(ADR 0024, `docs/research/car/SCOPE.md`). Its library, `malloy_cars`, is in. A car's place and
+speed are one number each, and `CarWorld` alone moves it. Cars touch nothing, and every
+number of a real car is published or is a named guess. It is NOT finished by rule 16: it
+has no place in a scene, no scene file and no screen yet.
+
 **Its libraries are foundations.** The domain libraries are meant to be reused
 as the base of other science projects, linked on their own. That is one more
 reason for rules 12 to 15: each domain stands alone on `malloy_math` and the
 tiny `malloy_sim_core`, its public headers are its API, and nothing a library
-needs lives in the app. Nine of them install as one CMake package, `malloy`
+needs lives in the app. Ten of them install as one CMake package, `malloy`
 (issue #82, ADR 0019, `docs/13_USING_THE_LIBRARIES.md`). So their public headers
 are an API that other projects compile against: a change that breaks code using
 one, or that changes the numbers of a correct run, raises the minor version, and
@@ -222,7 +229,8 @@ correctness and library gates, in that order, and a classification of every
 capability (foundation, scientific domain, pack, application) before it is scheduled.
 The order of work has 24 numbered steps and a 6b, the last six as a direction only,
 listed in `docs/07_POST_M5_ROADMAP.md`. Step 1 is in (ADR 0020). Step 2, the
-scene, is under way. The order is not authorization: each milestone or numerical fix still needs its own
+scene, is under way. Step 4, the car on a straight road, has its library (ADR 0024).
+The order is not authorization: each milestone or numerical fix still needs its own
 scope report. Milestones are planned by the project lead without per-milestone owner
 approval. These still escalate to the owner, unchanged: spending or paid compute,
 licensing, public releases and tags, force-push or history rewrites, disabling security
@@ -322,10 +330,11 @@ a real run by the scenario tests:
 tolerance is ABSOLUTE and required rather than defaulted, so a template states
 the precision it claims instead of inheriting one.
 
-Quantities available in every domain: `energy`, which is the TOTAL mechanical
+Quantities available in every domain with a `type` key: `energy`, which is the TOTAL mechanical
 energy wherever a domain has a potential (issue #63), `kinetic`, `momentum_x`
-and `momentum_y`; every 3D domain adds `momentum_z`. Also `angular` in the 2D
-nbody and rigid domains, with `angular_x`, `angular_y` and `angular_z` in
+and `momentum_y`; every 3D domain adds `momentum_z`. (A car on a road, which has
+no `type`, has no momentum to check: the road takes it up, ADR 0024.) Also
+`angular` in the 2D nbody and rigid domains, with `angular_x`, `angular_y` and `angular_z` in
 nbody3d and rigid3d instead; `elastic` in springs and springs3d; and `speed` in
 charges and charges3d. rigid3d carries more, because what one body does is the
 claim a 3D contact template makes: `spin_x`, `spin_y`, `spin_z` and

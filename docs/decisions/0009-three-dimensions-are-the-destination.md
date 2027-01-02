@@ -282,3 +282,11 @@ spheres. Every domain now has a 3D form, the 2D types are still supported, and
 `RigidBody3D` still stores three principal moments and an orientation, never a
 tensor. What remains of 3D is immovable 3D bodies, a per-point contact solver
 and rendering, each its own milestone (`docs/07_POST_M5_ROADMAP.md`).
+
+## Note, 2027-01-01 (a car on a road)
+
+"Every domain now has a 3D form" holds for the five domains of that time. A car on a road
+(`malloy_cars`, ADR 0024) has neither a 2D nor a 3D form. Its place is a distance along the
+road, and a slope comes in as a grade. A scene will give that distance a place in space. A
+car that moves freely in three dimensions is the one on four wheels, step 9 of the order
+of work.
