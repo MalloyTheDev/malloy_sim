@@ -49,8 +49,38 @@ std::string speed_text(int exponent)
 Playback::Begun Playback::begin(const run_layer::Scenario& scenario,
                                 std::optional<std::uint64_t> stop_at, double now)
 {
-    scene::Timeline::Begun begun =
-        scene::Timeline::begin(scene::open_draft(run_layer::make_draft(scenario)));
+    return started({scene::open_draft(run_layer::make_draft(scenario)), {}},
+                   std::make_shared<const run_layer::Scenario>(scenario), stop_at, now);
+}
+
+Playback::Begun Playback::again(const run_layer::Scenario& scenario,
+                                std::optional<std::uint64_t> stop_at, double now) const
+{
+    scene::Record record = scene_.record();
+    record.start.science.settings =
+        scene::open_draft(run_layer::make_draft(scenario)).science.settings;
+    const double longer = dt() / scenario.simulation.dt;
+    for (scene::TimedChange& change : record.changes)
+    {
+        change.tick = longer == 1.0 ? change.tick
+                                    : static_cast<std::uint64_t>(std::llround(std::min(
+                                          static_cast<double>(change.tick) * longer, 1e15)));
+    }
+    Begun begun = started(std::move(record),
+                          std::make_shared<const run_layer::Scenario>(scenario), stop_at, now);
+    if (begun.run)
+    {
+        begun.run->version_ = version_ + 1;
+        begun.run->copies_ = copies_;
+        begun.run->kept_ = kept_;
+    }
+    return begun;
+}
+
+Playback::Begun Playback::started(scene::Record record, From scenario,
+                                  std::optional<std::uint64_t> limit, double now)
+{
+    scene::Timeline::Begun begun = scene::Timeline::begin(std::move(record));
     if (!begun.run)
     {
         Begun refused;
@@ -60,19 +90,28 @@ Playback::Begun Playback::begin(const run_layer::Scenario& scenario,
         }
         return refused;
     }
-    const auto steps = static_cast<std::uint64_t>(std::max(scenario.steps, 0));
     Begun ready;
-    ready.run = Playback{std::move(*begun.run), steps, std::min(steps, stop_at.value_or(steps)),
-                         now};
+    ready.run = Playback{std::move(*begun.run), std::move(scenario), limit, now};
     return ready;
 }
 
-Playback::Playback(scene::Timeline scene, std::uint64_t steps, std::uint64_t stop, double now)
+namespace
+{
+std::uint64_t length_of(const run_layer::Scenario& scenario)
+{
+    return static_cast<std::uint64_t>(std::max(scenario.steps, 0));
+}
+} // namespace
+
+Playback::Playback(scene::Timeline scene, From scenario, std::optional<std::uint64_t> limit,
+                   double now)
     : scene_{std::move(scene)},
-      stop_{stop},
+      scenario_{std::move(scenario)},
+      limit_{limit},
+      stop_{std::min(length_of(*scenario_), limit.value_or(length_of(*scenario_)))},
       pacer_{scene_.worlds().dt(), frame_cap(1 << max_speed_exponent)},
       behind_until_{now},
-      history_{steps}
+      history_{length_of(*scenario_)}
 {
     pacer_.set_paused(true, now, 0);
     sample(true);
@@ -143,10 +182,20 @@ void Playback::play(double now)
 
 void Playback::pause(double now)
 {
-    target_.reset();
+    stay();
     if (!pacer_.paused())
     {
         pacer_.set_paused(true, now, tick());
+    }
+}
+
+// Goes no further on the way to a moment, and forgets that the run was going there.
+void Playback::stay()
+{
+    if (target_)
+    {
+        target_.reset();
+        scene_.go_near(tick());
     }
 }
 
@@ -172,18 +221,165 @@ void Playback::go_to(std::uint64_t tick, double now)
         play_on_ = state() == RunState::Running;
     }
     pacer_.set_paused(true, now, this->tick());
-    if (tick < this->tick())
+    const bool back = tick < this->tick();
+    const std::size_t done = scene_.done();
+    scene_.go_near(std::min(tick, this->tick()));
+    if (back)
     {
-        scene_.go_near(tick);
+        version_ += scene_.done() != done ? 1 : 0;
         trails_.forget_after(this->tick());
         readouts_.reset();
         failure_ = StepStatus::Ok;
     }
-    if (failure_ == StepStatus::Ok)
+    if (failure_ == StepStatus::Ok) // otherwise the step that leads on is the one that failed
     {
-        target_ = tick;
-        arrive(now);
+        head_for(tick, now);
     }
+}
+
+// The scene stands at or before this step, and takes the steps that are left.
+void Playback::head_for(std::uint64_t tick, double now)
+{
+    target_ = tick;
+    arrive(now);
+}
+
+// --- changing ---
+
+std::vector<scene::Problem> Playback::change(std::vector<scene::Change> group,
+                                             const std::string& field)
+{
+    const std::optional<std::uint64_t> on_the_way = target_;
+    stay();
+    std::optional<Copy> before;
+    if (scene_.done() < scene_.changes().size())
+    {
+        before = copy();
+    }
+    std::vector<scene::Problem> problems = scene_.change(std::move(group), field);
+    if (problems.empty())
+    {
+        if (before && scene_.done() == scene_.changes().size())
+        {
+            keep(std::move(*before));
+        }
+        has_changed();
+    }
+    else if (on_the_way)
+    {
+        target_ = on_the_way;
+        scene_.head_for(*on_the_way);
+    }
+    return problems;
+}
+
+Playback::Copy Playback::copy() const
+{
+    const scene::TimedChange& last = scene_.changes().back();
+    return Copy{scene_.record(), scenario_, stop_,    tick(),
+                edits(),         last.tick, scene_.describe(last.change)};
+}
+
+void Playback::keep(Copy copy)
+{
+    if (copies_.size() >= most_copies)
+    {
+        copies_.erase(copies_.begin());
+    }
+    copies_.push_back(std::move(copy));
+    ++kept_;
+}
+
+// What was recorded from the step of the change on belongs to another run now, the one of
+// that step included, which was of before it. The trails never go past this step.
+void Playback::has_changed()
+{
+    ++version_;
+    const auto forget_from = [](auto& record, std::uint64_t first) {
+        first == 0 ? record.clear() : record.forget_after(first - 1);
+    };
+    forget_from(history_, scene_.reached());
+    forget_from(trails_, tick());
+    readouts_.reset();
+    failure_ = StepStatus::Ok; // the next step is another one
+    sample(true);
+}
+
+void Playback::undo(double now)
+{
+    if (scene_.can_undo())
+    {
+        play_on_ = target_ ? play_on_ : state() == RunState::Running;
+        pacer_.set_paused(true, now, tick());
+        const std::uint64_t to = scene_.undo_near();
+        has_changed();
+        head_for(to, now);
+    }
+}
+
+void Playback::redo(double now)
+{
+    if (scene_.can_redo())
+    {
+        play_on_ = target_ ? play_on_ : state() == RunState::Running;
+        pacer_.set_paused(true, now, tick());
+        const std::uint64_t to = scene_.redo_near();
+        has_changed();
+        head_for(to, now);
+    }
+}
+
+void Playback::open_copy(std::size_t which, double now)
+{
+    if (which >= copies_.size())
+    {
+        return;
+    }
+    const Copy copy = copies_[which];
+    Begun begun = started(copy.record, copy.scenario, limit_, now);
+    if (!begun.run)
+    {
+        return; // it has run before, so it can be begun
+    }
+    Playback& there = *begun.run;
+    there.copies_ = copies_;
+    if (scene_.changes().empty())
+    {
+        there.copies_.erase(there.copies_.begin() + static_cast<std::ptrdiff_t>(which));
+    }
+    else
+    {
+        there.copies_[which] = this->copy();
+    }
+    there.kept_ = kept_;
+    there.version_ = version_ + 1;
+    there.stop_ = copy.stop;
+    there.set_speed_exponent(speed_exponent_, now);
+    *this = std::move(there);
+    head_for(copy.tick, now);
+}
+
+std::size_t Playback::edits() const
+{
+    std::size_t count = 0;
+    std::uint64_t group = 0; // their numbers begin at 1 and never go down
+    for (const scene::TimedChange& change : scene_.changes())
+    {
+        count += count == 0 || change.group != group ? 1U : 0U;
+        group = change.group;
+    }
+    return count;
+}
+
+std::string Playback::changes_text() const
+{
+    std::string out;
+    for (const scene::TimedChange& change : scene_.changes())
+    {
+        out += "Step " + std::to_string(change.tick) + ": " +
+               scene_.describe(change.change, true) + '\n';
+    }
+    return out;
 }
 
 // Ends the way to a moment, when it is reached.
@@ -270,13 +466,16 @@ void Playback::advance(double now, std::optional<double> budget)
 
 bool Playback::step_once(bool single)
 {
+    const std::size_t done = scene_.done();
     const malloy::sim_core::StepResult result = scene_.step();
     if (!result.ok())
     {
         failure_ = result.status;
         target_.reset();
+        scene_.go_near(tick()); // it goes nowhere from here
         return false;
     }
+    version_ += scene_.done() != done ? 1 : 0;
     readouts_.reset();
     sample(single);
     return true;
@@ -296,6 +495,10 @@ void Playback::sample(bool always)
     if ((due || always) && (known.empty() || tick() > known.back()))
     {
         history_.record(tick(), time(), readouts());
+    }
+    if (always && tick() == 0)
+    {
+        first_ = readouts();
     }
 }
 
@@ -337,6 +540,7 @@ bool Shown::refresh(const Playback& run, scene::Id selection, double now)
     // is then due, never stuck.
     const bool in_time = now - read_at_ >= interval || now < read_at_;
     const bool due = !read_ || state != state_ || selection != selection_ ||
+                     run.version() != version_ ||
                      (moved && (!under_way || in_time));
     if (!due)
     {
@@ -344,21 +548,18 @@ bool Shown::refresh(const Playback& run, scene::Id selection, double now)
     }
     read_ = true;
     state_ = state;
+    version_ = run.version();
     selection_ = selection;
     tick_ = run.tick();
     read_at_ = now;
     readouts_ = run.readouts();
-    if (tick_ == 0)
-    {
-        start_ = readouts_;
-    }
-    changes_ = start_.empty() ? std::vector<std::string>{}
-                              : run_layer::changes(start_, readouts_);
+    changes_ = run_layer::changes(run.first_readouts(), readouts_);
     if (const auto* gas = run.worlds().particles())
     {
         walls_ = run_layer::wall_impulses(*gas);
     }
     selected_ = run.worlds().has(selection) ? run.scene().inspect(selection) : Rows{};
+    object_ = run.worlds().object(selection);
     return true;
 }
 } // namespace viewer

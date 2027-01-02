@@ -385,7 +385,10 @@ int test_words()
     MALLOY_CHECK_EQ(rigid.describe(setting(rigid.worlds(), "gravity", {0, 0, -1.6})),
                     std::string{"Gravity (world) 0, 0, -1.6 L / T^2"});
     MALLOY_CHECK_EQ(rigid.describe(Set{2, "turn", {0, 0, 1, 0.5}}),
-                    std::string{"Crate: turn 0, 0, 1, 0.5"});
+                    std::string{"Crate: turned 28.6479 degrees about 0, 0, 1"});
+    MALLOY_CHECK_EQ(rigid.describe(Set{2, "turn", {0, 0, 1, 123.456789 * 3.14159265358979324 / 180}},
+                                   true),
+                    std::string{"Crate: turned 123.456789 degrees about 0, 0, 1"});
 
     // The name of the science is a name like any other.
     MALLOY_CHECK_TRUE(run.change(SetName{6, "Net"}).empty());

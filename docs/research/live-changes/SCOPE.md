@@ -125,5 +125,5 @@ All 33 templates run as before.
 ## 8. State
 
 The calls are in the repository. The record of changes, going back and undo are in
-`malloy_scene` (`docs/research/scene/SCOPE.md`, ADR 0022). Nothing in the viewer or the
-terminal app uses them yet.
+`malloy_scene` (`docs/research/scene/SCOPE.md`, ADR 0022). The viewer changes
+and removes things and changes settings through it. It does not add or push anything yet.

@@ -16,7 +16,8 @@ see correct science. Someone who writes scripts uses the same screens.
 - **The world fills the window** and the rest lies over it. Tabs are ways of working on
   the same scene at the same moment: today **World** and **Lab**. Changing tab never
   stops, starts or changes the run.
-- **Top:** the menu and the scene's name at the left, the tabs in the middle.
+- **Top:** the menu and the scene's name at the left, the tabs in the middle, Undo and Redo
+  at the right.
 - **The bar at the bottom,** from the left: Start, Play or Pause, One step, the time,
   Slower, the speed, Faster, and at its right end Things in this scene, What is shown,
   Camera, Help. Its upper edge is the **timeline**.
@@ -24,7 +25,7 @@ see correct science. Someone who writes scripts uses the same screens.
   or the one that is selected. The world moves over for an open drawer, so what it is
   fitted to stays in sight.
 - **Cards** over the world for what is set now and then: What is shown, Camera, Scene
-  settings. One at a time, near what opens it.
+  settings, Kept copies. One at a time, near what opens it.
 - **The lab** has the world at the left and the graph and the numbers at the right, or
   under it in a narrow window.
 - The world gives way last: 240 logical pixels of its width stay beside a drawer, and a
@@ -121,15 +122,16 @@ message and in `docs/11`. A new control is added here first.
 
 | Where | Icon alone | With its word |
 |---|---|---|
-| Top | Menu | World, Lab (in the menu of a narrow window: Show the lab, Show the world) |
+| Top | Menu, Undo, Redo (in the menu of a narrow window, with their words) | World, Lab (in the menu of a narrow window: Show the lab, Show the world) |
 | Bar | Start, Play, Pause, One step, Slower, Faster, Things in this scene, What is shown, Camera, Help | |
 | Bar, no buttons | | Timeline, Speed |
 | Drawers, by title | Close | Scenes, Things in this scene; the selected thing has its own name as the title |
 | Scenes | Clear search | Open this scene, Open a file, Also list 2D scenes; after an error Copy error, Try again, Dismiss |
 | Things in this scene | | Open its numbers |
-| The selected thing | | Follow (Following while it does), Copy |
-| Menu | | Scenes, Open a file, Scene settings, Size of everything, Single-key shortcuts, Help, Quit |
+| The selected thing | | Follow (Following while it does), Copy, Delete; Name, beside its field |
+| Menu | | Scenes, Open a file, Scene settings, Kept copies, Size of everything, Single-key shortcuts, Help, Quit |
 | Scene settings | | Start again with these, Put back, Open the file again |
+| Kept copies | | Go back to it |
 | What is shown | | Names, Trails, True size; Automatic, Full, Simple |
 | Camera | | Fit everything, Follow, Top, Front, Side, Corner, Keep everything in view |
 | Lab | | Copy numbers, Copy run details |
@@ -160,17 +162,37 @@ tooltip that begins with the name.
 
 ## 7. Fields and time
 
+**Numbers of the running scene** are changed where they stand:
+
+- Drag a number to change it, with Shift ten times finer, or click it to type. Enter or a
+  press elsewhere hands it in, and Esc leaves it as it was. There is no button to use it.
+- The unit is in the field, after the number. It goes under the label where it is long, and
+  for the parts of a vector it ends the label's line.
+- A value that does not change by itself, and is not what it was at the start, has an amber
+  edge and a line that says it: "0.9 M at the start".
+- A refused one has a red edge, keeps what was typed, and says what it must be: "Error:
+  Restitution must be from 0 to 1."
+- One drag or one typed number is one step back with Undo.
+- Nothing asks "are you sure?" about what Undo brings back. That holds for Delete as well.
+- A change made after going back drops the later ones, which Undo cannot bring back. The run
+  as it was is kept first, and a line says where.
+
+**The form for a new start** has fields of its own:
+
 - The label and the unit stand above the field, and one line below it is for the value it
-  replaces or for the error.
-- What was typed stays, also when it is refused, and the field says what the value must
-  be: "Error: Restitution must be from 0 to 1". It is checked when it is used, not at
-  every key.
+  replaces or for the error. It is checked when it is used, not at every key.
 - An edited field says "In this run: 5000". A difference from the file that the run has
   says "In the file: 0.002".
 - A limit that several fields meet together stands under the button that uses them.
-- What needs a new run says so: "Starts the run again at step 0. The file is not changed."
-- **Start and the timeline only move the clock.** Playing again takes the same steps to
-  the same numbers.
+- What needs a new run says so: "Starts the run again at step 0. What you
+  changed on the way is changed again at the same times, and the file stays as it is."
+
+**Time:**
+
+- **Start and the timeline only move the clock.** Playing again takes the same steps, with
+  the same changes, to the same numbers. Undo is the one that takes a change out.
+- A flag on the timeline marks the step where a change began, and so does a line in the
+  graph.
 - The timeline is as long as the scene, or a little longer than what was reached. Its
   scale stands still while its handle is held.
 - Going far ahead takes as long as the steps do. The world moves on the way, a line says
@@ -180,8 +202,8 @@ tooltip that begins with the name.
 ## 8. What is to come
 
 Approved and not built: the tabs Build, Nodes and Script, the start screen with the kinds
-of world, adding and changing things in the running scene, Undo and Redo, saving, known
-answers beside measured numbers, and the graph's change marks. None of them has a place
+of world, adding and throwing things in the running scene, moving and turning them with the
+mouse, saving, and known answers beside measured numbers. None of them has a place
 on the screen until it works. The plan is in `docs/07`.
 
 When something has to be shown before it works, it is marked "planned", in amber, with
@@ -199,13 +221,17 @@ what is missing, and its button is disabled. The app never shows example numbers
 - A button begins with a verb or is one word everybody knows.
 - An empty drawer says what to do next. An error says what is wrong, where, and what to
   change.
-- "Settings changed from the file" is a run whose settings are not the file's. "Not used
+- "Settings changed from the file" is a run that was started with other settings than the
+  file's. "Not used
   yet" is an edit that the run does not have.
+- A **change** is what a person did to the running scene, and the lab says how often:
+  "changed by hand 3 times".
 
 ## 10. Keyboard, pointer and small windows
 
 - Every action has a control that can be seen and reached with Tab, in reading order:
-  world, top, lab, drawers, card, bar. What is done by dragging has keys as well.
+  world, top, lab, drawers, card, bar. What is done by dragging has keys as well, and a
+  number that can be dragged can be typed.
 - The focus mark is the viewer's own (`draw_focus_mark()`): a line 2 pixels wide round
   whatever has the keyboard, at every scale.
 - Why a control is disabled is in visible text near it, or plain from where it stands.
@@ -246,6 +272,9 @@ A look must not say more than the simulation knows:
   everywhere the tooltip of **True size** does, which shows them as marks.
 - **Surfaces are chosen by the order of the list**, never read as a material. When
   materials exist, an object shows its own.
+- **A changed thing changes its own look at most.** A body keeps its surface and its size on
+  the screen while its own mass stays as it is, and a star is one whenever nothing is
+  heavier.
 - **A turn is shown only where there is one.** A rigid ball has stripes; a particle,
   which has no turn, has none.
 - **The axes** of a body are drawn in the full look only when it is selected, since its

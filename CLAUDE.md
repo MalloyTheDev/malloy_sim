@@ -89,8 +89,8 @@ timeline that goes back to any step, the things in a scene with their numbers, a
 with a graph and the readouts. It runs on `scene::Timeline` (ADR 0022) and never holds an
 index into a world. Its checks on a Windows
 display are still to do, and the milestone is not complete until they are. The
-settings of a whole scenario can be changed in it, by the owner's decision of
-2027-01-01; bodies cannot, and it writes no file
+settings and the things of a running scene can be changed in it, with Undo, by the owner's
+decisions of 2027-01-01. It writes no file
 (`docs/11_GUI_SPEC.md`, `docs/research/issue-81/SCOPE.md`).
 
 **Scenarios will be made in it.** The owner approved this on 2027-01-01 (ADR
@@ -104,7 +104,9 @@ warnings. The draft screen and the scripts are NOT built
 Every world has its own calls to add, remove and replace an object, to replace its
 settings and to push an object. A refused call changes nothing, and the same
 changes at the same ticks give the same run. Push a body with an impulse, never by
-replacing it. No front end uses the calls yet (`docs/research/live-changes/SCOPE.md`).
+replacing it. In the app only the scene makes these calls. The viewer changes and removes
+things and changes settings; adding and pushing have no screen yet
+(`docs/research/live-changes/SCOPE.md`).
 
 **One scene will hold every science.** The owner approved this on 2027-01-01 (ADR
 0013, section 3). A scene is plain data: objects with a lasting number, in one set
@@ -114,8 +116,8 @@ own, `malloy_scene`, above every domain (ADR 0022,
 At first a scene is one place with one clock. **Built:** a scene with ONE science, its
 units (ADR 0016), the list of changes, going back, undo, and the scene file
 (`docs/14_SCENE_FILE.md`), which the terminal app runs. **NOT built:** several sciences
-in one scene, links, materials and screens. A run is changed
-only through `scene::Timeline`. Do not add a second list of changes or a second undo.
+in one scene, links, materials, and the screens that add things, build and save. A run is
+changed only through `scene::Timeline`. Do not add a second list of changes or a second undo.
 
 **Sciences that share a kind of math will be packs.** The owner approved this on
 2027-01-01 (ADR 0021). One solver library will serve many sciences, and each of those is

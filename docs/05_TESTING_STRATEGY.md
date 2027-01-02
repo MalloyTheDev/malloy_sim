@@ -175,6 +175,11 @@ other than the code under test:
   reaches, bit for bit, and so are the plot's samples after going back. Separate tests
   cover the state `bodies()` does not show (the thermal walls' generator and the rigid
   warm start), a step that fails, `--stop-at`, a stall, and trails.
+- **Changing a run** (`malloy_viewer_tests`, `test_changing`). A box gets another mass at a
+  step, and the run after it is the one of a plain loop that replaces the body there. The
+  same after undo, redo and opening a kept copy. The plot's samples are those of a run that
+  never had the change, or always had it, whichever side of the change Undo and Redo were
+  used from. A refused change leaves the run as it was.
 - **Picking and outlines** (`malloy_view3d_tests`). Picking casts a ray, so the
   tests never do: they use `project()` and triangles tested in screen space.
   Every 3D template is also picked from its default view.
@@ -202,6 +207,9 @@ other than the code under test:
   - the scenes, the bar, the timeline with mouse and keys, selection, names over the
     world, the lab, the dialog for a file, the help, the question before a run is left,
     and a failed step;
+  - numbers that are dragged and typed while the run plays, one that is refused, a field
+    left by pressing another, a turn through 0, a name, Delete, Undo, Redo, the marks on
+    the timeline, and kept copies;
   - files dropped while a dialog is open or the run plays, the camera with the
     mouse, and reading a plot;
   - changing the settings: nothing happens before they are used, a refused

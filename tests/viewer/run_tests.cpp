@@ -1,5 +1,7 @@
 #include <test_check.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <functional>
@@ -517,6 +519,263 @@ int test_trails()
     return 0;
 }
 
+// Changing a run while it goes (ADR 0022): the states after it are those of a world that
+// was changed by hand at the same step, undo goes back to just before it, and what was
+// recorded of another future is gone.
+int test_changing()
+{
+    namespace scene = malloy::scene;
+    using State = std::string;
+    const run::Scenario s = load("box_stack.scn");
+    // What a file says of such a box with that mass.
+    const auto heavy = parsed("type rigid3d\nrigid_box3d 5 0.45 0.35 0.2 0 0 0 0 0 0 0 0 0 0 0 0 0\n")
+                           .rigid_bodies3d.front();
+    const auto plain = [&](int steps, std::optional<int> heavy_at) {
+        auto world = run::make_rigid3d_world(s);
+        for (int i = 0; i < steps; ++i)
+        {
+            if (heavy_at == i)
+            {
+                auto body = world.bodies()[1];
+                body.mass = 5.0;
+                body.inertia = heavy.inertia;
+                world.replace(1, body);
+            }
+            world.step();
+        }
+        return state_of(world);
+    };
+    Playback r = begun(s);
+    const scene::Id box = r.worlds().at({run::EntityKind::Body, 1});
+    const auto mass = [&](double value) {
+        return r.change({scene::Set{box, "mass", {value}}}, std::to_string(box) + " mass");
+    };
+    const auto run_to = [&r](std::uint64_t tick) {
+        r.go_to(tick, 0.0);
+        r.advance(0.0, std::nullopt);
+    };
+    run_to(100);
+    const State before = state_of(r);
+    const std::uint64_t version = r.version();
+    MALLOY_CHECK_TRUE(mass(3.0).empty());
+    MALLOY_CHECK_TRUE(mass(4.0).empty()); // the same hand: one change, undone together
+    MALLOY_CHECK_TRUE(mass(5.0).empty());
+    r.end_field();
+    MALLOY_CHECK_EQ(r.edits(), std::size_t{1});
+    MALLOY_CHECK_TRUE(r.version() > version);
+    MALLOY_CHECK_TRUE(r.changes_text() == "Step 100: Box 2: Mass 5 M\n");
+    MALLOY_CHECK_EQ(r.state(), RunState::Paused);
+    run_to(150);
+    MALLOY_CHECK_TRUE(state_of(r) == plain(150, 100));
+
+    // Refused: why, and nothing has changed.
+    const std::vector<scene::Problem> problems = mass(-1.0);
+    MALLOY_CHECK_TRUE(problems.size() == 1 && problems[0].field == "mass");
+    MALLOY_CHECK_TRUE(state_of(r) == plain(150, 100));
+    MALLOY_CHECK_EQ(r.edits(), std::size_t{1});
+
+    // Undo goes to just before the change, and the run is the one without it.
+    r.undo(0.0);
+    MALLOY_CHECK_EQ(r.tick(), std::uint64_t{100});
+    MALLOY_CHECK_TRUE(state_of(r) == before);
+    MALLOY_CHECK_TRUE(r.history().ticks().back() == 100);
+    MALLOY_CHECK_EQ(r.edits(), std::size_t{0});
+    r.undo(0.0); // nothing left
+    MALLOY_CHECK_TRUE(state_of(r) == before);
+    run_to(150);
+    MALLOY_CHECK_TRUE(state_of(r) == plain(150, std::nullopt));
+    r.redo(0.0); // and back to just after it
+    MALLOY_CHECK_EQ(r.tick(), std::uint64_t{100});
+    run_to(150);
+    MALLOY_CHECK_TRUE(state_of(r) == plain(150, 100));
+
+    // A run that is playing plays on, from where undo takes it.
+    r.play(0.0);
+    r.undo(0.0);
+    MALLOY_CHECK_EQ(r.state(), RunState::Running);
+    MALLOY_CHECK_EQ(r.tick(), std::uint64_t{100});
+    r.pause(0.0);
+    r.redo(0.0);
+
+    // A change made after going back takes the place of the later one, and the run with
+    // that is kept.
+    run_to(200);
+    const State with_five = plain(200, 100);
+    MALLOY_CHECK_TRUE(state_of(r) == with_five);
+    run_to(50);
+    MALLOY_CHECK_TRUE(r.copies().empty());
+    MALLOY_CHECK_TRUE(mass(7.0).empty());
+    MALLOY_CHECK_TRUE(r.copies().size() == 1 && r.kept() == 1);
+    MALLOY_CHECK_TRUE(r.copies()[0].edits == 1 && r.copies()[0].changed == 100 &&
+                      r.copies()[0].last == "Box 2: Mass 5 M");
+    MALLOY_CHECK_TRUE(r.history().ticks().back() == 50);
+    r.open_copy(0, 0.0);
+    r.advance(0.0, std::nullopt);
+    MALLOY_CHECK_EQ(r.tick(), std::uint64_t{50});
+    run_to(200);
+    MALLOY_CHECK_TRUE(state_of(r) == with_five);
+    MALLOY_CHECK_TRUE(r.copies().size() == 1 && r.copies()[0].last == "Box 2: Mass 7 M");
+    for (int i = 0; i < 9; ++i) // and no more than a few of them
+    {
+        run_to(i % 2 == 0 ? 20 : 30);
+        r.end_field();
+        MALLOY_CHECK_TRUE(mass(1.0 + i).empty());
+        run_to(60);
+        r.end_field();
+        MALLOY_CHECK_TRUE(mass(20.0 + i).empty());
+    }
+    MALLOY_CHECK_EQ(r.copies().size(), Playback::most_copies);
+
+    // A change stops a run that is on its way somewhere, where it is.
+    r.go_to(4000, 0.0);
+    r.advance(0.0, 0.0);
+    const std::uint64_t here = r.tick();
+    MALLOY_CHECK_TRUE(r.state() == RunState::Going && here < 4000);
+    MALLOY_CHECK_FALSE(mass(-2.0).empty()); // refused, and it goes on
+    MALLOY_CHECK_TRUE(r.state() == RunState::Going && r.going_to() == std::uint64_t{4000});
+    MALLOY_CHECK_TRUE(mass(2.0).empty());
+    MALLOY_CHECK_EQ(r.tick(), here);
+    MALLOY_CHECK_EQ(r.state(), RunState::Paused);
+    // So does Pause on the way that undo leads, and then nothing leads there any more.
+    r.go_to(0, 0.0);
+    r.redo(0.0);
+    r.pause(0.0);
+    MALLOY_CHECK_TRUE(mass(2.5).empty());
+    MALLOY_CHECK_EQ(r.tick(), std::uint64_t{0});
+
+    // The same run with other settings of its start: what was changed is changed again at
+    // the same time, and a name stays.
+    Playback named = begun(s);
+    MALLOY_CHECK_TRUE(named.change({scene::SetName{box, "Crate"}}, {}).empty());
+    named.go_to(100, 0.0);
+    named.advance(0.0, std::nullopt);
+    MALLOY_CHECK_TRUE(named.change({scene::Set{box, "mass", {5.0}}}, {}).empty());
+    run::Scenario half = s;
+    half.simulation.dt = s.simulation.dt / 2;
+    Playback::Begun again = named.again(half, std::nullopt, 0.0);
+    MALLOY_CHECK_TRUE(again.run.has_value() && again.run->tick() == 0);
+    MALLOY_CHECK_TRUE(again.run->version() > named.version());
+    MALLOY_CHECK_TRUE(again.run->changes_text() ==
+                      "Step 0: Name Box 2 Crate\nStep 200: Crate: Mass 5 M\n");
+    MALLOY_CHECK_TRUE(again.run->scene().label(box) == "Crate");
+
+    // An old copy comes back with the settings it was started with, its length included.
+    Playback& halved = *again.run;
+    const auto halved_to = [&halved](std::uint64_t tick) {
+        halved.go_to(tick, 0.0);
+        halved.advance(0.0, std::nullopt);
+    };
+    halved_to(300);
+    halved_to(50);
+    MALLOY_CHECK_TRUE(halved.change({scene::Set{box, "mass", {2.0}}}, {}).empty());
+    MALLOY_CHECK_EQ(halved.copies().size(), std::size_t{1});
+    run::Scenario shorter = s;
+    shorter.steps = 40;
+    Playback::Begun third = halved.again(shorter, std::nullopt, 0.0);
+    MALLOY_CHECK_TRUE(third.run.has_value() && third.run->stop() == std::uint64_t{40});
+    third.run->open_copy(0, 0.0);
+    third.run->advance(0.0, std::nullopt);
+    MALLOY_CHECK_EQ(third.run->tick(), std::uint64_t{50});
+    MALLOY_CHECK_EQ(third.run->dt(), s.simulation.dt / 2);
+    MALLOY_CHECK_EQ(third.run->scenario().steps, s.steps);
+    MALLOY_CHECK_TRUE(third.run->stop() == static_cast<std::uint64_t>(s.steps));
+    MALLOY_CHECK_TRUE(third.run->changes_text() ==
+                      "Step 0: Name Box 2 Crate\nStep 200: Crate: Mass 5 M\n");
+
+    // The graph has nothing of a change that was taken back, or not yet put back, whichever
+    // side of it that was done from.
+    const auto same_graph = [](const Playback& a, const Playback& b) {
+        const auto& x = a.history();
+        const auto& y = b.history();
+        std::size_t shared = 0;
+        for (std::size_t i = 0; i < x.size(); ++i)
+        {
+            const auto at = std::find(y.ticks().begin(), y.ticks().end(), x.ticks()[i]);
+            if (at == y.ticks().end())
+            {
+                continue;
+            }
+            ++shared;
+            const auto j = static_cast<std::size_t>(at - y.ticks().begin());
+            for (std::size_t c = 0; c < x.channels().size(); ++c)
+            {
+                const double one = x.channels()[c].values[i];
+                const double other = y.channels()[c].values[j];
+                if (one != other && !(std::isnan(one) && std::isnan(other)))
+                {
+                    return false;
+                }
+            }
+        }
+        return shared > 20;
+    };
+    const auto moved = [](Playback& p, std::uint64_t tick) {
+        p.go_to(tick, 0.0);
+        p.advance(0.0, std::nullopt);
+    };
+    Playback never = begun(s);
+    moved(never, 300);
+    Playback once = begun(s);
+    moved(once, 99);
+    MALLOY_CHECK_TRUE(once.change({scene::Set{box, "mass", {5.0}}}, {}).empty());
+    moved(once, 300);
+    MALLOY_CHECK_FALSE(same_graph(once, never));
+    Playback both = begun(s);
+    moved(both, 99);
+    MALLOY_CHECK_TRUE(both.change({scene::Set{box, "mass", {5.0}}}, {}).empty());
+    moved(both, 200);
+    moved(both, 50);
+    both.undo(0.0);
+    moved(both, 300);
+    MALLOY_CHECK_TRUE(same_graph(both, never));
+    moved(both, 50);
+    both.redo(0.0);
+    moved(both, 300);
+    MALLOY_CHECK_TRUE(same_graph(both, once));
+    both.undo(0.0);
+    moved(both, 300);
+    MALLOY_CHECK_TRUE(same_graph(both, never));
+
+    // Passing the step of a change is told, in both directions: a thing can be gone there.
+    Playback fewer = begun(s);
+    moved(fewer, 30);
+    MALLOY_CHECK_TRUE(fewer.change(fewer.worlds().removal(box), {}).empty());
+    std::uint64_t told = fewer.version();
+    moved(fewer, 10);
+    MALLOY_CHECK_TRUE(fewer.version() != told && fewer.worlds().has(box));
+    told = fewer.version();
+    moved(fewer, 29);
+    MALLOY_CHECK_EQ(fewer.version(), told);
+    moved(fewer, 31);
+    MALLOY_CHECK_TRUE(fewer.version() != told && !fewer.worlds().has(box));
+
+    // Dragged while it stands, a body leaves one place on its trail, the last.
+    Playback orbits = begun(load("inclined_orbits.scn"));
+    const scene::Id planet = orbits.worlds().at({run::EntityKind::Body, 1});
+    moved(orbits, 60);
+    for (int i = 1; i <= 5; ++i)
+    {
+        MALLOY_CHECK_TRUE(orbits.change({scene::Set{planet, "px", {1.0, 0.1 * i, 0.0}}}, "px")
+                              .empty());
+    }
+    const auto& path = orbits.trails().paths().at(planet);
+    MALLOY_CHECK_TRUE(std::adjacent_find(path.ticks.begin(), path.ticks.end(),
+                                         std::greater_equal<>{}) == path.ticks.end());
+    MALLOY_CHECK_TRUE(path.ticks.back() == 60 && path.positions.back().y == 0.5);
+
+    // A failed step is another step once something has changed.
+    Playback gone = begun(parsed("type nbody3d\ndt 1.0\nsteps 50\ng 0\n"
+                                 "body3 1.0 1.0e154 0.0 0.0 1.0e153 0.0 0.0\n"));
+    gone.go_to(50, 0.0);
+    gone.advance(0.0, std::nullopt);
+    MALLOY_CHECK_EQ(gone.state(), RunState::Failed);
+    const scene::Id body = gone.worlds().at({run::EntityKind::Body, 0});
+    MALLOY_CHECK_TRUE(gone.change({scene::Set{body, "vx", {0.0, 0.0, 0.0}}}, {}).empty());
+    MALLOY_CHECK_EQ(gone.state(), RunState::Paused);
+    MALLOY_CHECK_TRUE(gone.step(0.0));
+    return 0;
+}
+
 // The viewer without a window prints the lines of a plain loop, stops where it is told
 // to, and says which step failed.
 int test_headless()
@@ -563,7 +822,7 @@ int main()
 {
     if (test_same_states() != 0 || test_going_back_restores_hidden_state() != 0 ||
         test_going() != 0 || test_failed_step() != 0 || test_playback_details() != 0 || test_limits() != 0 ||
-        test_trails() != 0 || test_headless() != 0 || run_interface_tests() != 0)
+        test_trails() != 0 || test_changing() != 0 || test_headless() != 0 || run_interface_tests() != 0)
     {
         return 1;
     }

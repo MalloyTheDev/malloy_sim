@@ -158,6 +158,32 @@ enum class FieldState
 };
 bool form_field(const char* id, std::string& value, float width, FieldState state);
 
+// A number of the running scene: dragging across it changes it while the mouse moves, with
+// Shift ten times finer, and a click, or Enter with the keyboard on it, types one.
+struct NumberField
+{
+    const char* id{""};
+    const char* letter{""}; // "X", at the left inside it
+    const char* unit{""};   // at the right inside it
+    double value{0.0};
+    double step{0.01}; // what a logical pixel of a drag is worth
+    int digits{6};     // shown
+    float width{0.0F};
+    FieldState state{FieldState::Plain};
+    const std::string* instead{nullptr}; // what stands there in place of the value
+};
+struct NumberEdit
+{
+    std::optional<double> value; // what the person wants it to be
+    std::string typed;           // the text of that, or of one that is no number
+    bool begun{false};           // the hand has gone on it
+    bool done{false};            // and has left it again
+    bool held{false};            // the hand is on it
+};
+NumberEdit number_field(const NumberField& field);
+// A number as a person types it: a decimal number with an optional sign and exponent.
+std::optional<double> read_number(std::string_view text);
+
 // The next control goes on this line if it fits and on the next one if it does
 // not, so a narrow bar wraps instead of being cut off. True when it fits.
 bool same_line_if_fits(float width);

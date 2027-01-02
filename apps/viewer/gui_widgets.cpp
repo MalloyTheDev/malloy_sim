@@ -1,7 +1,9 @@
 #include "gui_widgets.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
+#include <system_error>
 #include <vector>
 
 // What Dear ImGui keeps internal and this needs: giving the keys of a focused
@@ -694,6 +696,226 @@ bool form_field(const char* id, std::string& value, float width, FieldState stat
         ImGui::PopStyleColor();
     }
     return edited;
+}
+
+std::optional<double> read_number(std::string_view text)
+{
+    const std::size_t first = text.find_first_not_of(" \t");
+    if (first == std::string_view::npos)
+    {
+        return std::nullopt;
+    }
+    text = text.substr(first, text.find_last_not_of(" \t") - first + 1);
+    if (text.size() > 1 && text[0] == '+' && text[1] != '-')
+    {
+        text.remove_prefix(1); // from_chars takes no plus sign
+    }
+    double value = 0.0;
+    const char* const end = text.data() + text.size();
+    const std::from_chars_result read = std::from_chars(text.data(), end, value);
+    return read.ec == std::errc{} && read.ptr == end && std::isfinite(value)
+               ? std::optional{value}
+               : std::nullopt;
+}
+
+namespace
+{
+// The number field that a hand is on. There is one pointer and one keyboard.
+struct Hand
+{
+    ImGuiID id{0};
+    bool typing{false};
+    bool begun{false}; // the text field has the keyboard
+    int seen{0};       // the last frame it was there
+    std::string text;
+    std::string before;
+    double start{0.0};
+    double step{0.0};
+    double moved{0.0}; // in steps
+    bool dragging{false};
+    double last{0.0};
+};
+Hand hand;
+
+// A text that was being typed when another field was pressed that is drawn before it. Its
+// own field hands it in, later in the same frame.
+struct Left
+{
+    ImGuiID id{0};
+    int frame{0};
+    std::string text;
+};
+Left left;
+
+void hand_in(NumberEdit& edit, const std::string& text)
+{
+    edit.typed = text;
+    edit.value = read_number(text);
+}
+
+// To the decimal place that a pixel is worth, so that a drag gives short numbers.
+double tidy(double value, double step)
+{
+    const double place = std::pow(10.0, std::floor(std::log10(step)));
+    const double whole = std::round(value / place);
+    // Dividing by a whole number gives the nearest number to what is written.
+    return place < 1.0 ? whole / std::round(1.0 / place) : whole * place;
+}
+
+NumberEdit type_number(const NumberField& f)
+{
+    NumberEdit edit;
+    edit.held = true;
+    if (!hand.begun)
+    {
+        ImGui::SetKeyboardFocusHere();
+    }
+    ImGui::SetNextItemWidth(f.width);
+    ImGui::InputText(f.id, hand.text.data(), hand.text.capacity() + 1,
+                     ImGuiInputTextFlags_CallbackResize | ImGuiInputTextFlags_AutoSelectAll,
+                     grow_string, &hand.text);
+    hand.begun = hand.begun || ImGui::IsItemActive();
+    if (hand.begun && !ImGui::IsItemActive())
+    {
+        hand.typing = false;
+        edit.done = true;
+        if (!ImGui::IsKeyPressed(ImGuiKey_Escape, false) && hand.text != hand.before)
+        {
+            hand_in(edit, hand.text);
+        }
+    }
+    return edit;
+}
+} // namespace
+
+NumberEdit number_field(const NumberField& f)
+{
+    const ImGuiID id = ImGui::GetID(f.id);
+    const int frame = ImGui::GetFrameCount();
+    if (hand.id == id && frame > hand.seen + 1)
+    {
+        hand = Hand{}; // it was not there for a while
+    }
+    if (hand.id == id)
+    {
+        hand.seen = frame;
+        if (hand.typing)
+        {
+            return type_number(f);
+        }
+    }
+
+    NumberEdit edit;
+    if (left.id == id && left.frame == frame)
+    {
+        hand_in(edit, left.text);
+        edit.done = true;
+        left = Left{};
+    }
+    const bool pressed = ImGui::InvisibleButton(
+        f.id, ImVec2(std::max(f.width, 1.0F), ImGui::GetFrameHeight()), ImGuiButtonFlags_EnableNav);
+    const bool held = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    if (ImGui::IsItemActivated())
+    {
+        if (hand.typing && hand.id != id && hand.text != hand.before)
+        {
+            left = Left{hand.id, frame, hand.text};
+        }
+        hand = Hand{};
+        hand.id = id;
+        hand.seen = frame;
+        hand.start = f.value;
+        hand.step = f.step;
+        edit.begun = true;
+    }
+    const bool mine = hand.id == id;
+    if (mine && held)
+    {
+        if (!hand.dragging && ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left, px(3.0F)))
+        {
+            hand.dragging = true;
+            hand.last = hand.start;
+        }
+        if (hand.dragging)
+        {
+            const ImGuiIO& io = ImGui::GetIO();
+            hand.moved += io.MouseDelta.x / px(1.0F) * (io.KeyShift ? 0.1 : 1.0);
+            const double fine = io.KeyShift ? hand.step * 0.1 : hand.step;
+            const double wanted = tidy(hand.start + hand.moved * hand.step, fine);
+            if (wanted != hand.last && std::isfinite(wanted))
+            {
+                hand.last = wanted;
+                edit.value = wanted;
+            }
+        }
+    }
+    if (mine && ImGui::IsItemDeactivated() && hand.dragging)
+    {
+        hand.dragging = false;
+        edit.done = true;
+    }
+    // A press ends on the field also when that has moved away under the pointer: handing in
+    // another number can put a line above it.
+    else if (mine && (pressed || (ImGui::IsItemDeactivated() &&
+                                  ImGui::IsMouseReleased(ImGuiMouseButton_Left))))
+    {
+        hand.typing = true;
+        hand.text = f.instead != nullptr   ? *f.instead
+                                         : malloy::scenario::format_exact(f.value);
+        hand.before = hand.text;
+        // The text field has the same name, and would take a field that is held already for
+        // one that it has begun.
+        ImGui::ClearActiveID();
+    }
+    edit.held = held || (mine && hand.typing);
+    const bool lit = ImGui::IsItemHovered() || ImGui::IsItemActive();
+    if (lit)
+    {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    }
+
+    const ImVec2 from = ImGui::GetItemRectMin();
+    const ImVec2 to = ImGui::GetItemRectMax();
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    list.AddRectFilled(from, to, color(lit ? palette::hovered : palette::control), px(6.0F));
+    list.AddRect(from, to,
+                 color(f.state == FieldState::Refused  ? palette::error
+                       : f.state == FieldState::Edited ? palette::warning
+                                                       : palette::edge),
+                 px(6.0F), ImDrawFlags_None, px(f.state == FieldState::Plain ? 1.0F : 2.0F));
+    const float pad = px(7.0F);
+    const std::string_view letter{f.letter};
+    if (!letter.empty())
+    {
+        const Sized sized(tiny_size);
+        const ImVec2 at(from.x + pad, std::round((from.y + to.y - line_height(tiny_size)) * 0.5F));
+        list.AddText(at, color(palette::secondary), begin_of(letter), end_of(letter));
+    }
+    const std::string_view unit{f.unit};
+    const float tail = unit.empty() ? 0.0F : text_width(unit, tiny_size) + px(4.0F);
+    if (!unit.empty())
+    {
+        const Sized sized(tiny_size);
+        const ImVec2 at(to.x - pad - width_of(unit),
+                        std::round((from.y + to.y - line_height(tiny_size)) * 0.5F));
+        list.AddText(at, color(palette::secondary), begin_of(unit), end_of(unit));
+    }
+    const float free = to.x - from.x - 2.0F * pad - tail -
+                       (letter.empty() ? 0.0F : text_width(letter, tiny_size) + px(4.0F));
+    std::string shown = f.instead != nullptr
+                            ? *f.instead
+                            : malloy::scenario::format_number(f.value, f.digits);
+    for (int digits = f.digits - 1; f.instead == nullptr && digits > 0 && text_width(shown) > free;
+         --digits)
+    {
+        shown = malloy::scenario::format_number(f.value, digits); // never cut off
+    }
+    shown = elided(shown, free);
+    const ImVec2 at(to.x - pad - tail - text_width(shown),
+                    std::round((from.y + to.y - line_height(text_size)) * 0.5F));
+    list.AddText(at, color(palette::text), begin_of(shown), end_of(shown));
+    ImGui::LogRenderedText(&at, begin_of(shown), end_of(shown));
+    return edit;
 }
 
 bool same_line_if_fits(float width)

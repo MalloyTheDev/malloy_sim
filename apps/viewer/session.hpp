@@ -37,7 +37,8 @@ public:
     int self_test(Program& program);
 
 private:
-    void restart_with(malloy::scenario::Scenario scenario, double now);
+    void restart_with(const malloy::scenario::Scenario& scenario, double now);
+    void has_restarted(double now);
     void report_failure() const;
     void advance(double now, std::optional<double> budget);
     void start_view(const ViewSize& size);
@@ -61,12 +62,13 @@ private:
     std::string path_;
     std::string description_;
     malloy::scenario::Scenario file_; // as it was opened
-    malloy::scenario::Scenario used_; // what the run was started from
-    bool modified_{false};            // whether the two have other settings
+    bool modified_{false};            // whether the run was started with other settings
     Playback run_;
     bool behind_{false}; // whether the last frame ran late; the next one says so
     Shown shown_;
     Stage stage_;
+    std::uint64_t sized_for_{0}; // the version of the run its points were last sized and looked at for
+    WorldLooks looks_;
     Painter painter_;
     DrawList list_;
     malloy::view3d::Frame frame_; // the last picture, which a click is aimed at

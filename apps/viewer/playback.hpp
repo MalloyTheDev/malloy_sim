@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -74,6 +75,11 @@ public:
     // first. Or why the scenario cannot be run as a scene.
     static Begun begin(const malloy::scenario::Scenario& scenario,
                        std::optional<std::uint64_t> stop_at, double now);
+    // The same run from step 0 with the settings of `scenario`, those of its start that no
+    // change can reach included. What was changed on the way is changed again, each at
+    // the step nearest to its old time.
+    Begun again(const malloy::scenario::Scenario& scenario, std::optional<std::uint64_t> stop_at,
+                double now) const;
 
     // --- Running ---
 
@@ -86,6 +92,40 @@ public:
     // are taken by advance(), as many as there is time for.
     void go_to(std::uint64_t tick, double now);
     void set_speed_exponent(int exponent, double now);
+
+    // --- Changing (ADR 0022) ---
+
+    // Changes the run now, or says why not and leaves it alone. `field` is what the hand is
+    // on: changes in a row with the same one are undone together, until end_field(). A run
+    // on its way to a step stays where it is changed.
+    //
+    // A change made after going back takes the place of the later ones. The run with
+    // those is kept first, and open_copy() brings it back.
+    std::vector<malloy::scene::Problem> change(std::vector<malloy::scene::Change> group,
+                                               const std::string& field);
+    void end_field() { scene_.end_field(); }
+    // To just before the last change, and back to just after it. A run that was playing
+    // plays on from there.
+    void undo(double now);
+    void redo(double now);
+
+    // A run as it was before later changes of it were dropped.
+    struct Copy
+    {
+        malloy::scene::Record record;
+        std::shared_ptr<const malloy::scenario::Scenario> scenario;
+        std::optional<std::uint64_t> stop;
+        std::uint64_t tick{0};    // where it stood when it was kept
+        std::size_t edits{0};     // how many times something was changed
+        std::uint64_t changed{0}; // the step of the last time
+        std::string last;         // and what that was
+    };
+    static constexpr std::size_t most_copies = 5; // the oldest goes first
+    const std::vector<Copy>& copies() const { return copies_; }
+    // Goes back to one, with the settings that it was started with, and keeps the run
+    // there is now in its place if that has changes.
+    void open_copy(std::size_t which, double now);
+    std::uint64_t kept() const { return kept_; } // how many there have been
 
     // The steps due at `now`, or the ones on the way. `budget` is a cap on the real
     // seconds spent stepping in this frame, and none for tests, where a run has to be
@@ -105,6 +145,8 @@ public:
     // Why the step after this one failed; Ok when it has not.
     malloy::sim_core::StepStatus failure() const { return failure_; }
 
+    // What the run was started from. Its changes are not in there.
+    const malloy::scenario::Scenario& scenario() const { return *scenario_; }
     const malloy::scene::Timeline& scene() const { return scene_; }
     const malloy::scene::Worlds& worlds() const { return scene_.worlds(); }
     malloy::scenario::ScenarioType type() const { return worlds().type(); }
@@ -127,20 +169,40 @@ public:
     // been taken back: they will be the same.
     const malloy::scenario::History& history() const { return history_; }
 
+    // Another number whenever there may be other things, or other values than stepping gives:
+    // something was changed, or the clock has passed the step of a change in either direction.
+    std::uint64_t version() const { return version_; }
+    // How many times something was changed: how often Undo has something to take back.
+    std::size_t edits() const;
+    // What was changed, one line each with its step, or nothing.
+    std::string changes_text() const;
+
     // The readouts of this step, computed once however many ask: a diagnostic of N
     // bodies can cost as much as a step.
     const std::vector<malloy::scenario::Quantity>& readouts() const;
+    // The ones of step 0.
+    const std::vector<malloy::scenario::Quantity>& first_readouts() const { return first_; }
 
 private:
-    Playback(malloy::scene::Timeline scene, std::uint64_t steps, std::uint64_t stop,
+    using From = std::shared_ptr<const malloy::scenario::Scenario>;
+    Playback(malloy::scene::Timeline scene, From scenario, std::optional<std::uint64_t> limit,
              double now);
 
+    static Begun started(malloy::scene::Record record, From scenario,
+                         std::optional<std::uint64_t> limit, double now);
     std::uint64_t frame_cap(double speed) const;
     bool step_once(bool single);
     void sample(bool always);
     void arrive(double now);
+    void head_for(std::uint64_t tick, double now);
+    void stay();
+    void has_changed();
+    Copy copy() const;
+    void keep(Copy copy);
 
     malloy::scene::Timeline scene_;
+    From scenario_;
+    std::optional<std::uint64_t> limit_; // the last step that was asked for, if any was
     std::optional<std::uint64_t> stop_;
     malloy::view3d::Pacer pacer_;
     int speed_exponent_{0};
@@ -150,7 +212,11 @@ private:
     double behind_until_{0.0};
     Trails trails_;
     malloy::scenario::History history_;
+    std::vector<Copy> copies_;
+    std::uint64_t kept_{0};
+    std::uint64_t version_{0};
     mutable std::optional<std::vector<malloy::scenario::Quantity>> readouts_;
+    std::vector<malloy::scenario::Quantity> first_;
 };
 
 struct Playback::Begun
@@ -177,17 +243,20 @@ public:
     const std::vector<std::string>& changes() const { return changes_; }
     const Rows& walls() const { return walls_; } // particles only
     const Rows& selected() const { return selected_; }
+    // The selected thing as it was then, for its fields; nothing when there is none.
+    const std::optional<malloy::scenario::Object>& object() const { return object_; }
 
 private:
     bool read_{false};
     RunState state_{RunState::Ready};
+    std::uint64_t version_{0};
     malloy::scene::Id selection_{malloy::scene::no_id};
     std::uint64_t tick_{0};
     double read_at_{0.0};
-    Rows start_; // the readouts at step 0
     Rows readouts_;
     std::vector<std::string> changes_;
     Rows walls_;
     Rows selected_;
+    std::optional<malloy::scenario::Object> object_;
 };
 } // namespace viewer

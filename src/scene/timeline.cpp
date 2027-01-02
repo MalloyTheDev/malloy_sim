@@ -137,7 +137,7 @@ const Problem* Timeline::refusal(std::size_t change) const
     return at == refused_.end() ? nullptr : &at->second;
 }
 
-std::string Timeline::describe(const Change& change) const
+std::string Timeline::describe(const Change& change, bool exact) const
 {
     const Units units = start_.units;
     const auto numbers = [&](const std::vector<Real>& values, const scenario::Dimension& dimension)
@@ -145,7 +145,8 @@ std::string Timeline::describe(const Change& change) const
         std::string out;
         for (const Real value : values)
         {
-            out += (out.empty() ? " " : ", ") + scenario::format_number(value);
+            out += (out.empty() ? " " : ", ") +
+                   (exact ? scenario::format_exact(value) : scenario::format_number(value));
         }
         return dimension == scenario::dimension::none
                    ? out
@@ -183,6 +184,13 @@ std::string Timeline::describe(const Change& change) const
                        scenario::dimension::momentum);
     }
     const Set& set = std::get<Set>(change);
+    if (set.field == "turn" && set.values.size() == 4)
+    {
+        const Real degrees = scenario::degrees_of(set.values[3]);
+        return who + ": turned " +
+               (exact ? scenario::format_exact(degrees) : scenario::format_number(degrees)) +
+               " degrees about" + numbers({set.values[0], set.values[1], set.values[2]}, {});
+    }
     const auto kind = kinds_.find(set.id);
     const std::optional<std::size_t> place =
         kind == kinds_.end() ? std::nullopt : scenario::field_of(kind->second, set.field);
@@ -705,6 +713,11 @@ std::uint64_t Timeline::head_for(std::uint64_t target, std::uint64_t changed)
     }
     heading_ = target > tick() ? std::optional{target} : std::nullopt;
     return target;
+}
+
+void Timeline::head_for(std::uint64_t tick)
+{
+    heading_ = tick > this->tick() ? std::optional{tick} : std::nullopt;
 }
 
 void Timeline::mark_saved()

@@ -10,6 +10,7 @@
 
 #include <malloy/charges/charges.hpp>
 #include <malloy/math/real.hpp>
+#include <malloy/math/vec3.hpp>
 #include <malloy/nbody/nbody.hpp>
 #include <malloy/particles/particles.hpp>
 #include <malloy/rigid/rigid.hpp>
@@ -211,6 +212,15 @@ std::string suggested_file_name(const std::string& name);
 // is UTF-8 only with the manifest the apps here have, so a program without one should
 // keep to plain ASCII paths.
 std::string save_text(const std::string& path, const std::string& text, bool replace);
+
+// An axis of a draft as a person reads it. A world keeps a tiny turn in an axis as tiny, and
+// this is the same direction with a length of 1. One with parts of an ordinary size is
+// returned as it is, and so is none.
+math::Vec3 readable_axis(const math::Vec3& axis);
+
+// An angle in radians as the degrees that a person typed: rounded to 12 digits, since a
+// world keeps radians and 30 degrees would come back as 30.000000000000004.
+math::Real degrees_of(math::Real radians);
 
 // --- Asking whether it can run ---
 

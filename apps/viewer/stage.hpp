@@ -1,10 +1,12 @@
 #pragma once
 
 #include <cstddef>
+#include <map>
 #include <optional>
 #include <vector>
 
 #include <malloy/math/vec2.hpp>
+#include <malloy/scene/scene.hpp>
 #include <malloy/view3d/pick.hpp>
 #include <malloy/view3d/view3d.hpp>
 
@@ -40,8 +42,10 @@ class Stage
 {
 public:
     // The default view of a run's first frame, which must be built with empty
-    // bounds so the fit is the bodies' own.
-    void start(const malloy::view3d::Frame& first, const ViewSize& size);
+    // bounds so the fit is the bodies' own. `ids` are its bodies' lasting numbers, for
+    // resize_points().
+    void start(const malloy::view3d::Frame& first, const ViewSize& size,
+               const std::vector<malloy::scene::Id>& ids = {});
 
     // Before each picture: the bounds grow to hold the frame, and the camera
     // follows them under auto-fit. While a body is followed the camera looks at
@@ -55,10 +59,14 @@ public:
     // the field arrows.
     const malloy::view3d::Bounds& bounds() const { return bounds_; }
 
-    // The sizes points are shown with. They are chosen when a run starts and when
-    // the view is fitted again, and not while it goes on, so that nothing seems to
-    // swell or shrink. At true size a point is only a mark.
+    // The sizes points are shown with. They are chosen when a run starts, when the view
+    // is fitted again and when something is changed, and not while the run goes on, so that
+    // nothing seems to swell or shrink. At true size a point is only a mark.
     void size_points(malloy::view3d::Frame& frame) const;
+    // Something was changed. Only what has another mass, or is new, gets another size, on
+    // the scale the rest have. `ids` are the lasting numbers of the frame's bodies.
+    void resize_points(const malloy::view3d::Frame& frame,
+                       const std::vector<malloy::scene::Id>& ids);
     bool true_size() const { return true_size_; }
     void set_true_size(bool on) { true_size_ = on; }
 
@@ -66,7 +74,8 @@ public:
     // Panning and zooming take the camera from auto-fit; orbiting does not. Only
     // one thing decides where the camera looks: following takes it from
     // auto-fit, and auto-fit, a refit and a pan end following.
-    void refit(const malloy::view3d::Frame& frame, const ViewSize& size);
+    void refit(const malloy::view3d::Frame& frame, const ViewSize& size,
+               const std::vector<malloy::scene::Id>& ids = {});
     void toggle_auto_fit();
     bool auto_fit() const { return auto_fit_; }
     void toggle_follow();
@@ -84,7 +93,16 @@ private:
     malloy::view3d::OrbitView view_{};
     bool auto_fit_{true};
     bool following_{false};
+    void choose_sizes(const malloy::view3d::Frame& frame,
+                      const std::vector<malloy::scene::Id>& ids);
+    struct Sized
+    {
+        malloy::view3d::Real weight{0.0};
+        malloy::view3d::Real size{0.0};
+        malloy::view3d::Real wanted{0.0}; // with no other near it
+    };
     std::vector<malloy::view3d::Real> sizes_; // of the points, by body
+    std::map<malloy::scene::Id, Sized> sized_; // when they were last chosen or changed
     bool true_size_{false};
 };
 

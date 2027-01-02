@@ -64,8 +64,7 @@ Session::Session(const Options& options, std::string path, run_layer::Scenario s
                  Playback run)
     : options_{options},
       path_{std::move(path)},
-      file_{scenario},
-      used_{std::move(scenario)},
+      file_{std::move(scenario)},
       run_{std::move(run)}
 {
 }
@@ -112,10 +111,10 @@ Ending Session::run_interactive(Program& program, bool play)
 
 // The same things with other settings, from step 0 and paused. It keeps the camera, the
 // selection and the speed.
-void Session::restart_with(run_layer::Scenario scenario, double now)
+void Session::restart_with(const run_layer::Scenario& scenario, double now)
 {
     const int speed = run_.speed_exponent();
-    Playback::Begun begun = Playback::begin(scenario, options_.stop_at, now);
+    Playback::Begun begun = run_.again(scenario, options_.stop_at, now);
     if (!begun.run)
     {
         // The settings have been checked, so this is for a limit that only a scene has.
@@ -124,8 +123,12 @@ void Session::restart_with(run_layer::Scenario scenario, double now)
     }
     run_ = std::move(*begun.run);
     run_.set_speed_exponent(speed, now);
-    used_ = std::move(scenario);
-    modified_ = !run_layer::changed_settings(used_, file_).empty();
+    has_restarted(now);
+}
+
+void Session::has_restarted(double now)
+{
+    modified_ = !run_layer::changed_settings(run_.scenario(), file_).empty();
     shown_ = Shown{}; // a new world at step 0 is not the old one there
     shown_.refresh(run_, no_id, now);
 }
@@ -149,8 +152,10 @@ void Session::advance(double now, std::optional<double> budget)
 
 void Session::start_view(const ViewSize& size)
 {
-    stage_.start(viewer::build_frame(run_.worlds(), view3d::Bounds{}), size);
+    stage_.start(viewer::build_frame(run_.worlds(), view3d::Bounds{}), size,
+                 run_.worlds().ids(EntityKind::Body));
     build_frame();
+    looks_.begin(frame_, run_.worlds().ids(EntityKind::Body));
     look_ = stage_.look_at(frame_, size);
 }
 
@@ -158,7 +163,7 @@ RunView Session::run_view() const
 {
     RunView view;
     view.run = &run_;
-    view.scenario = &used_;
+    view.scenario = &run_.scenario();
     view.file = &file_;
     view.modified = modified_;
     view.path = path_;
@@ -167,6 +172,7 @@ RunView Session::run_view() const
     view.dropped = frame_.dropped;
     view.has_points = !frame_.points.empty();
     view.shown = &shown_;
+    view.reach = stage_.bounds().radius;
     view.auto_fit = stage_.auto_fit();
     view.following = stage_.following();
     view.detail = drawn_;
@@ -186,9 +192,30 @@ void Session::apply(Actions actions, Interface& gui, const ViewSize& size, doubl
                          pick_view(look_, size), actions.click->x, actions.click->y);
         gui.select(hit ? run_.worlds().at({entity_kind(hit->kind), hit->source}) : no_id);
     }
+    if (actions.edit)
+    {
+        gui.take_answer(run_.change(std::move(actions.edit->group), actions.edit->field));
+    }
+    if (actions.end_field)
+    {
+        run_.end_field();
+    }
+    if (actions.undo)
+    {
+        run_.undo(now);
+    }
+    if (actions.redo)
+    {
+        run_.redo(now);
+    }
+    if (actions.open_copy)
+    {
+        run_.open_copy(*actions.open_copy, now);
+        has_restarted(now);
+    }
     if (actions.apply)
     {
-        restart_with(std::move(*actions.apply), now);
+        restart_with(*actions.apply, now);
     }
     if (actions.pause)
     {
@@ -224,7 +251,8 @@ void Session::apply(Actions actions, Interface& gui, const ViewSize& size, doubl
     }
     if (actions.refit)
     {
-        stage_.refit(viewer::build_frame(run_.worlds(), stage_.bounds()), size);
+        stage_.refit(viewer::build_frame(run_.worlds(), stage_.bounds()), size,
+                     run_.worlds().ids(EntityKind::Body));
     }
     if (actions.orbit_dx != 0.0 || actions.orbit_dy != 0.0)
     {
@@ -300,6 +328,12 @@ Overlay Session::overlay_of(const Interface& gui, const ViewSize& size) const
 void Session::build_frame()
 {
     frame_ = viewer::build_frame(run_.worlds(), stage_.bounds());
+    if (sized_for_ != run_.version())
+    {
+        sized_for_ = run_.version();
+        stage_.resize_points(frame_, run_.worlds().ids(EntityKind::Body));
+        looks_.update(frame_, run_.worlds().ids(EntityKind::Body));
+    }
     stage_.size_points(frame_);
 }
 
@@ -323,6 +357,8 @@ WorldPicture Session::full_picture(const TrailList& trails, const ViewSize& size
     choices.bounds = stage_.bounds();
     choices.trails = trails;
     choices.scale = size.scale;
+    choices.ids = run_.worlds().ids(EntityKind::Body);
+    choices.surfaces = looks_.surfaces();
     return world_picture(frame_, look_, choices);
 }
 

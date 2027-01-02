@@ -93,8 +93,10 @@ public:
     Record record() const { return {start_, changes_}; }
 
     // A change in words, for a list of them, with the names of this moment:
-    // "Moon: Mass 3 kg", "Remove Crate", "Friction coefficient 0.5".
-    std::string describe(const Change& change) const;
+    // "Moon: Mass 3 kg", "Remove Crate", "Friction coefficient 0.5". Its numbers have six
+    // digits, or all it takes to read them back when it is to be `exact`. A turn is in
+    // degrees (degrees_of()).
+    std::string describe(const Change& change, bool exact = false) const;
 
     // The scene of this moment, for "make this the new start": begin() it. It continues
     // very nearly and not exactly, as scenario::moment() says: resting contacts are
@@ -197,6 +199,9 @@ public:
     // change first takes the steps that are left, and going somewhere forgets them.
     std::uint64_t undo_near();
     std::uint64_t redo_near();
+
+    // The screen is on its way to this tick, as if one of those had led there.
+    void head_for(std::uint64_t tick);
 
     // Whether the list of changes differs from the one last saved, or from the one the
     // run began with. Moving the clock changes no list.

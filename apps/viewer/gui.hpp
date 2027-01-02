@@ -48,6 +48,7 @@ struct RunView
     std::size_t dropped{0}; // objects the last picture had to leave out
     bool has_points{false}; // bodies without a size of their own
     const Shown* shown{nullptr};
+    double reach{1.0}; // the radius of a ball round all of it
 
     bool auto_fit{true};
     bool following{false}; // the camera looks at the selected object
@@ -69,6 +70,25 @@ struct Actions
     std::optional<Angle> look_from;
     bool open_file{false}; // show the system's open dialog, or ask_path()
     std::optional<int> speed_exponent;
+    // A change of the run, and what the hand that makes it is on (Playback::change()).
+    struct Edit
+    {
+        std::vector<malloy::scene::Change> group;
+        std::string field;
+    };
+    std::optional<Edit> edit;
+    // One in a frame. What is there first stands, so that nothing takes the place of Delete.
+    void ask_edit(Edit wanted)
+    {
+        if (!edit)
+        {
+            edit = std::move(wanted);
+        }
+    }
+    bool end_field{false}; // the hand has left it
+    bool undo{false};
+    bool redo{false};
+    std::optional<std::size_t> open_copy;
     // Start again at step 0 with this scenario, which has been checked: the current
     // one with changed settings.
     std::optional<malloy::scenario::Scenario> apply;
@@ -140,6 +160,8 @@ public:
     LookChoice look_choice() const { return look_choice_; }
     void choose_look(LookChoice choice) { look_choice_ = choice; }
     void show(Tab tab) { tab_ = tab; }
+    // What became of the change that was asked for: why it was not made, or nothing.
+    void take_answer(const std::vector<malloy::scene::Problem>& problems);
 
     // Loading. request() is for a path from outside the drawer: the command line, the
     // system's dialog, a dropped file. A file that fails opens the drawer with the
@@ -193,6 +215,7 @@ private:
         Shown,
         Camera,
         Settings,
+        Copies,
     };
 
     // gui.cpp
@@ -205,6 +228,7 @@ private:
     void top(const RunView* run, Actions& actions);
     void top_left(const RunView* run, Actions& actions);
     void tabs();
+    void top_right(const RunView& run, Actions& actions);
     void menu(const RunView* run, Actions& actions);
     void size_menu();
     void world(const RunView* run, Actions& actions);
@@ -218,6 +242,8 @@ private:
     void bar_speed(const RunView* run, Actions& actions, float& x, float y);
     void bar_end(const RunView* run);
     void timeline(const RunView* run, Actions& actions);
+    struct Marks;
+    Marks change_marks(const Playback& now) const;
     void set_ui_percent(int percent);
 
     // gui_drawers.cpp
@@ -228,6 +254,30 @@ private:
     void things(const RunView& run);
     void thing(const RunView& run, Actions& actions);
     void card(const RunView& run, Actions& actions);
+    void name_field(const Playback& now, Actions& actions);
+    void object_fields(const RunView& run, Actions& actions);
+    // A few numbers that belong together, each to drag or to type over.
+    struct Numbers
+    {
+        malloy::scene::Id id{malloy::scene::no_id}; // of the thing or the science
+        std::string field;                          // as a Problem names it
+        std::string label;
+        std::string note;
+        std::string unit;
+        std::vector<double> values;
+        std::vector<std::string> letters;
+        double step{0.01};
+        std::string start; // what it was at the start, in words, when that is another value
+    };
+    struct RowEdit
+    {
+        std::optional<std::size_t> part; // the one of them that was changed
+        double value{0.0};
+        bool held{false}; // the hand is on one of them
+    };
+    RowEdit numbers_row(const Numbers& numbers, int index, Actions& actions);
+    void live_settings(const RunView& run, Actions& actions);
+    void copies_card(const RunView& run, Actions& actions);
     void shown_card(const RunView& run);
     void camera_card(const RunView& run, Actions& actions);
     void settings_card(const RunView& run, Actions& actions);
@@ -238,7 +288,11 @@ private:
     void apply_settings(const RunView& run, Actions& actions);
     bool settings_changed(const RunView& run) const;
     // Whether opening another scene would lose something a person did.
-    bool discards() const { return discards_progress_ || discards_settings_; }
+    bool discards() const
+    {
+        return discards_progress_ || discards_settings_ || discards_edits_ > 0 ||
+               discards_copies_;
+    }
 
     // gui_lab.cpp
     void lab(const RunView* run);
@@ -260,7 +314,7 @@ private:
     Drawer drawer_{Drawer::None};
     Card card_{Card::None};
     float notices_end_{0.0F};            // where the card of the settings can begin
-    std::array<float, 4> card_heights_{}; // as their contents needed in the frame before
+    std::array<float, 5> card_heights_{}; // as their contents needed in the frame before
 
     float display_scale_{1.0F};
     int ui_percent_{100};
@@ -274,6 +328,7 @@ private:
     struct Matches
     {
         int run{-1};
+        std::uint64_t version{0};
         std::string filter;
         std::size_t count{0};
         struct Label
@@ -307,6 +362,8 @@ private:
     bool discards_progress_{false};
     std::uint64_t dialog_tick_{0};
     bool discards_settings_{false};
+    std::size_t discards_edits_{0};
+    bool discards_copies_{false};
     bool pause_wanted_{false};  // something came up that the run has to wait for
     bool world_focused_{false}; // the keyboard is on the world itself
     bool timeline_focused_{false};
@@ -322,6 +379,30 @@ private:
     std::string form_error_; // what the last attempt came to, until the next one
     std::optional<std::size_t> focus_setting_;
     int runs_{0}; // how many scenes there have been
+
+    // The value a person last asked for, and why it could not be that. It stands in its
+    // field until another one does.
+    struct Attempt
+    {
+        Id id{malloy::scene::no_id};
+        std::string field;
+        std::size_t part{0};
+        std::string typed; // empty when it was dragged there
+        std::string reason;
+    };
+    Attempt attempt_;
+    Id turned_{malloy::scene::no_id}; // the thing that the axis is of
+    std::array<double, 3> axis_{};    // which it stands turned about, or will be
+    bool turning_{false};             // the hand is on its turn
+    double waiting_turn_{0.0};        // for an axis, while that is 0, 0, 0
+    std::string name_;                // as it stands in its field
+    std::string name_before_;         // when the hand went there
+    Id named_{malloy::scene::no_id};
+    std::uint64_t kept_{0};       // copies that have been spoken of
+    double speak_until_{0.0};
+    std::vector<malloy::scenario::Setting> live_; // the settings of this moment
+    std::pair<int, std::uint64_t> live_of_{-1, 0};
+    std::uint64_t version_{0};
 
     bool played_{false}; // whether a run has been started by now
     // Whether a body of this scene has no collision shape, found once a run.

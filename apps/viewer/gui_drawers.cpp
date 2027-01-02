@@ -31,6 +31,36 @@ using widgets::px;
 namespace
 {
 constexpr std::size_t short_list = 12; // things that are all in sight
+constexpr double degree = 3.14159265358979323846 / 180.0;
+
+// What a pixel of a drag is worth for values like these: a hundredth of the largest, or
+// of one where they are all 0.
+double step_for(std::span<const double> values)
+{
+    double most = 0.0;
+    for (const double v : values)
+    {
+        most = std::max(most, std::abs(v));
+    }
+    return most > 0.0 && std::isfinite(most) ? most * 0.01 : 0.01;
+}
+
+// A setting that is part of how a run starts, and that nothing changes on the way.
+bool only_at_the_start(const Setting& setting)
+{
+    return setting.name == "dt" || setting.name == "steps" || setting.name == "output_every" ||
+           setting.name == "seed";
+}
+
+std::vector<double> numbers_of(const Setting& setting)
+{
+    std::vector<double> out;
+    for (const run_layer::SettingValue& value : setting.values)
+    {
+        out.push_back(widgets::read_number(value.text).value_or(0.0)); // format_exact() made it
+    }
+    return out;
+}
 
 bool same_texts(const Setting& a, const Setting& b)
 {
@@ -388,7 +418,8 @@ void Interface::things(const RunView& run)
     }
     // The names are looked through only when something has changed.
     if (!filter_.empty() &&
-        (matches_.run != runs_ || matches_.filter != filter_ || matches_.count != all))
+        (matches_.run != runs_ || matches_.filter != filter_ ||
+         matches_.version != now.version()))
     {
         const auto lower = [](std::string s) {
             std::transform(s.begin(), s.end(), s.begin(), [](char c) {
@@ -396,7 +427,7 @@ void Interface::things(const RunView& run)
             });
             return s;
         };
-        if (matches_.run != runs_ || matches_.count != all)
+        if (matches_.run != runs_ || matches_.version != now.version())
         {
             matches_.all.clear();
             for (const malloy::scene::Thing& thing : worlds.things(now.scene().names()))
@@ -406,7 +437,7 @@ void Interface::things(const RunView& run)
         }
         matches_.run = runs_;
         matches_.filter = filter_;
-        matches_.count = all;
+        matches_.version = now.version();
         matches_.ids.clear();
         const std::string wanted = lower(filter_);
         for (const Matches::Label& thing : matches_.all)
@@ -537,6 +568,12 @@ void Interface::thing(const RunView& run, Actions& actions)
                                     .c_str());
     }
     widgets::tip("Copy these numbers in full");
+    widgets::same_line_if_fits(widgets::button_width("Delete"));
+    if (widgets::button("Delete"))
+    {
+        actions.ask_edit({now.worlds().removal(selection_), {}});
+    }
+    widgets::tip("Take it out of the scene (Delete). Undo brings it back.");
     if (seat->kind == EntityKind::Spring)
     {
         // What it joins, each a way to that one.
@@ -558,9 +595,346 @@ void Interface::thing(const RunView& run, Actions& actions)
     if (ImGui::BeginChild("rows", ImVec2(0.0F, 0.0F), ImGuiChildFlags_NavFlattened))
     {
         ImGui::Spacing();
-        widgets::quantity_rows(shown.selected(), now.scene().start().units);
+        ImGui::PushID(runs_);
+        ImGui::PushID(static_cast<int>(selection_));
+        name_field(now, actions);
+        object_fields(run, actions);
+        ImGui::PopID();
+        ImGui::PopID();
+        // What is worked out from those, and can only be read.
+        std::vector<run_layer::Quantity> rest;
+        const auto fields = shown.object() ? run_layer::fields(shown.object()->kind)
+                                           : std::span<const run_layer::Field>{};
+        for (const run_layer::Quantity& row : shown.selected())
+        {
+            const bool a_field = row.label == "Half-extents (body frame)" ||
+                                 std::any_of(fields.begin(), fields.end(), [&](const auto& f) {
+                                     return row.label == f.label;
+                                 });
+            if (!a_field)
+            {
+                rest.push_back(row);
+            }
+        }
+        if (!rest.empty())
+        {
+            widgets::divider();
+            widgets::quantity_rows(rest, now.scene().start().units);
+        }
     }
     ImGui::EndChild();
+}
+
+void Interface::name_field(const Playback& now, Actions& actions)
+{
+    const malloy::scene::Names& names = now.scene().names();
+    const auto found = names.find(selection_);
+    const std::string given = found == names.end() ? std::string{} : found->second;
+    const float left = ImGui::GetCursorScreenPos().x;
+    const float top = ImGui::GetCursorScreenPos().y;
+    const float right = left + ImGui::GetContentRegionAvail().x;
+    const float width = std::min(px(190.0F), (right - left) * 0.7F);
+    widgets::place(left, top + (ImGui::GetFrameHeight() -
+                                widgets::line_height(widgets::small_size)) * 0.5F);
+    widgets::small("Name");
+    widgets::place(right - width, top);
+    if (named_ != selection_)
+    {
+        named_ = selection_;
+        name_ = given;
+        attempt_ = attempt_.field == "name" ? Attempt{} : attempt_;
+    }
+    widgets::text_field("##name", "None", name_, width);
+    if (ImGui::IsItemActivated())
+    {
+        name_before_ = name_;
+    }
+    const bool refused =
+        attempt_.id == selection_ && attempt_.field == "name" && !attempt_.reason.empty();
+    if (ImGui::IsItemDeactivated() && name_ != name_before_ && name_ != given)
+    {
+        attempt_ = Attempt{selection_, "name", 0, name_, {}};
+        actions.ask_edit({{malloy::scene::SetName{selection_, name_}}, {}});
+    }
+    else if (ImGui::IsItemDeactivated() && refused)
+    {
+        attempt_ = Attempt{}; // it has been left without another one
+        name_ = given;
+    }
+    else if (!ImGui::IsItemActive() && !refused)
+    {
+        name_ = given;
+    }
+    if (refused)
+    {
+        const widgets::Sized sized(widgets::small_size);
+        widgets::wrapped("Error: " + attempt_.reason + '.', palette::error);
+    }
+}
+
+// The values of a thing that the person can change, in the order of a scenario file.
+void Interface::object_fields(const RunView& run, Actions& actions)
+{
+    const Playback& now = *run.run;
+    const std::optional<run_layer::Object>& object = run.shown->object();
+    if (!object)
+    {
+        return;
+    }
+    const malloy::scene::Thing* const begun =
+        malloy::scene::find(now.scene().start(), selection_);
+    const std::string key = std::to_string(selection_) + ' ';
+    int index = 0;
+    const auto hand_in = [&](const std::string& name, std::vector<double> values) {
+        actions.ask_edit({{malloy::scene::Set{selection_, name, std::move(values)}}, key + name});
+    };
+    // The values on screen can be a tenth of a second old. What goes with a changed one is
+    // what the thing has now.
+    const auto current = [&](const std::string& name) {
+        const std::optional<run_layer::Object> there = now.worlds().object(selection_);
+        const std::span<const double> values =
+            run_layer::values_of(there ? *there : *object, name);
+        return std::vector<double>(values.begin(), values.end());
+    };
+    // How far it is turned about axis_, in radians. An axis and its opposite are the same
+    // turn the other way, and the one that is shown stays on its side.
+    const auto turned = [&](const run_layer::Object& thing) {
+        const std::span<const double> axis = run_layer::values_of(thing, "axisx");
+        const double angle = run_layer::values_of(thing, "angle")[0];
+        const double side = axis[0] * axis_[0] + axis[1] * axis_[1] + axis[2] * axis_[2];
+        return turned_ == selection_ && side < 0.0 ? -angle : angle;
+    };
+    bool turning = false;
+    // An axis is typed one number after the other, and can be 0, 0, 0 on the way. That is no
+    // axis, and the turn waits for one.
+    const bool no_axis = attempt_.id == selection_ && attempt_.field == "turn axis" &&
+                         !attempt_.reason.empty() && axis_ == std::array{0.0, 0.0, 0.0};
+    for (const run_layer::Field& field : run_layer::fields(object->kind))
+    {
+        if (field.index)
+        {
+            continue; // the ends of a spring, which have buttons of their own
+        }
+        const std::string names{field.names};
+        const std::string name = names.substr(0, names.find(' '));
+        const std::span<const double> values = run_layer::values_of(*object, name);
+        Numbers row;
+        row.id = selection_;
+        row.field = name;
+        row.label = field.label;
+        row.note = field.note;
+        row.values.assign(values.begin(), values.end());
+        if (values.size() == 3)
+        {
+            row.letters = {"X", "Y", "Z"};
+        }
+        const std::string unit = now.unit(field.dimension);
+        row.unit = unit == "dimensionless" ? std::string{} : unit;
+        row.step = field.dimension == run_layer::dimension::length
+                       ? std::max(run.reach * 0.004, 1e-300)
+                       : step_for(values);
+
+        if (name == "axisx" || name == "angle")
+        {
+            // A turn is set whole, and a world that is not turned knows no axis.
+            const std::span<const double> exact = run_layer::values_of(*object, "axisx");
+            const malloy::math::Vec3 axis =
+                run_layer::readable_axis({exact[0], exact[1], exact[2]});
+            const double angle = no_axis ? waiting_turn_ : turned(*object);
+            const bool none =
+                angle == 0.0 || (axis.x == 0.0 && axis.y == 0.0 && axis.z == 0.0);
+            if (turned_ != selection_)
+            {
+                axis_ = none ? std::array{0.0, 0.0, 1.0} : std::array{axis.x, axis.y, axis.z};
+                turned_ = selection_;
+                attempt_ = attempt_.field == "turn axis" ? Attempt{} : attempt_;
+            }
+            else if (!none && !turning_ && !no_axis)
+            {
+                const double side = angle < 0.0 ? -1.0 : 1.0;
+                axis_ = {side * axis.x, side * axis.y, side * axis.z};
+            }
+            row.field = "turn";
+            if (name == "axisx")
+            {
+                row.label = "Turned about (world)";
+                row.note.clear();
+                row.values.assign(axis_.begin(), axis_.end());
+                row.step = 0.01;
+                row.field = "turn axis";
+            }
+            else
+            {
+                row.label = "Turned by";
+                row.unit = "degrees";
+                row.values = {run_layer::degrees_of(angle)};
+                row.step = 0.5;
+            }
+            const RowEdit edit = numbers_row(row, index++, actions);
+            turning = turning || edit.held;
+            if (edit.part)
+            {
+                const std::optional<run_layer::Object> there = now.worlds().object(selection_);
+                double turn = no_axis ? waiting_turn_ : turned(there ? *there : *object);
+                if (name == "axisx")
+                {
+                    axis_[*edit.part] = edit.value;
+                }
+                else
+                {
+                    turn = edit.value * degree;
+                }
+                if (axis_ == std::array{0.0, 0.0, 0.0})
+                {
+                    waiting_turn_ = turn;
+                    attempt_ = Attempt{selection_, "turn axis", edit.part.value(), {},
+                                       "The axis must not be 0, 0, 0"};
+                }
+                else
+                {
+                    hand_in("turn", {axis_[0], axis_[1], axis_[2], turn});
+                }
+            }
+            continue;
+        }
+
+        // What does not change by itself says what it was.
+        const bool moves = name == "px" || name == "vx" || name == "wx";
+        if (begun != nullptr && !moves)
+        {
+            const std::span<const double> first = run_layer::values_of(begun->object, name);
+            if (!std::equal(first.begin(), first.end(), values.begin(), values.end()))
+            {
+                for (const double v : first)
+                {
+                    row.start += (row.start.empty() ? "" : ", ") + run_layer::format_number(v);
+                }
+                row.start += (row.unit.empty() ? "" : " " + row.unit) + " at the start";
+            }
+        }
+        const RowEdit edit = numbers_row(row, index++, actions);
+        if (edit.part)
+        {
+            std::vector<double> wanted = current(name);
+            wanted[*edit.part] = edit.value;
+            hand_in(name, std::move(wanted));
+        }
+    }
+    turning_ = turning;
+}
+
+Interface::RowEdit Interface::numbers_row(const Numbers& n, int index, Actions& actions)
+{
+    const float left = ImGui::GetCursorScreenPos().x;
+    const float top = ImGui::GetCursorScreenPos().y;
+    const float width = ImGui::GetContentRegionAvail().x;
+    const float frame = ImGui::GetFrameHeight();
+    const float gap = px(6.0F);
+    const std::size_t count = n.values.size();
+    const bool tried = attempt_.id == n.id && attempt_.field == n.field;
+    const bool refused = tried && !attempt_.reason.empty();
+
+    // One number stands beside its label with its unit in it. Several stand under it, three
+    // or two to a line, and the unit is at the end of the label's.
+    const bool alone = count == 1;
+    const float wide = alone ? std::min(px(132.0F), width * 0.5F) : 0.0F;
+    const float label = alone ? width - wide - gap
+                              : width - widgets::text_width(n.unit, widgets::small_size) - gap;
+    // A long unit would leave the number no room, and goes under the label instead.
+    const bool unit_under =
+        alone && widgets::text_width(n.unit, widgets::tiny_size) > wide * 0.42F;
+    const float line = widgets::line_height(widgets::small_size);
+    float words = 0.0F;
+    {
+        const widgets::Sized sized(widgets::small_size);
+        words = ImGui::CalcTextSize((n.label + (n.note.empty() ? "" : " (?)")).c_str(), nullptr,
+                                    false, label)
+                    .y +
+                (unit_under ? line : 0.0F);
+    }
+    widgets::place(left, top + (alone ? std::max((frame - words) * 0.5F, 0.0F) : 0.0F));
+    widgets::note_label(n.label, n.note, index, label);
+    if (unit_under)
+    {
+        widgets::place(left, ImGui::GetItemRectMax().y);
+        widgets::small(n.unit);
+    }
+    float y = top;
+    if (!alone)
+    {
+        const float below = ImGui::GetItemRectMax().y + px(2.0F);
+        if (!n.unit.empty())
+        {
+            widgets::place(left + width - widgets::text_width(n.unit, widgets::small_size), top);
+            widgets::small(n.unit);
+        }
+        y = below;
+    }
+    const float lowest = ImGui::GetItemRectMax().y;
+    const std::size_t columns = alone ? 1 : (count == 3 && width >= px(220.0F)) ? 3 : 2;
+    const float cell = alone ? wide
+                             : (width - gap * static_cast<float>(columns - 1)) /
+                                   static_cast<float>(columns);
+    RowEdit wanted;
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        const float x = alone ? left + width - wide
+                              : left + static_cast<float>(i % columns) * (cell + gap);
+        widgets::place(x, y + static_cast<float>(i / columns) * (frame + px(4.0F)));
+        widgets::NumberField field;
+        const std::string id = "##" + n.field + ' ' + std::to_string(i);
+        field.id = id.c_str();
+        field.letter = i < n.letters.size() ? n.letters[i].c_str() : "";
+        field.unit = alone && !unit_under ? n.unit.c_str() : "";
+        field.value = n.values[i];
+        field.step = n.step;
+        field.digits = alone ? 6 : 4;
+        field.width = cell;
+        const bool this_one = refused && attempt_.part == i;
+        field.state = this_one            ? widgets::FieldState::Refused
+                      : !n.start.empty() ? widgets::FieldState::Edited
+                                         : widgets::FieldState::Plain;
+        field.instead = this_one && !attempt_.typed.empty() ? &attempt_.typed : nullptr;
+        const widgets::NumberEdit edit = widgets::number_field(field);
+        if (edit.begun)
+        {
+            actions.end_field = true; // whatever comes now is a change of its own
+        }
+        if (edit.done && edit.typed.empty() && !edit.value && this_one)
+        {
+            attempt_ = Attempt{}; // the hand let go of it
+        }
+        if (edit.value)
+        {
+            attempt_ = Attempt{n.id, n.field, i, edit.typed, {}};
+            wanted.part = i;
+            wanted.value = *edit.value;
+        }
+        else if (!edit.typed.empty())
+        {
+            attempt_ = Attempt{n.id, n.field, i, edit.typed, "This is not a number"};
+        }
+        actions.end_field = actions.end_field || edit.done;
+        wanted.held = wanted.held || edit.held;
+    }
+    float end = std::max(ImGui::GetItemRectMax().y, lowest);
+    const auto under = [&](const std::string& s, const Rgb& c) {
+        widgets::place(left, end + px(2.0F));
+        const widgets::Sized sized(widgets::small_size);
+        widgets::wrapped(s, c);
+        end = ImGui::GetItemRectMax().y;
+    };
+    if (refused)
+    {
+        under("Error: " + attempt_.reason + '.', palette::error);
+    }
+    if (!n.start.empty())
+    {
+        under(n.start, palette::warning);
+    }
+    widgets::place(left, end + px(8.0F) - ImGui::GetStyle().ItemSpacing.y);
+    ImGui::Dummy(ImVec2(0.0F, 0.0F));
+    return wanted;
 }
 
 // --- the cards ------------------------------------------------------------------------
@@ -569,7 +943,7 @@ void Interface::card(const RunView& run, Actions& actions)
 {
     // Over the bar at the right, next to an open drawer, or under the menu.
     const float gap = px(8.0F);
-    const bool settings = card_ == Card::Settings;
+    const bool settings = card_ == Card::Settings || card_ == Card::Copies; // under the menu
     const float wide = px(settings ? 330.0F : 296.0F);
     const float drawer = layout_.right.w < ImGui::GetIO().DisplaySize.x * 0.6F
                              ? layout_.right.w
@@ -611,6 +985,9 @@ void Interface::card(const RunView& run, Actions& actions)
         break;
     case Card::Settings:
         settings_card(run, actions);
+        break;
+    case Card::Copies:
+        copies_card(run, actions);
         break;
     case Card::None:
         break;
@@ -744,15 +1121,116 @@ bool Interface::settings_changed(const RunView& run) const
     return !std::equal(form_.begin(), form_.end(), used.begin(), used.end(), same_texts);
 }
 
-// Changing the settings of the whole scene (docs/11, section 4). The form is a copy; the
-// run keeps its own settings until it starts again with these, and the file is never
-// written.
+// The settings that a running scene can take, each changed at once like anything else.
+void Interface::live_settings(const RunView& run, Actions& actions)
+{
+    const Playback& now = *run.run;
+    const malloy::scene::Timeline& scene = now.scene();
+    const std::pair<int, std::uint64_t> key{runs_, now.version()};
+    if (live_of_ != key)
+    {
+        live_of_ = key;
+        live_ = run_layer::settings(now.worlds().moment());
+    }
+    const std::vector<Setting> first = run_layer::settings(scene.start().science.settings);
+    int index = 100;
+    bool any = false;
+    for (std::size_t i = 0; i < live_.size() && i < first.size(); ++i)
+    {
+        const Setting& setting = live_[i];
+        if (only_at_the_start(setting))
+        {
+            continue;
+        }
+        any = true;
+        Numbers row;
+        row.id = now.worlds().science();
+        row.field = setting.name;
+        row.label = setting.label;
+        row.note = setting.note;
+        const std::string unit = now.unit(setting.dimension);
+        row.unit = unit == "dimensionless" ? std::string{} : unit;
+        row.values = numbers_of(setting);
+        for (const run_layer::SettingValue& value : setting.values)
+        {
+            row.letters.push_back(axis_name(value.axis));
+        }
+        row.step = setting.dimension == run_layer::dimension::length
+                       ? std::max(run.reach * 0.004, 1e-300)
+                       : step_for(row.values);
+        if (!same_texts(setting, first[i]))
+        {
+            row.start = short_texts(first[i]) + (row.unit.empty() ? "" : " " + row.unit) +
+                        " at the start";
+        }
+        const RowEdit edit = numbers_row(row, index++, actions);
+        if (edit.part)
+        {
+            std::vector<double> wanted = row.values;
+            wanted[*edit.part] = edit.value;
+            actions.ask_edit({{malloy::scene::SetSetting{row.id, setting.name, std::move(wanted)}},
+                              "setting " + setting.name});
+        }
+    }
+    if (any)
+    {
+        widgets::divider();
+        ImGui::Spacing();
+        widgets::heading("How it starts");
+    }
+}
+
+// Runs as they were before later changes of them were dropped.
+void Interface::copies_card(const RunView& run, Actions& actions)
+{
+    if (title_row("Kept copies", widgets::group_size))
+    {
+        card_ = Card::None;
+    }
+    {
+        const widgets::Sized sized(widgets::small_size);
+        widgets::wrapped("A change made after going back takes the place of the later ones. The "
+                         "run as it was is kept here, until MalloySim closes or another scene is "
+                         "opened.",
+                         palette::secondary);
+    }
+    const std::vector<Playback::Copy>& copies = run.run->copies();
+    if (copies.empty())
+    {
+        card_ = Card::None;
+        return;
+    }
+    for (std::size_t i = copies.size(); i-- > 0;)
+    {
+        const Playback::Copy& copy = copies[i];
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::Spacing();
+        const std::size_t count = copy.edits;
+        widgets::text(count == 1 ? std::string{"One change"} : grouped(count) + " changes");
+        widgets::small_wrapped("The last is at step " + grouped(copy.changed) + ": " + copy.last);
+        if (widgets::button("Go back to it"))
+        {
+            actions.open_copy = i;
+            card_ = Card::None;
+            form_.clear(); // it may have been started with other settings
+            form_errors_.clear();
+            form_error_.clear();
+        }
+        widgets::tip("The run there is now is kept in its place, if you changed something in it");
+        ImGui::PopID();
+    }
+}
+
+// The settings of the whole scene (docs/11, section 4). What a running scene can take is
+// changed at once. The rest is a copy, which the run takes when it starts again; the file is
+// never written.
 void Interface::settings_card(const RunView& run, Actions& actions)
 {
     if (title_row("Scene settings", widgets::group_size))
     {
         card_ = Card::None;
     }
+    live_settings(run, actions);
     if (form_.empty())
     {
         form_ = run_layer::settings(*run.scenario);
@@ -779,7 +1257,8 @@ void Interface::settings_card(const RunView& run, Actions& actions)
     {
         apply_settings(run, actions);
     }
-    widgets::tip("Starts the run again at step 0. The file is not changed.");
+    widgets::tip("Starts the run again at step 0. What you changed on the way is changed again "
+                 "at the same times, and the file stays as it is.");
     widgets::same_line_if_fits(widgets::button_width("Put back"));
     if (widgets::button("Put back", !from_file))
     {
@@ -798,7 +1277,10 @@ void Interface::settings_card(const RunView& run, Actions& actions)
     ImGui::PushID(runs_);
     for (std::size_t i = 0; i < form_.size() && i < used.size() && i < file.size(); ++i)
     {
-        setting_field(run, used[i], file[i], i);
+        if (only_at_the_start(used[i]))
+        {
+            setting_field(run, used[i], file[i], i);
+        }
     }
     ImGui::PopID();
     widgets::divider();

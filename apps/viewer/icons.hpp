@@ -29,8 +29,11 @@ enum class Icon
     Camera,
     Down,
     Right,
+    Undo,
+    Redo,
+    Copies,
 };
-inline constexpr int icon_count = static_cast<int>(Icon::Right) + 1;
+inline constexpr int icon_count = static_cast<int>(Icon::Copies) + 1;
 
 // With its upper left corner at `at`, its square `size` window pixels wide.
 void draw_icon(ImDrawList& list, Icon icon, const ImVec2& at, float size, ImU32 ink);

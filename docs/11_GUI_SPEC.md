@@ -17,8 +17,8 @@ what is in:
   dialogs, selection, the plots, and the keyboard and mouse controls below.
 - **Part three:** the new screens, which the owner approved on 2027-01-01. The world
   fills the window, and the rest lies over it. They are built one piece at a time. In so
-  far: the full look of the world, and the frame of section 3, whose run can go back to
-  any step.
+  far: the full look of the world, the frame of section 3, whose run can go back to any
+  step, and changing things while the scene runs, with Undo.
 
 **The milestone is not complete.** The interface has been run by hand only on
 Linux, on a virtual display with software OpenGL. Its checks on a Windows
@@ -28,8 +28,9 @@ Not built:
 
 - check evaluation (#64), contacts (section 8, #101) and the universe builder
   (section 12, #107);
-- adding, throwing, changing and removing things in the running scene, Undo and Redo,
-  the start screen with the kinds of world, and saving. The libraries can (ADR 0020, 0022);
+- adding and throwing things in the running scene, moving and turning them with the
+  mouse, the start screen with the kinds of world, and saving. The libraries can (ADR
+  0020, 0022);
 - making scenarios in the window, with fields or with a script. The owner approved
   both on 2027-01-01. ADR 0018 and `docs/research/scenario-making/SCOPE.md` say
   what they are; the library part is in, the screens are not;
@@ -57,6 +58,8 @@ them.
   the world's unit convention, and, for vectors, the reference frame.
 - Let the user select and inspect any body, particle, spring or ground plane
   with the mouse or the keyboard.
+- Let the user change the things in a scene and its settings while it runs, take changes
+  back, and get the same numbers every time the same changes are made at the same steps.
 - Show #81's live diagnostics and plots, `# check` results, and scenario errors,
   as far as the libraries provide them.
 - Keep the terminal app as the reference: the same scenario at the same tick
@@ -64,9 +67,11 @@ them.
 
 ### Non-goals
 
-- Editing a run through a thing's numbers, which stay read-only for now. Bodies are added,
-  changed and deleted in a draft, and a draft starts a new run. Until the draft
-  screen is built (ADR 0018), that is done in the file (section 4).
+- Changing a run in any way but through its list of changes (ADR 0022). Every control hands
+  in a change, which is made between two steps or refused whole. No part of the interface
+  keeps its own copy of the scene or an undo of its own. A field keeps what was typed until
+  it is left, or while it is refused. Things are added in the file, in a text editor, until
+  the screen for that is built.
 - A game engine or plugin framework. A script builds a scenario and does not
   control the interface or compute physics.
 - Physics computed in UI code. The GUI is a client of the run layer
@@ -83,15 +88,21 @@ them.
 
 ### State ownership
 
-**Nothing in the GUI writes simulation state except the run controls.** The run
-controls are Play, Pause, One step, Start, the timeline, the speed, **Start again with
-these**, and opening a scene. They act on one `scene::Timeline` and never on a world.
-Play and One step advance it only through its whole step. Opening builds it from a
-parsed `Scenario`. Start and the timeline take a kept copy and step on from it. Pause
-and the speed change only when steps happen. Camera movement, selection,
-drawers, tabs, graphs, unit display and copying values never write to the world.
-Edits of the settings change only a pending copy; the copy takes effect only
-when the user applies it, which builds a new world (section 4). If the proposed
+**Nothing in the GUI writes simulation state except the run controls and the list of
+changes.** Both act on one `scene::Timeline` and never on a world.
+
+- **The run controls** are Play, Pause, One step, Start, the timeline, the speed, **Start
+  again with these**, **Go back to it** (section 5), and opening a scene. Play and One step
+  advance the timeline only through its whole step. Opening builds it from a parsed
+  `Scenario`. Start and the timeline take a kept copy and step on from it. Pause and the
+  speed change only when steps happen.
+- **Changes** are the fields of a thing, its name, **Delete**, and the settings that a
+  running scene can take. Each is handed to `Timeline::change()` between two steps, which
+  takes it whole or says why not. Undo and Redo are the timeline's own.
+
+Camera movement, selection, drawers, tabs, graphs, unit display and copying values never
+write to the world. The settings of the start are a pending copy, which takes effect only
+when the user applies it and then begins a new run (section 4). If the proposed
 contact reporting of #101 is added, turning that read-only reporting on or off
 must not change any computed physical result.
 
@@ -129,7 +140,7 @@ science needs more than a frame, that one thread may be a thread of its own
 | `main.cpp` | The command line, `--headless` and `--self-test`, opening the window |
 | `program` | One scenario after another in one window; the switch that builds a world for `--headless` |
 | `session` | One scene in the window: input to run controls and camera, and each frame |
-| `playback` | The run: play, pause, step, going to a step, speed, trails and plot samples, on a `scene::Timeline`. Also when the values on show are read again (section 6.2) |
+| `playback` | The run: play, pause, step, going to a step, speed, changes, undo, kept copies, trails and plot samples, on a `scene::Timeline`. Also when the values on show are read again (section 6.2) |
 | `headless.hpp` | `--headless`: the scenario's own world, never a scene made from it, so that its lines stay the terminal app's |
 | `gui`, `gui_drawers`, `gui_lab`, `gui_dialogs`, `gui_widgets` | The interface, with Dear ImGui: the frame and the bar, the drawers and cards, the lab, the dialogs, and the controls they are made of. It reads the run and returns what the user asked for; it changes nothing itself |
 | `icons`, `fonts`, `fonts/` | Our own icons, drawn from lines, and Inter in three weights, which the build compiles in (ADR 0023) |
@@ -154,26 +165,27 @@ science needs more than a frame, that one thread may be a thread of its own
 | 0017, 0023 | The toolkit is Dear ImGui through rlImGui, in `malloy_viewer` only. The font is Inter, compiled in and never loaded from a file. |
 | 0018 | Scenarios are made as drafts, which run only by being written and read back. A script only builds a draft. No draft edits a running world. |
 | 0016 | A scene is in SI or has no units. Nothing is converted. A `.scn` file opens as a scene without units. |
-| 0020, 0022 | A running world can be changed between steps, and a scene records the changes, goes back and undoes them. The GUI goes back, and changes nothing yet. |
+| 0020, 0022 | A running world can be changed between steps, and a scene records the changes, goes back and undoes them. The GUI does all of that, and adding and pushing things are to come. |
 
 ## 3. Information architecture and layout
 
 One main window holds everything. The world fills it, and the rest lies over it:
 
 1. **Top**: the menu and the scene's name at the left; the tabs **World** and **Lab** in
-   the middle.
+   the middle; **Undo** and **Redo** at the right, beside an open drawer.
 2. **World** tab: the world, with the names of things, notices at the upper left, and a
    short legend of what the world does not say by itself at the lower left.
 3. **Lab** tab: the world at the left, and a graph and the readouts of section 6.4 at the
    right, of the same run at the same step.
-4. **Bar**: the timeline along its upper edge, the run controls, the time and the step,
+4. **Bar**: the timeline along its upper edge, with a mark where something was changed, the
+   run controls, the time and the step,
    the speed, and at the right end Things in this scene, What is shown, Camera and Help.
 5. **Drawers**: **Scenes** at the left (section 4). At the right **Things in this scene**,
    or the selected thing with its own name as the title (section 7).
-6. **Cards** over the world, one at a time: **What is shown**, **Camera** and **Scene
-   settings** (section 4).
-7. **Menu**: Scenes, Open a file, Scene settings, Size of everything, Single-key
-   shortcuts, Help, Quit.
+6. **Cards** over the world, one at a time: **What is shown**, **Camera**, **Scene
+   settings** (section 4) and **Kept copies** (section 5).
+7. **Menu**: Scenes, Open a file, Scene settings, Kept copies, Size of everything,
+   Single-key shortcuts, Help, Quit.
 8. **Help**: how to start, what the icons of the bar are called, keys, mouse, units.
 
 The scene keeps running whatever is opened or closed over it. There are no detachable
@@ -184,16 +196,16 @@ for #64 and **Contacts** for #101; neither is shown until it has something to sa
 
 ```text
 +------------------------------------------------------------------------------------+
-| [=] Box stack              [World] Lab                     | Box 2              [x] |
-|                                                            | [Follow] [Copy]        |
+| [=] Box stack              [World] Lab            [<-] [->] | Box 2             [x] |
+|                                                            | [Follow][Copy][Delete] |
 |                                                            | At step 2              |
-|        (the world fills what the drawer leaves)            | Position (world)     L |
-|                                                            | X 0.08                 |
-|                                                            | Y 0.04                 |
-|                                                            | Z 0.7                  |
-|                                                            | Speed        ... L / T |
-|                                                      z     | Mass             0.9 M |
-|                                                      | y   | ...                    |
+|        (the world fills what the drawer leaves)            | Name     [           ] |
+|                                                            | Mass     [     2.5 M ] |
+|                                                            | 0.9 M at the start     |
+|                                                            | Position (world)     L |
+|                                                            | [X 0.08][Y 0.04][Z 0.7]|
+|                                                      z     | ...                    |
+|                                                      | y   | Speed        ... L / T |
 | (legend)                                             |/_x  |                        |
 |=====O------------------------------------------------------------------------------|
 | [|<] (>) [>|]  0.004 T  | [<<]  1 T a second  [>>]                 [L][V][C][?]     |
@@ -205,7 +217,7 @@ for #64 and **Contacts** for #101; neither is shown until it has something to sa
 
 ```text
 +------------------------------------------------------------------------------------+
-| [=] Box stack              World [Lab]                                             |
+| [=] Box stack              World [Lab]                                  [<-] [->]  |
 +----------------------------------+-------------------------------------------------+
 |                                  | [Total energy          v]                       |
 |                                  | M L^2 / T^2          15.288 M L^2 / T^2 at step 2|
@@ -231,7 +243,8 @@ numbers while 640 logical pixels are left for them, and over them otherwise.
 - Below 1000 logical pixels of width one drawer is open at a time and begins under the
   groups at the top. The lab has its numbers under the world.
 - Below 700 What is shown, Camera and Help are only in the menu, and the tabs are one
-  line there, **Show the lab** or **Show the world**. The speed is left out of
+  line there, **Show the lab** or **Show the world**. Undo and Redo are lines of the menu
+  too. The speed is left out of
   the bar when it has no room, and its keys still work.
 - A drawer that would leave less than 240 logical pixels of the world covers all of it.
 - The scene's name is shortened rather than cut off. The three parts of a vector stand
@@ -304,8 +317,9 @@ Deriving descriptions from comments changes no file format.
 4. If any step fails, keep the current run exactly as it was, paused.
 5. If the current run has advanced beyond tick 0 and is neither at the scene's end nor
    failed, ask before replacing it: "Open Box stack and leave the current run at
-   step N?" with **Open it** and **Cancel**. Cancel is the default focus. The run waits
-   for the answer.
+   step N?" with **Open it** and **Cancel**. It also asks, at any step, when changes
+   made by hand, changed settings or kept copies would be lost, and names each. Cancel is the
+   default focus. The run waits for the answer.
 6. On success, replace the session, clear trails and plots, clear the
    selection, close the drawers, fit the camera, set the speed to 1, and hold at tick 0,
    paused. Move focus to **Play**.
@@ -337,44 +351,45 @@ same steps, the question included.
 
 Issue #81 includes settings panels for a scenario's parameters before a run
 and asks where the line is between a settings panel and an editor. Brendan
-decided on 2027-01-01 that the settings are editable. The line is:
+decided on 2027-01-01 that the settings are editable, and the same day that a running scene
+can be changed. **Scene settings**, in the menu, has two parts, and can be open at all
+times:
 
-- **Scene settings**, in the menu, has a form with the settings of the whole scenario: `dt`,
-  `steps`, `output_every`, `seed` (particles3d), and the uniform settings of
-  that domain (section 7.3 has the list). It can be open at all times, also during a run.
-- Individual bodies, their initial positions and velocities, springs, ground
-  planes and the number of entities are not editable in the GUI. The user edits
-  the file in a text editor and chooses **Open the file again**.
-- Edits change a pending copy. They are used only through **Start again with these**,
-  which builds and validates a new run at tick 0 and leaves it paused. It asks no
-  question, and keeps the camera, the selection and the speed. **Start** then goes back to
-  step 0 of this run.
+- **What a running scene can take** is changed at once: gravity, restitution, a field and
+  the other uniform settings of that domain (section 7.3 has the list). They are fields
+  like those of a thing (section 7.2), on the same list of changes, with the same Undo.
+- **How it starts** is a form with `dt`, `steps`, `output_every` and `seed` (particles3d),
+  which belong to the start of a run and cannot change in it.
+- Edits of the form change a pending copy. They are used only through **Start again with
+  these**, which begins a new run at tick 0 and leaves it paused. What was changed by hand
+  stays: with another step size each change is made at the step nearest to its old time.
+  It asks no question, and keeps the camera, the selection and the speed. **Start** then
+  goes back to step 0 of this run.
 - **Put back** puts the file's values back into the form. A run with changed settings
   keeps them until the form is used again.
 - The file on disk is not changed. The GUI writes no scenario file. Making,
   changing and saving scenarios in the app is approved and not built yet; ADR 0018
   and `docs/research/scenario-making/SCOPE.md` specify it. This form is then used
   for a draft's settings as well.
-- A changed run says **Settings changed from the file** over the world, and **Modified
-  from file** in **Copy run details**, which also lists each
-  changed setting with the file's value. Settings changed back to the file's
-  values are not a change.
+- A run that was started with other settings says **Settings changed from the file** over
+  the world, and **Modified from file** in **Copy run details**, which also lists each
+  changed setting with the file's value. Settings changed back to the file's values are not
+  a change. What was changed on the way is not part of this: it has its flags on the
+  timeline, and its own list in **Copy run details**.
 
-**What the form shows.** One line says where the form stands: **As in the file**,
-**Changed from the file**, or how many changes are not used yet. Under the fields
-of a setting is a line for the value they replace (**In this run:**) or, once
-used, the file's (**In the file:**). Both are words and not a color alone, and
-the line is always there, so neither moves the fields below. The parts of a
-vector stand side by side where their values fit, and a minimum beside its
-maximum. The form starts with the full value, so a number that is not edited is
-not rounded. Edits that are out of sight, because the card is closed, are named over the
+**What the form shows.** One line says where the form stands: **As in the file**, **Changed
+from the file**, or how many changes are not used yet. Under the fields of a setting is a
+line for the value they replace (**In this run:**) or, once used, the file's (**In the
+file:**). Both are words and not a color alone, and the line is always there, so neither
+moves the fields below. The form starts with the full value, so a number that is not edited
+is not rounded. Edits that are out of sight, because the card is closed, are named over the
 world: **Changed settings are not used yet**.
 
 **What is refused.** A number is read by the parser's rules: decimal, with an
 optional sign and exponent. The changed scenario must meet every limit a file has
 to meet (`limit_error()`, which the parser asks as well) before a world is
-built. That includes changes that look harmless: a restitution above 0 doubles
-the worst-case work of a contact. Then the world must validate. Every setting
+built. That includes changes that look harmless: half the step size over the same time is
+twice the steps, and twice the work. Then the world must validate. Every setting
 that is refused says under its field what it must be, a line under the buttons says that
 they were not used, the first one gets the focus, and the current run is not touched. A limit is
 given in the parser's words.
@@ -399,8 +414,9 @@ The buttons and keys of the interface drive it.
 | **Play** | Runs from the current step as the pacer requires. Disabled when the run has failed and when nothing is open. From the scene's end it goes on past it. |
 | **Pause** | The same button while the run plays or is on its way to a step. Stops advancing at the last completed step. Time spent paused is not made up later. |
 | **One step** | Enabled only while the run is not moving. Advances exactly one fixed step and remains paused. Holding the button or its key repeats. |
-| **Start** | Goes back to step 0 and stays paused. Keeps the camera, the selection and the speed. |
+| **Start** | Goes back to step 0 and stays paused. It takes no change back: playing again makes them again at the same steps. Keeps the camera, the selection and the speed. |
 | **Timeline** | Goes to the step that is pressed or dragged to, back or ahead, or by the arrow keys on it. A run that was playing plays on from there. Ahead of what was reached the steps are worked out on the way, as many in each frame as there is time for. |
+| **Undo, Redo** | Undo takes the last change out of the run and goes to just before it. When the clock stands before that change already, it stays there. Redo makes it again and goes to just after it. A run that was playing plays on from there. One list for the scene, whichever tab is open. Going back to an old change can take a while, as going to a step does. A name moves nothing. |
 | **Speed** | Multiplies the number of steps per wall-clock second: **Slower** and **Faster** go by factors of 2 from 1/64 to 64. It reads as the scene's time for each second of waiting, "1/4 T a second". At either end the button that goes further is disabled. Tooltip: "Changes how fast it is shown. The step size stays the same." |
 
 **Going back.** The scene keeps copies of its state as it runs (ADR 0022). Going back takes
@@ -409,6 +425,19 @@ was there, bit for bit, the random stream and the contacts' warm start included.
 keeps what it knows of the later steps, because they will be the same. A trail ends at the
 present; in a long run it can begin later than it did at first, since only its last 2,048
 places are kept.
+
+**Changing a run.** A change is made at the step the run stands at, and a run that plays
+plays on. One on its way to a step stops there. One drag, or one number typed, is one
+change. A flag on the timeline, and a line in the graph, mark the step where each began.
+Flags that would lie over each other are one. Pointing at it says what was changed: "Changed
+at step 283: Box 2: Mass 2.5 M". **Copy run details** lists all of them, in full.
+
+**A change made after going back** takes the place of the later changes, because they belong
+to a run that will not happen now. That run is kept first, as it was, and a line over the
+world says so. It asks nothing. **Kept copies**, in the menu, lists the last five, each with
+how many changes it has and what the last one was. **Go back to it** opens one at the step
+where it was left, with the settings it was started with, and keeps the run there is now in
+its place, if that has changes. They are gone when another scene is opened or MalloySim is closed.
 
 **The end of a scene** is the scenario's `steps`, or a command-line `--stop-at` if that is
 lower. A playing run stops there and a line says so. It is not a wall: playing or stepping
@@ -421,8 +450,8 @@ Use **Start** everywhere in the GUI for step 0, never "reset" or "restart".
 The bar shows the time, `tick_count * dt`, with as many digits after the point as the
 timestep has, and under it the step. Running and paused are told by the one button that
 plays and pauses. What is out of the ordinary stands over the world in words: the end of
-the scene, a step that failed, the way to a step, settings that are changed, and things
-that could not be drawn.
+the scene, a step that failed, the way to a step, settings that are changed, a run that was
+kept, and things that could not be drawn.
 
 The step size, from `Scenario::simulation.dt`, stands in the lab under the numbers and in
 Scene settings. The speed never changes it.
@@ -445,11 +474,12 @@ be read. The physics is still correct; only the playback is slower.
   define one.
 - A **Copy run details** action copies the file name, type, fixed timestep,
   step count, seed, current tick and the unit convention (`run_details()`), and
-  whether the run was modified from the file, with every setting that was.
-- Help text: "The same program, platform, start, step size, update order and seed
-  repeat a run. Pausing, stepping and changing playback speed do not change the result at
-  a given step, and neither does going back. ... Identical results across different
-  platforms are not guaranteed." (`docs/04`)
+  whether the run was modified from the file, with every setting that was. Under them it
+  lists what was changed by hand, each with its step.
+- Help text: "The same program, platform, start, step size, update order and seed repeat a
+  run, with the same changes at the same steps. Pausing, stepping and changing playback
+  speed do not change the result at a given step, and neither does going back. ... Identical
+  results across different platforms are not guaranteed." (`docs/04`)
 - Do not offer a randomize-seed action. The project uses no time-based seeds.
 
 ## 6. Live readouts
@@ -498,9 +528,11 @@ SI.
   from the current tick for everything that is shown, and show that tick as
   **at step N**.
 - **Immediate**: refresh at once on load, pause, single step, going to a step, selection
-  change, finish and failure.
+  change, a change of the run, undo, redo, finish and failure. A change is made to what the
+  thing has at that step, never to the values on show, which can be a tenth of a second
+  old.
 - Live readouts also use the immediate rule. Whenever the run is not running,
-  nothing changes and no readout is recomputed unless the selection changes.
+  nothing changes and no readout is recomputed unless the selection or the run is changed.
 - **On load**: read when a scenario is opened or started again with other settings.
 - The 3D view redraws every rendered frame from the latest completed step,
   without interpolation.
@@ -694,36 +726,62 @@ on another is left out until there is room.
 
 ### 7.2 Fields
 
-All of them are only read, until changing things is built (section 1). On selection, show the values immediately.
+The drawer of a thing has two groups. The first is what a person can change, as fields: the
+name, and the values that a scenario file gives for such a thing, in the same order
+(`fields()` in the run layer). The second is what is worked out from those, and can only be
+read.
+
+- **A field** is dragged, left and right, or clicked and typed into. With Shift a drag is ten
+  times finer. Enter or a press elsewhere hands the number in, and Esc leaves it as it was.
+  With the keyboard, Enter opens it. For each pixel a drag moves a length by 0.4 per cent
+  of the size of the scene, an angle by half a degree, and another number by about a
+  hundredth of itself, or of the largest part of its vector.
+- **One part** of a vector changes alone. The others stay what they are at that step.
+- **A turn** is an axis, **Turned about (world)**, and degrees, **Turned by**. Under a drag it goes on through 0 to the other side, and
+  a thing that is not turned keeps the axis that was chosen for it. While the axis is
+  0, 0, 0, as it can be between two numbers, the field says so and the thing stays as it is.
+- **What does not change by itself** says what it was, when it is another value now: "0.9 M
+  at the start", in amber.
+- **A refused value** that was typed stays in its field, which has a red edge, and the reason
+  stands under it: "Error: Mass must be above 0." The run is as it was. A drag stops at
+  the last value that was taken.
+- **Name** is the name of the thing everywhere, and empty is its kind and number again.
+- **Delete** takes the thing out of the scene, and with a body the springs that hang on it.
+  It asks nothing, because Undo brings them back.
+- The ends of a spring cannot be changed. Each has a button that goes to that body.
+
+On selection, show the values immediately.
 `inspect()` in the run layer returns these rows from the world for a kind and
-an index, and no rows when the world has no such object.
+an index, and no rows when the world has no such object. **Copy** has all of them. The drawer
+leaves out those that it has a field for; a box's half-extents are its field **Half-widths
+(body frame)**, and a field shows a radius of 0 as 0.
 
 | Applies to | Quantity label | Dimension | SI example | Source | Update rate |
 |---|---|---|---|---|---|
 | All bodies, particles, charges, nodes | Position (world) | L | m | `position` | Live |
 | All bodies, particles, charges, nodes | Velocity (world) | L / T | m/s | `velocity` | Live |
 | All bodies, particles, charges, nodes | Speed | L / T | m/s | `math::length(velocity)` | Live |
-| All bodies, particles, charges, nodes | Mass | M | kg | `mass` | On load |
-| particles3d | Radius | L | m | `Particle3D::radius`; 0 reads "0 (point particle)" | On load |
-| charges3d | Charge | Q | C | `ChargedParticle3D::charge` | On load |
-| charges3d | Sign of charge | none | none | Text: "positive", "negative" or "neutral" | On load |
+| All bodies, particles, charges, nodes | Mass | M | kg | `mass` | On load, and when changed |
+| particles3d | Radius | L | m | `Particle3D::radius`; 0 reads "0 (point particle)" | On load, and when changed |
+| charges3d | Charge | Q | C | `ChargedParticle3D::charge` | On load, and when changed |
+| charges3d | Sign of charge | none | none | Text: "positive", "negative" or "neutral" | On load, and when changed |
 | nbody3d, charges3d, springs3d nodes | Size | none | none | Text: "None (point mass)" or "None (point charge)" | On load |
 | rigid3d | Orientation quaternion (W, X, Y, Z) | dimensionless | dimensionless | `RigidBody3D::orientation` | Live |
 | rigid3d | Angular velocity (body frame) | rad / T | rad/s | `angular_velocity` | Live |
-| rigid3d | Principal moments of inertia (body frame) | M L^2 | kg m^2 | `inertia`, about the center of mass | On load |
+| rigid3d | Principal moments of inertia (body frame) | M L^2 | kg m^2 | `inertia`, about the center of mass | On load, and when changed |
 | rigid3d | Spin angular momentum (world) | M L^2 / T | kg m^2/s | `rigid::spin_angular_momentum()` | Live |
 | rigid3d | Rotational kinetic energy | M L^2 / T^2 | J | `rigid::rotational_energy()` | Live |
-| rigid3d sphere | Collision shape, radius | L | m | `radius` when the body collides as a sphere | On load |
-| rigid3d box | Collision shape, half-extents (body frame) | L | m | `half_extents` when all three are positive | On load |
+| rigid3d sphere | Collision shape, radius | L | m | `radius` when the body collides as a sphere | On load, and when changed |
+| rigid3d box | Collision shape, half-extents (body frame) | L | m | `half_extents` when all three are positive | On load, and when changed |
 | rigid3d without collider | Collision shape | none | none | Text: "None. Drawn as a box with the same inertia." | On load |
 | Spring | Endpoints | names | names | `Spring::a`, `Spring::b`; a button for each goes to that node | On load |
-| Spring | Rest length | L | m | `rest_length` | On load |
+| Spring | Rest length | L | m | `rest_length` | On load, and when changed |
 | Spring | Current length | L | m | `math::distance()` between endpoint positions | Live |
 | Spring | Extension | L | m | Current length less rest length, positive when stretched | Live |
-| Spring | Stiffness | M / T^2 | N/m | `stiffness` | On load |
-| Spring | Damping | M / T | N s/m | `damping` | On load |
-| Ground plane | Normal (world) | dimensionless | dimensionless | `Rigid3DSettings::ground[i].normal` | On load |
-| Ground plane | Plane offset | L | m | `Rigid3DSettings::ground[i].offset`; the plane is dot(normal, p) = offset | On load |
+| Spring | Stiffness | M / T^2 | N/m | `stiffness` | On load, and when changed |
+| Spring | Damping | M / T | N s/m | `damping` | On load, and when changed |
+| Ground plane | Normal (world) | dimensionless | dimensionless | `Rigid3DSettings::ground[i].normal` | On load, and when changed |
+| Ground plane | Plane offset | L | m | `Rigid3DSettings::ground[i].offset`; the plane is dot(normal, p) = offset | On load, and when changed |
 
 **Follow**, under the name of a body and in the Camera card, keeps the camera on it, from
 the same side and as near as it was. It turns off **Keep everything in view**, which
@@ -743,26 +801,26 @@ every refresh is not required for this design.
 
 ### 7.3 Scenario settings
 
-Show the settings of the scene in **Scene settings**, in the form of section 4.
-`settings()` in the run layer lists them, and `with_settings()` reads them back. The
-file's description stands under the form.
+Show the settings of the scene in **Scene settings** (section 4). `settings()` in the run
+layer lists them. The first three rows are in the form, which `with_settings()` reads back,
+and the rest change at once. The file's description stands under the form.
 
 | Quantity label | Dimension | SI example | Source key | Update rate |
 |---|---|---|---|---|
 | Fixed timestep | T | s | `dt` | On load, and when used |
 | Steps, report interval | count | count | `steps`, `output_every` | On load, and when used |
 | Seed (particles3d) | count | count | `seed` | On load, and when used |
-| Gravitational constant | L^3 / (M T^2) | m^3 / (kg s^2) | `g` | On load, and when used |
-| Softening length | L | m | `softening` | On load, and when used |
-| Gravity (world) | L / T^2 | m/s^2 | `gravity3` | On load, and when used |
-| Applied force on every body (world) | M L / T^2 | N | `force` | On load, and when used |
-| Applied torque on every body (world) | M L^2 / T^2 | N m | `torque` | On load, and when used |
-| Restitution, friction coefficient | dimensionless | dimensionless | `restitution`, `friction` | On load, and when used |
-| Box (min_x to max_z) | L | m | `bounds3` | On load, and when used |
-| Wall temperature (k_B = 1) | M L^2 / T^2 | J | `wall_temperature`; 0 is an ordinary wall | On load, and when used |
-| Coulomb constant | M L^3 / (Q^2 T^2) | N m^2 / C^2 | `coulomb` | On load, and when used |
-| Electric field (world) | M L / (Q T^2) | V/m | `efield3` | On load, and when used |
-| Magnetic field (world) | M / (Q T) | T (tesla) | `bfield3` | On load, and when used |
+| Gravitational constant | L^3 / (M T^2) | m^3 / (kg s^2) | `g` | On load, and when changed |
+| Softening length | L | m | `softening` | On load, and when changed |
+| Gravity (world) | L / T^2 | m/s^2 | `gravity3` | On load, and when changed |
+| Applied force on every body (world) | M L / T^2 | N | `force` | On load, and when changed |
+| Applied torque on every body (world) | M L^2 / T^2 | N m | `torque` | On load, and when changed |
+| Restitution, friction coefficient | dimensionless | dimensionless | `restitution`, `friction` | On load, and when changed |
+| Box (min_x to max_z) | L | m | `bounds3` | On load, and when changed |
+| Wall temperature (k_B = 1) | M L^2 / T^2 | J | `wall_temperature`; 0 is an ordinary wall | On load, and when changed |
+| Coulomb constant | M L^3 / (Q^2 T^2) | N m^2 / C^2 | `coulomb` | On load, and when changed |
+| Electric field (world) | M L / (Q T^2) | V/m | `efield3` | On load, and when changed |
+| Magnetic field (world) | M / (Q T) | T (tesla) | `bfield3` | On load, and when changed |
 
 ## 8. Contacts and solver statistics (depends on #101)
 
@@ -927,6 +985,9 @@ The **Help** dialog lists these keys.
 | 1, 2, 3, 4 | Look from the top, the front, the side, or a corner | The Camera card. Keep everything in view and Follow stay as they are. |
 | A | Keep everything in view, on or off | |
 | T | Trails, on or off | Enabled for nbody3d and charges3d only, the types that leave trails. |
+| Ctrl+Z | Undo | Also while the run plays. |
+| Ctrl+Y, Ctrl+Shift+Z | Redo | |
+| Delete | Delete the selected thing | Undo brings it back. |
 | Ctrl+O | Open file | Pauses the run. |
 | Ctrl+T | Scenes | The run goes on. |
 | F1 | Open help | The run goes on. |
@@ -942,6 +1003,8 @@ The **Help** dialog lists these keys.
 | Right drag, or Shift + left drag | Move the view; ends Keep everything in view and Follow | |
 | Wheel over the world | Come closer or go back; ends Keep everything in view | Wheel over a drawer scrolls that drawer only. |
 | Press or drag on the timeline | Go to that step | |
+| Left drag on a number of a thing or a setting | Change it | With Shift ten times finer. |
+| Left click on such a number | Type it | Enter hands it in, Esc leaves it as it was. |
 
 When the 3D view has keyboard focus, the camera moves without a mouse:
 Ctrl + Left/Right arrows orbit horizontally, Ctrl + Up/Down arrows orbit
@@ -1031,6 +1094,9 @@ itself. The looks of the world are in `docs/12`, section 11.
 | Going there | "Going to step N. This is step M." | Pause stops on the way; the timeline goes elsewhere. |
 | At the end | "The end of this scene. Play goes on from here." | Everything that Paused has. |
 | Step failed | "Error", and "Step N failed. <Invalid settings or Invalid state>. This is step N-1, the last one that could be taken. Go back to an earlier moment." | Start, the timeline back, select, open another scene. |
+| Changed | An amber flag on the timeline, and under a number what it was at the start. | Undo, Redo. |
+| A change is refused | The number stays as it was typed, with a red edge and "Error: <what it must be>." The run is as it was. | Type another, undo, select. |
+| A run was kept | "The later changes are gone from this run. It is kept as it was under Kept copies, in the menu." It stands for eight seconds. | Kept copies, in the menu. |
 | No selection | No drawer for it. The list of things says "Click to select. Double click for its numbers." | Select. |
 | No OpenGL | The window cannot open. Keep the existing stderr message and exit code. | None in the window. |
 
@@ -1259,7 +1325,8 @@ the window.
 | Launching without a file | First run | #81 | Closed: the Scenes drawer opens |
 | Switching scenes in one window | Scenes | #81 | Closed: one session per scene (`program.cpp`) |
 | Going back to an earlier step | Timeline | ADR 0022 | Closed: `scene::Timeline`, driven by the timeline over the bar |
-| Changing things in the running scene, Undo and Redo | World | ADR 0020, 0022 | Open: the library is in, and no screen uses it |
+| Changing the things and the settings of the running scene, Undo and Redo | World | ADR 0020, 0022 | Closed: every change goes through `scene::Timeline` |
+| Adding and pushing things in the running scene, moving and turning them with the mouse | World | ADR 0020, 0022 | Open: the library is in, and no screen uses it |
 | Template discovery, names and descriptions | Scenes | #81 | Closed: `list_templates()`, `title()`, `describe()`, `matches()` |
 | Shipping templates with the viewer | Scenes | #81 | Closed for a build: copied beside the executable. The package of #82 holds the libraries only |
 | Readout rows, number format and unit labels in one place | Everywhere | #81 | Closed: `quantities()`, `settings()`, `format_number()`, `unit_label()` |
@@ -1290,11 +1357,12 @@ What CTest and CI check, with the details in `docs/05`:
   loop, whatever was pressed during the run.
 - Without a window: number formatting, unit labels, the full 64-bit seed,
   picking, the run controls against a plain loop for one template of each 3D
-  type, the layout at every window size, contrast, plot arithmetic, choosing
+  type, a changed run against a plain loop that makes the same change, the layout at every window size, contrast, plot arithmetic, choosing
   a scene and the camera.
 - The whole program but its window, with a scripted keyboard and mouse: every
   dialog, drawer and card, a load that is refused or declined with the run left as
-  it was, selection after a failed step, keyboard-only use, and scaling.
+  it was, numbers that are dragged, typed and refused, undo, redo and kept copies,
+  selection after a failed step, keyboard-only use, and scaling.
 - The pixel self-test checks the subjects as before, the full look, the bar, the drawer
   at the right and the selection outline.
 

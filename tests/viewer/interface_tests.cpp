@@ -711,11 +711,13 @@ int run_shown()
     MALLOY_CHECK_TRUE(shown.refresh(run, none, 6.03));
     MALLOY_CHECK_TRUE(shown.selected().empty());
 
-    // Without a reading at step 0 there is no change to tell.
+    // Whoever looks later is told the same changes since step 0.
     viewer::Shown late;
     run.step(6.04);
+    shown.refresh(run, none, 7.0);
     late.refresh(run, none, 7.0);
-    MALLOY_CHECK_TRUE(late.changes().empty());
+    MALLOY_CHECK_FALSE(late.changes().empty());
+    MALLOY_CHECK_TRUE(late.changes() == shown.changes());
 
     // The last step is shown however soon it comes after the last reading.
     viewer::Playback brief = begun("hard_sphere_gas.scn", 2);
@@ -890,15 +892,104 @@ int run_world_picture()
     MALLOY_CHECK_TRUE(trails.of(bodies_of_it)[1] == nullptr ||
                       trails.of(bodies_of_it)[1]->ticks.size() <= 1);
 
+    // Sizes after a change: a body keeps the one it has while its mass is the same, also
+    // when the others have come nearer, and one with another mass is on their scale.
+    {
+        const std::vector<malloy::scene::Id> ids{4, 9, 7};
+        view3d::Frame three;
+        three.points = {view3d::Point{{0, 0, 0}, 8.0, 0, view3d::Role::Mass},
+                        view3d::Point{{100, 0, 0}, 1.0, 1, view3d::Role::Mass},
+                        view3d::Point{{0, 100, 0}, 1.0, 2, view3d::Role::Mass}};
+        viewer::Stage stage;
+        stage.start(three, viewer::ViewSize{1000, 600, 1}, ids);
+        const auto sizes_of = [](const viewer::Stage& of, view3d::Frame frame) {
+            of.size_points(frame);
+            std::vector<double> out;
+            for (const view3d::Point& p : frame.points)
+            {
+                out.push_back(p.shown_radius);
+            }
+            return out;
+        };
+        const auto sizes = [&](const view3d::Frame& frame) { return sizes_of(stage, frame); };
+        const std::vector<double> at_first = sizes(three);
+        MALLOY_CHECK_NEAR(at_first[0], 2 * at_first[1], 1e-12);
+        three.points[1].position = {3, 0, 0};
+        three.points[2].weight = 8.0;
+        stage.resize_points(three, ids);
+        const std::vector<double> after = sizes(three);
+        MALLOY_CHECK_TRUE(after[0] == at_first[0] && after[1] == at_first[1]);
+        MALLOY_CHECK_NEAR(after[2], at_first[0], 1e-12); // as heavy as the first
+        // Heavier than all of them: larger than they are, and less than twice that.
+        view3d::Frame heavy = three;
+        heavy.points[2].weight = 64.0;
+        viewer::Stage other = stage;
+        other.resize_points(heavy, ids);
+        const std::vector<double> larger = sizes_of(other, heavy);
+        MALLOY_CHECK_TRUE(larger[0] == at_first[0] && larger[1] == at_first[1]);
+        MALLOY_CHECK_NEAR(larger[2], 2 * at_first[0], 1e-12);
+        // The first is taken away: the others move up in the list and keep their sizes.
+        view3d::Frame two;
+        two.points = {three.points[1], three.points[2]};
+        two.points[0].source = 0;
+        two.points[1].source = 1;
+        stage.resize_points(two, {9, 7});
+        MALLOY_CHECK_TRUE(sizes(two)[0] == after[1] && sizes(two)[1] == after[2]);
+    }
+
     // The looks of bodies: no star among equals, a crowd of rocks, and a moon.
     view3d::Frame bodies = two_points(1);
-    MALLOY_CHECK_TRUE(viewer::world_surfaces(bodies)[0] == Surface::Ocean);
+    MALLOY_CHECK_TRUE(viewer::world_surfaces(bodies)[1] == Surface::Ocean);
+    // A look goes with the body, and not with its place.
+    MALLOY_CHECK_TRUE(viewer::world_surfaces(bodies, {5, 2})[1] == Surface::Ocean);
+    MALLOY_CHECK_TRUE(viewer::world_surfaces(bodies, {2, 5})[0] == Surface::Ocean);
     bodies.points[1].weight = 1e-4;
     bodies.points.push_back(view3d::Point{{0, 1, 0}, 1e-4, 2, view3d::Role::Mass});
     bodies.points.push_back(view3d::Point{{0, 2, 0}, 1e-7, 3, view3d::Role::Mass});
     const std::vector<Surface> looks = viewer::world_surfaces(bodies);
     MALLOY_CHECK_TRUE(looks[0] == Surface::Star && looks[1] == Surface::Ocean &&
                       looks[2] == Surface::Desert && looks[3] == Surface::Rock);
+    // One of them is made heavier: the star and the others stay what they were. Heavier than
+    // the star, it is no star before it outweighs all of them twenty times.
+    const std::vector<malloy::scene::Id> ids{1, 2, 3, 4};
+    viewer::WorldLooks kept;
+    kept.begin(bodies, ids);
+    MALLOY_CHECK_TRUE(kept.surfaces() == looks);
+    view3d::Frame changed = bodies;
+    changed.points[1].weight = 0.4;
+    kept.update(changed, ids);
+    MALLOY_CHECK_TRUE(kept.surfaces() == looks);
+    changed.points[1].weight = 2.0;
+    kept.update(changed, ids);
+    MALLOY_CHECK_TRUE(kept.surfaces()[0] != Surface::Star && kept.surfaces()[1] == Surface::Ocean);
+    changed.points[1].weight = 30.0;
+    kept.update(changed, ids);
+    MALLOY_CHECK_TRUE(kept.surfaces()[1] == Surface::Star && kept.surfaces()[2] == looks[2]);
+    kept.update(bodies, ids);
+    MALLOY_CHECK_TRUE(kept.surfaces()[0] == Surface::Star && kept.surfaces()[1] == Surface::Ocean);
+    // The star is put back below one that it does not outweigh twenty times, and shines again.
+    changed.points[1].weight = 0.4;
+    kept.update(changed, ids);
+    changed.points[1].weight = 2.0;
+    kept.update(changed, ids);
+    changed.points[1].weight = 0.4;
+    kept.update(changed, ids);
+    MALLOY_CHECK_TRUE(kept.surfaces() == looks);
+    // Without it the heaviest of the others is what it was, and no star.
+    view3d::Frame without = bodies;
+    without.points.erase(without.points.begin());
+    for (std::size_t i = 0; i < without.points.size(); ++i)
+    {
+        without.points[i].source = i;
+    }
+    without.points[0].weight = bodies.points[1].weight;
+    viewer::WorldLooks alone;
+    bodies.points[2].weight = 1e-6;
+    alone.begin(bodies, ids);
+    without.points[1].weight = 1e-6;
+    alone.update(without, {2, 3, 4});
+    MALLOY_CHECK_TRUE(alone.surfaces()[0] == Surface::Ocean);
+    bodies.points[2].weight = 1e-4;
     for (std::size_t i = 4; i < 100; ++i)
     {
         bodies.points.push_back(

@@ -1,6 +1,9 @@
 #include "stage.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <optional>
+#include <utility>
 
 namespace viewer
 {
@@ -58,13 +61,92 @@ view3d::ViewAngles Stage::angles(const ViewSize& size) const
     return a;
 }
 
-void Stage::start(const view3d::Frame& first, const ViewSize& size)
+void Stage::start(const view3d::Frame& first, const ViewSize& size,
+                  const std::vector<malloy::scene::Id>& ids)
 {
     bounds_ = view3d::fit_bounds(first);
     view_ = view3d::OrbitView{};
     view_ = view3d::fit_view(bounds_, angles(size));
     following_ = false;
-    sizes_ = view3d::point_sizes(first, bounds_.radius);
+    choose_sizes(first, ids);
+}
+
+namespace
+{
+// The sizes of point_sizes() before they make room for each other.
+std::vector<view3d::Real> wanted_sizes(view3d::Frame frame, view3d::Real radius)
+{
+    view3d::Real x = 0.0;
+    for (view3d::Point& p : frame.points)
+    {
+        p.position = {x, 0.0, 0.0};
+        x += radius;
+    }
+    return view3d::point_sizes(frame, radius);
+}
+} // namespace
+
+void Stage::choose_sizes(const view3d::Frame& frame, const std::vector<malloy::scene::Id>& ids)
+{
+    sizes_ = view3d::point_sizes(frame, bounds_.radius);
+    const std::vector<view3d::Real> wanted = wanted_sizes(frame, bounds_.radius);
+    sized_.clear();
+    for (const view3d::Point& p : frame.points)
+    {
+        if (p.source < ids.size())
+        {
+            sized_[ids[p.source]] = Sized{p.weight, sizes_[p.source], wanted[p.source]};
+        }
+    }
+}
+
+void Stage::resize_points(const view3d::Frame& frame, const std::vector<malloy::scene::Id>& ids)
+{
+    std::vector<view3d::Real> room = view3d::point_sizes(frame, bounds_.radius);
+    const std::vector<view3d::Real> wanted = wanted_sizes(frame, bounds_.radius);
+    const auto as_it_was = [&](const view3d::Point& p) -> const Sized* {
+        const auto before = sized_.find(ids[p.source]);
+        // Above a number of bodies none has a size. With fewer they can get one.
+        const bool known = before != sized_.end() && before->second.weight == p.weight &&
+                           (before->second.size > 0.0 || wanted[p.source] == 0.0);
+        return known ? &before->second : nullptr;
+    };
+    // The sizes are parts of the heaviest one's, which may be another now. The heaviest of
+    // those that are as they were says what the scale was.
+    view3d::Real scale = 1.0;
+    view3d::Real heaviest = -1.0;
+    for (const view3d::Point& p : frame.points)
+    {
+        const Sized* const before = p.source < ids.size() ? as_it_was(p) : nullptr;
+        if (before != nullptr && before->wanted > 0.0 && wanted[p.source] > 0.0 &&
+            std::abs(p.weight) > heaviest)
+        {
+            heaviest = std::abs(p.weight);
+            scale = before->wanted / wanted[p.source];
+        }
+    }
+    std::map<malloy::scene::Id, Sized> now;
+    for (const view3d::Point& p : frame.points)
+    {
+        if (p.source >= ids.size())
+        {
+            continue;
+        }
+        Sized mine{p.weight, 0.0, wanted[p.source] * scale};
+        if (const Sized* const before = as_it_was(p))
+        {
+            mine = *before;
+        }
+        else
+        {
+            const bool crowded = room[p.source] < wanted[p.source];
+            mine.size = crowded ? std::min(mine.wanted, room[p.source]) : mine.wanted;
+        }
+        room[p.source] = mine.size;
+        now[ids[p.source]] = mine;
+    }
+    sizes_ = std::move(room);
+    sized_ = std::move(now);
 }
 
 void Stage::size_points(view3d::Frame& frame) const
@@ -103,12 +185,13 @@ Look Stage::look_at(const view3d::Frame& frame, const ViewSize& size,
     return look;
 }
 
-void Stage::refit(const view3d::Frame& frame, const ViewSize& size)
+void Stage::refit(const view3d::Frame& frame, const ViewSize& size,
+                  const std::vector<malloy::scene::Id>& ids)
 {
     following_ = false;
     bounds_ = view3d::fit_bounds(frame);
     view_ = view3d::fit_view(bounds_, angles(size));
-    sizes_ = view3d::point_sizes(frame, bounds_.radius);
+    choose_sizes(frame, ids);
 }
 
 void Stage::toggle_auto_fit()

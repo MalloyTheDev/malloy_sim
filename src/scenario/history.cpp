@@ -47,6 +47,18 @@ void History::thin()
     }
 }
 
+void History::forget_after(std::uint64_t tick)
+{
+    const auto kept = static_cast<std::size_t>(
+        std::upper_bound(ticks_.begin(), ticks_.end(), tick) - ticks_.begin());
+    ticks_.resize(kept);
+    times_.resize(kept);
+    for (Channel& channel : channels_)
+    {
+        channel.values.resize(kept);
+    }
+}
+
 void History::record(std::uint64_t tick, math::Real time, const std::vector<Quantity>& rows)
 {
     if (!ticks_.empty() && tick <= ticks_.back())

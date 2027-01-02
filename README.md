@@ -69,7 +69,8 @@ The examples below use the Linux names. On Windows the programs are in
 
 It opens on a list of scenes. Double-click one to open it, then press **Space** to play.
 Drag with the left button to turn the view, use the wheel to come closer, and press or drag
-on the timeline to go back or ahead. **F1** lists every key. To open one scene at once,
+on the timeline to go back or ahead. Click a thing and drag one of its numbers to change it
+while it runs, and press **Ctrl+Z** to take that back. **F1** lists every key. To open one scene at once,
 name its file:
 
 ```bash
@@ -178,10 +179,10 @@ build a world of any kind, such as a planet, a road with a car or a power plant,
 while it runs, and still get numbers you can check. If you make a game, you could try its
 physics here first.
 
-**None of this works in the window yet.** The next pieces, roughly in order:
+The window can change things while a scene runs, with undo. **None of the following works
+in it yet.** The next pieces, roughly in order:
 
-1. Adding, pushing and changing things in the window while a scene runs, with undo and
-   saving.
+1. Adding and throwing things in the window while a scene runs, and saving.
 2. Making scenes in the window, in boxes you fill in or with a Lua script.
 3. Several sciences in one scene, with real materials.
 4. A car on a straight road, whose library is in already, then water pressure in tanks and

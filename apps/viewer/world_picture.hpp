@@ -3,9 +3,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <vector>
 
+#include <malloy/scene/scene.hpp>
 #include <malloy/view3d/view3d.hpp>
 
 #include "picture.hpp"
@@ -129,6 +131,11 @@ struct WorldChoices
     malloy::view3d::Bounds bounds{};  // of the scene
     TrailList trails; // none where they are not wanted
     double scale{1.0};               // window pixels per logical pixel
+    // The bodies' lasting numbers, by their places in the frame. Each keeps its look when
+    // one before it is taken away. Without them they are 1, 2, 3.
+    std::vector<malloy::scene::Id> ids;
+    // The looks of WorldLooks. Without them they are world_surfaces().
+    std::vector<Surface> surfaces;
 };
 
 WorldPicture world_picture(const malloy::view3d::Frame& frame, const Look& look,
@@ -142,7 +149,30 @@ malloy::view3d::Frame without_unseen_planes(malloy::view3d::Frame frame,
 // The look of each point of a frame that stands for a mass, by its body: the
 // heaviest is a star when it outweighs every other at least twenty times, small
 // ones are rocks, and the rest take turns in the order of the list.
-std::vector<Surface> world_surfaces(const malloy::view3d::Frame& frame);
+std::vector<Surface> world_surfaces(const malloy::view3d::Frame& frame,
+                                    const std::vector<malloy::scene::Id>& ids = {});
+
+// Those looks as a scene goes on. They are chosen by what a body weighs beside the others,
+// so a change of one would give the rest another look. Each keeps its own until its mass is
+// changed, and a star is one whenever nothing is heavier.
+class WorldLooks
+{
+public:
+    void begin(const malloy::view3d::Frame& frame, const std::vector<malloy::scene::Id>& ids);
+    // Something was changed.
+    void update(const malloy::view3d::Frame& frame, const std::vector<malloy::scene::Id>& ids);
+    const std::vector<Surface>& surfaces() const { return surfaces_; } // by body
+
+private:
+    struct Known
+    {
+        malloy::view3d::Real weight{0.0};
+        Surface surface{Surface::Rock};
+        bool star{false}; // when nothing is heavier
+    };
+    std::map<malloy::scene::Id, Known> known_;
+    std::vector<Surface> surfaces_;
+};
 Rgb surface_color(Surface surface); // of its trail, and wherever it is named
 
 // How much to draw, when the computer does not keep up: the full look, the full

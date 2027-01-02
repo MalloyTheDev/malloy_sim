@@ -47,6 +47,10 @@ public:
     // every other sample is dropped, but never the first or the latest.
     void record(std::uint64_t tick, math::Real time, const std::vector<Quantity>& rows);
 
+    // Drops the samples after a tick: the run was changed there, and what came later
+    // will be different.
+    void forget_after(std::uint64_t tick);
+
     std::size_t size() const { return ticks_.size(); }
     const std::vector<std::uint64_t>& ticks() const { return ticks_; }
     const std::vector<math::Real>& times() const { return times_; }

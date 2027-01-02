@@ -24,15 +24,21 @@ You can also drop a file on the window.
 
 - **World** fills the window. The timeline runs along the bottom. Press or drag on it to go
   back to any step, or ahead. Click a thing to see its numbers.
+- **Change things while it runs.** Drag a number of the thing you clicked to change it, or
+  click the number and type. Hold Shift to drag finer. **Undo** and **Redo**, at the top,
+  take a change back and make it again. **Delete** takes the thing out. An amber flag on the
+  timeline marks where you changed something.
+- **Kept copies,** in the menu, is for when you go back and then change something else. The
+  later changes are then gone from the run, and the run as it was is kept there.
 - **Lab** shows the same run beside a graph and its totals. A `.scn` file has no units of
   its own, so L, M, T and Q stand for its length, mass, time and charge.
 - **Follow** is in the panel of the thing you clicked, and under **Camera**. The view then
   moves with that thing.
-- **Scene settings,** in the menu, changes the whole scene: the step size, the steps,
-  gravity, restitution (how much things bounce) and the like. **Start again with these**
-  starts the same bodies again with them. **Put back** fills in the file's values again,
-  and the run changes when you start again. The file itself is never changed. To change a
-  body, edit the file and choose **Open the file again**.
+- **Scene settings,** in the menu, changes the whole scene. Gravity, restitution (how much
+  things bounce) and the like change at once, with the same Undo. The step size, the number
+  of steps and the seed belong to the start: **Start again with these** starts the same
+  scene again with them, and makes your changes again at the same times. **Put back** fills
+  in the file's values again. The file itself is never changed.
 - **What is shown** has the full look, with a sky, light and shadows, and a simple one. On
   Automatic the window picks what the computer keeps up with.
 
@@ -49,6 +55,9 @@ You can also drop a file on the window.
 | 1, 2, 3, 4 | Look from the top, the front, the side or a corner |
 | A | Keep everything in view, on or off |
 | T | Trails on or off, for gravity and charges |
+| Drag a number, or click it | Change it, or type it |
+| Ctrl+Z, Ctrl+Y | Undo and redo |
+| Delete | Take the selected thing out |
 | Ctrl+O, Ctrl+T | Open a file, or the list of scenes |
 | Esc | Close one thing at a time, then clear the selection |
 | F1, Ctrl+Q | Help with every key, and quit |
@@ -57,8 +66,9 @@ The letters, numbers, brackets and Space can be switched off in the menu.
 [docs/11](11_GUI_SPEC.md), section 9, is the full list, with moving the view by keyboard.
 
 A run stops at the `steps` of its scene, and Play goes on from there. A 2D scene is
-refused with a pointer to the terminal app. Adding and changing things while a scene runs,
-and saving, are planned and not built yet (ADR 0020, ADR 0022).
+refused with a pointer to the terminal app. Adding and throwing things while a scene runs,
+and saving, are planned and not built yet (ADR 0020, ADR 0022). What you changed is gone
+when you close the window, and **Copy run details** in the lab copies it as text.
 
 The window has been tried by hand on Linux only so far, with software OpenGL. Display
 scaling and the open dialog have not been checked on Windows.

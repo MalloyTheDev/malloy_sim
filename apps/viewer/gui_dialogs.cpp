@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <string>
+#include <vector>
 
 #include <imgui.h>
 
@@ -140,12 +142,30 @@ void Interface::confirm_dialog()
     }
     // The run can have ended since the question came up; its step is then what is
     // left to name.
-    std::string lost = discards_progress_ || !discards_settings_
-                           ? "the current run at step " + grouped(dialog_tick_)
-                           : std::string{};
+    std::vector<std::string> parts;
+    if (discards_progress_ ||
+        (!discards_settings_ && discards_edits_ == 0 && !discards_copies_))
+    {
+        parts.push_back("the current run at step " + grouped(dialog_tick_));
+    }
+    if (discards_edits_ > 0)
+    {
+        parts.push_back(discards_edits_ == 1 ? "the change you made"
+                                             : "the " + grouped(discards_edits_) +
+                                                   " changes you made");
+    }
     if (discards_settings_)
     {
-        lost += lost.empty() ? "the changed settings" : " and the changed settings";
+        parts.emplace_back("the changed settings");
+    }
+    if (discards_copies_)
+    {
+        parts.emplace_back("the kept copies");
+    }
+    std::string lost = parts.front();
+    for (std::size_t i = 1; i < parts.size(); ++i)
+    {
+        lost += (i + 1 < parts.size() ? ", " : " and ") + parts[i];
     }
     widgets::wrapped("Open " + run_layer::title(run_layer::file_name(waiting->path)) +
                          " and leave " + lost + "?",
@@ -201,6 +221,13 @@ void Interface::help_dialog()
         Key{"Left drag", "Turn the view"},
         Key{"Right drag", "Move the view (also Shift and left drag)"},
         Key{"Wheel", "Come closer or go back"},
+        Key{"Drag a number", "Change it while it runs (with Shift, ten times finer)"},
+        Key{"Click a number", "Type it"},
+    };
+    constexpr std::array change_keys{
+        Key{"Ctrl+Z", "Undo, and go back to just before the change"},
+        Key{"Ctrl+Y", "Redo (also Ctrl+Shift+Z)"},
+        Key{"Delete", "Take the selected thing out of the scene"},
     };
     constexpr std::array camera_keys{
         Key{"Right arrow", "One step"},
@@ -237,6 +264,8 @@ void Interface::help_dialog()
     constexpr std::array marks{
         Mark{Icon::Menu, "Menu", "Scenes, files, settings and the size of everything"},
         Mark{Icon::Start, "Start", "Back to step 0. Playing again takes the same steps"},
+        Mark{Icon::Undo, "Undo", "Take back the last change"},
+        Mark{Icon::Redo, "Redo", "Make it again"},
         Mark{Icon::Play, "Play", "Run, and pause"},
         Mark{Icon::Step, "One step", "Take one step"},
         Mark{Icon::Slower, "Slower", "Half the speed"},
@@ -298,7 +327,8 @@ void Interface::help_dialog()
         widgets::checkbox("Single-key shortcuts (the ones above)", single_keys_);
         keep_keys();
         widgets::group_gap();
-        keys("The mouse in the world", mouse);
+        keys("Changing things", change_keys);
+        keys("The mouse", mouse);
         keys("The keyboard in the world, once it has the focus", camera_keys);
         keys("The timeline over the bar, once it has the focus", timeline_keys);
         keys("The program", program_keys);
@@ -313,7 +343,7 @@ void Interface::help_dialog()
         widgets::heading("Repeating a run");
         widgets::wrapped(
             "The same program, platform, start, step size, update order and seed "
-            "repeat a run. Pausing, stepping and changing playback speed do not change the "
+            "repeat a run, with the same changes at the same steps. Pausing, stepping and changing playback speed do not change the "
             "result at a given step, and neither does going back. Speed changes how often a step "
             "is taken, and never the step size. Identical results across different platforms are not "
             "guaranteed.",

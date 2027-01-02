@@ -142,5 +142,5 @@ nothing, and somebody who did not write the change has reviewed it.
 
 | Part | State |
 |---|---|
-| A. A scene with one science | In the repository. No screen uses it. |
+| A. A scene with one science | In the repository. The viewer runs on it. |
 | B. The scene file | In the repository. The terminal app runs scene files. |

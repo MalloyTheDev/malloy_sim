@@ -81,9 +81,8 @@ interface. Its result is checked as any draft is.
 
 **No world is edited by a draft.** (Amended: this said that no world is edited at
 all.) A world is changed only through its own calls, between two steps (ADR 0020).
-In the app only the scene makes those calls, from its list of changes (ADR 0022). No
-front end uses it yet, and the viewer only reads worlds between
-steps (ADR 0012).
+In the app only the scene makes those calls, from its list of changes (ADR 0022). The
+viewer hands its changes to the scene, and reads worlds only between steps (ADR 0012).
 
 ## Rejected alternatives
 

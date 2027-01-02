@@ -1234,6 +1234,13 @@ int test_history()
         MALLOY_CHECK_NEAR(small.times()[i], 0.25 * tick, 0.0);
         MALLOY_CHECK_NEAR(small.channels()[0].values[i], 2 * tick + 1, 0.0);
     }
+    // A run that was changed has another future.
+    small.forget_after(998);
+    MALLOY_CHECK_TRUE(small.ticks().back() <= 998 && small.size() >= 3);
+    MALLOY_CHECK_EQ(small.times().size(), small.size());
+    MALLOY_CHECK_EQ(small.channels()[0].values.size(), small.size());
+    small.record(999, 0.25 * 999, {scalar("E", dimension::energy, -5.0)});
+    MALLOY_CHECK_NEAR(small.channels()[0].values.back(), -5.0, 0.0);
     small.clear();
     MALLOY_CHECK_EQ(small.size(), std::size_t{0});
     MALLOY_CHECK_TRUE(small.channels().empty());

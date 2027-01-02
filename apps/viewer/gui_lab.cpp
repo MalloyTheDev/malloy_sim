@@ -98,6 +98,11 @@ void Interface::numbers(const RunView& run)
     about += units == malloy::scenario::Units::None
                  ? ", no units: L, M, T and Q are this world's own"
                  : ", SI units";
+    if (now.edits() > 0)
+    {
+        about += ", changed by hand " +
+                 (now.edits() == 1 ? std::string{"once"} : grouped(now.edits()) + " times");
+    }
     widgets::small(widgets::elided(about, ImGui::GetContentRegionAvail().x, widgets::small_size));
     widgets::tip(about.c_str());
     if (widgets::button("Copy numbers"))
@@ -114,8 +119,15 @@ void Interface::numbers(const RunView& run)
     widgets::same_line_if_fits(widgets::button_width("Copy run details"));
     if (widgets::button("Copy run details"))
     {
-        ImGui::SetClipboardText(run_layer::run_details(*run.scenario, *run.file,
-                                                       run_layer::file_name(run.path), now.tick())
+        const std::size_t edits = now.edits();
+        ImGui::SetClipboardText((run_layer::run_details(*run.scenario, *run.file,
+                                                        run_layer::file_name(run.path),
+                                                        now.tick()) +
+                                 "Changed by hand: " +
+                                 (edits == 0   ? "nothing"
+                                  : edits == 1 ? "once"
+                                               : std::to_string(edits) + " times") +
+                                 '\n' + now.changes_text())
                                     .c_str());
     }
     widgets::tip("What it takes to get to this state again");
@@ -258,6 +270,20 @@ void Interface::graph_of(const Playback& now, const run_layer::History& history)
     }
     list.AddRect(ImVec2(left, top), ImVec2(right, bottom), widgets::color(palette::line));
 
+    // Where something was changed by hand, which the line may jump at.
+    const auto& changes = now.scene().changes();
+    for (std::size_t i = 0; i < changes.size(); ++i)
+    {
+        const double at = now.time_at(changes[i].tick);
+        if ((i == 0 || changes[i].group != changes[i - 1].group) && at <= across.high)
+        {
+            const float x = x_of(at);
+            list.AddLine(ImVec2(x, top), ImVec2(x, bottom), widgets::color(palette::warning, 0.6F),
+                         px(1.0F));
+            list.AddTriangleFilled(ImVec2(x - px(4.0F), top), ImVec2(x + px(4.0F), top),
+                                   ImVec2(x, top + px(6.0F)), widgets::color(palette::warning));
+        }
+    }
     const ImU32 ink = widgets::color(palette::focus);
     std::vector<ImVec2> points;
     for (const Piece& piece : line_pieces(values))

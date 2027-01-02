@@ -367,6 +367,30 @@ All notable changes to MalloySim are recorded here. The format follows
     line an error names (`error_line`).
   - A new app check runs the terminal app on such a file. CTest runs 50 tests.
   - A step that fails during a run still reports only the category.
+- Issue #81, part three, second piece: a running scene can be changed in the viewer.
+  - **Numbers** of a thing, and the settings that a running scene can take, are dragged or
+    typed where they stand. The run goes on. A typed value that is refused stays in its field
+    with the reason, and the run is as it was. Things can be named and deleted.
+  - **Undo and Redo** (Ctrl+Z, Ctrl+Y) go back to just before a change, and to just after it.
+    They are the scene's own (ADR 0022), and a run that was playing plays on.
+  - **Marks** on the timeline and the graph show where something was changed, and the
+    timeline says what. **Copy run details** lists every change in full.
+  - **Kept copies.** A change made after going back drops the later ones. The run as it was
+    is kept, with the settings it was started with, and can be opened again. The last five
+    stay until another scene is opened.
+  - **Start again with these** is for the step size, the steps, the report interval and the
+    seed only, and now makes the changes of the run again, at the same times.
+  - **Looks stay.** A body keeps its size on the screen and its surface when another one is
+    changed or taken away. A star is one whenever nothing is heavier.
+  - **In the libraries:** `readable_axis()` and `degrees_of()` give a turn as a person reads
+    it, `Timeline::head_for()` says where a screen is on its way to,
+    `History::forget_after()` drops the samples after a step, and
+    `Timeline::describe()` can give exact numbers, and says a turn in degrees.
+  - **Not in yet:** adding and throwing things, moving and turning them with the mouse, the
+    start screen, saving.
+  - Tests: changed runs are compared with plain loops, and the interface's scripts drag,
+    type, undo and reopen. CTest still runs 59 tests. Checked with software OpenGL on
+    Linux, not on a Windows display.
 - Issue #81, part three, first piece: the viewer has a new frame. The owner approved the
   new screens on 2027-01-01. The world fills the window, and everything else lies over it.
   - **The run is a scene** (ADR 0022). The window runs `scene::Timeline` and keeps Ids, not

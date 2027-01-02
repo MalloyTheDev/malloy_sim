@@ -127,7 +127,7 @@ The real-time 3D viewer (M41, ADR 0012), an executable and the only target that 
 
 Since #81 it has a GUI, in parts that each know as little as they can:
 
-- **The run** (`playback.hpp`). `viewer::Playback` owns one `scene::Timeline`, the pacer, the trails and the plot samples, and offers play, pause, one step, going to a step, and speed. It reads the worlds and changes them only through the timeline.
+- **The run** (`playback.hpp`). `viewer::Playback` owns one `scene::Timeline`, the pacer, the trails and the plot samples, and offers play, pause, one step, going to a step, speed, changing the run, undo and redo. It keeps the runs whose later changes were dropped. It reads the worlds and changes them only through the timeline.
 - **Sessions** (`session.hpp`, `program.cpp`). A `Session` runs one scene in the window. The interface keeps the selection, as an Id and never an index.
 - **Without a window** (`headless.hpp`). The scenario's own world, built by the switch over the type in `program.cpp`.
 - **The interface** (`gui*.cpp`), with Dear ImGui. It reads the run and returns what the user asked for. It is handed nothing that it could change.

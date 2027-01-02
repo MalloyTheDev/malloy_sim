@@ -163,6 +163,20 @@ void Interface::select(Id id)
     }
 }
 
+void Interface::take_answer(const std::vector<malloy::scene::Problem>& problems)
+{
+    if (problems.empty())
+    {
+        attempt_ = Attempt{};
+        return;
+    }
+    attempt_.reason = problems.front().reason;
+    if (!attempt_.reason.empty() && attempt_.reason[0] >= 'a' && attempt_.reason[0] <= 'z')
+    {
+        attempt_.reason[0] = static_cast<char>(attempt_.reason[0] - 'a' + 'A');
+    }
+}
+
 void Interface::request(const std::string& path)
 {
     // A question or a reason takes the place of a dialog that is open (two at one
@@ -230,8 +244,15 @@ void Interface::run_replaced(const run_layer::Scenario& scenario)
     card_ = Card::None;
     focus_play_ = true;
     shapeless_.reset();
+    attempt_ = Attempt{};
+    named_ = malloy::scene::no_id;
+    turned_ = malloy::scene::no_id;
+    kept_ = 0;
+    speak_until_ = 0.0;
     discards_progress_ = false;
     discards_settings_ = false;
+    discards_edits_ = 0;
+    discards_copies_ = false;
     // A few bodies in space are told apart by their names. Elsewhere they would only
     // stand in front of each other.
     names_ = scenario.type == run_layer::ScenarioType::NBody3D &&
@@ -246,6 +267,18 @@ Actions Interface::update(const RunView* run, double fps)
     discards_progress_ = run != nullptr && run->run->tick() > 0 && state != RunState::Finished &&
                          state != RunState::Failed;
     discards_settings_ = run != nullptr && (run->modified || settings_changed(*run));
+    discards_edits_ = run != nullptr ? run->run->edits() : 0;
+    discards_copies_ = run != nullptr && !run->run->copies().empty();
+    if (run != nullptr && version_ != run->run->version())
+    {
+        version_ = run->run->version();
+        shapeless_.reset();
+    }
+    if (run != nullptr && kept_ != run->run->kept())
+    {
+        kept_ = run->run->kept();
+        speak_until_ = ImGui::GetTime() + 8.0;
+    }
     if (run == nullptr)
     {
         tab_ = Tab::World;
@@ -288,6 +321,10 @@ Actions Interface::update(const RunView* run, double fps)
     if (run != nullptr)
     {
         notices(*run);
+        if (!layout_.tiny)
+        {
+            top_right(*run, actions);
+        }
     }
     if (!layout_.left.empty())
     {
@@ -425,7 +462,18 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
         focus_request_ = Part::Top;
     }
 
-    if (!single_keys_ || io.WantTextInput || popup || run == nullptr || io.KeyMods != 0)
+    if (io.WantTextInput || popup || run == nullptr)
+    {
+        return;
+    }
+    actions.undo = chord(ImGuiMod_Ctrl | ImGuiKey_Z);
+    actions.redo = chord(ImGuiMod_Ctrl | ImGuiKey_Y) ||
+                   chord(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z);
+    if (chord(ImGuiKey_Delete) && selection_ != malloy::scene::no_id)
+    {
+        actions.ask_edit({run->run->worlds().removal(selection_), {}});
+    }
+    if (!single_keys_ || io.KeyMods != 0)
     {
         return;
     }
@@ -651,6 +699,52 @@ void Interface::tabs()
     ImGui::EndChild();
 }
 
+// What was changed can be taken back, and put back. They stand beside an open drawer and
+// not under it.
+void Interface::top_right(const RunView& run, Actions& actions)
+{
+    const malloy::scene::Timeline& scene = run.run->scene();
+    const float high = px(top_height);
+    const float right = layout_.right.empty() || layout_.right.y >= layout_.top
+                            ? ImGui::GetIO().DisplaySize.x
+                            : layout_.right.x;
+    Ground ground;
+    ground.solid = tab_ == Tab::Lab;
+    begin_region("Changes", Rect{right - px(top_gap) - 2.0F * high, px(top_gap), 2.0F * high, high},
+                 ground);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    std::string last;
+    if (scene.can_undo())
+    {
+        const malloy::scene::TimedChange& change = scene.changes().back();
+        const std::uint64_t group = change.group;
+        const auto first = std::find_if(scene.changes().begin(), scene.changes().end(),
+                                        [group](const auto& c) { return c.group == group; });
+        last = scene.describe(change.change) + '.';
+        // Names are no part of the run, and taking one back moves nothing.
+        const bool moves = std::any_of(first, scene.changes().end(), [](const auto& c) {
+            return !std::holds_alternative<malloy::scene::SetName>(c.change);
+        });
+        if (moves)
+        {
+            last += " Goes back to step " + grouped(std::min(first->tick, run.run->tick()));
+        }
+    }
+    if (widgets::icon_button({"Undo", Icon::Undo, "Ctrl+Z", last.empty() ? nullptr : last.c_str(),
+                              top_height, scene.can_undo()}))
+    {
+        actions.undo = true;
+    }
+    widgets::place(at.x + high, at.y);
+    if (widgets::icon_button(
+            {"Redo", Icon::Redo, "Ctrl+Y", nullptr, top_height, scene.can_redo()}))
+    {
+        actions.redo = true;
+    }
+    note_focus(Part::Top);
+    ImGui::EndChild();
+}
+
 void Interface::menu(const RunView* run, Actions& actions)
 {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(6.0F), px(6.0F)));
@@ -693,6 +787,14 @@ void Interface::menu(const RunView* run, Actions& actions)
         {
             tab_ = in_lab ? Tab::World : Tab::Lab;
         }
+        if (row("Undo", Icon::Undo, "Ctrl+Z", run->run->scene().can_undo()))
+        {
+            actions.undo = true;
+        }
+        if (row("Redo", Icon::Redo, "Ctrl+Y", run->run->scene().can_redo()))
+        {
+            actions.redo = true;
+        }
         if (row("What is shown", Icon::Shown))
         {
             card_ = Card::Shown;
@@ -706,6 +808,12 @@ void Interface::menu(const RunView* run, Actions& actions)
     if (row("Scene settings", Icon::Settings, {}, run != nullptr))
     {
         card_ = Card::Settings;
+    }
+    const std::size_t copies = run != nullptr ? run->run->copies().size() : 0;
+    if (row("Kept copies", Icon::Copies, copies > 0 ? grouped(copies) : std::string{"none"},
+            copies > 0))
+    {
+        card_ = Card::Copies;
     }
     apart();
     size_menu();
@@ -937,6 +1045,20 @@ void Interface::notices(const RunView& run)
                        grouped(run.dropped) +
                            " things are not drawn, because their values are not finite.",
                        &palette::warning});
+    }
+    if (const auto refused = now.scene().refused())
+    {
+        all.push_back({"Warning",
+                       "A change at step " +
+                           grouped(now.scene().changes()[refused->change].tick) +
+                           " was not made. " + malloy::scene::describe(refused->problem) + '.',
+                       &palette::warning});
+    }
+    if (ImGui::GetTime() < speak_until_)
+    {
+        all.push_back({"", "The later changes are gone from this run. It is kept as it was "
+                           "under Kept copies, in the menu.",
+                       &palette::edge});
     }
     if (settings_changed(run) && card_ != Card::Settings)
     {
@@ -1316,6 +1438,42 @@ void Interface::bar_end(const RunView* run)
     }
 }
 
+// Where something was changed. Changes that are undone together have one mark, where the
+// hand began, and marks too close to tell apart become one.
+struct Interface::Marks
+{
+    struct Mark
+    {
+        float x{0.0F};
+        std::vector<std::size_t> changes; // places in the list, one for each time
+    };
+    std::vector<Mark> all;
+};
+
+Interface::Marks Interface::change_marks(const Playback& now) const
+{
+    Marks marks;
+    const std::vector<malloy::scene::TimedChange>& changes = now.scene().changes();
+    std::uint64_t group = 0;
+    for (std::size_t i = 0; i < changes.size(); ++i)
+    {
+        if (changes[i].group == group)
+        {
+            continue;
+        }
+        group = changes[i].group;
+        const double part = static_cast<double>(changes[i].tick) /
+                            static_cast<double>(std::max<std::uint64_t>(timeline_end_, 1));
+        const float x = static_cast<float>(std::clamp(part, 0.0, 1.0)) * layout_.timeline.w;
+        if (marks.all.empty() || x - marks.all.back().x >= px(12.0F))
+        {
+            marks.all.push_back({x, {}});
+        }
+        marks.all.back().changes.push_back(i);
+    }
+    return marks;
+}
+
 // Where the run is, along the upper edge of the bar. Dragging it, or the arrow keys on
 // it, go to another moment.
 void Interface::timeline(const RunView* run, Actions& actions)
@@ -1397,13 +1555,38 @@ void Interface::timeline(const RunView* run, Actions& actions)
             (now.moving() ? actions.pause : actions.play) = true;
         }
     }
+    const Marks marks = change_marks(now);
     if (lit)
     {
         const std::uint64_t tick = step_at(mouse);
-        ImGui::SetTooltip("%s", ("Step " + grouped(tick) + ", " +
-                                 run_layer::format_number(now.time_at(tick)) + ' ' +
-                                 now.unit(run_layer::dimension::time))
-                                    .c_str());
+        std::string words = "Step " + grouped(tick) + ", " +
+                            run_layer::format_number(now.time_at(tick)) + ' ' +
+                            now.unit(run_layer::dimension::time);
+        for (const Marks::Mark& mark : marks.all)
+        {
+            if (std::abs(mark.x - (mouse - r.x)) > px(6.0F))
+            {
+                continue;
+            }
+            constexpr std::size_t most = 5;
+            for (std::size_t i = 0; i < std::min(mark.changes.size(), most); ++i)
+            {
+                // As it stood when the hand left it, and where it was begun.
+                const auto& changes = now.scene().changes();
+                std::size_t last = mark.changes[i];
+                while (last + 1 < changes.size() && changes[last + 1].group == changes[last].group)
+                {
+                    ++last;
+                }
+                words += "\nChanged at step " + grouped(changes[mark.changes[i]].tick) + ": " +
+                         now.scene().describe(changes[last].change);
+            }
+            if (mark.changes.size() > most)
+            {
+                words += "\nand " + grouped(mark.changes.size() - most) + " more";
+            }
+        }
+        ImGui::SetTooltip("%s", words.c_str());
     }
     note_focus(Part::Bar);
     ImDrawList& over = *ImGui::GetWindowDrawList();
@@ -1414,7 +1597,23 @@ void Interface::timeline(const RunView* run, Actions& actions)
     const float radius = px(lit ? 7.0F : 6.0F);
     const ImVec2 middle(std::clamp(knob, radius, std::max(r.w - radius, radius)),
                         (top + bottom) * 0.5F);
-    over.PushClipRect(ImVec2(0.0F, r.y - px(2.0F)), ImVec2(r.w, r.y + r.h + px(2.0F)));
+    over.PushClipRect(ImVec2(0.0F, r.y - px(8.0F)), ImVec2(r.w, r.y + r.h + px(2.0F)));
+    for (const Marks::Mark& mark : marks.all)
+    {
+        // A small flag that points at the line, with a dark edge for a bright world.
+        const float x = std::clamp(mark.x, px(5.0F), std::max(r.w - px(5.0F), px(5.0F)));
+        const auto flag = [&](float grow, const Rgb& c) {
+            const float half = px(4.0F + grow);
+            const float high = top - px(7.0F + grow);
+            const std::array<ImVec2, 5> points{
+                ImVec2(x - half, high), ImVec2(x + half, high), ImVec2(x + half, top - px(2.0F)),
+                ImVec2(x, top + px(3.0F + grow)), ImVec2(x - half, top - px(2.0F))};
+            over.AddConvexPolyFilled(points.data(), static_cast<int>(points.size()),
+                                     widgets::color(c));
+        };
+        flag(1.5F, palette::panel);
+        flag(0.0F, palette::warning);
+    }
     over.AddCircleFilled(middle, radius + px(1.5F), widgets::color(palette::panel));
     over.AddCircleFilled(middle, radius, widgets::color(palette::text));
     over.PopClipRect();

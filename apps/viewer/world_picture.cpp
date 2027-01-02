@@ -183,9 +183,16 @@ void add_trails(const view3d::Frame& frame, const TrailList& trails,
         out.push_back(std::move(ribbon));
     }
 }
+
+// Which of the looks that take turns a body has.
+std::size_t look_of(std::size_t source, const std::vector<malloy::scene::Id>& ids)
+{
+    return source < ids.size() ? static_cast<std::size_t>(ids[source] - 1) : source;
+}
 } // namespace
 
-std::vector<Surface> world_surfaces(const view3d::Frame& frame)
+std::vector<Surface> world_surfaces(const view3d::Frame& frame,
+                                    const std::vector<malloy::scene::Id>& ids)
 {
     constexpr Real star_factor = 20;
     constexpr Real small_part = 0.02; // of the middle mass of the worlds
@@ -215,7 +222,6 @@ std::vector<Surface> world_surfaces(const view3d::Frame& frame)
         masses.size() > 1 && heaviest->weight >= star_factor * masses[masses.size() - 2];
     const std::size_t worlds = masses.size() - (star ? 1U : 0U);
     const Real middle = masses[worlds / 2];
-    std::size_t next = 0;
     for (const view3d::Point& p : frame.points)
     {
         if (p.role != Role::Mass)
@@ -228,10 +234,55 @@ std::vector<Surface> world_surfaces(const view3d::Frame& frame)
         }
         else if (worlds < many && p.weight >= small_part * middle)
         {
-            surfaces[p.source] = turns[next++ % turns.size()];
+            // The second is the first world of a scene that begins with its star.
+            surfaces[p.source] = turns[(look_of(p.source, ids) + turns.size() - 1) % turns.size()];
         }
     }
     return surfaces;
+}
+
+void WorldLooks::begin(const view3d::Frame& frame, const std::vector<malloy::scene::Id>& ids)
+{
+    known_.clear();
+    update(frame, ids);
+}
+
+void WorldLooks::update(const view3d::Frame& frame, const std::vector<malloy::scene::Id>& ids)
+{
+    surfaces_ = world_surfaces(frame, ids);
+    Real heaviest = 0.0;
+    for (const view3d::Point& p : frame.points)
+    {
+        heaviest = p.role == Role::Mass ? std::max(heaviest, p.weight) : heaviest;
+    }
+    std::map<malloy::scene::Id, Known> now;
+    for (const view3d::Point& p : frame.points)
+    {
+        if (p.role != Role::Mass || p.source >= ids.size())
+        {
+            continue;
+        }
+        Surface& mine = surfaces_[p.source];
+        bool star = mine == Surface::Star;
+        const auto before = known_.find(ids[p.source]);
+        if (before != known_.end())
+        {
+            const Known& was = before->second;
+            const bool same = was.weight == p.weight;
+            if (was.star && p.weight == heaviest)
+            {
+                mine = Surface::Star;
+            }
+            else if (same && !was.star)
+            {
+                mine = was.surface;
+            }
+            // One that something heavier has outshone is a star again when that is gone.
+            star = mine == Surface::Star || (same && was.star);
+        }
+        now[ids[p.source]] = Known{p.weight, mine, star};
+    }
+    known_ = std::move(now);
 }
 
 Rgb surface_color(Surface surface)
@@ -311,8 +362,8 @@ WorldPicture world_picture(const view3d::Frame& frame, const Look& look,
         ball.radius = scale.length(s.radius);
         ball.turn = Scale::turn(s.orientation);
         ball.surface = turns ? Surface::Striped : Surface::Plain; // a particle has no turn
-        ball.color = turns ? ball_colors[s.source % ball_colors.size()]
-                           : gas_colors[s.source % gas_colors.size()];
+        ball.color = turns ? ball_colors[look_of(s.source, choices.ids) % ball_colors.size()]
+                           : gas_colors[look_of(s.source, choices.ids) % gas_colors.size()];
         picture.balls.push_back(ball);
     }
     for (const view3d::Box& b : frame.boxes)
@@ -321,10 +372,13 @@ WorldPicture world_picture(const view3d::Frame& frame, const Look& look,
         picture.blocks.push_back(
             Block{scale.place(b.center), Scale::direction(b.half_extents / unit),
                   Scale::turn(b.orientation),
-                  real ? block_colors[b.source % block_colors.size()] : no_shape, real});
+                  real ? block_colors[look_of(b.source, choices.ids) % block_colors.size()]
+                       : no_shape,
+                  real});
     }
 
-    const std::vector<Surface> surfaces = world_surfaces(frame);
+    const std::vector<Surface> surfaces =
+        choices.surfaces.empty() ? world_surfaces(frame, choices.ids) : choices.surfaces;
     Real smallest_node = unit;
     for (const view3d::Point& p : frame.points)
     {

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <numbers>
 #include <sstream>
 #include <string_view>
 #include <utility>
@@ -1178,5 +1179,21 @@ DraftCheck check(const Draft& draft, bool may_be_empty)
         result.scenario = std::move(parsed.scenario);
     }
     return result;
+}
+
+math::Vec3 readable_axis(const math::Vec3& axis)
+{
+    const Real size = std::max({std::abs(axis.x), std::abs(axis.y), std::abs(axis.z)});
+    if (!(size > Real{0}) || !std::isfinite(size) || (size >= Real{0.01} && size < Real{1000}))
+    {
+        return axis;
+    }
+    const math::Vec3 near_one = axis / size; // whose length does not run out of digits
+    return near_one / math::length(near_one);
+}
+
+Real degrees_of(Real radians)
+{
+    return round_to_digits(radians * Real{180} / std::numbers::pi_v<Real>, 12);
 }
 } // namespace malloy::scenario

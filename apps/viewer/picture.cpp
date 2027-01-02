@@ -141,6 +141,10 @@ void Trails::record(std::uint64_t tick, const view3d::Frame& frame, const std::v
             continue;
         }
         Path& path = paths_[ids[p.source]];
+        if (!path.ticks.empty() && path.ticks.back() >= tick)
+        {
+            continue; // it has been here
+        }
         path.ticks.push_back(tick);
         path.positions.push_back(p.position);
         // Kept between capacity and twice it, so dropping the oldest is cheap.

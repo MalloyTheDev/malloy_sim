@@ -70,9 +70,9 @@ history in the run layer; picking in malloy_view3d; the run with its timeline, t
 layout, the drawers and the lab in apps/viewer. Left are the next pieces of the approved
 screens (docs/11, section 1) and the list of
 manual checks on a Windows display in docs/research/issue-81/SCOPE.md, section
-9; the milestone has no number until they are done. The settings of a
-whole scenario can be changed in the window (owner's decision, 2027-01-01);
-bodies cannot, and the GUI writes no file.
+9; the milestone has no number until they are done. The settings and the
+things of a running scene can be changed in the window, with Undo (owner's decisions,
+2027-01-01). The GUI writes no file.
 
 Making scenarios in the app was approved on 2027-01-01 (ADR 0018,
 docs/research/scenario-making/SCOPE.md). A draft is the values of a scenario file
@@ -83,14 +83,16 @@ built.
 
 Changing a simulation while it runs was approved later that day (ADR 0020,
 docs/research/live-changes/SCOPE.md). Every world has calls to add, remove, replace
-and push an object and to replace its settings, between steps. No front end uses
-them yet.
+and push an object and to replace its settings, between steps. In the
+app only the scene makes them. The viewer changes and removes things and changes settings;
+adding and pushing have no screen yet.
 
 One scene for every science was approved the same day (ADR 0013, section 3, and ADR
 0022, docs/research/scene/SCOPE.md). It is a library above the domains, malloy_scene.
 It holds one science so far: objects with lasting numbers and names, units, one list of
 changes, going back, one undo, and the scene file (docs/14_SCENE_FILE.md), which the
-terminal app runs. The viewer runs on it and goes back with it, and changes nothing yet.
+terminal app runs. The viewer runs on it, goes back with it, and changes things
+while it runs, with Undo.
 Several sciences in one scene are not built. Its step is one function written by hand. It is not a base for
 anything, and no domain may link it or know that it is linked to another. Every way of
 changing a run goes through its Timeline, so there is never a second undo.

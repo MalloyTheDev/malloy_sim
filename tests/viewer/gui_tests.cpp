@@ -2054,7 +2054,19 @@ void fill_in(const std::string& id, const std::string& text)
     type(text);
 }
 
-// Changing the settings of the scene: nothing happens to the run before they are used,
+// Types over a number of the running scene.
+void set_number(const std::string& id, const std::string& text)
+{
+    click(id);
+    for (int i = 0; i < 4; ++i)
+    {
+        fake.input.emplace_back([] {}); // until the field is there to be typed in
+    }
+    type(text);
+    key(ImGuiKey_Enter);
+}
+
+// Changing the settings of the start: nothing happens to the run before they are used,
 // and then it starts again with them; what is refused, and the way back.
 Script editing_settings()
 {
@@ -2070,7 +2082,7 @@ Script editing_settings()
     click("Scene settings");
     co_await settle();
     EXPECT(shows("As in the file"));
-    EXPECT(shows("M L^3 / (Q^2 T^2)"));
+    EXPECT(shows("M L^3 / (Q^2 T^2)")); // of what can be changed on the way
     EXPECT(!shows(modified));
     click("One step");
     click("Start again with these"); // nothing to use
@@ -2082,14 +2094,14 @@ Script editing_settings()
     // An edit: the run goes on as it was, and the form says what is not used.
     click("Play");
     co_await frames(5);
-    const float place = find("##Magnetic field (world) Z")->Min.y;
+    const float place = find("##Report interval (steps) ")->Min.y;
     fill_in("##Steps ", "50");
     co_await settle();
-    EXPECT(find("##Magnetic field (world) Z")->Min.y == place); // typing moves nothing
+    EXPECT(find("##Report interval (steps) ")->Min.y == place); // typing moves nothing
     EXPECT(playing());
     EXPECT(shows("One change is not used yet"));
     EXPECT(shows("In this run: 2000"));
-    fill_in("##Magnetic field (world) Z", "0.5");
+    fill_in("##Report interval (steps) ", "5");
     co_await settle();
     EXPECT(shows("2 changes are not used yet"));
     drag(ImGuiMouseButton_Left, 700.0F, 600.0F, 50.0F, 2);
@@ -2116,7 +2128,7 @@ Script editing_settings()
     co_await settle();
     EXPECT(clipboard.find("Steps: 50\n") != std::string::npos);
     EXPECT(clipboard.find("Modified from file: yes\nSteps: 50 (file: 2000)\n"
-                          "Magnetic field (world): X 0, Y 0, Z 0.5 (file: ") !=
+                          "Report interval (steps): 5 (file: 500)\nChanged by hand: nothing\n") !=
            std::string::npos);
     ui().show(viewer::Tab::World);
     // The start is that of this run, not the file's.
@@ -2127,13 +2139,13 @@ Script editing_settings()
 
     // Refused: the run is not touched, and the field at fault has the focus.
     click("One step");
-    fill_in("##Softening length ", "-1");
+    fill_in("##Steps ", "-1");
     fill_in("##Fixed timestep ", "0x1");
     click("Start again with these");
     co_await settle();
     EXPECT(shows("Error: not used. A setting is not accepted."));
     EXPECT(shows("Error: Fixed timestep must be more than 0."));
-    EXPECT(shows("Error: Softening length must be 0 or more, and below"));
+    EXPECT(shows("Error: Steps must be a whole number from 0 to 100000000."));
     EXPECT(focused() == "##Fixed timestep ");
     EXPECT(shown_step() == 1);
     const float at = find("##Fixed timestep ")->Min.y;
@@ -2142,9 +2154,7 @@ Script editing_settings()
     co_await settle();
     EXPECT(find("##Fixed timestep ")->Min.y == at); // correcting it does not move it
     EXPECT(!shows("Error: Fixed timestep"));
-    EXPECT(shows("Error: Softening length"));
-    fill_in("##Softening length ", "0");
-    co_await settle();
+    EXPECT(shows("Error: Steps"));
     fill_in("##Report interval (steps) ", "1");
     fill_in("##Steps ", "100000000");
     click("Start again with these");
@@ -2170,6 +2180,7 @@ Script editing_settings()
     co_await settle();
     EXPECT(!shows("Error"));
     EXPECT(shows("In this run: 50"));
+    EXPECT(shows("In this run: 5"));
     EXPECT(shows(modified));
     click("Start again with these");
     co_await frames(4);
@@ -2215,11 +2226,11 @@ Script limited_settings()
     click("Scene settings");
     co_await settle();
     // A range is a minimum and a maximum beside each other.
-    EXPECT(find("##Box min_x")->Min.y == find("##Box max_x")->Min.y);
-    EXPECT(find("##Box min_y")->Min.y > find("##Box min_x")->Max.y);
-    fill_in("##Gravity (world) X", "0.25");
+    EXPECT(find("##bounds 0")->Min.y == find("##bounds 1")->Min.y);
+    EXPECT(find("##bounds 2")->Min.y > find("##bounds 0")->Max.y);
+    fill_in("##Steps ", "2500");
     co_await settle();
-    EXPECT(shows("In this run: 0, 0, 0"));
+    EXPECT(shows("In this run: 3000"));
     EXPECT(!shows("Changed settings are not used yet"));
     click("Camera");
     co_await settle();
@@ -2257,19 +2268,24 @@ Script a_changed_run()
     fill_in("##Steps ", "60");
     fill_in("##Report interval (steps) ", "20");
     fill_in("##Seed ", "18446744073709551615");
-    fill_in("##Gravity (world) Z", "-1.5");
-    fill_in("##Restitution ", "0.5");
+    set_number("##gravity 2", "-1.5");
+    set_number("##restitution 0", "0.5");
     co_await settle();
+    EXPECT(shows("0 L / T^2 at the start"));
     // The rest with the keyboard: the form scrolls to what the Tab key reaches.
     fake.height = 720.0F;
-    for (int i = 0; i < 80 && focused() != "##Wall temperature (k_B = 1) min_x"; ++i)
+    for (int i = 0; i < 80 && focused() != "##wall_temperature 0"; ++i)
     {
         key(ImGuiKey_Tab);
         co_await settle();
     }
-    EXPECT(focused() == "##Wall temperature (k_B = 1) min_x");
-    key(ImGuiMod_Ctrl | ImGuiKey_A);
+    EXPECT(focused() == "##wall_temperature 0");
+    key(ImGuiKey_Enter);
+    co_await settle();
     type("2.5");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(focused() == "##wall_temperature 0");
     for (int i = 0; i < 80 && focused() != "Start again with these"; ++i)
     {
         key(ImGuiMod_Shift | ImGuiKey_Tab);
@@ -2288,6 +2304,312 @@ Script a_changed_run()
     EXPECT(shown_step() == 60);
     ui().show(viewer::Tab::Lab);
     co_await settle();
+    click("Copy numbers");
+    co_await settle();
+}
+
+// Changing things while the scene runs: dragging and typing a number, a name, taking a
+// thing away, undo and redo, the marks on the timeline, and what is refused.
+Script changing_things()
+{
+    const Id box = thing("box_stack.scn", EntityKind::Body, 1);
+    fake.height = 1200.0F;
+    co_await settle();
+    EXPECT(!find("Undo") || !shows("Goes back"));
+    ui().select(box);
+    co_await settle();
+    EXPECT(shows("Mass 0.9"));
+    EXPECT(find("##mass 0").has_value());
+    EXPECT(!shows("at the start"));
+
+    // Dragged while it runs: the run goes on, and it is one change.
+    click("Play");
+    co_await frames(20);
+    EXPECT(playing());
+    ImRect at = *find("##mass 0");
+    mouse_to(at.GetCenter().x, at.GetCenter().y);
+    mouse(ImGuiMouseButton_Left, true);
+    for (int i = 1; i <= 10; ++i)
+    {
+        mouse_to(at.GetCenter().x + 10.0F * static_cast<float>(i), at.GetCenter().y);
+    }
+    mouse(ImGuiMouseButton_Left, false);
+    co_await settle();
+    EXPECT(playing());
+    EXPECT(shows("Mass 1.8")); // a hundredth of it for each pixel
+    EXPECT(shows("0.9 M at the start"));
+    const std::uint64_t later = shown_step();
+    key(ImGuiKey_Space);
+    co_await settle();
+    EXPECT(!playing());
+
+    // Undo goes back to just before it, and one is enough.
+    key(ImGuiMod_Ctrl | ImGuiKey_Z);
+    co_await settle();
+    EXPECT(shows("Mass 0.9"));
+    EXPECT(!shows("at the start"));
+    EXPECT(shown_step() < later && shown_step() > 0);
+    const std::uint64_t moment = shown_step();
+    click("Redo");
+    co_await settle();
+    EXPECT(shows("Mass 1.8"));
+
+    // Typed: Esc leaves it as it was, Enter takes it.
+    click("##mass 0");
+    co_await frames(6);
+    EXPECT(ImGui::GetIO().WantTextInput);
+    type("7");
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(shows("Mass 1.8"));
+    EXPECT(ui().thing_open()); // Esc ended the typing and closed nothing
+    set_number("##mass 0", "2.5");
+    co_await settle();
+    EXPECT(shows("Mass 2.5"));
+    // One number of three leaves the others as they are.
+    set_number("##px 2", "0.75");
+    co_await settle();
+    EXPECT(shows("Position (world) L\n0.08 0.04 0.75"));
+
+    // Refused: the run is as it was, and the field says why and keeps what was typed.
+    set_number("##mass 0", "-3");
+    co_await settle();
+    EXPECT(shows("Mass -3"));
+    EXPECT(shows("Error: Mass must be above 0.") || shows("Error: Must be above 0."));
+    key(ImGuiMod_Ctrl | ImGuiKey_Z); // the position, which was the last thing that changed
+    co_await settle();
+    EXPECT(shows("0.08 0.04 0.7\n"));
+    set_number("##mass 0", "heavy");
+    co_await settle();
+    EXPECT(shows("Error: This is not a number."));
+    set_number("##mass 0", "3");
+    co_await settle();
+    EXPECT(!shows("Error"));
+    EXPECT(shows("Mass 3"));
+
+    // A turn in degrees, about an axis that can be chosen first.
+    set_number("##turn axis 0", "1");
+    set_number("##turn axis 1", "0");
+    set_number("##turn axis 2", "0");
+    set_number("##turn 0", "90");
+    co_await settle();
+    EXPECT(!shows("Error"));
+    EXPECT(shows("Turned by 90"));
+    EXPECT(shows("W 0.7071 X 0.7071"));
+
+    // A name, in the title and over the world.
+    fill_in("##name", "Crate");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(shows("Crate\n"));
+    EXPECT(!shows("Box 2"));
+
+    // Taken away with a key, and brought back.
+    key(ImGuiKey_Delete);
+    co_await settle();
+    EXPECT(ui().selection() == no_id);
+    EXPECT(!shows("Crate"));
+    ui().select(box); // it is not there to be chosen
+    co_await settle();
+    EXPECT(ui().selection() == no_id);
+    key(ImGuiMod_Ctrl | ImGuiKey_Z);
+    co_await settle();
+    ui().select(box);
+    co_await settle();
+    EXPECT(ui().selection() == box);
+    EXPECT(shows("Crate\n"));
+
+    // The timeline says what was changed where.
+    mouse_to(fake.width * static_cast<float>(moment) / 5000.0F,
+             find("Timeline")->GetCenter().y);
+    co_await settle();
+    EXPECT(shows("Changed at step "));
+    EXPECT(shows("Crate: Mass"));
+
+    // A change after going back keeps the run as it was.
+    click("Start");
+    co_await settle();
+    ui().select(box);
+    co_await settle();
+    EXPECT(shows("Mass 0.9"));
+    set_number("##mass 0", "4");
+    co_await settle();
+    EXPECT(shows("The later changes are gone from this run."));
+    click("Menu");
+    co_await settle();
+    click("Kept copies");
+    co_await settle();
+    EXPECT(shows("8 changes\n"));
+    EXPECT(shows(": Name Box 2 Crate"));
+    click("Go back to it");
+    co_await settle();
+    EXPECT(shown_step() == 0);
+    EXPECT(shows("Mass 0.9"));
+    key(ImGuiKey_End);
+    co_await settle();
+
+    // Leaving the scene names what is lost.
+    fake.dropped = {scenario_dir + "/inclined_orbits.scn"};
+    co_await settle();
+    EXPECT(shows("changes you made and the kept copies?"));
+    click("Cancel");
+    co_await settle();
+}
+
+// Typing into numbers one after the other, by mouse and keyboard, and turning by hand.
+Script typing_numbers()
+{
+    const Id box = thing("box_stack.scn", EntityKind::Body, 1);
+    fake.height = 1200.0F;
+    ui().select(box);
+    co_await settle();
+
+    // A press on a field above hands in what was typed below it, as one below does.
+    click("##px 2");
+    co_await frames(6);
+    type("0.9");
+    click("##mass 0");
+    co_await settle();
+    EXPECT(shows("0.08 0.04 0.9\n"));
+    co_await frames(6);
+    EXPECT(ImGui::GetIO().WantTextInput);
+    key(ImGuiKey_Escape);
+    co_await settle();
+    click("##mass 0");
+    co_await frames(6);
+    type("2");
+    click("##px 0");
+    co_await settle();
+    EXPECT(shows("Mass 2\n"));
+    co_await frames(6);
+    key(ImGuiKey_Escape);
+    co_await settle();
+
+    // Opened again with the keyboard it has what the thing has now, all of it chosen.
+    set_number("##mass 0", "2.5");
+    co_await settle();
+    EXPECT(shows("Mass 2.5"));
+    key(ImGuiKey_Enter);
+    co_await frames(6);
+    EXPECT(ImGui::GetIO().WantTextInput);
+    type("4");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(shows("Mass 4\n"));
+    key(ImGuiMod_Ctrl | ImGuiKey_Z);
+    co_await settle();
+    EXPECT(shows("Mass 2.5"));
+    key(ImGuiKey_Enter);
+    co_await frames(6);
+    key(ImGuiKey_Enter); // looked at, and left alone
+    co_await settle();
+    EXPECT(shows("Mass 2.5"));
+    EXPECT(!shows("Error"));
+
+    // Turned past nothing to the other side, it goes on in the same direction.
+    const ImRect at = *find("##turn 0");
+    const auto turn_by = [&](float pixels) {
+        mouse_to(at.GetCenter().x, at.GetCenter().y);
+        mouse(ImGuiMouseButton_Left, true);
+        for (int i = 1; i <= 10; ++i)
+        {
+            mouse_to(at.GetCenter().x + pixels * 0.1F * static_cast<float>(i), at.GetCenter().y);
+        }
+        mouse(ImGuiMouseButton_Left, false);
+    };
+    turn_by(-40.0F);
+    co_await settle();
+    EXPECT(shows("Turned about (world)\n0 0 1"));
+    EXPECT(shows("Turned by -20\n"));
+    turn_by(60.0F);
+    co_await settle();
+    EXPECT(shows("Turned about (world)\n0 0 1"));
+    EXPECT(shows("Turned by 10\n"));
+    set_number("##turn 0", "-123.456789"); // all of it is there to be typed over
+    co_await settle();
+    click("##turn 0");
+    co_await frames(6);
+    EXPECT(shows("{ -123.456789 }"));
+    key(ImGuiKey_Escape);
+    co_await settle();
+    set_number("##turn 0", "-10");
+    co_await settle();
+
+    // On the way to another axis there can be none. The turn waits for it and is not lost.
+    set_number("##turn axis 2", "0");
+    co_await settle();
+    EXPECT(shows("Error: The axis must not be 0, 0, 0."));
+    EXPECT(shows("Turned by -10\n"));
+    set_number("##turn axis 0", "1");
+    co_await settle();
+    EXPECT(!shows("Error"));
+    EXPECT(shows("Turned about (world)\n1 0 0"));
+    EXPECT(shows("Turned by -10\n"));
+    mouse_to(find("Undo")->GetCenter().x, find("Undo")->GetCenter().y);
+    co_await frames(60); // until its tooltip comes
+    EXPECT(shows("turned -10 degrees about 1, 0, 0. Goes back to step 0"));
+
+    // A name that is refused, and one that was there before.
+    fill_in("##name", std::string(201, 'x'));
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(shows("Error"));
+    fill_in("##name", "");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(!shows("Error"));
+
+    // A name that was taken back does not come back by looking at it.
+    fill_in("##name", "Crate");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(shows("Crate\n"));
+    set_number("##mass 0", "-1");
+    co_await settle();
+    EXPECT(shows("Error"));
+    key(ImGuiMod_Ctrl | ImGuiKey_Z);
+    co_await settle();
+    EXPECT(!shows("Crate"));
+    click("##name");
+    co_await frames(3);
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(!shows("Crate"));
+}
+
+// Gravity changed on the way, and what the copied details say of it.
+Script changing_gravity()
+{
+    fake.height = 1400.0F;
+    co_await settle();
+    click("Menu");
+    co_await settle();
+    click("Scene settings");
+    co_await settle();
+    for (int i = 0; i < 10; ++i)
+    {
+        click("One step");
+    }
+    co_await settle();
+    EXPECT(shown_step() == 10);
+    set_number("##gravity 2", "-1.62");
+    co_await settle();
+    EXPECT(shows("0, 0, -4 L / T^2 at the start"));
+    EXPECT(shown_step() == 10);
+    set_number("##friction 0", "-1");
+    co_await settle();
+    EXPECT(shows("Error: Friction coefficient must be"));
+    for (int i = 0; i < 10; ++i)
+    {
+        click("One step");
+    }
+    ui().show(viewer::Tab::Lab);
+    co_await settle();
+    EXPECT(shows("changed by hand once"));
+    click("Copy run details");
+    co_await settle();
+    EXPECT(clipboard.find("Changed by hand: once\nStep 10: Gravity (world)") !=
+           std::string::npos);
     click("Copy numbers");
     co_await settle();
 }
@@ -2345,6 +2667,8 @@ int main()
     viewer::Options short_gas = with_file("hard_sphere_gas.scn");
     short_gas.stop_at = 7;
     check("limited_settings", limited_settings(), short_gas);
+    check("changing_things", changing_things(), with_file("box_stack.scn"));
+    check("typing_numbers", typing_numbers(), with_file("box_stack.scn"));
 
     const fs::path folder =
         fs::temp_directory_path() / ("malloy_gui_" + std::to_string(std::random_device{}()));
@@ -2424,6 +2748,23 @@ int main()
             good = plain.step().ok() && good;
         }
         same_as(numbers_of(plain), "a_changed_run");
+    }
+    {
+        const auto loaded =
+            malloy::scenario::load_scenario_file(scenario_dir + "/box_drop.scn");
+        auto plain = malloy::scenario::make_rigid3d_world(loaded.scenario);
+        for (int i = 0; i < 20; ++i)
+        {
+            if (i == 10)
+            {
+                auto settings = plain.settings();
+                settings.gravity.z = -1.62;
+                good = plain.set_settings(settings) == malloy::sim_core::StepStatus::Ok && good;
+            }
+            good = plain.step().ok() && good;
+        }
+        check("changing_gravity", changing_gravity(), with_file("box_drop.scn"));
+        same_as(numbers_of(plain), "changing_gravity");
     }
     std::error_code ignored;
     fs::remove_all(folder, ignored);

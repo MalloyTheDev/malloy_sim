@@ -1250,6 +1250,16 @@ int test_problems_name_their_field()
 
 int test_check()
 {
+    // An axis to read: a tiny one at a length of 1, and one of ordinary numbers as it is.
+    const Vec3 tiny = readable_axis({3e-200, 0.0, -4e-200});
+    MALLOY_CHECK_NEAR(tiny.x, 0.6, 1e-15);
+    MALLOY_CHECK_NEAR(tiny.z, -0.8, 1e-15);
+    MALLOY_CHECK_TRUE(tiny.y == 0.0);
+    const Vec3 typed = readable_axis({1.0, 2.0, -0.5});
+    MALLOY_CHECK_TRUE(typed.x == 1.0 && typed.y == 2.0 && typed.z == -0.5);
+    const Vec3 none = readable_axis({});
+    MALLOY_CHECK_TRUE(none.x == 0.0 && none.y == 0.0 && none.z == 0.0);
+
     // A parser's refusal lands on the object whose line it names, whatever the
     // comment above it takes up.
     Draft draft = blank_draft(ScenarioType::Rigid3D);
