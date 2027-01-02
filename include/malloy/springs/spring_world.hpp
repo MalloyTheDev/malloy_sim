@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -96,9 +97,10 @@ public:
     // This certifies the velocity-first step for constant positive
     // semidefinite stiffness and damping, including pure dampers (docs/04).
     //
-    // The screen uses the world's independent body storage and immutable
-    // masses, settings and network. Validation still checks live positions
-    // and velocities, including each squared spring separation.
+    // The screen uses the world's own copies of the masses, settings and
+    // network, and is redone at each change of them (ADR 0020). Validation
+    // still checks live positions and velocities, including each squared spring
+    // separation.
     sim_core::StepStatus validate() const;
 
     // Advance by exactly one fixed step, in this fixed order:
@@ -120,6 +122,33 @@ public:
     // On validation failure, before or after the update, the state is left
     // unchanged and the failing status is returned. Never throws.
     sim_core::StepResult step();
+
+    // --- Changing a world between steps (ADR 0020) ---
+    //
+    // Each call refuses what validate() would refuse about the world that it is handed, with
+    // the same status, and then leaves the world exactly as it was. An index
+    // that is out of range is InvalidState. The tick and everything else the
+    // world remembers go on. Like step(), a change invalidates pointers into
+    // bodies().
+    //
+    // A new body goes to the end, and removing one moves the later ones down
+    // by one. The order decides the order of the sums, and so the result
+    // (docs/04).
+    //
+    // Removing a body removes the springs that hold it and renumbers the
+    // others. The network is replaced whole: copy network(), change the copy
+    // and hand it back. A change that makes the network fail the stability
+    // screen is refused with InvalidSettings. The whole world is asked, so one that
+    // started with two invalid bodies cannot be mended one at a time.
+    sim_core::StepStatus add(const SpringBody2D& body);
+    sim_core::StepStatus remove(std::size_t index);
+    sim_core::StepStatus replace(std::size_t index, const SpringBody2D& body);
+    sim_core::StepStatus set_network(const SpringNetwork& network);
+
+    // Changes the velocity by impulse / mass, as a hit or a throw does. Returns
+    // false and changes nothing when the index is out of range or the body
+    // would not be valid afterwards.
+    bool apply_impulse(std::size_t index, const math::Vec2& impulse);
 
     // Reference valid for the world's lifetime. Pointers, iterators and
     // data() taken from it are invalidated by any call to step(); a failed
@@ -145,6 +174,10 @@ public:
 
 private:
     void swap(SpringWorld& other) noexcept;
+
+    // Takes the three lists if the world they make is valid.
+    sim_core::StepStatus take(SpringNetwork network, std::vector<SpringBody2D> bodies,
+                              std::vector<math::Vec2> forces);
 
     sim_core::SimulationSettings simulation_settings_;
     SpringNetwork network_;

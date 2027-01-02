@@ -3,6 +3,7 @@
 #include <malloy/math/math.hpp>
 #include <malloy/sim_core/sim_core.hpp>
 #include <test_check.hpp>
+#include <world_changes.hpp>
 
 #include <bit>
 #include <cmath>
@@ -1064,6 +1065,75 @@ int main()
             MALLOY_CHECK_TRUE(malloy::math::approx_equal(
                 bad.bodies()[0].position, start[0].position, 0.0));
         }
+    }
+
+    // --- Changing a running world (ADR 0020). ---
+    {
+        using malloy::math::Vec3;
+        using malloy::nbody::Body3D;
+        using malloy::nbody::NBody3DWorld;
+
+        const SimulationSettings sim{0.01};
+        const NBodySettings gravity{1.0, 0.1};
+        const auto stronger = [](NBodySettings& s) { s.g = 2.0; };
+        const auto negative = [](NBodySettings& s) { s.softening = -1.0; };
+
+        const auto flat = [&](const std::vector<Body2D>& bodies) {
+            return NBodyWorld{sim, gravity, bodies};
+        };
+        const std::vector<Body2D> three = {Body2D{Vec2{0.0, 0.0}, Vec2{0.0, -0.1}, 3.0},
+                                           Body2D{Vec2{1.0, 0.0}, Vec2{0.0, 1.5}, 0.2},
+                                           Body2D{Vec2{-0.3, 2.0}, Vec2{-1.0, 0.0}, 0.1}};
+        MALLOY_CHECK_EQ(world_changes::check_object_changes(
+                            flat, three, Body2D{Vec2{3.0, 1.0}, Vec2{0.0, 0.9}, 0.5},
+                            Body2D{Vec2{}, Vec2{}, 0.0}),
+                        "");
+        MALLOY_CHECK_EQ(world_changes::check_settings_change(
+                            flat(three), &NBodyWorld::nbody_settings,
+                            &NBodyWorld::set_nbody_settings, stronger, negative),
+                        "");
+
+        const auto space = [&](const std::vector<Body3D>& bodies) {
+            return NBody3DWorld{sim, gravity, bodies};
+        };
+        const std::vector<Body3D> three3d = {
+            Body3D{Vec3{0.0, 0.0, 0.0}, Vec3{0.0, -0.1, 0.0}, 3.0},
+            Body3D{Vec3{1.0, 0.0, 0.2}, Vec3{0.0, 1.5, 0.1}, 0.2},
+            Body3D{Vec3{-0.3, 2.0, -0.4}, Vec3{-1.0, 0.0, 0.3}, 0.1}};
+        const Body3D moon{Vec3{3.0, 1.0, 0.5}, Vec3{0.0, 0.9, 0.0}, 0.5};
+        MALLOY_CHECK_EQ(world_changes::check_object_changes(space, three3d, moon,
+                                                            Body3D{Vec3{}, Vec3{}, 0.0}),
+                        "");
+        MALLOY_CHECK_EQ(world_changes::check_settings_change(
+                            space(three3d), &NBody3DWorld::nbody_settings,
+                            &NBody3DWorld::set_nbody_settings, stronger, negative),
+                        "");
+
+        // A moon brings its momentum, and the sum stays at the new value.
+        NBody3DWorld world = space(three3d);
+        for (int i = 0; i < 200; ++i)
+        {
+            MALLOY_CHECK_TRUE(world.step().ok());
+        }
+        const Vec3 expected = total_momentum(world.bodies()) + moon.velocity * moon.mass;
+        MALLOY_CHECK_TRUE(world.add(moon) == StepStatus::Ok);
+        for (int i = 0; i < 1000; ++i)
+        {
+            MALLOY_CHECK_TRUE(world.step().ok());
+        }
+        MALLOY_CHECK_TRUE(malloy::math::approx_equal(total_momentum(world.bodies()), expected,
+                                                     1e-12));
+        MALLOY_CHECK_EQ(world.tick_count(), std::uint64_t{1200});
+
+        // A world that starts out refused is mended by taking out the cause.
+        std::vector<Body3D> broken = three3d;
+        broken[1].mass = -1.0;
+        NBody3DWorld mended = space(broken);
+        MALLOY_CHECK_TRUE(mended.set_nbody_settings(gravity) == StepStatus::InvalidState);
+        MALLOY_CHECK_TRUE(mended.add(moon) == StepStatus::Ok);
+        MALLOY_CHECK_FALSE(mended.step().ok());
+        MALLOY_CHECK_TRUE(mended.remove(1) == StepStatus::Ok);
+        MALLOY_CHECK_TRUE(mended.step().ok());
     }
 
     std::cout << "malloy_nbody_tests passed\n";

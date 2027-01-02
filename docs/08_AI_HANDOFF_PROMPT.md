@@ -25,7 +25,7 @@ Before doing anything, read:
 - docs/06_CMAKE_AND_VSCODE_WORKFLOW.md
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
-- docs/decisions/ (ADRs 0001-0019; 0013 is proposed, not accepted; 0014, 0015
+- docs/decisions/ (ADRs 0001-0020; 0013 is proposed, not accepted; 0014, 0015
   and 0016 are reserved by open issues #101, #109 and #107 and have no file)
 
 Current status:
@@ -72,8 +72,12 @@ docs/research/scenario-making/SCOPE.md). A draft is the values of a scenario fil
 and runs only by being written and read back. The library part is in
 malloy_scenario: the writer, drafts, undo, errors that name the object and the
 reason, and warnings. The draft screen and the Lua scripts are approved and not
-built. Changing a simulation while it runs was approved later that day. It gets a
-scope report and a record of its own first, and none of it is built.
+built.
+
+Changing a simulation while it runs was approved later that day (ADR 0020,
+docs/research/live-changes/SCOPE.md). Every world has calls to add, remove, replace
+and push an object and to replace its settings, between steps. No front end uses
+them, and recording the changes, going back and undo are not built.
 
 The classical mechanics track is complete and M38 opened thermodynamics.
 Nothing is scheduled after the GUI and making scenarios: the next milestones are

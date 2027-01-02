@@ -33,6 +33,7 @@ using namespace malloy::scenario;
 using malloy::math::Real;
 using malloy::math::Vec2;
 using malloy::math::Vec3;
+using malloy::sim_core::StepStatus;
 using scenario_numbers::difference;
 using scenario_test_tools::all_types;
 using scenario_test_tools::CommaLocale;
@@ -83,7 +84,8 @@ bool refused_for(const Draft& draft, const std::optional<Entity>& entity,
 {
     const DraftCheck checked = check(draft);
     const bool as_expected = !checked.can_run() && checked.warnings.empty() &&
-                             checked.problems == std::vector<Problem>{{entity, reason, field}};
+                             checked.problems.size() == 1 &&
+                             checked.problems[0] == Problem{entity, reason, field};
     if (!as_expected)
     {
         std::cerr << "expected only: " << reason << '\n';
@@ -720,6 +722,60 @@ int test_moments()
                "plane3 0 0 1 0\nrigid_box3d 1 0.5 0.5 0.5 0 0 1 1 1 0 0.7 0.5 0 0 1 2 3\n"
                "rigid_box3d 1 0.5 0.5 0.5 0.2 0 3 0 0 1 0 0 0 0 0 0 0\n"),
         make_rigid3d_world, false));
+    return 0;
+}
+
+// The moment of a world that was changed while it ran (ADR 0020) has its objects and
+// settings, and not those it was started with.
+int test_moment_of_a_changed_world()
+{
+    const Scenario pile = parsed("type rigid3d\ndt 0.01\nrestitution 0\nplane3 0 0 1 0\n"
+                                 "rigid_body3d 1 0.4 0.4 0.4 0.5 0 0 0.5 0 0 1 0 0 0 0 0 0 0\n");
+    auto rigid = make_rigid3d_world(pile);
+    MALLOY_CHECK_TRUE(rigid.step().ok());
+    malloy::rigid::Rigid3DSettings settings = rigid.settings();
+    settings.friction = 0.25;
+    settings.ground.push_back({Vec3{1.0, 0.0, 0.0}, -3.0});
+    MALLOY_CHECK_TRUE(rigid.set_settings(settings) == StepStatus::Ok);
+    MALLOY_CHECK_TRUE(rigid.add(rigid.bodies()[0]) == StepStatus::Ok);
+    Scenario now = moment(pile, rigid);
+    MALLOY_CHECK_EQ(now.rigid3d_settings.friction, 0.25);
+    MALLOY_CHECK_EQ(now.rigid3d_settings.ground.size(), std::size_t{2});
+    MALLOY_CHECK_EQ(now.rigid_bodies3d.size(), std::size_t{2});
+
+    const Scenario net = parsed("type springs3d\ndt 0.01\nspring_body3 1 0 0 0 0 0 0\n"
+                                "spring_body3 2 1.5 0 0 0 1 0\nspring 0 1 1 20 0.1\n");
+    auto springs = make_spring3d_world(net);
+    MALLOY_CHECK_TRUE(springs.remove(0) == StepStatus::Ok);
+    now = moment(net, springs);
+    MALLOY_CHECK_EQ(now.spring_bodies3d.size(), std::size_t{1});
+    MALLOY_CHECK_EQ(now.spring_network3d.size(), std::size_t{0});
+
+    const Scenario gas = parsed("type particles3d\ndt 0.01\nseed 42\nbounds3 -1 -1 -1 1 1 1\n"
+                                "wall_temperature min_x 2\nparticle3 2 0.1 0.9 0 0 -9 2 3\n");
+    auto particles = make_particle3d_world(gas);
+    for (int i = 0; i < 100; ++i)
+    {
+        MALLOY_CHECK_TRUE(particles.step().ok());
+    }
+    malloy::particles::ParticleSettings3D walls = particles.particle_settings();
+    walls.gravity.z = -1.0;
+    MALLOY_CHECK_TRUE(particles.set_particle_settings(walls) == StepStatus::Ok);
+    now = moment(gas, particles);
+    MALLOY_CHECK_EQ(now.particle3d_settings.gravity.z, -1.0);
+    MALLOY_CHECK_EQ(now.particle3d_settings.seed, particles.random_state());
+    MALLOY_CHECK_TRUE(now.particle3d_settings.seed != 42);
+
+    const Scenario pair = parsed("type nbody3d\ndt 0.01\nbody3 1 0 0 0 0 0.1 0\n");
+    auto bodies = make_nbody3d_world(pair);
+    MALLOY_CHECK_TRUE(bodies.set_nbody_settings({2.0, 0.5}) == StepStatus::Ok);
+    MALLOY_CHECK_EQ(moment(pair, bodies).nbody_settings.g, 2.0);
+    const Scenario field = parsed("type charges3d\ndt 0.01\ncharge3 1 1 0 0 0 0 1 0\n");
+    auto charges = make_charge3d_world(field);
+    malloy::charges::Charge3DSettings stronger = charges.charge_settings();
+    stronger.k = 3.0;
+    MALLOY_CHECK_TRUE(charges.set_charge_settings(stronger) == StepStatus::Ok);
+    MALLOY_CHECK_EQ(moment(field, charges).charge3d_settings.k, 3.0);
     return 0;
 }
 
@@ -1384,7 +1440,7 @@ int draft_tests()
                    test_locale_changes_nothing() != 0 || test_opening_comment() != 0 ||
                    test_saving() != 0 || test_file_names() != 0 || test_blank_drafts() != 0 ||
                    test_drafts_of_files() != 0 || test_turns_come_back() != 0 ||
-                   test_moments() != 0 ||
+                   test_moments() != 0 || test_moment_of_a_changed_world() != 0 ||
                    test_kinds_and_fields() != 0 || test_new_objects_run_clean() != 0 ||
                    test_new_objects_find_room() != 0 || test_removing() != 0 || test_gas() != 0 ||
                    test_problems_name_their_field() != 0 || test_misshapen_objects() != 0 ||

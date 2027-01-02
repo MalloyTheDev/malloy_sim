@@ -89,6 +89,64 @@ std::vector<math::Vec3> NBody3DWorld::compute_accelerations() const
     return accelerations;
 }
 
+sim_core::StepStatus NBody3DWorld::add(const Body3D& body)
+{
+    if (!body.is_valid())
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    bodies_.push_back(body);
+    return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus NBody3DWorld::remove(std::size_t index)
+{
+    if (index >= bodies_.size())
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    bodies_.erase(bodies_.begin() + static_cast<std::ptrdiff_t>(index));
+    return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus NBody3DWorld::replace(std::size_t index, const Body3D& body)
+{
+    if (index >= bodies_.size() || !body.is_valid())
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    bodies_[index] = body;
+    return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus NBody3DWorld::set_nbody_settings(const NBodySettings& settings)
+{
+    const NBodySettings before = nbody_settings_;
+    nbody_settings_ = settings;
+    const sim_core::StepStatus status = validate();
+    if (status != sim_core::StepStatus::Ok)
+    {
+        nbody_settings_ = before;
+    }
+    return status;
+}
+
+bool NBody3DWorld::apply_impulse(std::size_t index, const math::Vec3& impulse)
+{
+    if (index >= bodies_.size())
+    {
+        return false;
+    }
+    Body3D body = bodies_[index];
+    body.velocity += impulse / body.mass;
+    if (!body.is_valid())
+    {
+        return false;
+    }
+    bodies_[index] = body;
+    return true;
+}
+
 sim_core::StepResult NBody3DWorld::step()
 {
     const sim_core::StepStatus status = validate();

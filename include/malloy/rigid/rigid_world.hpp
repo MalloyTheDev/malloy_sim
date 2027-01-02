@@ -124,9 +124,32 @@ public:
     // leaves the spin untouched, which is the cleanest test of the torque arm.
     //
     // Returns false and changes nothing when the index is out of range, the
-    // body is invalid, or the impulse or point is not finite.
+    // impulse or point is not finite, or the body would not be valid afterwards.
     bool apply_impulse_at(std::size_t index, const math::Vec2& impulse,
                           const math::Vec2& world_point);
+
+    // --- Changing a world between steps (ADR 0020) ---
+    //
+    // Each call refuses what validate() would refuse about what it is handed, with
+    // the same status, and then leaves the world exactly as it was. An index
+    // that is out of range is InvalidState. The tick and everything else the
+    // world remembers go on. Like step(), a change invalidates pointers into
+    // bodies().
+    //
+    // A new body goes to the end, and removing one moves the later ones down
+    // by one. The order decides the order of the sums, and so the result
+    // (docs/04).
+    //
+    // The remembered contact impulses are renumbered with the bodies. Those of
+    // a removed or replaced body are dropped, and so are those on a ground
+    // plane that is gone or changed; every other one is kept, with no more
+    // friction than the settings allow. So push a
+    // body with apply_impulse_at(), which keeps them all, and not by replacing it
+    // with a faster one: a stack pushed that way every step creeps.
+    sim_core::StepStatus add(const RigidBody2D& body);
+    sim_core::StepStatus remove(std::size_t index);
+    sim_core::StepStatus replace(std::size_t index, const RigidBody2D& body);
+    sim_core::StepStatus set_settings(const RigidSettings& settings);
 
     // Reference valid for the world's lifetime. Pointers, iterators and
     // data() taken from it are invalidated by any call to step(); a failed

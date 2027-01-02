@@ -197,6 +197,22 @@ the clipboard, contrast) is in `docs/research/issue-81/SCOPE.md`, section 9, and
 is still to be done. The M41 record of such checks is in `CHANGELOG.md` ([M41],
 Verified after merge).
 
+## What changing a running world (ADR 0020) is tested against
+
+`tests/world_changes.hpp` holds what all ten worlds promise, and each domain's test
+executable asks it of its own worlds. States are compared bit for bit, with the
+tick, the contact impulses, the random stream and the tallies.
+
+- **A world built that way.** A change before the first step must give the world
+  that had it from the start, over 50 steps, for every object in turn.
+- **Refusals.** A world that refused something must run on as one that was never
+  asked.
+- **Springs and contacts.** What is left after a removal is compared with lists made
+  by hand, and with the impulses from before.
+- **Pushes.** At a point of a turned, spinning box, the momentum must change by J and
+  the angular momentum by p x J. A stack pushed in every step must stand as it does
+  under the same force as a setting.
+
 ## What making scenarios (ADR 0018) is tested against
 
 All of it is in `malloy_scenario_tests`. Scenarios are compared number by number

@@ -4,6 +4,7 @@
 #include <malloy/math/math.hpp>
 #include <malloy/sim_core/sim_core.hpp>
 #include <test_check.hpp>
+#include <world_changes.hpp>
 
 #include <algorithm>
 #include <array>
@@ -145,6 +146,162 @@ malloy::math::Vec3 free_top(const malloy::math::Vec3& I, const malloy::math::Vec
         *period = 4.0 * f.quarter / lambda;
     }
     return malloy::math::Vec3{w0.x * f.cn, across * f.sn, w0.z * f.dn};
+}
+// Changing a running world of contacts (ADR 0020). `box` puts a unit box with
+// its centre at a height; the stack stands on the second plane of `settings`, and
+// far from the first. `other_plane` differs from the second in its normal alone.
+template <class World, class Body, class Settings, class MakeBox, class Plane>
+int check_changes(const MakeBox& box, const Settings& settings, const Plane& other_plane)
+{
+    const SimulationSettings sim{0.01};
+    const auto make = [&](const std::vector<Body>& bodies) {
+        return World{sim, bodies, settings};
+    };
+    // And one beside it, whose plane must keep its number when a body goes.
+    const std::vector<Body> stack = {box(0.0, 0.5), box(0.1, 1.5), box(0.0, 2.5), box(0.1, 3.5),
+                                     box(9.0, 0.5)};
+    Body refused = box(0.0, 0.5);
+    refused.mass = -1.0;
+    MALLOY_CHECK_EQ(world_changes::check_object_changes(make, stack, box(5.0, 0.6), refused), "");
+    MALLOY_CHECK_EQ(world_changes::check_settings_change(
+                        make(stack), &World::settings, &World::set_settings,
+                        [](Settings& s) { s.gravity = s.gravity * 2.0; },
+                        [](Settings& s) { s.restitution = 2.0; }),
+                    "");
+
+    World start = make(stack);
+    for (int i = 0; i < 100; ++i)
+    {
+        MALLOY_CHECK_TRUE(start.step().ok());
+    }
+    const auto contacts = start.warm_contacts();
+
+    // Each pair of neighbours and the lowest box on the plane.
+    const auto between = [](const World& world, std::size_t a, std::size_t b, bool ground) {
+        auto found = world.warm_contacts();
+        std::erase_if(found, [&](const typename World::WarmContact& c) {
+            return c.a != a || c.b != b || c.ground != ground;
+        });
+        return found;
+    };
+    const auto same = [](const auto& p, const auto& q) {
+        bool equal = !p.empty() && p.size() == q.size();
+        for (std::size_t i = 0; equal && i < p.size(); ++i)
+        {
+            equal = world_changes::same_bits(p[i].local, q[i].local) &&
+                    world_changes::same_bits(p[i].normal_impulse, q[i].normal_impulse) &&
+                    world_changes::same_bits(p[i].tangent_impulse, q[i].tangent_impulse);
+        }
+        return equal;
+    };
+    const std::size_t on_plane = between(start, 0, 1, true).size();
+    const auto beside = between(start, 4, 1, true);
+    MALLOY_CHECK_EQ(contacts.size(), between(start, 0, 1, false).size() +
+                                         between(start, 1, 2, false).size() +
+                                         between(start, 2, 3, false).size() + on_plane +
+                                         beside.size());
+
+    // Without the second box: the upper pair is now 1 and 2, and only it and the
+    // lowest box's contact with the plane are left.
+    World world = start;
+    MALLOY_CHECK_TRUE(world.remove(1) == StepStatus::Ok);
+    MALLOY_CHECK_TRUE(same(between(world, 1, 2, false), between(start, 2, 3, false)));
+    MALLOY_CHECK_TRUE(same(between(world, 0, 1, true), between(start, 0, 1, true)));
+    MALLOY_CHECK_TRUE(same(between(world, 3, 1, true), beside));
+    MALLOY_CHECK_EQ(world.warm_contacts().size(),
+                    between(start, 2, 3, false).size() + on_plane + beside.size());
+    // Without the lowest: nothing touches the plane, and the pairs move down.
+    world = start;
+    MALLOY_CHECK_TRUE(world.remove(0) == StepStatus::Ok);
+    MALLOY_CHECK_TRUE(same(between(world, 0, 1, false), between(start, 1, 2, false)));
+    MALLOY_CHECK_TRUE(same(between(world, 1, 2, false), between(start, 2, 3, false)));
+    MALLOY_CHECK_TRUE(between(world, 0, 1, true).empty());
+    MALLOY_CHECK_TRUE(same(between(world, 3, 1, true), beside));
+    // The boxes above fall, and a run goes on to rest again.
+    for (int i = 0; i < 300; ++i)
+    {
+        MALLOY_CHECK_TRUE(world.step().ok());
+    }
+    MALLOY_CHECK_FALSE(between(world, 0, 1, true).empty());
+
+    // A replaced box forgets its own contacts and no others.
+    world = start;
+    MALLOY_CHECK_TRUE(world.replace(1, world.bodies()[1]) == StepStatus::Ok);
+    MALLOY_CHECK_TRUE(between(world, 0, 1, false).empty());
+    MALLOY_CHECK_TRUE(between(world, 1, 2, false).empty());
+    MALLOY_CHECK_TRUE(same(between(world, 2, 3, false), between(start, 2, 3, false)));
+    MALLOY_CHECK_TRUE(same(between(world, 0, 1, true), between(start, 0, 1, true)));
+
+    // Planes: one more keeps everything, and so does taking away the one that nothing
+    // stands on, with the contacts under the plane's new number.
+    world = start;
+    Settings wanted = settings;
+    wanted.ground.push_back(other_plane);
+    MALLOY_CHECK_TRUE(world.set_settings(wanted) == StepStatus::Ok);
+    MALLOY_CHECK_TRUE(world_changes::same_state(world, start));
+    wanted.ground = {settings.ground[1]};
+    MALLOY_CHECK_TRUE(world.set_settings(wanted) == StepStatus::Ok);
+    MALLOY_CHECK_TRUE(same(between(world, 0, 0, true), between(start, 0, 1, true)));
+    MALLOY_CHECK_EQ(world.warm_contacts().size(), contacts.size());
+    MALLOY_CHECK_TRUE(world_changes::same_bits(world.bodies(), start.bodies()));
+    World undisturbed = start;
+    for (int i = 0; i < 50; ++i)
+    {
+        MALLOY_CHECK_TRUE(world.step().ok());
+        MALLOY_CHECK_TRUE(undisturbed.step().ok());
+    }
+    MALLOY_CHECK_TRUE(world_changes::same_bits(world.bodies(), undisturbed.bodies()));
+    // Wherever it is put, its contacts go with it. Turned or gone, what stood on it
+    // is forgotten, and nothing else.
+    world = start;
+    wanted.ground = {other_plane, settings.ground[0], settings.ground[1]};
+    MALLOY_CHECK_TRUE(world.set_settings(wanted) == StepStatus::Ok);
+    MALLOY_CHECK_TRUE(same(between(world, 0, 2, true), between(start, 0, 1, true)));
+    MALLOY_CHECK_TRUE(world.step().ok());
+    world = start;
+    wanted.ground = {settings.ground[1], settings.ground[0]};
+    MALLOY_CHECK_TRUE(world.set_settings(wanted) == StepStatus::Ok);
+    MALLOY_CHECK_TRUE(same(between(world, 0, 0, true), between(start, 0, 1, true)));
+    MALLOY_CHECK_EQ(world.warm_contacts().size(), contacts.size());
+    MALLOY_CHECK_TRUE(world.step().ok());
+    // Two boxes, each touching both a wall and the floor: when those change places,
+    // the contacts are in the order of their new numbers, body by body.
+    Settings corner = settings;
+    corner.ground = {other_plane, settings.ground[1]};
+    World inside{sim, {box(0.5, 0.5), box(0.5, 1.5)}, corner};
+    for (int i = 0; i < 20; ++i)
+    {
+        MALLOY_CHECK_TRUE(inside.step().ok());
+    }
+    const World unmoved = inside;
+    MALLOY_CHECK_FALSE(between(unmoved, 0, 0, true).empty());
+    std::swap(corner.ground[0], corner.ground[1]);
+    MALLOY_CHECK_TRUE(inside.set_settings(corner) == StepStatus::Ok);
+    MALLOY_CHECK_EQ(inside.warm_contacts().size(), unmoved.warm_contacts().size());
+    MALLOY_CHECK_TRUE(same(between(inside, 0, 1, false), between(unmoved, 0, 1, false)));
+    MALLOY_CHECK_TRUE(same(between(inside, 0, 0, true), between(unmoved, 0, 1, true)));
+    MALLOY_CHECK_TRUE(same(between(inside, 0, 1, true), between(unmoved, 0, 0, true)));
+    MALLOY_CHECK_TRUE(same(between(inside, 1, 1, true), between(unmoved, 1, 0, true)));
+    bool grounded = false;
+    std::size_t last = 0;
+    for (const typename World::WarmContact& c : inside.warm_contacts())
+    {
+        const std::size_t place = c.a * 2 + c.b; // there are two planes
+        MALLOY_CHECK_TRUE(c.ground ? !grounded || place >= last : !grounded);
+        grounded = grounded || c.ground;
+        last = c.ground ? place : last;
+    }
+    MALLOY_CHECK_TRUE(inside.step().ok());
+    for (const auto& ground :
+         {std::vector{settings.ground[0], other_plane}, std::vector<Plane>{}})
+    {
+        world = start;
+        wanted.ground = ground;
+        MALLOY_CHECK_TRUE(world.set_settings(wanted) == StepStatus::Ok);
+        MALLOY_CHECK_EQ(world.warm_contacts().size(), contacts.size() - on_plane - beside.size());
+        MALLOY_CHECK_TRUE(world.step().ok());
+    }
+    return 0;
 }
 } // namespace
 
@@ -9491,6 +9648,192 @@ int main()
         std::cout << "  M40 acceptance: " << m40_failed << " criteria failed\n";
         MALLOY_CHECK_EQ(m40_failed, 0);
     }
+    {
+        using malloy::math::Vec3;
+        using malloy::rigid::Rigid3DSettings;
+        using malloy::rigid::Rigid3DWorld;
+        using malloy::rigid::RigidBody3D;
+
+        RigidSettings flat;
+        flat.gravity = Vec2{0.0, -9.8};
+        flat.restitution = 0.0;
+        flat.friction = 0.5;
+        flat.ground = {malloy::collide::Halfplane{Vec2{0.0, 1.0}, -9.0},
+                       malloy::collide::Halfplane{Vec2{0.0, 1.0}, 0.0}};
+        Rigid3DSettings space;
+        space.gravity = Vec3{0.0, 0.0, -9.8};
+        space.restitution = 0.0;
+        space.friction = 0.5;
+        space.ground = {malloy::collide::Plane3{Vec3{0.0, 0.0, 1.0}, -9.0},
+                        malloy::collide::Plane3{Vec3{0.0, 0.0, 1.0}, 0.0}};
+        // Friction lowered under what rests or rolls on a slope: from then on it moves
+        // as in a world built with the lower one. The remembered friction of a ball,
+        // or of a box on a smooth slope, is never taken back by the solver itself.
+        for (const Real friction : {0.0, 0.02, 0.1})
+        {
+            const Real slope = 0.2;
+            RigidSettings tilted = flat;
+            tilted.gravity = Vec2{9.8 * std::sin(slope), -9.8 * std::cos(slope)};
+            Rigid3DSettings tilted3d = space;
+            tilted3d.gravity = Vec3{9.8 * std::sin(slope), 0.0, -9.8 * std::cos(slope)};
+            for (const bool is_box : {true, false})
+            {
+                RigidBody2D body;
+                body.position = Vec2{0.0, 0.5};
+                body.inertia = is_box ? 1.0 / 6.0 : 0.125;
+                body.half_extents = is_box ? Vec2{0.5, 0.5} : Vec2{};
+                body.radius = is_box ? 0.0 : 0.5;
+                RigidBody3D body3d;
+                body3d.position = Vec3{0.0, 0.0, 0.5};
+                body3d.radius = is_box ? 0.0 : 0.5;
+                body3d.half_extents = is_box ? Vec3{0.5, 0.5, 0.5} : Vec3{};
+                body3d.inertia = is_box ? malloy::rigid::box_inertia(body3d.half_extents, 1.0)
+                                        : Vec3{0.1, 0.1, 0.1};
+                RigidWorld world{SimulationSettings{0.01}, {body}, tilted};
+                Rigid3DWorld world3d{SimulationSettings{0.01}, {body3d}, tilted3d};
+                for (int i = 0; i < 100; ++i)
+                {
+                    MALLOY_CHECK_TRUE(world.step().ok());
+                    MALLOY_CHECK_TRUE(world3d.step().ok());
+                }
+                RigidSettings smooth = tilted;
+                smooth.friction = friction;
+                Rigid3DSettings smooth3d = tilted3d;
+                smooth3d.friction = friction;
+                MALLOY_CHECK_TRUE(world.set_settings(smooth) == StepStatus::Ok);
+                MALLOY_CHECK_TRUE(world3d.set_settings(smooth3d) == StepStatus::Ok);
+                RigidWorld built{SimulationSettings{0.01}, world.bodies(), smooth};
+                Rigid3DWorld built3d{SimulationSettings{0.01}, world3d.bodies(), smooth3d};
+                for (int i = 0; i < 100; ++i)
+                {
+                    MALLOY_CHECK_TRUE(world.step().ok());
+                    MALLOY_CHECK_TRUE(built.step().ok());
+                    MALLOY_CHECK_TRUE(world3d.step().ok());
+                    MALLOY_CHECK_TRUE(built3d.step().ok());
+                }
+                MALLOY_CHECK_NEAR(world.bodies()[0].velocity.x, built.bodies()[0].velocity.x,
+                                  1e-6);
+                MALLOY_CHECK_NEAR(world.bodies()[0].angular_velocity,
+                                  built.bodies()[0].angular_velocity, 1e-6);
+                MALLOY_CHECK_NEAR(world3d.bodies()[0].velocity.x,
+                                  built3d.bodies()[0].velocity.x, 1e-6);
+                MALLOY_CHECK_NEAR(world3d.bodies()[0].angular_velocity.y,
+                                  built3d.bodies()[0].angular_velocity.y, 1e-6);
+                if (friction == 0.0 && is_box)
+                {
+                    const Real slid = 9.8 * std::sin(slope); // g sin(slope) for 1 s
+                    MALLOY_CHECK_NEAR(world.bodies()[0].velocity.x, slid, 1e-6);
+                    MALLOY_CHECK_NEAR(world3d.bodies()[0].velocity.x, slid, 1e-6);
+                }
+            }
+        }
+
+        if (check_changes<RigidWorld, RigidBody2D>(
+                [](Real x, Real height) {
+                    RigidBody2D body;
+                    body.half_extents = Vec2{0.5, 0.5};
+                    body.inertia = 1.0 / 6.0;
+                    body.position = Vec2{x, height};
+                    return body;
+                },
+                flat, malloy::collide::Halfplane{Vec2{1.0, 0.0}, 0.0}) != 0 ||
+            check_changes<Rigid3DWorld, RigidBody3D>(
+                [](Real x, Real height) {
+                    RigidBody3D body;
+                    body.half_extents = Vec3{0.5, 0.5, 0.5};
+                    body.inertia = malloy::rigid::box_inertia(body.half_extents, body.mass);
+                    body.position = Vec3{x, 0.0, height};
+                    return body;
+                },
+                space, malloy::collide::Plane3{Vec3{1.0, 0.0, 0.0}, 0.0}) != 0)
+        {
+            return 1;
+        }
+
+        // An impulse at a point of a turned, spinning box: the momentum changes by J
+        // and the angular momentum about the origin by p x J, and nothing else.
+        RigidBody3D box;
+        box.half_extents = Vec3{0.5, 1.0, 1.5};
+        box.mass = 2.0;
+        box.inertia = malloy::rigid::box_inertia(box.half_extents, box.mass);
+        box.position = Vec3{1.0, -2.0, 0.5};
+        box.velocity = Vec3{0.3, 0.0, -0.2};
+        box.orientation = malloy::math::from_axis_angle(Vec3{1.0, 2.0, -1.0}, 0.8);
+        box.angular_velocity = Vec3{0.4, -0.7, 1.1};
+        Rigid3DWorld hit{SimulationSettings{0.01}, {box}};
+        const Vec3 impulse{0.7, -1.3, 2.1};
+        const Vec3 point{1.4, -1.5, 1.2};
+        const Vec3 momentum = total_linear_momentum3d(hit.bodies());
+        const Vec3 angular = total_angular_momentum3d(hit.bodies());
+        MALLOY_CHECK_TRUE(hit.apply_impulse_at(0, impulse, point));
+        MALLOY_CHECK_TRUE(malloy::math::approx_equal(total_linear_momentum3d(hit.bodies()),
+                                                     momentum + impulse, 1e-14));
+        MALLOY_CHECK_TRUE(malloy::math::approx_equal(
+            total_angular_momentum3d(hit.bodies()),
+            angular + malloy::math::cross(point, impulse), 1e-13));
+        MALLOY_CHECK_TRUE(world_changes::same_bits(hit.bodies()[0].position, box.position));
+        MALLOY_CHECK_TRUE(
+            world_changes::same_bits(hit.bodies()[0].orientation, box.orientation));
+        // Through the centre of mass it turns nothing.
+        const Vec3 spin = hit.bodies()[0].angular_velocity;
+        MALLOY_CHECK_TRUE(hit.apply_impulse_at(0, impulse, box.position));
+        MALLOY_CHECK_TRUE(world_changes::same_bits(hit.bodies()[0].angular_velocity, spin));
+        // Refused, with nothing changed.
+        const Rigid3DWorld before = hit;
+        MALLOY_CHECK_FALSE(hit.apply_impulse_at(1, impulse, point));
+        MALLOY_CHECK_FALSE(hit.apply_impulse_at(0, Vec3{inf, 0.0, 0.0}, point));
+        MALLOY_CHECK_FALSE(hit.apply_impulse_at(0, impulse, Vec3{0.0, inf, 0.0}));
+        MALLOY_CHECK_TRUE(world_changes::same_state(hit, before));
+
+        // In 2D too, and the impulse may be read from the body it is for.
+        RigidBody2D disc;
+        disc.radius = 0.5;
+        disc.mass = 2.0;
+        disc.inertia = 0.5;
+        disc.velocity = Vec2{1.0, 2.0};
+        RigidWorld flat_hit{SimulationSettings{0.01}, {disc}};
+        MALLOY_CHECK_TRUE(
+            flat_hit.apply_impulse_at(0, flat_hit.bodies()[0].velocity, Vec2{1.0, 0.0}));
+        MALLOY_CHECK_EQ(flat_hit.bodies()[0].velocity.y, 3.0);
+        MALLOY_CHECK_EQ(flat_hit.bodies()[0].angular_velocity, 4.0);
+        const RigidWorld flat_before = flat_hit;
+        MALLOY_CHECK_FALSE(flat_hit.apply_impulse_at(0, Vec2{1e200, 0.0}, Vec2{1.0, 0.0}));
+        MALLOY_CHECK_TRUE(world_changes::same_future(flat_hit, flat_before));
+
+        // A stack pressed down by an impulse in every step stands as it does under
+        // the same force as a setting: to a fifth of the slop, where replacing the
+        // bodies, which forgets their contacts, lets it creep by 0.08.
+        std::vector<RigidBody3D> stack;
+        for (int i = 0; i < 5; ++i)
+        {
+            RigidBody3D unit;
+            unit.half_extents = Vec3{0.5, 0.5, 0.5};
+            unit.inertia = malloy::rigid::box_inertia(unit.half_extents, unit.mass);
+            unit.position = Vec3{0.0, 0.0, 0.5 + i};
+            stack.push_back(unit);
+        }
+        const SimulationSettings fine{0.005};
+        const Vec3 press{0.0, 0.0, -20.0};
+        Rigid3DWorld pushed{fine, stack, space};
+        space.force = press;
+        Rigid3DWorld pressed{fine, stack, space};
+        for (int step = 0; step < 2000; ++step)
+        {
+            for (std::size_t i = 0; i < stack.size(); ++i)
+            {
+                MALLOY_CHECK_TRUE(
+                    pushed.apply_impulse_at(i, press * fine.dt, pushed.bodies()[i].position));
+            }
+            MALLOY_CHECK_TRUE(pushed.step().ok());
+            MALLOY_CHECK_TRUE(pressed.step().ok());
+        }
+        for (std::size_t i = 0; i < stack.size(); ++i)
+        {
+            MALLOY_CHECK_TRUE(malloy::math::approx_equal(pushed.bodies()[i].position,
+                                                         pressed.bodies()[i].position, 2e-7));
+        }
+    }
+
     std::cout << "malloy_rigid_tests passed\n";
     return 0;
 }

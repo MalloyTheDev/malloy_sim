@@ -3,6 +3,7 @@
 #include <malloy/math/math.hpp>
 #include <malloy/sim_core/sim_core.hpp>
 #include <test_check.hpp>
+#include <world_changes.hpp>
 
 #include <cmath>
 #include <cstddef>
@@ -410,6 +411,101 @@ int test_stability_validation(Axis axis)
     MALLOY_CHECK_TRUE(assigned.step().ok());
     MALLOY_CHECK_TRUE(lvalue.validate() == StepStatus::Ok);
     MALLOY_CHECK_TRUE(rvalue.validate() == StepStatus::Ok);
+    return 0;
+}
+// Changing a running world (ADR 0020). `at` puts a body of a mass at a place on
+// the axis, moving.
+template <class World, class Body, class At>
+int check_changes(const At& at)
+{
+    const SimulationSettings sim{0.01};
+    const std::vector<Body> four = {at(0.0, 1.0), at(1.3, 2.0), at(2.1, 0.5), at(3.4, 1.0)};
+    MALLOY_CHECK_EQ(world_changes::check_object_changes(
+                        [&](const std::vector<Body>& bodies) {
+                            return World{sim, SpringNetwork{}, bodies};
+                        },
+                        four, at(5.0, 3.0), at(0.0, 0.0)),
+                    "");
+
+    // 0-1, 1-2, 2-3, 0-3, 1-3: every body holds springs on both sides of others.
+    SpringNetwork network;
+    network.add(make_spring(0, 1, 1.0, 10.0, 0.1));
+    network.add(make_spring(1, 2, 1.0, 20.0, 0.2));
+    network.add(make_spring(2, 3, 1.0, 30.0, 0.3));
+    network.add(make_spring(0, 3, 3.0, 40.0, 0.4));
+    network.add(make_spring(1, 3, 2.0, 50.0, 0.5));
+    World start{sim, network, four};
+    for (int i = 0; i < 30; ++i)
+    {
+        MALLOY_CHECK_TRUE(start.step().ok());
+    }
+
+    struct Left
+    {
+        std::size_t a;
+        std::size_t b;
+        Real stiffness;
+    };
+    const std::vector<std::vector<Left>> expected = {
+        {{0, 1, 20.0}, {1, 2, 30.0}, {0, 2, 50.0}}, // without body 0
+        {{1, 2, 30.0}, {0, 2, 40.0}},
+        {{0, 1, 10.0}, {0, 2, 40.0}, {1, 2, 50.0}},
+        {{0, 1, 10.0}, {1, 2, 20.0}},
+    };
+    for (std::size_t removed = 0; removed < four.size(); ++removed)
+    {
+        World world = start;
+        MALLOY_CHECK_TRUE(world.remove(removed) == StepStatus::Ok);
+        const std::vector<Spring>& springs = world.network().springs();
+        MALLOY_CHECK_EQ(springs.size(), expected[removed].size());
+        for (std::size_t i = 0; i < springs.size(); ++i)
+        {
+            MALLOY_CHECK_EQ(springs[i].a, expected[removed][i].a);
+            MALLOY_CHECK_EQ(springs[i].b, expected[removed][i].b);
+            MALLOY_CHECK_EQ(springs[i].stiffness, expected[removed][i].stiffness);
+        }
+        // The forces of the last step stay with their bodies.
+        auto forces = start.forces();
+        forces.erase(forces.begin() + static_cast<std::ptrdiff_t>(removed));
+        MALLOY_CHECK_TRUE(world_changes::same_bits(world.forces(), forces));
+        // No spring world remembers more than this, so the rest of the run is
+        // that of a world built now.
+        World built{sim, world.network(), world.bodies()};
+        for (int i = 0; i < 50; ++i)
+        {
+            MALLOY_CHECK_TRUE(world.step().ok());
+            MALLOY_CHECK_TRUE(built.step().ok());
+        }
+        MALLOY_CHECK_TRUE(world_changes::same_bits(world.bodies(), built.bodies()));
+        MALLOY_CHECK_EQ(world.tick_count(), std::uint64_t{80});
+    }
+
+    // The network is checked as it would be at the start: one spring too stiff
+    // is refused, and so is a mass too light for the springs on it.
+    World world = start;
+    SpringNetwork stiff = world.network();
+    stiff.add(make_spring(0, 2, 2.0, 1e6, 0.0));
+    MALLOY_CHECK_TRUE(world.set_network(stiff) == StepStatus::InvalidSettings);
+    MALLOY_CHECK_TRUE(world.replace(1, at(1.3, 1e-4)) == StepStatus::InvalidSettings);
+    SpringNetwork dangling = world.network();
+    dangling.add(make_spring(0, 4, 1.0, 1.0, 0.0));
+    MALLOY_CHECK_TRUE(world.set_network(dangling) == StepStatus::InvalidState);
+    MALLOY_CHECK_TRUE(world_changes::same_future(world, start));
+
+    MALLOY_CHECK_TRUE(world.add(at(5.0, 1.0)) == StepStatus::Ok);
+    MALLOY_CHECK_TRUE(world.set_network(dangling) == StepStatus::Ok); // no longer dangling
+    MALLOY_CHECK_TRUE(world.step().ok());
+    MALLOY_CHECK_TRUE(world.set_network(world.network()) == StepStatus::Ok);
+    MALLOY_CHECK_EQ(world.network().size(), std::size_t{6});
+    MALLOY_CHECK_TRUE(world.set_network(SpringNetwork{}) == StepStatus::Ok);
+    MALLOY_CHECK_TRUE(world.replace(1, at(1.3, 1e-4)) == StepStatus::Ok);
+    MALLOY_CHECK_TRUE(world.step().ok());
+
+    // A world that starts with too stiff a network runs once it has a softer one.
+    World unstable{sim, stiff, four};
+    MALLOY_CHECK_FALSE(unstable.step().ok());
+    MALLOY_CHECK_TRUE(unstable.set_network(network) == StepStatus::Ok);
+    MALLOY_CHECK_TRUE(unstable.step().ok());
     return 0;
 }
 } // namespace
@@ -1279,6 +1375,18 @@ int main()
                                total_elastic_energy3d(damped.network(), damped.bodies());
             MALLOY_CHECK_TRUE(e_end < e0 - 0.1); // damping removed energy
         }
+    }
+
+    if (check_changes<SpringWorld, SpringBody2D>([](Real x, Real mass) {
+            return SpringBody2D{Vec2{x, 0.1 * x}, Vec2{0.0, 0.2}, mass};
+        }) != 0 ||
+        check_changes<malloy::springs::SpringWorld3D, malloy::springs::SpringBody3D>(
+            [](Real x, Real mass) {
+                return malloy::springs::SpringBody3D{malloy::math::Vec3{x, 0.1 * x, 0.0},
+                                                     malloy::math::Vec3{0.0, 0.2, -0.1}, mass};
+            }) != 0)
+    {
+        return 1;
     }
 
     std::cout << "malloy_springs_tests passed\n";

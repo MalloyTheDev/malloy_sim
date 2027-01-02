@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -37,6 +38,27 @@ public:
     // pair with no softening contributes nothing, and so does a pair whose
     // couplings are exactly zero (G == 0), at any separation (issue #49).
     std::vector<math::Vec3> compute_accelerations() const;
+
+    // --- Changing a world between steps (ADR 0020) ---
+    //
+    // Each call refuses what validate() would refuse about what it is handed, with
+    // the same status, and then leaves the world exactly as it was. An index
+    // that is out of range is InvalidState. The tick and everything else the
+    // world remembers go on. Like step(), a change invalidates pointers into
+    // bodies().
+    //
+    // A new body goes to the end, and removing one moves the later ones down
+    // by one. The order decides the order of the sums, and so the result
+    // (docs/04).
+    sim_core::StepStatus add(const Body3D& body);
+    sim_core::StepStatus remove(std::size_t index);
+    sim_core::StepStatus replace(std::size_t index, const Body3D& body);
+    sim_core::StepStatus set_nbody_settings(const NBodySettings& settings);
+
+    // Changes the velocity by impulse / mass, as a hit or a throw does. Returns
+    // false and changes nothing when the index is out of range or the body
+    // would not be valid afterwards.
+    bool apply_impulse(std::size_t index, const math::Vec3& impulse);
 
     // Reference valid for the world's lifetime. Pointers, iterators and
     // data() taken from it are invalidated by any call to step(); a failed

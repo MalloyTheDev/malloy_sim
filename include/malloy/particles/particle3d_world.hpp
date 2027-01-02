@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -81,6 +82,30 @@ public:
     // leaves a particle invalid or a wall tally entry non-finite (issue #50) is
     // rolled back.
     sim_core::StepResult step();
+
+    // --- Changing a world between steps (ADR 0020) ---
+    //
+    // Each call refuses what validate() would refuse about what it is handed, with
+    // the same status, and then leaves the world exactly as it was. An index
+    // that is out of range is InvalidState. The tick and everything else the
+    // world remembers go on. Like step(), a change invalidates pointers into
+    // particles().
+    //
+    // A new particle goes to the end, and removing one moves the later ones down
+    // by one. The order decides the order of the sums, and so the result
+    // (docs/04).
+    //
+    // Settings with another seed are refused with InvalidSettings: the seed
+    // starts the random stream when the world is built, and the stream goes on.
+    sim_core::StepStatus add(const Particle3D& particle);
+    sim_core::StepStatus remove(std::size_t index);
+    sim_core::StepStatus replace(std::size_t index, const Particle3D& particle);
+    sim_core::StepStatus set_particle_settings(const ParticleSettings3D& settings);
+
+    // Changes the velocity by impulse / mass, as a hit or a throw does. Returns
+    // false and changes nothing when the index is out of range or the particle
+    // would not be valid afterwards.
+    bool apply_impulse(std::size_t index, const math::Vec3& impulse);
 
     // Reference valid for the world's lifetime. Pointers, iterators and
     // data() taken from it are invalidated by any call to step(); a failed

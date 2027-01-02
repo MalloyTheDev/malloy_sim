@@ -82,8 +82,11 @@ are done.
 Making scenarios in the app is under way beside it, approved by the owner on
 2027-01-01 (ADR 0018, `docs/research/scenario-making/SCOPE.md`). Its library part
 is in the repository. The draft screen and the scripts are approved and not
-built. Changing a simulation while it runs was approved later that day, is work
-of its own and is not built. Neither has a number.
+built.
+
+Changing a simulation while it runs was approved later that day (ADR 0020,
+`docs/research/live-changes/SCOPE.md`). The worlds have the calls for it. Recording
+the changes, going back and the screens are not built. Neither has a number.
 
 Packaging the libraries for other projects
 ([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)) was approved

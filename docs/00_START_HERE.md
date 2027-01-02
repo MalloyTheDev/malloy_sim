@@ -61,7 +61,7 @@ alternative to them. See
 13. `docs/11_GUI_SPEC.md`
 14. `docs/12_GUI_DESIGN_RULES.md`
 15. `docs/13_USING_THE_LIBRARIES.md`
-16. `docs/decisions/` (ADRs 0001-0019; 0013 is proposed, not accepted; 0014,
+16. `docs/decisions/` (ADRs 0001-0020; 0013 is proposed, not accepted; 0014,
     0015 and 0016 are reserved by open issues #101, #109 and #107 and have no
     file)
 
@@ -132,6 +132,11 @@ report is `docs/research/scenario-making/SCOPE.md`.
 The libraries can be used in other projects since the same day: they install as one
 CMake package, `malloy` (#82, ADR 0019, `docs/13_USING_THE_LIBRARIES.md`). Its first
 release waits for the owner.
+
+Changing a world while it runs was approved the same day (ADR 0020). Every world
+has the calls: add, remove, replace, new settings, and a push. The app does not use
+them yet, and a record of the changes, to repeat a run or go back in it, waits for
+the design of the whole app (`docs/research/live-changes/SCOPE.md`).
 
 Nothing is scheduled after these. The candidates are open issues labelled
 `milestone candidate`, listed in `docs/07_POST_M5_ROADMAP.md`: immovable

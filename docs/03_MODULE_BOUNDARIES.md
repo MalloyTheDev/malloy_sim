@@ -35,6 +35,11 @@ projects (#82, ADR 0019): all but `malloy_scenario`, `malloy_ascii` and
 `malloy_view3d`, which serve the apps. The graph is the same there, and
 `tests/package` checks it on the installed copy.
 
+Each of the ten worlds can be changed between two steps by calls of its own: add,
+remove and replace an object, replace the settings (the spring worlds: the
+network), and push an object with an impulse. They share rules (ADR 0020) and no
+code. A world keeps no record of its changes.
+
 ## `malloy_math`
 
 Responsible for `Real`, `Vec2`, `Vec3` (M19), `Quat` (M20), `Mat3` with a

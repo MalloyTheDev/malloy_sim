@@ -1253,6 +1253,73 @@ void project(std::vector<RigidBody3D>& bodies, const Contacts& contacts)
     }
 }
 
+// The change calls of the world (ADR 0020).
+void forget_body(std::vector<Rigid3DWorld::WarmContact>& warm, std::size_t index)
+{
+    std::erase_if(warm, [index](const Rigid3DWorld::WarmContact& contact) {
+        return contact.a == index || (!contact.ground && contact.b == index);
+    });
+}
+
+bool same_plane(const collide::Plane3& a, const collide::Plane3& b)
+{
+    return a.normal.x == b.normal.x && a.normal.y == b.normal.y && a.normal.z == b.normal.z &&
+           a.offset == b.offset;
+}
+
+// Keeps what was remembered of each plane that is still there, under its new index.
+// The contacts of one that is gone are dropped. The others are put back in the order
+// they are detected in, each body's planes ascending, which the next step relies on.
+void carry_over(std::vector<Rigid3DWorld::WarmContact>& warm,
+                const std::vector<collide::Plane3>& before,
+                const std::vector<collide::Plane3>& after)
+{
+    std::vector<std::size_t> place(before.size(), after.size()); // after.size(): gone
+    std::vector<bool> taken(after.size(), false); // two planes may be the same
+    for (std::size_t i = 0; i < before.size(); ++i)
+    {
+        for (std::size_t j = 0; j < after.size() && place[i] == after.size(); ++j)
+        {
+            if (!taken[j] && same_plane(before[i], after[j]))
+            {
+                place[i] = j;
+                taken[j] = true;
+            }
+        }
+    }
+    std::erase_if(warm, [&](const Rigid3DWorld::WarmContact& contact) {
+        return contact.ground && place[contact.b] == after.size();
+    });
+    for (Rigid3DWorld::WarmContact& contact : warm)
+    {
+        contact.b = contact.ground ? place[contact.b] : contact.b;
+    }
+    std::stable_sort(warm.begin(), warm.end(),
+                     [](const Rigid3DWorld::WarmContact& p, const Rigid3DWorld::WarmContact& q) {
+                         if (!p.ground || !q.ground)
+                         {
+                             return !p.ground && q.ground; // the pairs first, as they are
+                         }
+                         return p.a != q.a ? p.a < q.a : p.b < q.b;
+                     });
+}
+
+// No remembered friction above what the surfaces now give. The solver starts from
+// these impulses and with less friction nothing takes the excess back: a box would
+// stay where it is on a slope that has become smooth.
+void limit_friction(std::vector<Rigid3DWorld::WarmContact>& warm, math::Real friction)
+{
+    for (Rigid3DWorld::WarmContact& contact : warm)
+    {
+        const math::Real limit = friction * contact.normal_impulse;
+        const math::Real held = math::length(contact.tangent_impulse);
+        if (held > limit)
+        {
+            contact.tangent_impulse = contact.tangent_impulse * (limit / held);
+        }
+    }
+}
+
 // The rest-phase impulses, kept for the next step's warm start.
 void remember(const Contacts& contacts, std::vector<Rigid3DWorld::WarmContact>& cache)
 {
@@ -1502,6 +1569,84 @@ sim_core::StepStatus Rigid3DWorld::validate() const
         }
     }
     return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus Rigid3DWorld::add(const RigidBody3D& body)
+{
+    if (!body.is_valid())
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    bodies_.push_back(body);
+    return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus Rigid3DWorld::remove(std::size_t index)
+{
+    if (index >= bodies_.size())
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    bodies_.erase(bodies_.begin() + static_cast<std::ptrdiff_t>(index));
+    // Renumbering keeps the detection order, which the next step relies on.
+    forget_body(warm_, index);
+    for (WarmContact& contact : warm_)
+    {
+        contact.a -= contact.a > index ? 1 : 0;
+        contact.b -= !contact.ground && contact.b > index ? 1 : 0;
+    }
+    return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus Rigid3DWorld::replace(std::size_t index, const RigidBody3D& body)
+{
+    if (index >= bodies_.size() || !body.is_valid())
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    bodies_[index] = body;
+    forget_body(warm_, index);
+    return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus Rigid3DWorld::set_settings(const Rigid3DSettings& settings)
+{
+    Rigid3DSettings other = settings;
+    std::swap(settings_, other);
+    const sim_core::StepStatus status = validate();
+    if (status != sim_core::StepStatus::Ok)
+    {
+        std::swap(settings_, other);
+        return status;
+    }
+    carry_over(warm_, other.ground, settings_.ground);
+    if (settings_.friction < other.friction)
+    {
+        limit_friction(warm_, settings_.friction);
+    }
+    return status;
+}
+
+bool Rigid3DWorld::apply_impulse_at(std::size_t index, const math::Vec3& impulse,
+                                    const math::Vec3& world_point)
+{
+    if (index >= bodies_.size())
+    {
+        return false;
+    }
+    RigidBody3D body = bodies_[index];
+    body.velocity += impulse / body.mass;
+    // The angular velocity is in the body frame, where the inertia is diagonal.
+    const math::Vec3 turn = math::rotate(math::conjugate(body.orientation),
+                                         math::cross(world_point - body.position, impulse));
+    body.angular_velocity += math::Vec3{turn.x / body.inertia.x, turn.y / body.inertia.y,
+                                        turn.z / body.inertia.z};
+    if (!body.is_valid())
+    {
+        return false;
+    }
+    bodies_[index] = body;
+    return true;
 }
 
 sim_core::StepResult Rigid3DWorld::step()

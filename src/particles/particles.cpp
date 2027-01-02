@@ -245,6 +245,15 @@ bool tallies_finite(const WallImpulse2D& impulse, const WallHeat2D& heat)
            math::is_finite(heat.min_x) && math::is_finite(heat.max_x) &&
            math::is_finite(heat.min_y) && math::is_finite(heat.max_y);
 }
+
+// A particle wider than the box would be clamped against two opposite walls at
+// once, and the clamps would fight every step.
+bool fits(const Particle2D& p, const collide::Aabb& bounds)
+{
+    const math::Real width = p.radius * math::Real{2};
+    return !(width > bounds.max.x - bounds.min.x) &&
+           !(width > bounds.max.y - bounds.min.y);
+}
 } // namespace
 
 bool Particle2D::is_valid() const
@@ -292,25 +301,77 @@ sim_core::StepStatus ParticleWorld::validate() const
         return sim_core::StepStatus::InvalidSettings;
     }
 
-    const collide::Aabb& bounds = particle_settings_.bounds;
-    const math::Real width = bounds.max.x - bounds.min.x;
-    const math::Real height = bounds.max.y - bounds.min.y;
-
     for (const Particle2D& p : particles_)
     {
-        if (!p.is_valid())
-        {
-            return sim_core::StepStatus::InvalidState;
-        }
-        // A particle wider than the box would be clamped against both walls at
-        // once, and the two clamps would fight every step. Reject it rather
-        // than simulate something meaningless.
-        if (p.radius * math::Real{2} > width || p.radius * math::Real{2} > height)
+        if (!p.is_valid() || !fits(p, particle_settings_.bounds))
         {
             return sim_core::StepStatus::InvalidState;
         }
     }
     return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus ParticleWorld::add(const Particle2D& particle)
+{
+    if (!particle.is_valid() || !fits(particle, particle_settings_.bounds))
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    particles_.push_back(particle);
+    return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus ParticleWorld::remove(std::size_t index)
+{
+    if (index >= particles_.size())
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    particles_.erase(particles_.begin() + static_cast<std::ptrdiff_t>(index));
+    return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus ParticleWorld::replace(std::size_t index, const Particle2D& particle)
+{
+    if (index >= particles_.size() || !particle.is_valid() ||
+        !fits(particle, particle_settings_.bounds))
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    particles_[index] = particle;
+    return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus ParticleWorld::set_particle_settings(const ParticleSettings& settings)
+{
+    if (settings.seed != particle_settings_.seed)
+    {
+        return sim_core::StepStatus::InvalidSettings;
+    }
+    const ParticleSettings before = particle_settings_;
+    particle_settings_ = settings;
+    const sim_core::StepStatus status = validate();
+    if (status != sim_core::StepStatus::Ok)
+    {
+        particle_settings_ = before;
+    }
+    return status;
+}
+
+bool ParticleWorld::apply_impulse(std::size_t index, const math::Vec2& impulse)
+{
+    if (index >= particles_.size())
+    {
+        return false;
+    }
+    Particle2D particle = particles_[index];
+    particle.velocity += impulse / particle.mass;
+    if (!particle.is_valid())
+    {
+        return false;
+    }
+    particles_[index] = particle;
+    return true;
 }
 
 sim_core::StepResult ParticleWorld::step()

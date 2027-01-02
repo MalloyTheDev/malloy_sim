@@ -3,6 +3,7 @@
 #include <malloy/math/math.hpp>
 #include <malloy/sim_core/sim_core.hpp>
 #include <test_check.hpp>
+#include <world_changes.hpp>
 
 #include <bit>
 #include <cmath>
@@ -2471,6 +2472,118 @@ int main()
             MALLOY_CHECK_NEAR(rate, 3.174654, 0.286);
             MALLOY_CHECK_NEAR(t_sum / samples, 2.0071, 0.18);
         }
+    }
+
+    // --- Changing a running world (ADR 0020). ---
+    {
+        using malloy::math::Vec3;
+        using malloy::particles::Particle3D;
+        using malloy::particles::ParticleSettings3D;
+        using malloy::particles::ParticleWorld3D;
+
+        // Warm walls and a fall, so the random stream and the tallies both move.
+        const SimulationSettings sim{0.01};
+        ParticleSettings flat_settings;
+        flat_settings.bounds = malloy::collide::Aabb{Vec2{-1.0, -1.0}, Vec2{1.0, 1.0}};
+        flat_settings.restitution = 0.9;
+        flat_settings.friction = 0.2;
+        flat_settings.gravity = Vec2{0.0, -3.0};
+        flat_settings.wall_temperature.min_y = 2.0;
+        flat_settings.seed = 7;
+        const auto flat = [&](const std::vector<Particle2D>& particles) {
+            return ParticleWorld{sim, flat_settings, particles};
+        };
+        const std::vector<Particle2D> three = {
+            Particle2D{Vec2{0.0, -0.8}, Vec2{1.0, -4.0}, 1.0, 0.1},
+            Particle2D{Vec2{0.3, -0.7}, Vec2{-1.0, -3.0}, 2.0, 0.1},
+            Particle2D{Vec2{-0.5, 0.0}, Vec2{2.0, 0.0}, 0.5, 0.2}};
+        MALLOY_CHECK_EQ(world_changes::check_object_changes(
+                            flat, three, Particle2D{Vec2{0.6, 0.6}, Vec2{-2.0, -5.0}, 1.5, 0.15},
+                            Particle2D{Vec2{}, Vec2{}, 1.0, 1.5}), // wider than the box
+                        "");
+        const auto colder = [](auto& s) { s.gravity.y = 5.0; };
+        const auto bouncier = [](auto& s) { s.restitution = 1.5; };
+        MALLOY_CHECK_EQ(world_changes::check_settings_change(
+                            flat(three), &ParticleWorld::particle_settings,
+                            &ParticleWorld::set_particle_settings, colder, bouncier),
+                        "");
+
+        ParticleSettings3D settings;
+        settings.bounds =
+            malloy::collide::Aabb3{Vec3{-1.0, -1.0, -1.0}, Vec3{1.0, 1.0, 1.0}};
+        settings.restitution = 0.9;
+        settings.friction = 0.2;
+        settings.gravity = Vec3{0.0, -3.0, 0.0};
+        settings.wall_temperature.min_y = 2.0;
+        settings.seed = 7;
+        const auto box = [&](const std::vector<Particle3D>& particles) {
+            return ParticleWorld3D{sim, settings, particles};
+        };
+        const std::vector<Particle3D> three3d = {
+            Particle3D{Vec3{0.0, -0.8, 0.0}, Vec3{1.0, -4.0, 0.2}, 1.0, 0.1},
+            Particle3D{Vec3{0.3, -0.7, 0.1}, Vec3{-1.0, -3.0, 0.0}, 2.0, 0.1},
+            Particle3D{Vec3{-0.5, 0.0, 0.3}, Vec3{2.0, 0.0, 1.0}, 0.5, 0.2}};
+        MALLOY_CHECK_EQ(world_changes::check_object_changes(
+                            box, three3d,
+                            Particle3D{Vec3{0.6, 0.6, 0.0}, Vec3{-2.0, -5.0, 0.0}, 1.5, 0.15},
+                            Particle3D{Vec3{}, Vec3{}, 1.0, 1.5}),
+                        "");
+        MALLOY_CHECK_EQ(world_changes::check_settings_change(
+                            box(three3d), &ParticleWorld3D::particle_settings,
+                            &ParticleWorld3D::set_particle_settings, colder, bouncier),
+                        "");
+
+        // The stream and the tallies go on over a change, and the seed stays. A
+        // box that no longer holds a particle is refused.
+        ParticleWorld3D world = box(three3d);
+        for (int i = 0; i < 100; ++i)
+        {
+            MALLOY_CHECK_TRUE(world.step().ok());
+        }
+        const std::uint64_t stream = world.random_state();
+        const auto heat = world.wall_heat();
+        MALLOY_CHECK_TRUE(stream != box(three3d).random_state());
+        MALLOY_CHECK_TRUE(world.remove(0) == StepStatus::Ok);
+        ParticleSettings3D wanted = world.particle_settings();
+        wanted.wall_temperature.max_x = 1.0;
+        MALLOY_CHECK_TRUE(world.set_particle_settings(wanted) == StepStatus::Ok);
+        MALLOY_CHECK_EQ(world.random_state(), stream);
+        MALLOY_CHECK_TRUE(world_changes::same_bits(world.wall_heat(), heat));
+        wanted.seed = 8;
+        MALLOY_CHECK_TRUE(world.set_particle_settings(wanted) == StepStatus::InvalidSettings);
+        MALLOY_CHECK_EQ(world.particle_settings().seed, std::uint64_t{7});
+        wanted.seed = 7;
+        wanted.bounds.max.x = -0.9;
+        MALLOY_CHECK_TRUE(world.set_particle_settings(wanted) == StepStatus::InvalidState);
+        MALLOY_CHECK_EQ(world.particle_settings().bounds.max.x, 1.0);
+
+        // Too wide for one pair of walls is too wide.
+        for (const Vec3& half : {Vec3{0.3, 1.0, 1.0}, Vec3{1.0, 0.3, 1.0}, Vec3{1.0, 1.0, 0.3}})
+        {
+            ParticleSettings3D narrow;
+            narrow.bounds = malloy::collide::Aabb3{Vec3{} - half, half};
+            ParticleWorld3D slot{sim, narrow, {}};
+            MALLOY_CHECK_TRUE(slot.add(Particle3D{Vec3{}, Vec3{}, 1.0, 0.31}) ==
+                              StepStatus::InvalidState);
+            MALLOY_CHECK_TRUE(slot.add(Particle3D{Vec3{}, Vec3{}, 1.0, 0.3}) == StepStatus::Ok);
+            MALLOY_CHECK_TRUE(slot.step().ok());
+        }
+        for (const Vec2& half : {Vec2{0.3, 1.0}, Vec2{1.0, 0.3}})
+        {
+            ParticleSettings narrow;
+            narrow.bounds = malloy::collide::Aabb{Vec2{} - half, half};
+            ParticleWorld slot{sim, narrow, {}};
+            MALLOY_CHECK_TRUE(slot.add(Particle2D{Vec2{}, Vec2{}, 1.0, 0.31}) ==
+                              StepStatus::InvalidState);
+            MALLOY_CHECK_TRUE(slot.add(Particle2D{Vec2{}, Vec2{}, 1.0, 0.3}) == StepStatus::Ok);
+            MALLOY_CHECK_TRUE(slot.step().ok());
+        }
+
+        ParticleWorld flat_world = flat(three);
+        ParticleSettings other_seed = flat_settings;
+        other_seed.seed = 8;
+        MALLOY_CHECK_TRUE(flat_world.set_particle_settings(other_seed) ==
+                          StepStatus::InvalidSettings);
     }
 
     std::cout << "malloy_particles_tests passed\n";

@@ -140,6 +140,7 @@ All stepping stays on one thread, between frames.
 | 0013 (proposed) | The GUI needs its own authorization, given on 2027-01-01. |
 | 0017 | The toolkit is Dear ImGui through rlImGui, in `malloy_viewer` only. |
 | 0018 | Scenarios are made as drafts, which run only by being written and read back. A script only builds a draft. No running world is changed. |
+| 0020 | A running world can be changed between steps through its own calls. The GUI does not use them yet. |
 
 ## 3. Information architecture and layout
 

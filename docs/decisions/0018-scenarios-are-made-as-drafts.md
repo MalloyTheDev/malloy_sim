@@ -11,8 +11,8 @@ warnings. The draft screen and the scripts are not built yet. The scope report i
 `docs/research/scenario-making/SCOPE.md`.
 
 **Changing a simulation while it runs is not part of this decision.** It was
-proposed as a third step. The owner approved it later the same day, and it gets a
-scope report and a record of its own before any of it is built.
+proposed as a third step. The owner approved it later the same day, and it has a
+scope report and a record of its own (ADR 0020).
 
 ## Context
 

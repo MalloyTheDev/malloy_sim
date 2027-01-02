@@ -797,6 +797,7 @@ Draft make_draft(const Scenario& s, std::string name, std::string notes)
 Scenario moment(const Scenario& started, const nbody::NBody3DWorld& world)
 {
     Scenario now = started;
+    now.nbody_settings = world.nbody_settings();
     now.bodies3d = world.bodies();
     return now;
 }
@@ -804,6 +805,7 @@ Scenario moment(const Scenario& started, const nbody::NBody3DWorld& world)
 Scenario moment(const Scenario& started, const particles::ParticleWorld3D& world)
 {
     Scenario now = started;
+    now.particle3d_settings = world.particle_settings();
     now.particle_list3d = world.particles();
     now.particle3d_settings.seed = world.random_state();
     return now;
@@ -812,6 +814,7 @@ Scenario moment(const Scenario& started, const particles::ParticleWorld3D& world
 Scenario moment(const Scenario& started, const rigid::Rigid3DWorld& world)
 {
     Scenario now = started;
+    now.rigid3d_settings = world.settings();
     now.rigid_bodies3d = world.bodies();
     return now;
 }
@@ -819,6 +822,7 @@ Scenario moment(const Scenario& started, const rigid::Rigid3DWorld& world)
 Scenario moment(const Scenario& started, const springs::SpringWorld3D& world)
 {
     Scenario now = started;
+    now.spring_network3d = world.network();
     now.spring_bodies3d = world.bodies();
     return now;
 }
@@ -826,6 +830,7 @@ Scenario moment(const Scenario& started, const springs::SpringWorld3D& world)
 Scenario moment(const Scenario& started, const charges::Charge3DWorld& world)
 {
     Scenario now = started;
+    now.charge3d_settings = world.charge_settings();
     now.charge_list3d = world.particles();
     return now;
 }

@@ -127,6 +127,64 @@ std::vector<math::Vec2> ChargeWorld::compute_electric_accelerations() const
     return accelerations;
 }
 
+sim_core::StepStatus ChargeWorld::add(const ChargedParticle2D& particle)
+{
+    if (!particle.is_valid())
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    particles_.push_back(particle);
+    return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus ChargeWorld::remove(std::size_t index)
+{
+    if (index >= particles_.size())
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    particles_.erase(particles_.begin() + static_cast<std::ptrdiff_t>(index));
+    return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus ChargeWorld::replace(std::size_t index, const ChargedParticle2D& particle)
+{
+    if (index >= particles_.size() || !particle.is_valid())
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    particles_[index] = particle;
+    return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus ChargeWorld::set_charge_settings(const ChargeSettings& settings)
+{
+    const ChargeSettings before = charge_settings_;
+    charge_settings_ = settings;
+    const sim_core::StepStatus status = validate();
+    if (status != sim_core::StepStatus::Ok)
+    {
+        charge_settings_ = before;
+    }
+    return status;
+}
+
+bool ChargeWorld::apply_impulse(std::size_t index, const math::Vec2& impulse)
+{
+    if (index >= particles_.size())
+    {
+        return false;
+    }
+    ChargedParticle2D particle = particles_[index];
+    particle.velocity += impulse / particle.mass;
+    if (!particle.is_valid())
+    {
+        return false;
+    }
+    particles_[index] = particle;
+    return true;
+}
+
 sim_core::StepResult ChargeWorld::step()
 {
     const sim_core::StepStatus status = validate();

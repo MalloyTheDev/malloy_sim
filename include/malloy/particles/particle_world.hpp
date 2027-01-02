@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -105,6 +106,30 @@ public:
     // no longer finite (issue #50): a valid but very heavy particle can
     // overflow m (1 + e) |v| or its kinetic energy at a wall.
     sim_core::StepResult step();
+
+    // --- Changing a world between steps (ADR 0020) ---
+    //
+    // Each call refuses what validate() would refuse about what it is handed, with
+    // the same status, and then leaves the world exactly as it was. An index
+    // that is out of range is InvalidState. The tick and everything else the
+    // world remembers go on. Like step(), a change invalidates pointers into
+    // particles().
+    //
+    // A new particle goes to the end, and removing one moves the later ones down
+    // by one. The order decides the order of the sums, and so the result
+    // (docs/04).
+    //
+    // Settings with another seed are refused with InvalidSettings: the seed
+    // starts the random stream when the world is built, and the stream goes on.
+    sim_core::StepStatus add(const Particle2D& particle);
+    sim_core::StepStatus remove(std::size_t index);
+    sim_core::StepStatus replace(std::size_t index, const Particle2D& particle);
+    sim_core::StepStatus set_particle_settings(const ParticleSettings& settings);
+
+    // Changes the velocity by impulse / mass, as a hit or a throw does. Returns
+    // false and changes nothing when the index is out of range or the particle
+    // would not be valid afterwards.
+    bool apply_impulse(std::size_t index, const math::Vec2& impulse);
 
     // Reference valid for the world's lifetime. Pointers, iterators and
     // data() taken from it are invalidated by any call to step(); a failed

@@ -500,8 +500,10 @@ Intended, not yet built, and never added speculatively
   Windows display.
 - **making scenarios in the app** (ADR 0018,
   `docs/research/scenario-making/SCOPE.md`): the draft screen, and then scripts
-  that build a starting scenario. The library under both is in. Changing a
-  simulation while it runs, approved after it, is not started.
+  that build a starting scenario. The library under both is in.
+- **changing a simulation while it runs, in the app** (ADR 0020,
+  `docs/research/live-changes/SCOPE.md`): the libraries can do it. The screens, and
+  going back to an earlier moment, are to come.
 - **a data-driven custom-universe builder**, with user-defined constants and
   laws that still run as a deterministic simulation
   ([#107](https://github.com/MalloyTheDev/malloy_sim/issues/107)); planned,

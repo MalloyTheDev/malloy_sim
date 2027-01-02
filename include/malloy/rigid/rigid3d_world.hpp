@@ -260,6 +260,43 @@ public:
     // this never throws.
     sim_core::StepResult step();
 
+    // --- Changing a world between steps (ADR 0020) ---
+    //
+    // Each call refuses what validate() would refuse about what it is handed, with
+    // the same status, and then leaves the world exactly as it was. An index
+    // that is out of range is InvalidState. The tick and everything else the
+    // world remembers go on. Like step(), a change invalidates pointers into
+    // bodies().
+    //
+    // A new body goes to the end, and removing one moves the later ones down
+    // by one. The order decides the order of the sums, and so the result
+    // (docs/04).
+    //
+    // The remembered contact impulses are renumbered with the bodies. Those of
+    // a removed or replaced body are dropped, and so are those on a ground
+    // plane that is gone or changed; every other one is kept, with no more
+    // friction than the settings allow. So push a
+    // body with apply_impulse_at(), which keeps them all, and not by replacing it
+    // with a faster one: a stack pushed that way every step creeps.
+    sim_core::StepStatus add(const RigidBody3D& body);
+    sim_core::StepStatus remove(std::size_t index);
+    sim_core::StepStatus replace(std::size_t index, const RigidBody3D& body);
+    sim_core::StepStatus set_settings(const Rigid3DSettings& settings);
+
+    // Apply an impulse at a world point, as a hit or a throw does. The velocity
+    // changes by J/m and the world angular momentum by r x J, where r runs from
+    // the centre of mass to the point.
+    //
+    // For something sudden. A steady force given as an impulse before every step
+    // is right while nothing bounces, or while it is not much stronger than
+    // gravity: the impact phase takes the added velocity for an arrival. A
+    // constant force on every body is the setting `force`.
+    //
+    // Returns false and changes nothing when the index is out of range or the
+    // body would not be valid afterwards.
+    bool apply_impulse_at(std::size_t index, const math::Vec3& impulse,
+                          const math::Vec3& world_point);
+
     // Reference valid for the world's lifetime. Pointers, iterators and
     // data() taken from it are invalidated by any call to step(); a failed
     // step swaps buffers. Re-read through this accessor after each step

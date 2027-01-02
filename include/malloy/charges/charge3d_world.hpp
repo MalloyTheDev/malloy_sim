@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -73,6 +74,27 @@ public:
     // for a time. A pair whose coupling k q_i q_j is exactly zero contributes
     // nothing at any separation, as in 2D (issue #49).
     std::vector<math::Vec3> compute_electric_accelerations() const;
+
+    // --- Changing a world between steps (ADR 0020) ---
+    //
+    // Each call refuses what validate() would refuse about what it is handed, with
+    // the same status, and then leaves the world exactly as it was. An index
+    // that is out of range is InvalidState. The tick and everything else the
+    // world remembers go on. Like step(), a change invalidates pointers into
+    // particles().
+    //
+    // A new particle goes to the end, and removing one moves the later ones down
+    // by one. The order decides the order of the sums, and so the result
+    // (docs/04).
+    sim_core::StepStatus add(const ChargedParticle3D& particle);
+    sim_core::StepStatus remove(std::size_t index);
+    sim_core::StepStatus replace(std::size_t index, const ChargedParticle3D& particle);
+    sim_core::StepStatus set_charge_settings(const Charge3DSettings& settings);
+
+    // Changes the velocity by impulse / mass, as a hit or a throw does. Returns
+    // false and changes nothing when the index is out of range or the particle
+    // would not be valid afterwards.
+    bool apply_impulse(std::size_t index, const math::Vec3& impulse);
 
     // Reference valid for the world's lifetime. Pointers, iterators and
     // data() taken from it are invalidated by any call to step(); a failed

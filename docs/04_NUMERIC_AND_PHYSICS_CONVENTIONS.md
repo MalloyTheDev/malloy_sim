@@ -49,7 +49,7 @@ vector in three, so a template would need specializing exactly where it matters
 
 Do not claim cross-platform bitwise determinism.
 
-V1 determinism means same binary, same platform, same initial state, same fixed timestep, same update order, same seed (M39, ADR 0010), and the same result exactly.
+V1 determinism means same binary, same platform, same initial state, same fixed timestep, same update order, same seed (M39, ADR 0010), the same changes at the same ticks if a world is changed while it runs (ADR 0020), and the same result exactly.
 
 Update order is part of each world's documented step contract, because
 floating-point addition is not associative: particle and body pairs in
@@ -507,9 +507,10 @@ names the discarded buffer, which typically holds the invalid values the
 step just rejected. The accessor itself still reports the rolled-back
 pre-step state. Call the accessor again after each `step()`, and do not
 keep a pointer, iterator or span into the vector across a step. The rigid
-worlds swap the warm-start contacts with the bodies (ADR 0011).
+worlds swap the warm-start contacts with the bodies (ADR 0011). A call that
+changes a world between steps (ADR 0020) ends such pointers as a step does.
 
-A scenario can hold a world's bodies and its random stream, but not its elapsed
+A scenario can hold a world's bodies, its settings and its random stream, but not its elapsed
 time, its tallies or the warm-start contacts. So a run started from another
 run's present state (`scenario::moment()`) begins at tick 0. Measured from the
 midpoint of each 3D template, it was bit-identical to the run it came from in 14

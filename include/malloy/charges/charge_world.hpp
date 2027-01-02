@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -83,6 +84,27 @@ public:
     // 1/r^3 is formed, which overflows to +inf below about 1.8e-103 apart
     // (issue #49). So does a coincident pair with no softening.
     std::vector<math::Vec2> compute_electric_accelerations() const;
+
+    // --- Changing a world between steps (ADR 0020) ---
+    //
+    // Each call refuses what validate() would refuse about what it is handed, with
+    // the same status, and then leaves the world exactly as it was. An index
+    // that is out of range is InvalidState. The tick and everything else the
+    // world remembers go on. Like step(), a change invalidates pointers into
+    // particles().
+    //
+    // A new particle goes to the end, and removing one moves the later ones down
+    // by one. The order decides the order of the sums, and so the result
+    // (docs/04).
+    sim_core::StepStatus add(const ChargedParticle2D& particle);
+    sim_core::StepStatus remove(std::size_t index);
+    sim_core::StepStatus replace(std::size_t index, const ChargedParticle2D& particle);
+    sim_core::StepStatus set_charge_settings(const ChargeSettings& settings);
+
+    // Changes the velocity by impulse / mass, as a hit or a throw does. Returns
+    // false and changes nothing when the index is out of range or the particle
+    // would not be valid afterwards.
+    bool apply_impulse(std::size_t index, const math::Vec2& impulse);
 
     // Reference valid for the world's lifetime. Pointers, iterators and
     // data() taken from it are invalidated by any call to step(); a failed

@@ -92,10 +92,24 @@ serve MalloySim's own apps.
 - Read positions with `bodies()` or `particles()` and draw them as you like.
 - There are no built-in units: every setting and value is in units you choose, as
   long as they agree (docs/04).
-- The body lists are read-only. A 2D rigid world takes impulses through
-  `apply_impulse_at()`. For any other change while a world runs, make a new world
-  from the changed bodies. That starts its time at zero again, and it forgets what
-  the contact solver remembered.
+- The body lists are read-only. Change a world between steps through its calls
+  (ADR 0020): `add()`, `remove()` and `replace()` an object, `set_settings()` or the
+  like for its settings, and `set_network()` for springs. One that is refused
+  returns why and changes nothing.
+- Push a body with `apply_impulse()`, or `apply_impulse_at()` in a rigid world, and
+  not by replacing it with a faster one: that forgets what it rests on. An impulse
+  is a hit or a throw. In `Rigid3DWorld` a constant force on every body is the
+  setting `force`.
+- A body is known by its place in the list. Removing one moves the later ones down
+  by one, so move your own numbers with them.
+- To repeat a run exactly, make the same changes before the same steps.
+
+```cpp
+malloy::nbody::NBody3DWorld world{{0.01}, {1.0, 0.05}, {star, planet}};
+world.add(moon);                         // now bodies()[2]
+world.apply_impulse(2, {0.0, 1e-4, 0.0}); // a push: mass times change of velocity
+world.step();
+```
 
 ## Compiler flags
 

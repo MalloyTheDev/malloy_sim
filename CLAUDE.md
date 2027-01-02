@@ -86,9 +86,14 @@ a starting scenario. A draft is the values of a scenario file and runs only by
 being written and read back, so the parser and `validate()` stay the only judges.
 The library part is in `malloy_scenario`: the writer, drafts, undo, named errors
 and warnings. The draft screen and the scripts are NOT built
-(`docs/research/scenario-making/SCOPE.md`). Changing a simulation while it runs
-was approved after it and is NOT built; it gets a scope report and a record of
-its own first.
+(`docs/research/scenario-making/SCOPE.md`).
+**A running world can be changed between steps** (ADR 0020, approved 2027-01-01).
+Every world has its own calls to add, remove and replace an object, to replace its
+settings and to push an object. A refused call changes nothing, and the same
+changes at the same ticks give the same run. Push a body with an impulse, never by
+replacing it. No front end uses the calls, and the record of changes, going back
+and undo are NOT built: they wait for the design of the whole app
+(`docs/research/live-changes/SCOPE.md`).
 
 **Its libraries are foundations.** The domain libraries are meant to be reused
 as the base of other science projects, linked on their own. That is one more
@@ -201,7 +206,8 @@ The milestone under way is the GUI (#81). Its code is in; the manual list in
 display. It has no number until it is complete.
 
 Making scenarios in the app (ADR 0018) is under way beside it, by the owner's
-approval of 2027-01-01, within its own scope report. Its library part is in.
+approval of 2027-01-01, within its own scope report. Its library part is in. So are
+the calls that change a running world (ADR 0020).
 
 Packaging the libraries (#82) was approved the same day and is in. The first
 release, 0.1.0, waits for the owner's word.

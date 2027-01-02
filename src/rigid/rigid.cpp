@@ -963,6 +963,68 @@ void project(std::vector<RigidBody2D>& bodies, const Contacts& contacts)
     }
 }
 
+// The change calls of the world (ADR 0020).
+void forget_body(std::vector<RigidWorld::WarmContact>& warm, std::size_t index)
+{
+    std::erase_if(warm, [index](const RigidWorld::WarmContact& contact) {
+        return contact.a == index || (!contact.ground && contact.b == index);
+    });
+}
+
+bool same_plane(const collide::Halfplane& a, const collide::Halfplane& b)
+{
+    return a.normal.x == b.normal.x && a.normal.y == b.normal.y && a.offset == b.offset;
+}
+
+// Keeps what was remembered of each plane that is still there, under its new index.
+// The contacts of one that is gone are dropped. The others are put back in the order
+// they are detected in, each body's planes ascending, which the next step relies on.
+void carry_over(std::vector<RigidWorld::WarmContact>& warm,
+                const std::vector<collide::Halfplane>& before,
+                const std::vector<collide::Halfplane>& after)
+{
+    std::vector<std::size_t> place(before.size(), after.size()); // after.size(): gone
+    std::vector<bool> taken(after.size(), false); // two planes may be the same
+    for (std::size_t i = 0; i < before.size(); ++i)
+    {
+        for (std::size_t j = 0; j < after.size() && place[i] == after.size(); ++j)
+        {
+            if (!taken[j] && same_plane(before[i], after[j]))
+            {
+                place[i] = j;
+                taken[j] = true;
+            }
+        }
+    }
+    std::erase_if(warm, [&](const RigidWorld::WarmContact& contact) {
+        return contact.ground && place[contact.b] == after.size();
+    });
+    for (RigidWorld::WarmContact& contact : warm)
+    {
+        contact.b = contact.ground ? place[contact.b] : contact.b;
+    }
+    std::stable_sort(warm.begin(), warm.end(),
+                     [](const RigidWorld::WarmContact& p, const RigidWorld::WarmContact& q) {
+                         if (!p.ground || !q.ground)
+                         {
+                             return !p.ground && q.ground; // the pairs first, as they are
+                         }
+                         return p.a != q.a ? p.a < q.a : p.b < q.b;
+                     });
+}
+
+// No remembered friction above what the surfaces now give. The solver starts from
+// these impulses and with less friction nothing takes the excess back: a box would
+// stay where it is on a slope that has become smooth.
+void limit_friction(std::vector<RigidWorld::WarmContact>& warm, math::Real friction)
+{
+    for (RigidWorld::WarmContact& contact : warm)
+    {
+        const math::Real limit = friction * contact.normal_impulse;
+        contact.tangent_impulse = std::clamp(contact.tangent_impulse, -limit, limit);
+    }
+}
+
 void remember(const Contacts& contacts, std::vector<RigidWorld::WarmContact>& cache)
 {
     cache.clear();
@@ -1167,11 +1229,7 @@ bool RigidWorld::apply_impulse_at(std::size_t index, const math::Vec2& impulse,
     {
         return false;
     }
-    RigidBody2D& body = bodies_[index];
-    if (!body.is_valid())
-    {
-        return false;
-    }
+    RigidBody2D body = bodies_[index];
 
     // r from the centre of mass. An impulse through the centre of mass gives
     // cross(r, J) == 0 and so leaves the spin untouched.
@@ -1180,7 +1238,68 @@ bool RigidWorld::apply_impulse_at(std::size_t index, const math::Vec2& impulse,
     // move instead of needing a special case.
     body.velocity += impulse * body.inverse_mass();
     body.angular_velocity += cross(r, impulse) * body.inverse_inertia();
+    if (!body.is_valid())
+    {
+        return false;
+    }
+    bodies_[index] = body;
     return true;
+}
+
+sim_core::StepStatus RigidWorld::add(const RigidBody2D& body)
+{
+    if (!body.is_valid())
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    bodies_.push_back(body);
+    return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus RigidWorld::remove(std::size_t index)
+{
+    if (index >= bodies_.size())
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    bodies_.erase(bodies_.begin() + static_cast<std::ptrdiff_t>(index));
+    // Renumbering keeps the detection order, which the next step relies on.
+    forget_body(warm_, index);
+    for (WarmContact& contact : warm_)
+    {
+        contact.a -= contact.a > index ? 1 : 0;
+        contact.b -= !contact.ground && contact.b > index ? 1 : 0;
+    }
+    return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus RigidWorld::replace(std::size_t index, const RigidBody2D& body)
+{
+    if (index >= bodies_.size() || !body.is_valid())
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    bodies_[index] = body;
+    forget_body(warm_, index);
+    return sim_core::StepStatus::Ok;
+}
+
+sim_core::StepStatus RigidWorld::set_settings(const RigidSettings& settings)
+{
+    RigidSettings other = settings;
+    std::swap(settings_, other);
+    const sim_core::StepStatus status = validate();
+    if (status != sim_core::StepStatus::Ok)
+    {
+        std::swap(settings_, other);
+        return status;
+    }
+    carry_over(warm_, other.ground, settings_.ground);
+    if (settings_.friction < other.friction)
+    {
+        limit_friction(warm_, settings_.friction);
+    }
+    return status;
 }
 
 sim_core::StepResult RigidWorld::step()

@@ -60,7 +60,7 @@ goes into a library of its own.
 
 | Left out | Why |
 |---|---|
-| Changing a simulation while it runs | The owner approved it later on 2027-01-01, as work of its own. The worlds have no calls for it, a game using the libraries needs the same ones, and a run that repeats needs a record of each change and its tick. It gets its own scope report and decision record. |
+| Changing a simulation while it runs | The owner approved it later on 2027-01-01, as work of its own. The worlds had no calls for it at `ab29218`. It has its own scope report (`docs/research/live-changes/SCOPE.md`) and ADR 0020. |
 | A screen for 2D scenarios | The viewer draws 3D only (ADR 0012). The writer, drafts and errors cover both dimensions. |
 | Immovable 3D bodies | #74. A draft holds what the format can hold. |
 | Constants and laws | #107 and ADR 0016. Once the format has them, a draft and a script can set them. The laws stay a built-in list. |
@@ -78,7 +78,7 @@ goes into a library of its own.
 | That difference is the warm start: the contact solver's impulses from the last step are world state, and a scenario has no place for them | ADR 0011, `warm_contacts()` | read |
 | `validate()` accepts two overlapping boxes, a box under a ground plane and a particle outside its walls | trial | run |
 | 100,000 bodies are 12.9 MB of text, written in about 0.14 s and parsed in about 0.23 s | trial | run |
-| A world takes its bodies when it is built and then only lets them be read | the worlds' headers, docs/04 | read |
+| At `ab29218` a world takes its bodies when it is built and then only lets them be read | the worlds' headers, docs/04 | read |
 | The parser already caps steps, entities, planes, contact points, work, reports and line length, and `limit_error()` asks the same of a scenario in memory | `scenario.hpp`, `scenario.cpp` | read |
 | Each object type has its own `is_valid()`, which `validate()` asks | the domains' headers | read |
 | Lua 5.4.6: a hook on the instruction count stops an endless loop, and a cap on memory stops growth | trial | run |
@@ -218,7 +218,7 @@ accepted when the limits of section 6 hold on Lua 5.5.1 with MSVC, GCC and clang
 | 1. Writer, drafts, undo, named errors, warnings | In the repository. No screen uses it. |
 | 2. The draft screen | Approved, not built. |
 | 3. Scripts | Approved, not built. Lua is not in the build. |
-| Changing a running simulation | Approved after this report, with a report of its own to come. Nothing is built. |
+| Changing a running simulation | Approved after this report: `docs/research/live-changes/SCOPE.md`. |
 
 Until part two lands, a body is changed by editing the file and choosing
 **Reload file** (`docs/11_GUI_SPEC.md`, section 4).

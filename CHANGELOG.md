@@ -133,6 +133,22 @@ All notable changes to MalloySim are recorded here. The format follows
     GCC 15 job for Debug and Release.
   - A build with sanitizers or fuzzers refuses to install.
   - No result, file format or command changes.
+- **A running world can be changed between steps** (ADR 0020,
+  `docs/research/live-changes/SCOPE.md`). Each of the ten worlds has calls to `add`,
+  `remove` and `replace` an object and to replace its settings, or the network of a
+  spring world. A refused call changes nothing. The tick, the random stream, the
+  wall tallies and the contact impulses of untouched bodies go on.
+  - **Pushes.** `apply_impulse` on the point and spring worlds and
+    `apply_impulse_at` on `Rigid3DWorld`, which `RigidWorld` already had. They keep
+    the contact impulses. Replacing the boxes of a stack with faster ones in every
+    step moved it by up to 0.16, where the same force as a setting moves it by about
+    1e-3 or less.
+  - `RigidWorld::apply_impulse_at` now refuses an impulse that would leave the body
+    invalid, which it used to apply, and takes one that makes it valid. For every
+    other call its result is the same.
+  - **A moment** of a run (`moment()`) now has the objects and the settings its
+    world has at that moment.
+  - Results without changes are the same. No front end uses the calls yet.
 - ADR 0018: the library part of making scenarios in the app. The owner approved
   the design on 2027-01-01. This part has no screen: the draft screen and the
   scripts that build a scenario come later, and changing a simulation while it

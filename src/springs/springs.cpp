@@ -158,6 +158,88 @@ sim_core::StepStatus SpringWorld::validate() const
     return detail::validate_world(simulation_settings_, network_, bodies_, stability_);
 }
 
+sim_core::StepStatus SpringWorld::take(SpringNetwork network, std::vector<SpringBody2D> bodies,
+                                       std::vector<math::Vec2> forces)
+{
+    const auto stability = detail::check_stability(simulation_settings_, network, bodies);
+    const sim_core::StepStatus status =
+        detail::validate_world(simulation_settings_, network, bodies, stability);
+    if (status == sim_core::StepStatus::Ok)
+    {
+        network_ = std::move(network);
+        bodies_ = std::move(bodies);
+        forces_ = std::move(forces);
+        stability_ = stability;
+    }
+    return status;
+}
+
+sim_core::StepStatus SpringWorld::add(const SpringBody2D& body)
+{
+    std::vector<SpringBody2D> bodies = bodies_;
+    bodies.push_back(body);
+    std::vector<math::Vec2> forces = forces_;
+    forces.emplace_back();
+    return take(network_, std::move(bodies), std::move(forces));
+}
+
+sim_core::StepStatus SpringWorld::remove(std::size_t index)
+{
+    if (index >= bodies_.size())
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    const auto offset = static_cast<std::ptrdiff_t>(index);
+    std::vector<SpringBody2D> bodies = bodies_;
+    bodies.erase(bodies.begin() + offset);
+    std::vector<math::Vec2> forces = forces_;
+    forces.erase(forces.begin() + offset);
+    SpringNetwork network;
+    for (Spring spring : network_.springs())
+    {
+        if (spring.a == index || spring.b == index)
+        {
+            continue;
+        }
+        spring.a -= spring.a > index ? 1 : 0;
+        spring.b -= spring.b > index ? 1 : 0;
+        network.add(spring);
+    }
+    return take(std::move(network), std::move(bodies), std::move(forces));
+}
+
+sim_core::StepStatus SpringWorld::replace(std::size_t index, const SpringBody2D& body)
+{
+    if (index >= bodies_.size())
+    {
+        return sim_core::StepStatus::InvalidState;
+    }
+    std::vector<SpringBody2D> bodies = bodies_;
+    bodies[index] = body;
+    return take(network_, std::move(bodies), forces_);
+}
+
+sim_core::StepStatus SpringWorld::set_network(const SpringNetwork& network)
+{
+    return take(network, bodies_, forces_);
+}
+
+bool SpringWorld::apply_impulse(std::size_t index, const math::Vec2& impulse)
+{
+    if (index >= bodies_.size())
+    {
+        return false;
+    }
+    SpringBody2D body = bodies_[index];
+    body.velocity += impulse / body.mass;
+    if (!body.is_valid())
+    {
+        return false;
+    }
+    bodies_[index] = body;
+    return true;
+}
+
 sim_core::StepResult SpringWorld::step()
 {
     const sim_core::StepStatus status = validate();

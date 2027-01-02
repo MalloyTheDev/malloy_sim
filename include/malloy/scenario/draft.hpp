@@ -130,9 +130,9 @@ Draft blank_draft(ScenarioType type);
 // when its moments of inertia are exactly the computed ones.
 Draft make_draft(const Scenario& scenario, std::string name = {}, std::string notes = {});
 
-// A run as it is now: the scenario it was started from, with every position,
-// velocity, orientation and spin of this moment, and the random number stream
-// carried on. Its time and its tallies start again at 0. So does what the rigid
+// A run as it is now: the scenario it was started from, with the objects and the
+// settings its world has at this moment, changed or not (ADR 0020), and the random
+// number stream carried on. Its time and its tallies start again at 0. So does what the rigid
 // contact solver remembers of the step before, which no scenario can hold, so
 // bodies resting on each other continue very nearly, not exactly, as they would
 // have.

@@ -1,6 +1,7 @@
 #include <malloy/charges/charges.hpp>
 
 #include <test_check.hpp>
+#include <world_changes.hpp>
 
 #include <cmath>
 #include <iostream>
@@ -1149,6 +1150,58 @@ int main()
             MALLOY_CHECK_TRUE(approx_equal(real.particles()[1].position, Vec3{0.0, gap, 0.0}, 0.0));
             MALLOY_CHECK_EQ(real.tick_count(), std::uint64_t{0});
         }
+    }
+
+    // --- Changing a running world (ADR 0020). ---
+    {
+        using malloy::charges::Charge3DSettings;
+        using malloy::charges::Charge3DWorld;
+        using malloy::charges::ChargedParticle3D;
+        using malloy::math::Vec3;
+
+        const SimulationSettings sim{0.01};
+        ChargeSettings flat_settings;
+        flat_settings.electric = Vec2{0.1, 0.0};
+        flat_settings.magnetic = 0.5;
+        flat_settings.softening = 0.1;
+        const auto flat = [&](const std::vector<ChargedParticle2D>& particles) {
+            return ChargeWorld{sim, flat_settings, particles};
+        };
+        const std::vector<ChargedParticle2D> three = {
+            ChargedParticle2D{Vec2{0.0, 0.0}, Vec2{0.0, 0.2}, 1.0, 1.0},
+            ChargedParticle2D{Vec2{1.0, 0.0}, Vec2{0.0, -0.5}, 2.0, -1.0},
+            ChargedParticle2D{Vec2{0.0, 2.0}, Vec2{0.3, 0.0}, 0.5, 0.5}};
+        MALLOY_CHECK_EQ(world_changes::check_object_changes(
+                            flat, three, ChargedParticle2D{Vec2{2.0, 2.0}, Vec2{}, 1.0, -2.0},
+                            ChargedParticle2D{Vec2{}, Vec2{}, -1.0, 1.0}),
+                        "");
+        const auto stronger = [](auto& s) { s.k = 3.0; };
+        const auto negative = [](auto& s) { s.softening = -1.0; };
+        MALLOY_CHECK_EQ(world_changes::check_settings_change(
+                            flat(three), &ChargeWorld::charge_settings,
+                            &ChargeWorld::set_charge_settings, stronger, negative),
+                        "");
+
+        Charge3DSettings settings;
+        settings.electric = Vec3{0.1, 0.0, 0.0};
+        settings.magnetic = Vec3{0.0, 0.2, 0.5};
+        settings.softening = 0.1;
+        const auto space = [&](const std::vector<ChargedParticle3D>& particles) {
+            return Charge3DWorld{sim, settings, particles};
+        };
+        const std::vector<ChargedParticle3D> three3d = {
+            ChargedParticle3D{Vec3{0.0, 0.0, 0.0}, Vec3{0.0, 0.2, 0.1}, 1.0, 1.0},
+            ChargedParticle3D{Vec3{1.0, 0.0, 0.3}, Vec3{0.0, -0.5, 0.0}, 2.0, -1.0},
+            ChargedParticle3D{Vec3{0.0, 2.0, -0.2}, Vec3{0.3, 0.0, 0.0}, 0.5, 0.5}};
+        MALLOY_CHECK_EQ(world_changes::check_object_changes(
+                            space, three3d,
+                            ChargedParticle3D{Vec3{2.0, 2.0, 0.0}, Vec3{}, 1.0, -2.0},
+                            ChargedParticle3D{Vec3{}, Vec3{}, -1.0, 1.0}),
+                        "");
+        MALLOY_CHECK_EQ(world_changes::check_settings_change(
+                            space(three3d), &Charge3DWorld::charge_settings,
+                            &Charge3DWorld::set_charge_settings, stronger, negative),
+                        "");
     }
 
     std::cout << "malloy_charges_tests passed\n";
