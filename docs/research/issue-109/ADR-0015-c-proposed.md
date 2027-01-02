@@ -4,6 +4,9 @@
 
 **Evidence baseline:** MalloyTheDev/malloy_sim, 9f960d0f1bf35ae5a0ecbb7d32e060576c52fb50, with a cross-check at 19d68c48434af048c4fad3d3678cf03a32b1744a. Issue #109 superseding comments: https://github.com/MalloyTheDev/malloy_sim/issues/109#issuecomment-8239727256 (maximum, not RMS); https://github.com/MalloyTheDev/malloy_sim/issues/109#issuecomment-8239849263 (Euclidean norms, per-coordinate ULP); https://github.com/MalloyTheDev/malloy_sim/issues/109#issuecomment-8239860296 (runner/direct-world split, scope and diagnostic approval).
 
+**Read `SCOPE.md` first** (2027-01-02). It takes this on to worlds that are changed while they
+run, and proposes another rule, and a warning in place of a stop.
+
 ## What has changed on main since (2027-01-02)
 
 The text below was written at 9f960d0, and the two result files beside it are from

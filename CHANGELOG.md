@@ -716,8 +716,9 @@ All notable changes to MalloySim are recorded here. The format follows
 
 - Issue #109, research only. `docs/research/issue-109/` proposes that a run
   refuses a position that is too far out for its motion to be held exactly. It has the two
-  probes, their results, and what main has changed since they were run. The proposal
-  waits for the owner's decision, and no behavior changes.
+  probes, their results, and what main has changed since they were run. Its `SCOPE.md`
+  (2027-01-02) proposes another rule, and a warning in place of a stop, for worlds that are
+  changed while they run. Both wait for the owner's decision, and no behavior changes.
 - The README is new: what MalloySim is, pictures of the real viewer, steps to run it on
   Windows and Linux, what each science is checked against, and what is planned, kept apart
   from what runs.
