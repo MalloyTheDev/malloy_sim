@@ -1,5 +1,6 @@
 #include <test_check.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -21,6 +22,7 @@
 #include "run.hpp"
 #include "shown.hpp"
 #include "stage.hpp"
+#include "world_picture.hpp"
 
 // The parts of the interface that need no toolkit (issue #81): where the panels
 // go, the colours, the arithmetic of a plot, choosing a scenario, the camera,
@@ -730,6 +732,209 @@ int run_shown()
     MALLOY_CHECK_EQ(last.tick(), std::uint64_t{2});
     return 0;
 }
+
+// --- the full look ---
+
+double apart(const viewer::Float3& a, const malloy::math::Vec3& b)
+{
+    return malloy::math::distance(malloy::math::Vec3{a.x, a.y, a.z}, b);
+}
+
+// A picture of one template, as a stage of this size sees its start.
+template <typename World>
+struct Seen
+{
+    view3d::Frame frame;
+    viewer::Look look;
+    viewer::WorldPicture picture;
+    viewer::Stage stage;
+
+    Seen(const std::string& name, World (*make)(const scenario::Scenario&), viewer::Place place)
+    {
+        scenario::LoadResult loaded =
+            scenario::load_scenario_file(scenario_dir + "/" + name + ".scn");
+        const World world = make(loaded.scenario);
+        const viewer::ViewSize size{1000, 600, 1};
+        stage.start(view3d::build_frame(world, view3d::Bounds{}), size);
+        frame = view3d::build_frame(world, stage.bounds());
+        stage.size_points(frame);
+        look = stage.look_at(frame, size);
+        viewer::WorldChoices choices;
+        choices.place = place;
+        choices.bounds = stage.bounds();
+        picture = viewer::world_picture(frame, look, choices);
+    }
+
+    // Where the picture has to have a place of the world.
+    malloy::math::Vec3 place(const malloy::math::Vec3& p) const
+    {
+        return (p - look.camera.target) / stage.bounds().radius;
+    }
+};
+
+int run_world_picture()
+{
+    using viewer::Surface;
+    // Gravity: each body a ball where the model has it, lit by the heavy one.
+    const Seen orbits{"inclined_orbits", scenario::make_nbody3d_world, viewer::Place::Space};
+    MALLOY_CHECK_EQ(orbits.picture.balls.size(), std::size_t{3});
+    MALLOY_CHECK_TRUE(orbits.picture.star.has_value());
+    const malloy::math::Vec3 star = orbits.place(orbits.frame.points[0].position);
+    MALLOY_CHECK_TRUE(apart(*orbits.picture.star, star) < 1e-6);
+    for (std::size_t i = 0; i < 3; ++i)
+    {
+        const viewer::Ball& ball = orbits.picture.balls[i];
+        MALLOY_CHECK_TRUE(apart(ball.at, orbits.place(orbits.frame.points[i].position)) < 1e-6);
+        MALLOY_CHECK_NEAR(static_cast<double>(ball.radius),
+                          viewer::point_radius(orbits.look, orbits.frame.points[i]) /
+                              orbits.stage.bounds().radius,
+                          1e-6);
+        MALLOY_CHECK_TRUE((ball.surface == Surface::Star) == (i == 0));
+    }
+    MALLOY_CHECK_TRUE(orbits.picture.floors.empty());
+    MALLOY_CHECK_TRUE(apart(viewer::Float3{orbits.picture.camera.position[0],
+                                           orbits.picture.camera.position[1],
+                                           orbits.picture.camera.position[2]},
+                            orbits.place(orbits.look.camera.position)) < 1e-6);
+
+    // The light comes from the star also when it is behind the eye.
+    viewer::Look turned = orbits.look;
+    turned.camera.target =
+        orbits.look.camera.position +
+        (orbits.look.camera.position - orbits.frame.points[0].position);
+    viewer::WorldChoices space;
+    space.place = viewer::Place::Space;
+    space.bounds = orbits.stage.bounds();
+    const viewer::WorldPicture away = viewer::world_picture(orbits.frame, turned, space);
+    MALLOY_CHECK_TRUE(away.star.has_value());
+    MALLOY_CHECK_TRUE(std::none_of(away.balls.begin(), away.balls.end(), [](const auto& b) {
+        return b.surface == Surface::Star;
+    }));
+
+    // Rigid bodies: blocks, the ground they rest on, and their axes.
+    const Seen stack{"box_stack", scenario::make_rigid3d_world, viewer::Place::Workshop};
+    MALLOY_CHECK_EQ(stack.picture.blocks.size(), std::size_t{3});
+    // The ground is there from above, and cannot be clicked from below.
+    const malloy::math::Vec3 above{0.0, 0.0, 9.0};
+    MALLOY_CHECK_EQ(viewer::without_unseen_planes(stack.frame, above).patches.size(),
+                    stack.frame.patches.size());
+    MALLOY_CHECK_TRUE(viewer::without_unseen_planes(stack.frame, above * -1.0).patches.empty());
+    MALLOY_CHECK_EQ(stack.picture.ribbons.size(), std::size_t{9}); // the axes there are
+    MALLOY_CHECK_EQ(stack.picture.floors.size(), std::size_t{1});
+    const viewer::Floor& floor = stack.picture.floors[0];
+    MALLOY_CHECK_TRUE(floor.solid);
+    MALLOY_CHECK_EQ(floor.reach, 0.0F); // level, so it goes on to the horizon
+    for (const view3d::Box& box : stack.frame.boxes)
+    {
+        for (const malloy::math::Vec3& corner : box.corners)
+        {
+            // Nothing rests inside the floor that is drawn.
+            MALLOY_CHECK_TRUE(stack.place(corner).z > static_cast<double>(floor.offset) - 1e-3);
+        }
+    }
+
+    // Springs: a coil for each, which starts and ends where the spring does.
+    const Seen net{"spring_tetrahedron", scenario::make_spring3d_world,
+                   viewer::Place::Workshop};
+    MALLOY_CHECK_EQ(net.picture.balls.size(), std::size_t{4});
+    MALLOY_CHECK_EQ(net.picture.ribbons.size(), std::size_t{6});
+    for (std::size_t i = 0; i < 6; ++i)
+    {
+        const viewer::Ribbon& coil = net.picture.ribbons[i];
+        MALLOY_CHECK_TRUE(coil.parts.size() > 50);
+        MALLOY_CHECK_TRUE(apart(coil.parts.front().at, net.place(net.frame.segments[i].a)) <
+                          1e-6);
+        MALLOY_CHECK_TRUE(apart(coil.parts.back().at, net.place(net.frame.segments[i].b)) < 1e-6);
+    }
+    MALLOY_CHECK_FALSE(net.picture.floors.at(0).solid); // nothing holds them up
+
+    // A gas: its balls have no turn, and its box has twelve edges.
+    const Seen gas{"hard_sphere_gas", scenario::make_particle3d_world, viewer::Place::Workshop};
+    MALLOY_CHECK_EQ(gas.picture.balls.size(), gas.frame.spheres.size());
+    MALLOY_CHECK_EQ(gas.picture.ribbons.size(), std::size_t{12});
+    MALLOY_CHECK_TRUE(gas.picture.balls[0].surface == Surface::Plain);
+
+    // Charges: red for positive, and an arrow of five lines for each field.
+    const Seen helix{"magnetic_helix", scenario::make_charge3d_world, viewer::Place::Workshop};
+    MALLOY_CHECK_TRUE(helix.picture.balls[0].color.r > helix.picture.balls[0].color.b);
+    MALLOY_CHECK_EQ(helix.picture.ribbons.size(), 5 * helix.frame.arrows.size());
+
+    // Trails: no more parts than can be seen, the newest strongest, up to the body.
+    viewer::Trails trails;
+    view3d::Frame moving = orbits.frame;
+    for (int i = 0; i < 5000; ++i)
+    {
+        moving.points[1].position.x += 1e-4;
+        trails.record(moving);
+    }
+    viewer::WorldChoices choices;
+    choices.place = viewer::Place::Space;
+    choices.bounds = orbits.stage.bounds();
+    choices.trails = &trails;
+    const viewer::WorldPicture traced = viewer::world_picture(moving, orbits.look, choices);
+    MALLOY_CHECK_EQ(traced.ribbons.size(), std::size_t{3});
+    const viewer::Ribbon& trail = traced.ribbons[1];
+    MALLOY_CHECK_TRUE(trail.parts.size() > 100 && trail.parts.size() <= 302);
+    MALLOY_CHECK_TRUE(trail.parts.front().strength < 0.1F);
+    MALLOY_CHECK_TRUE(trail.parts.back().strength > 0.85F);
+    MALLOY_CHECK_TRUE(apart(trail.parts.back().at, orbits.place(moving.points[1].position)) <
+                      1e-6);
+
+    // The looks of bodies: no star among equals, a crowd of rocks, and a moon.
+    view3d::Frame bodies = two_points(1);
+    MALLOY_CHECK_TRUE(viewer::world_surfaces(bodies)[0] == Surface::Ocean);
+    bodies.points[1].weight = 1e-4;
+    bodies.points.push_back(view3d::Point{{0, 1, 0}, 1e-4, 2, view3d::Role::Mass});
+    bodies.points.push_back(view3d::Point{{0, 2, 0}, 1e-7, 3, view3d::Role::Mass});
+    const std::vector<Surface> looks = viewer::world_surfaces(bodies);
+    MALLOY_CHECK_TRUE(looks[0] == Surface::Star && looks[1] == Surface::Ocean &&
+                      looks[2] == Surface::Desert && looks[3] == Surface::Rock);
+    for (std::size_t i = 4; i < 100; ++i)
+    {
+        bodies.points.push_back(
+            view3d::Point{{0, static_cast<double>(i), 0}, 1e-4, i, view3d::Role::Mass});
+    }
+    MALLOY_CHECK_TRUE(viewer::world_surfaces(bodies)[1] == Surface::Rock);
+    MALLOY_CHECK_TRUE(viewer::world_surfaces(view3d::Frame{}).empty());
+    return 0;
+}
+
+// Less is drawn when a computer does not keep up, one step at a time and for good.
+int run_detail()
+{
+    using viewer::Detail;
+    viewer::DetailChooser fast;
+    fast.note(3.0); // the first picture makes everything, and does not count
+    for (int i = 0; i < 1000; ++i)
+    {
+        fast.note(i % 20 == 0 ? 0.3 : 0.016); // a stutter now and then is none either
+    }
+    MALLOY_CHECK_TRUE(fast.detail() == Detail::Full);
+    fast.note(60.0); // the window was hidden for a minute
+    for (int i = 0; i < 40; ++i)
+    {
+        fast.note(0.016);
+    }
+    MALLOY_CHECK_TRUE(fast.detail() == Detail::Full);
+    viewer::DetailChooser slow;
+    for (int i = 0; i < 24; ++i)
+    {
+        slow.note(0.2);
+    }
+    MALLOY_CHECK_TRUE(slow.detail() == Detail::Full);
+    slow.note(0.2);
+    MALLOY_CHECK_TRUE(slow.detail() == Detail::Low);
+    for (int i = 0; i < 25; ++i)
+    {
+        slow.note(0.2);
+    }
+    MALLOY_CHECK_TRUE(slow.detail() == Detail::Simple);
+    slow.note(0.001);
+    MALLOY_CHECK_TRUE(slow.detail() == Detail::Simple);
+    slow.reset(Detail::Full);
+    MALLOY_CHECK_TRUE(slow.detail() == Detail::Full);
+    return 0;
+}
 } // namespace
 
 int run_interface_tests();
@@ -737,7 +942,8 @@ int run_interface_tests();
 int run_interface_tests()
 {
     return run_layout() != 0 || run_palette() != 0 || run_plot() != 0 || run_picker() != 0 ||
-                   run_stage() != 0 || run_shown() != 0
+                   run_stage() != 0 || run_shown() != 0 || run_world_picture() != 0 ||
+                   run_detail() != 0
                ? 1
                : 0;
 }

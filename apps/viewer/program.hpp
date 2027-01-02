@@ -8,6 +8,7 @@
 
 #include "gui.hpp"
 #include "picker.hpp"
+#include "world_picture.hpp"
 #include "window.hpp"
 
 // The program around the sessions: one window, one interface, and one scenario
@@ -55,7 +56,11 @@ struct Program
     Interface gui;
     FrameRate rate{};
     std::uint64_t frames{0};
+    DetailChooser pace{}; // what this computer keeps up with
 
+    // How much to draw of the world: what the person chose, or what the computer
+    // can do in time.
+    Detail detail();
     // Starts the next frame, or returns false when it is time to stop. What was
     // dropped on the window is asked for here, so it works with no run as well.
     bool next_frame();

@@ -25,10 +25,10 @@ struct Look
     double point_pixels{10.0};     // on-screen diameter of a Point
 };
 
-// The world radius a Point is drawn with, so it spans look.point_pixels on
-// screen at its depth (zero when it is behind the camera). The self-test uses
-// the same number as the drawing.
-double point_radius(const Look& look, const malloy::view3d::Vec3& position);
+// The world radius a Point is drawn with: the one it is shown with, and at least
+// what spans look.point_pixels on screen at its depth (zero when its centre is
+// behind the camera). The self-test uses the same number as the drawing.
+double point_radius(const Look& look, const malloy::view3d::Point& point);
 
 // The past positions of the point masses and charges, so an orbit or a helix
 // shows its path. Sampled by the stepping loop at fixed step intervals, never

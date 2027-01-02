@@ -120,15 +120,16 @@ private:
 };
 } // namespace
 
-double point_radius(const Look& look, const Vec3& position)
+double point_radius(const Look& look, const view3d::Point& point)
 {
-    const Vec3 ndc = view3d::project(look.camera, look.aspect, position);
+    const Vec3 ndc = view3d::project(look.camera, look.aspect, point.position);
     if (!(ndc.z > 0))
     {
         return 0.0;
     }
-    return 0.5 * view3d::world_size_of_pixels(look.camera, look.viewport_height, ndc.z,
-                                              look.point_pixels);
+    return std::max(point.shown_radius,
+                    0.5 * view3d::world_size_of_pixels(look.camera, look.viewport_height,
+                                                       ndc.z, look.point_pixels));
 }
 
 void Trails::record(const view3d::Frame& frame)
@@ -227,11 +228,12 @@ void Painter::paint(const view3d::Frame& frame, const Look& look, const Trails* 
         }
     }
 
-    // Points have no size of their own: a small sphere of a fixed size on screen.
-    const std::vector<view3d::Triangle>& small = unit_sphere(view3d::SphereDetail{6, 10});
+    // Points have no size of their own: a ball of the size they are shown with.
+    const std::vector<view3d::Triangle>& small = unit_sphere(
+        frame.points.size() <= 100 ? view3d::SphereDetail{12, 20} : view3d::SphereDetail{6, 10});
     for (const view3d::Point& p : frame.points)
     {
-        const double radius = point_radius(look, p.position);
+        const double radius = point_radius(look, p);
         if (!(radius > 0))
         {
             continue;

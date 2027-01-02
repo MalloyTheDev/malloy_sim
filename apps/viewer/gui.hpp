@@ -24,6 +24,7 @@
 #include "picker.hpp"
 #include "run.hpp"
 #include "stage.hpp"
+#include "world_picture.hpp"
 
 // The interface (issue #81, docs/11), built with Dear ImGui (ADR 0017): the run
 // bar, the panels and the dialogs around the 3D view. It is handed values to
@@ -65,6 +66,8 @@ struct RunView
     bool leaves_trails{false};
     bool auto_fit{true};
     bool following{false}; // the camera looks at the selected object
+    Detail detail{Detail::Simple}; // how the last picture was drawn
+    bool can_draw_full{true};      // false where OpenGL refuses the full look
 };
 
 // What the person asked for in one frame.
@@ -104,6 +107,14 @@ struct Overlay
     std::array<malloy::math::Vec3, 3> axes{};       // view_axes() of the camera
 };
 
+// How much of the full look a person wants.
+enum class LookChoice
+{
+    Automatic, // as much as the computer keeps up with
+    Full,
+    Simple,
+};
+
 // Settings of the toolkit that do not depend on a window. Call once, when its
 // context exists and before the first frame.
 void configure_toolkit();
@@ -130,6 +141,9 @@ public:
     const std::optional<Entity>& selection() const { return selection_; }
     void select(const std::optional<Entity>& entity);
     bool trails() const { return trails_; }
+    bool true_size() const { return true_size_; }
+    LookChoice look_choice() const { return look_choice_; }
+    void choose_look(LookChoice choice) { look_choice_ = choice; }
 
     // Loading. request() is for a path from outside the picker: the command
     // line, the system's dialog, a dropped file. A file that fails opens the
@@ -235,6 +249,8 @@ private:
     bool reveal_selection_{false};
     std::string index_filter_;
     bool trails_{true};
+    bool true_size_{false}; // points as marks, and not as balls
+    LookChoice look_choice_{LookChoice::Automatic};
     bool single_keys_{true};
     std::string plotted_; // the channel's label
 

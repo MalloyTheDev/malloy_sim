@@ -334,6 +334,8 @@ planned and not built yet (ADR 0018).
 - **Look:** left drag orbits, right drag (or Shift and left drag) pans, the wheel
   zooms, a click selects an object. F shows everything, 1 to 4 look from the top,
   the front, the side or at an angle, A toggles auto-fit and T toggles trails.
+  **View** has the full look, with a sky, light and shadows, and a simple one. On
+  Automatic the viewer picks what the computer keeps up with.
 - **Window:** Ctrl+O opens a file, Ctrl+T the list of templates, F1 the help with
   every key. Esc closes a dialog or clears the selection, and Ctrl+Q quits.
 

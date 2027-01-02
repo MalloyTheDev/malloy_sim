@@ -66,6 +66,7 @@ struct Sphere
     Real radius{0.0};
     std::size_t source{0}; // index in the world's body or particle list
     Role role{Role::Body};
+    Quat orientation{}; // a particle has none and keeps the identity
 };
 
 // An oriented box. `corners` is final: corner i has the local sign bits
@@ -107,14 +108,18 @@ struct Segment
     Role role{Role::Spring};
 };
 
-// Drawn at a fixed size on screen (`world_size_of_pixels`): a point mass, a
-// charge or a spring body has no radius of its own.
+// A point mass, a charge or a spring body has no radius of its own. Without a
+// `shown_radius` it is a mark of a fixed size on screen (`world_size_of_pixels`).
+// With one it is a ball of that radius, and never smaller than the mark. The
+// shown radius is a choice of the picture (point_sizes) and no state of a world,
+// so the builders leave it at zero and fit_bounds ignores it.
 struct Point
 {
     Vec3 position{};
     Real weight{0.0};
     std::size_t source{0};
     Role role{Role::Mass};
+    Real shown_radius{0.0};
 };
 
 struct Arrow
@@ -213,6 +218,21 @@ bool is_finite(const Frame& frame);
 // that overflows to infinity falls back to the default, which then does not
 // contain the subjects (as fit_viewport, issue #5).
 Bounds fit_bounds(const Frame& frame);
+
+// Radii for showing the points of a frame as balls, by the body they stand for:
+// entry `source` is for that body, and zero where the frame has none. The
+// heaviest gets 8 per cent of `scene_radius`, less when there are many, and the
+// others less by the cube root of their weight, which is how the radius of a body
+// of one density goes, down to half of it. Charges are all one size, since a
+// charge says nothing of it. No ball takes more than a third of the way to its
+// nearest neighbour, so none touch in this frame; they can later, since a caller
+// keeps the sizes while the run goes on and a body does not seem to swell. Above
+// 2000 points every entry is zero, which leaves them marks.
+std::vector<Real> point_sizes(const Frame& frame, Real scene_radius);
+
+// Gives each point the radius its body has in `sizes`, and none where it is not in
+// there or is not a positive finite number.
+void show_point_sizes(Frame& frame, const std::vector<Real>& sizes);
 
 // The smallest sphere containing both, for a grow-only auto-fit: grown after
 // every step, the view never loses a body.

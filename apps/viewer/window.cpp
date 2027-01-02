@@ -4,9 +4,13 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <iostream>
+#include <memory>
 
-// The one file in the repository that includes raylib, rlgl, GLFW and rlImGui
-// (the gui*.cpp files include Dear ImGui, which draws nothing by itself). Their
+#include "world_look.hpp"
+
+// The one file in the repository that includes GLFW and rlImGui, and with
+// world_look.cpp the only one that includes raylib (the gui*.cpp files include Dear ImGui, which draws nothing by itself). Their
 // include directories are SYSTEM ones (CMakeLists.txt), so their headers are
 // compiled under /external:W0 and -isystem and the project's own warnings,
 // errors included, stay on for this file.
@@ -23,6 +27,11 @@ namespace viewer
 {
 namespace
 {
+// The full look, once it has been asked for. It lives until the window closes.
+std::unique_ptr<WorldLook> world_look;
+bool world_look_tried = false;
+bool world_look_works = false;
+
 Color color_of(const Rgb& c)
 {
     return Color{c.r, c.g, c.b, 255};
@@ -107,6 +116,9 @@ bool open_window(const std::string& title, const WindowOptions& options)
 
 void close_window()
 {
+    world_look.reset(); // while there is an OpenGL context to free it in
+    world_look_tried = false;
+    world_look_works = false;
     CloseWindow();
 }
 
@@ -211,12 +223,28 @@ void begin_interface()
     rlImGuiBegin();
 }
 
-void present(const CameraSetup& setup, const DrawList& list, const Viewport& viewport,
-             Rgb background, bool interface_too, std::vector<std::uint8_t>* pixels)
+bool can_draw_world()
 {
-    BeginDrawing();
-    ClearBackground(color_of(background));
+    if (!world_look_tried)
+    {
+        world_look_tried = true;
+        world_look = std::make_unique<WorldLook>();
+        world_look_works = world_look->start();
+        if (!world_look_works)
+        {
+            world_look.reset();
+            std::cerr << "malloy_viewer: this computer cannot draw the full look, so the "
+                         "simple picture is used\n";
+        }
+    }
+    return world_look_works;
+}
 
+namespace
+{
+// The simple picture: flat-shaded triangles and lines, straight into the window.
+void draw_list(const CameraSetup& setup, const DrawList& list, const Viewport& viewport)
+{
     // raylib's perspective takes its clip planes from rlgl's cull distances,
     // which default to fixed constants; the render model's planes replace them
     // every frame, before BeginMode3D builds the projection.
@@ -275,6 +303,26 @@ void present(const CameraSetup& setup, const DrawList& list, const Viewport& vie
     EndMode3D(); // draws the batch, so the viewport can go back
     rlViewport(0, 0, GetRenderWidth(), GetRenderHeight());
 
+}
+} // namespace
+
+double present(const Shot& shot, const Viewport& viewport, Rgb background, bool interface_too,
+               std::vector<std::uint8_t>* pixels)
+{
+    const double start = GetTime();
+    BeginDrawing();
+    ClearBackground(color_of(background));
+    if (shot.world == nullptr || !can_draw_world())
+    {
+        draw_list(shot.camera, shot.list, viewport);
+    }
+    else if (!world_look->draw(*shot.world, viewport, shot.resolution))
+    {
+        world_look_works = false; // the next picture is the simple one
+        std::cerr << "malloy_viewer: the full look could not be drawn at this size, so the "
+                     "simple picture is used\n";
+    }
+
     if (interface_too)
     {
         rlImGuiEnd();
@@ -296,5 +344,6 @@ void present(const CameraSetup& setup, const DrawList& list, const Viewport& vie
         UnloadImage(image);
     }
     EndDrawing();
+    return GetTime() - start;
 }
 } // namespace viewer

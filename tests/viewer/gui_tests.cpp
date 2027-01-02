@@ -108,6 +108,10 @@ struct FakeWindow
     viewer::FileDialogResult dialog{viewer::FileDialogResult::Unavailable};
     std::string dialog_path;
     int dialogs{0};
+    bool full_look{false}; // whether this computer could draw it
+    std::optional<viewer::WorldPicture> world; // the last one, when it was asked for
+    float resolution{0.0F};
+    double picture_seconds{0.0}; // that drawing a picture takes
     bool failed{false};
 };
 FakeWindow fake;
@@ -411,8 +415,12 @@ void begin_interface()
     ImGui::LogToBuffer();
 }
 
-void present(const CameraSetup& camera, const DrawList& scene, const Viewport& viewport, Rgb, bool,
-             std::vector<std::uint8_t>*)
+bool can_draw_world()
+{
+    return fake.full_look;
+}
+
+double present(const Shot& shot, const Viewport& viewport, Rgb, bool, std::vector<std::uint8_t>*)
 {
     ImGuiContext& g = *ImGui::GetCurrentContext();
     fake.text = g.LogBuffer.c_str();
@@ -459,12 +467,15 @@ void present(const CameraSetup& camera, const DrawList& scene, const Viewport& v
             }
         }
     }
-    fake.camera = camera;
-    if (scene.triangles.size() >= 3)
+    fake.camera = shot.camera;
+    fake.world = shot.world != nullptr ? std::optional<WorldPicture>{*shot.world} : std::nullopt;
+    fake.resolution = shot.resolution;
+    if (shot.list.triangles.size() >= 3)
     {
-        std::copy_n(scene.triangles.begin(), 3, fake.drawn.begin());
+        std::copy_n(shot.list.triangles.begin(), 3, fake.drawn.begin());
     }
     fake.viewport = viewport;
+    return fake.picture_seconds;
 }
 
 FileDialogResult open_file_dialog(void*, std::string& path)
@@ -1767,6 +1778,51 @@ Script without_single_keys()
     EXPECT(!ui().trails());
 }
 
+// The look of the world: the full one where the computer can draw it, less of it
+// when that takes too long, and whatever the person says.
+Script look_of_the_world()
+{
+    co_await settle();
+    EXPECT(!fake.world.has_value()); // this computer cannot
+    EXPECT(shows("this computer cannot draw the full look"));
+    fake.full_look = true;
+    co_await settle();
+    EXPECT(fake.world.has_value());
+    EXPECT(fake.world->balls.size() == 3);
+    EXPECT(fake.resolution == 1.0F);
+    const float ball = fake.world->balls[0].radius;
+    EXPECT(!shows("to keep up"));
+    fake.picture_seconds = 0.2;
+    co_await frames(30);
+    EXPECT(fake.world.has_value());
+    EXPECT(fake.resolution < 1.0F);
+    EXPECT(shows("Drawn less sharp, to keep up"));
+    co_await frames(30);
+    EXPECT(!fake.world.has_value());
+    EXPECT(shows("Drawn simply, to keep up"));
+
+    click("View");
+    co_await settle();
+    click("Full");
+    co_await settle();
+    EXPECT(fake.world.has_value());
+    co_await frames(80); // however slow it gets
+    EXPECT(fake.world.has_value());
+    EXPECT(fake.resolution == 1.0F);
+    click("Points at true size");
+    co_await settle();
+    EXPECT(fake.world->balls[0].radius < 0.5F * ball);
+    click("Simple");
+    co_await settle();
+    EXPECT(!fake.world.has_value());
+    EXPECT(!shows("to keep up"));
+    fake.picture_seconds = 0.0;
+    click("Automatic");
+    co_await settle();
+    EXPECT(fake.world.has_value());
+    EXPECT(shown_step() == 0); // none of it touches the run
+}
+
 // The size of everything: by key and menu, and with the display's own scale.
 Script scaling()
 {
@@ -2293,6 +2349,8 @@ int main()
         fs::remove(far);
     }
     good = run("without_single_keys", without_single_keys(), with_file("inclined_orbits.scn")) &&
+           good;
+    good = run("look_of_the_world", look_of_the_world(), with_file("inclined_orbits.scn")) &&
            good;
     good = run("scaling", scaling(), with_file("box_stack.scn")) && good;
     good = run("small_windows", small_windows(), with_file("box_stack.scn")) && good;

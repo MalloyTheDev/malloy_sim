@@ -312,6 +312,24 @@ All notable changes to MalloySim are recorded here. The format follows
     line an error names (`error_line`).
   - A new app check runs the terminal app on such a file. CTest runs 50 tests.
   - A step that fails during a run still reports only the category.
+- Issue #81: the viewer draws the world in a full look: a sky, a light with soft
+  shadows, a floor, surfaces, trails that fade, and glow. Bodies under gravity are
+  in space and lit by their star. No step, report line or readout changes.
+  - **One frame, two looks.** The full look and the simple one of before are made
+    from the same frame and the same camera. **View** chooses. On Automatic the
+    viewer draws less when a picture takes longer than 45 ms on average, says so in
+    the status bar, and uses the simple look where OpenGL refuses the full one.
+  - **The floor is the ground there is**, and ends where another plane rises above
+    it. Without a plane there are only faint lines below the scene.
+  - **Points have a size to be seen by.** `view3d::point_sizes()` gives it by mass,
+    at most a third of the way to its nearest neighbor; picking and the outline follow it. The view
+    says it is for show, and **Points at true size** turns it off.
+  - **Axes.** In the full look only the selected body shows its axes.
+  - **Tests.** The pixel self-test draws the full look too, with and without the
+    objects, and checks that each is where the render model has it.
+  - Checked with software OpenGL on Linux. Its speed on a graphics card and its
+    look on a Windows display are not checked.
+
 - Issue #81: the viewer's screens are redesigned, to one set of rules
   (`docs/12_GUI_DESIGN_RULES.md`, new). What the viewer computes is unchanged.
   - **The run bar.** Two rows: the scenario by its name ("Box stack", with its file

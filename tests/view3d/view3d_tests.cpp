@@ -564,6 +564,68 @@ int test_fit_bounds()
 
 // --- 7. merge -------------------------------------------------------------------
 
+// The sizes points are shown with: by mass, apart from each other, and no state.
+int test_point_sizes()
+{
+    Frame frame;
+    frame.points.push_back(Point{Vec3{0, 0, 0}, 8.0, 0, Role::Mass});
+    frame.points.push_back(Point{Vec3{5, 0, 0}, 1.0, 2, Role::Mass});
+    frame.points.push_back(Point{Vec3{-5, 0, 0}, 1e-9, 3, Role::Mass});
+    const std::vector<Real> sizes = point_sizes(frame, 10.0);
+    MALLOY_CHECK_EQ(sizes.size(), std::size_t{4});
+    MALLOY_CHECK_NEAR(sizes[0], 0.8, 1e-15);
+    MALLOY_CHECK_EQ(sizes[1], 0.0); // no such body in the frame
+    MALLOY_CHECK_NEAR(sizes[2], 0.4, 1e-15); // the cube root of an eighth
+    MALLOY_CHECK_NEAR(sizes[3], 0.4, 1e-15); // and never less than half
+
+    // A near neighbour keeps both down to a third of the way.
+    frame.points.push_back(Point{Vec3{0.3, 0, 0}, 1.0, 1, Role::Mass});
+    const std::vector<Real> close = point_sizes(frame, 10.0);
+    MALLOY_CHECK_NEAR(close[0], 0.1, 1e-15);
+    MALLOY_CHECK_NEAR(close[1], 0.1, 1e-15);
+    MALLOY_CHECK_NEAR(close[2], 0.4, 1e-15);
+
+    const Bounds before = fit_bounds(frame);
+    show_point_sizes(frame, close);
+    MALLOY_CHECK_EQ(frame.points[0].shown_radius, close[0]);
+    MALLOY_CHECK_EQ(frame.points[3].shown_radius, close[1]);
+    MALLOY_CHECK_EQ(fit_bounds(frame).radius, before.radius);
+    show_point_sizes(frame, {nan_value, -1.0}); // bad sizes and missing ones
+    for (const Point& p : frame.points)
+    {
+        MALLOY_CHECK_EQ(p.shown_radius, 0.0);
+    }
+
+    // Charges are all one size, whatever their charge is.
+    Frame charges;
+    charges.points.push_back(Point{Vec3{0, 0, 0}, -9.0, 0, Role::Charge});
+    charges.points.push_back(Point{Vec3{4, 0, 0}, 0.0, 1, Role::Charge});
+    const std::vector<Real> same_size = point_sizes(charges, 2.0);
+    MALLOY_CHECK_TRUE(same_size[0] > 0 && same_size[0] == same_size[1]);
+
+    // Two in one place, no mass at all, no scene, nothing, and far too many.
+    Frame odd;
+    odd.points.push_back(Point{Vec3{1, 1, 1}, 0.0, 0, Role::Mass});
+    odd.points.push_back(Point{Vec3{1, 1, 1}, 0.0, 1, Role::Mass});
+    for (const Real size : point_sizes(odd, 1.0))
+    {
+        MALLOY_CHECK_TRUE(math::is_finite(size) && size > 0);
+    }
+    for (const Real radius : {Real{0}, nan_value, std::numeric_limits<Real>::infinity()})
+    {
+        MALLOY_CHECK_EQ(point_sizes(odd, radius).at(0), 0.0);
+    }
+    MALLOY_CHECK_TRUE(point_sizes(Frame{}, 1.0).empty());
+    Frame crowd;
+    for (std::size_t i = 0; i < 2001; ++i)
+    {
+        crowd.points.push_back(
+            Point{Vec3{static_cast<Real>(i), 0, 0}, 1.0, i, Role::Mass});
+    }
+    MALLOY_CHECK_EQ(point_sizes(crowd, 1000.0).at(7), 0.0);
+    return 0;
+}
+
 int test_merge()
 {
     const Bounds a{Vec3{0, 0, 0}, 1.0};
@@ -1553,6 +1615,7 @@ int main(int argc, char** argv)
         {"builders", test_builders},
         {"non_finite", test_non_finite_is_contained},
         {"fit_bounds", test_fit_bounds},
+        {"point_sizes", test_point_sizes},
         {"merge", test_merge},
         {"project", test_project},
         {"fit_camera", test_fit_camera},

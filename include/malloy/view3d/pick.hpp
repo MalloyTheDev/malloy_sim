@@ -40,8 +40,8 @@ struct Pick
     Real depth{0.0}; // of the hit, along the view direction, as project() gives it
 };
 
-// How the frame is being shown. `point_pixels` is the diameter a viewer draws a
-// Point at.
+// How the frame is being shown. `point_pixels` is the diameter a viewer draws the
+// mark of a Point at, and the least one of a Point shown as a ball.
 struct PickView
 {
     Camera camera{};
@@ -57,9 +57,10 @@ struct PickView
 //
 //   1. What the pointer is really on, nearest first by the depth of the hit
 //      itself, not of the object's centre: the front of a sphere or box, the
-//      disc of a point (the larger of the two diameters above), and lines
-//      within half of spring_target_pixels. A rigid body's axis line stands for
-//      its body and competes at the depth of the line.
+//      disc of a point (the larger of the two diameters above), the front of the
+//      ball a point is shown as, and lines within half of
+//      spring_target_pixels. A rigid body's axis line stands for its body and
+//      competes at the depth of the line.
 //   2. The centre of a sphere or box within half of min_point_target_pixels, so
 //      one that is a speck, or a point particle with radius zero, can still be
 //      clicked. Nearest centre first.
@@ -101,7 +102,8 @@ struct Outline
 //   sphere   the circle where sight lines graze it, which perspective turns
 //            into an ellipse off the view axis
 //   box      the convex hull of its projected corners
-//   point    a disc one pixel outside the drawn one
+//   point    a disc one pixel outside the mark, or the circle of its ball when that
+//            is larger
 //   spring   the line itself, open
 //   plane    its drawn square
 //

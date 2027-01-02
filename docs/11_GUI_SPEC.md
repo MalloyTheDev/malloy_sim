@@ -125,7 +125,8 @@ science needs more than a frame, that one thread may be a thread of its own
 | `shown.hpp` | When the values on show are read again (section 6.2) |
 | `gui`, `gui_panels`, `gui_dialogs`, `gui_widgets` | The interface, with Dear ImGui. It is handed values and returns what the user asked for; it never sees a world |
 | `layout`, `picker`, `plot`, `stage`, `palette.hpp` | Panel sizes, choosing a scenario, plot arithmetic, the camera, and colors. No toolkit, so they are tested without one |
-| `window`, `file_dialog` | raylib and the system's open dialog |
+| `world_picture`, `picture` | What the full look and the simple look draw, as plain data, from one frame |
+| `window`, `world_look`, `file_dialog` | raylib, the full look's shaders (`world_shaders.hpp`), and the system's open dialog |
 
 ### Constraints from decisions
 
@@ -663,7 +664,7 @@ evaluation in the GUI.
   space clears the selection.
 
 Clicking the ground selects a ground plane only when no body or spring is hit.
-Rigid body axis segments select their body. Trails, walls and field arrows
+Rigid body axis segments, where they are drawn, select their body. Trails, walls and field arrows
 are not selectable.
 
 `pick()` and `outline()` in `malloy_view3d` (`pick.hpp`) implement this, using
@@ -671,8 +672,9 @@ the `source` and `role` of each primitive:
 
 - Nearest means the nearest hit under the pointer, not the nearest center.
   Springs and rigid body axes have a target 8 pixels wide.
-- Point masses, charges and spring nodes are drawn at a fixed screen size, and
-  have a picking target at least 12 logical pixels in diameter. So do a sphere
+- Point masses, charges and spring nodes are drawn as balls (`point_sizes()`), or
+  at a fixed screen size with **Points at true size**. They are picked as they are
+  drawn, and have a target at least 12 logical pixels in diameter. So do a sphere
   or box that is only a speck, unless another object is under the pointer.
 - Inside the disc of a node, a spring that ends there never covers the node.
 - An object that the eye is inside, or whose front the near plane cuts away, is
@@ -984,7 +986,7 @@ Never use color alone. Run states are words. Positive and negative charges,
 which the viewer colors differently, are named in the inspector. Trails and
 plots that distinguish several series also use labels or line patterns.
 The view overlay includes a short legend of what the scene does not say by
-itself.
+itself. The looks of the world are in `docs/12`, section 11.
 
 ### Scaling
 
@@ -1122,8 +1124,8 @@ must read these results from the library rather than derive physics itself.
 
 ### 12.3 Marking real-physics and custom runs
 
-- Keep a text label visible whenever a run is loaded: **Real physics** or
-  **Custom universe**. Put it in the top bar, which remains when side panels
+- Keep a text label visible whenever a run is loaded: **Real physics**, a word of
+  its own for a science that is not physics (ADR 0021), or **Custom universe**. Put it in the top bar, which remains when side panels
   are hidden or the window is small. Do not rely on color alone. Add the same
   label to each picker entry.
 - Add the label to the readout panel, the inspector and plot titles, and to

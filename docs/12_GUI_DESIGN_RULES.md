@@ -9,7 +9,7 @@ The app has no drafts, no saving and no scripts today. What is said about them
 here is for the screens that will have them.
 
 The reader to keep in mind is someone who opens the app, picks a scenario and
-wants to see correct physics. Someone who writes scripts uses the same screens.
+wants to see correct science. Someone who writes scripts uses the same screens.
 
 ## 1. Where things go
 
@@ -71,7 +71,7 @@ The colors and their contrast are in `palette.hpp` and `docs/11` section 10.
   begins with the word; a state says what it is ("Running behind", "Modified from
   file").
 - No state is shown by color alone.
-- The scene's own colors are the render model's. The interface does not use them.
+- The world has colors of its own (section 11). The interface does not use them.
 
 ## 5. Numbers
 
@@ -150,3 +150,34 @@ The settings, a draft's objects and the values a script offers use one field.
 - It works with the keyboard alone.
 - Each text and edge is in the contrast test on the background it is drawn on.
 - `malloy_viewer_gui_tests` drives it, and the pixel self-test passes.
+
+## 11. The look of the world
+
+The world is drawn in one of two looks. Both show the same frame, from the same
+camera, with everything where the render model has it.
+
+- **Full:** a sky, a light with shadows, surfaces and glow. Gravity is in space,
+  lit by its star if one body outweighs the others twenty times. Everything else
+  is in a plain workshop.
+- **Simple:** plain shapes on one color. It is for computers that cannot draw the
+  full look, and for the pixel self-test, which needs exact colors.
+
+**View** chooses. On **Automatic**, the standard, the picture gets less sharp and
+then simple when drawing takes longer than 45 ms on average, and the status bar
+says so. It never goes back by itself, so the look does not jump to and fro.
+
+A look must not say more than the simulation knows:
+
+- **The ground that is drawn is the ground there is.** A floor ends where another
+  one rises above it. Where nothing holds anything up there are only faint lines.
+- **A point has no size.** It is shown as a ball so that it can be seen, larger for
+  more mass, and the view says that sizes and looks are for show. **Points at true
+  size** shows them as marks.
+- **Surfaces are chosen by the order of the list**, never read as a material. When
+  materials exist, an object shows its own.
+- **A turn is shown only where there is one.** A rigid ball has stripes; a particle,
+  which has no turn, has none.
+- **The axes** of a body are drawn when it is selected, since its surface already
+  shows how it is turned.
+- **Picking** follows the exact shapes. What the look leaves out, such as the axes of
+  the others or a floor seen from below, cannot be picked.

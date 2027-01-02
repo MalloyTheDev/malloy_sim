@@ -1,6 +1,6 @@
 # 13 - Using The Libraries In Another Project
 
-Each of MalloySim's physics libraries can be used on its own in another CMake
+Each of MalloySim's science libraries can be used on its own in another CMake
 project: a game, a tool or another simulation. You install the package once, and
 then name the library you want.
 

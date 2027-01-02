@@ -357,6 +357,59 @@ int test_points()
     return 0;
 }
 
+// A point shown as a ball is picked and outlined as that ball, and never as less
+// than the mark.
+int test_sized_points()
+{
+    const PickView view = plain_view();
+    Frame frame;
+    frame.points.push_back(Point{Vec3{0.3, 10.0, 0.2}, 1.0, 4, Role::Mass, 0.5});
+    Frame ball;
+    ball.spheres.push_back(Sphere{Vec3{0.3, 10.0, 0.2}, 0.5, 4, Role::Body, {}});
+    int hits = 0;
+    for (int i = -30; i <= 30; ++i)
+    {
+        for (int j = -30; j <= 30; ++j)
+        {
+            const Real x = Real{0.01} * i;
+            const Real y = Real{0.01} * j;
+            const auto as_point = pick(frame, view, x, y);
+            const auto as_ball = pick(ball, view, x, y);
+            MALLOY_CHECK_EQ(as_point.has_value(), as_ball.has_value());
+            if (as_point)
+            {
+                ++hits;
+                MALLOY_CHECK_TRUE(is(as_point, PickKind::Body, 4));
+                MALLOY_CHECK_TRUE(as_point->depth <= seen(view, frame.points[0].position).z);
+            }
+        }
+    }
+    MALLOY_CHECK_TRUE(hits > 20);
+    const auto around_point = outline(frame, view, PickKind::Body, 4);
+    const auto around_ball = outline(ball, view, PickKind::Body, 4);
+    MALLOY_CHECK_TRUE(around_point && around_ball);
+    MALLOY_CHECK_EQ(around_point->points.size(), around_ball->points.size());
+    for (std::size_t i = 0; i < around_ball->points.size(); ++i)
+    {
+        MALLOY_CHECK_EQ(around_point->points[i].x, around_ball->points[i].x);
+        MALLOY_CHECK_EQ(around_point->points[i].y, around_ball->points[i].y);
+    }
+    // Smaller than the mark, the mark is what there is.
+    frame.points[0].shown_radius = 1e-4;
+    Frame mark = frame;
+    mark.points[0].shown_radius = 0.0;
+    const auto small = outline(frame, view, PickKind::Body, 4);
+    const auto bare = outline(mark, view, PickKind::Body, 4);
+    MALLOY_CHECK_TRUE(small && bare && small->points.front().x == bare->points.front().x);
+    // In front of a ball that hides it, a spring behind is not picked.
+    frame.points[0].shown_radius = 0.5;
+    frame.segments.push_back(
+        Segment{Vec3{-1.0, 12.0, 0.2}, Vec3{1.5, 12.0, 0.2}, 0.0, 0, Role::Spring});
+    const Vec3 middle = seen(view, frame.points[0].position);
+    MALLOY_CHECK_TRUE(is(pick(frame, view, middle.x + 0.03, middle.y), PickKind::Body, 4));
+    return 0;
+}
+
 // --- 4. Springs ------------------------------------------------------------------
 
 int test_springs()
@@ -1307,6 +1360,7 @@ int test_picking()
         {"spheres", test_spheres},
         {"boxes", test_boxes},
         {"points", test_points},
+        {"sized points", test_sized_points},
         {"springs", test_springs},
         {"nodes", test_nodes},
         {"axes and context", test_axes_and_context},

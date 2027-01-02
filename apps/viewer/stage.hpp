@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <vector>
 
 #include <malloy/math/vec2.hpp>
 #include <malloy/view3d/pick.hpp>
@@ -54,6 +55,13 @@ public:
     // the field arrows.
     const malloy::view3d::Bounds& bounds() const { return bounds_; }
 
+    // The sizes points are shown with. They are chosen when a run starts and when
+    // the view is fitted again, and not while it goes on, so that nothing seems to
+    // swell or shrink. At true size a point is only a mark.
+    void size_points(malloy::view3d::Frame& frame) const;
+    bool true_size() const { return true_size_; }
+    void set_true_size(bool on) { true_size_ = on; }
+
     // The camera controls. Movements are in logical pixels, angles in radians.
     // Panning and zooming take the camera from auto-fit; orbiting does not. Only
     // one thing decides where the camera looks: following takes it from
@@ -76,6 +84,8 @@ private:
     malloy::view3d::OrbitView view_{};
     bool auto_fit_{true};
     bool following_{false};
+    std::vector<malloy::view3d::Real> sizes_; // of the points, by body
+    bool true_size_{false};
 };
 
 // What a click is measured against: the same camera and marker size as the

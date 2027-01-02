@@ -119,7 +119,7 @@ The 3D render model (M41), the sibling of `malloy_ascii`. Responsible for turnin
 
 ## `malloy_viewer`
 
-The real-time 3D viewer (M41, ADR 0012), an executable and the only target that uses a graphics library (raylib, in `apps/viewer/window.cpp` alone). Draws the five 3D types, refuses 2D ones, stops at the scenario's `steps`, and resets by rebuilding the world from the parsed scenario. Not responsible for physics, geometry (that is `malloy_view3d`) or world building (the run layer).
+The real-time 3D viewer (M41, ADR 0012), an executable and the only target that uses a graphics library (raylib, in `apps/viewer/window.cpp` and `world_look.cpp` alone). Draws the five 3D types, refuses 2D ones, stops at the scenario's `steps`, and resets by rebuilding the world from the parsed scenario. Not responsible for physics, geometry (that is `malloy_view3d`) or world building (the run layer).
 
 Since #81 it has a GUI, in parts that each know as little as they can:
 
@@ -127,7 +127,8 @@ Since #81 it has a GUI, in parts that each know as little as they can:
 - **Sessions** (`session.hpp`, `program.cpp`). `Session<World>` runs one scenario in the window or headless. One switch over the type starts the next one in the same window; nothing holds "one of five worlds" (ADR 0006).
 - **The interface** (`gui*.cpp`), with Dear ImGui. It is handed values to show and returns what the user asked for. It never sees a world, so it cannot change one.
 - **Without window or toolkit:** panel sizes (`layout`), choosing and loading a scenario (`picker`), plot arithmetic (`plot`), the camera (`stage`), when the values shown are read again (`shown.hpp`), and colors (`palette.hpp`). `malloy_viewer_tests` builds these and the run controls in every build.
-- **The platform:** `window.cpp` (raylib, GLFW, rlImGui) and `file_dialog.cpp` (the Windows open dialog). Everything else reaches the window through `window.hpp`, which is plain data, so `malloy_viewer_gui_tests` runs the whole program over a window of its own.
+- **The looks** (`docs/12`, section 11). `world_picture` turns a frame into a sky, a light, floors, balls, blocks and lines as plain data, and `picture` into plain triangles. Neither sees a graphics type.
+- **The platform:** `window.cpp` (raylib, GLFW, rlImGui), `world_look.cpp` (raylib; draws a `WorldPicture` with the shaders of `world_shaders.hpp`, for `window.cpp` alone) and `file_dialog.cpp` (the Windows open dialog). Everything else reaches the window through `window.hpp`, which is plain data, so `malloy_viewer_gui_tests` runs the whole program over a window of its own.
 
 The toolkit is confined to this executable and that test, like raylib (ADR 0017); `malloy_layering_tests` refuses its headers in every library.
 

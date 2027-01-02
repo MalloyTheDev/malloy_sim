@@ -232,7 +232,8 @@ Frame build_frame(const rigid::Rigid3DWorld& world, const Bounds& view)
         }
         if (is_sphere)
         {
-            frame.spheres.push_back(Sphere{body.position, body.radius, i, Role::Body});
+            frame.spheres.push_back(
+                Sphere{body.position, body.radius, i, Role::Body, body.orientation});
         }
         else
         {
@@ -392,7 +393,8 @@ Frame build_frame(const charges::Charge3DWorld& world, const Bounds& view)
 bool is_finite(const Frame& f)
 {
     const bool spheres = std::all_of(f.spheres.begin(), f.spheres.end(), [](const Sphere& s) {
-        return finite(s.center) && math::is_finite(s.radius);
+        return finite(s.center) && math::is_finite(s.radius) &&
+               math::is_finite(s.orientation);
     });
     const bool boxes = std::all_of(f.boxes.begin(), f.boxes.end(), [](const Box& b) {
         return finite(b.center) && math::is_finite(b.orientation) && finite(b.half_extents) &&
@@ -401,7 +403,8 @@ bool is_finite(const Frame& f)
     const bool patches = std::all_of(f.patches.begin(), f.patches.end(), finite_patch);
     const bool segments = std::all_of(f.segments.begin(), f.segments.end(), finite_segment);
     const bool points = std::all_of(f.points.begin(), f.points.end(), [](const Point& p) {
-        return finite(p.position) && math::is_finite(p.weight);
+        return finite(p.position) && math::is_finite(p.weight) &&
+               math::is_finite(p.shown_radius);
     });
     const bool arrows = std::all_of(f.arrows.begin(), f.arrows.end(), [](const Arrow& a) {
         return finite(a.origin) && finite(a.tip);
@@ -486,6 +489,57 @@ Bounds fit_bounds(const Frame& frame)
         return Bounds{};
     }
     return out;
+}
+
+std::vector<Real> point_sizes(const Frame& frame, Real scene_radius)
+{
+    constexpr std::size_t most_points = 2000; // the search below is over pairs
+    constexpr Real largest_part = 0.08;
+    constexpr Real smallest_part = 0.5; // of the largest
+    constexpr Real few = 40.0;
+
+    std::size_t bodies = 0;
+    Real heaviest = 0;
+    for (const Point& p : frame.points)
+    {
+        bodies = std::max(bodies, p.source + 1);
+        heaviest = std::max(heaviest, std::abs(p.weight));
+    }
+    std::vector<Real> sizes(bodies, Real{0});
+    if (frame.points.empty() || frame.points.size() > most_points ||
+        !math::is_finite(scene_radius) || !(scene_radius > Real{0}))
+    {
+        return sizes;
+    }
+    const Real count = static_cast<Real>(frame.points.size());
+    const Real largest =
+        largest_part * scene_radius * std::min(Real{1}, std::cbrt(few / count));
+    for (const Point& p : frame.points)
+    {
+        const Real weight = heaviest > Real{0} ? std::abs(p.weight) / heaviest : Real{1};
+        Real size = largest * (p.role == Role::Charge
+                                   ? Real{0.5}
+                                   : std::clamp(std::cbrt(weight), smallest_part, Real{1}));
+        for (const Point& other : frame.points)
+        {
+            const Real apart = math::distance(p.position, other.position);
+            if (other.source != p.source && apart > Real{0})
+            {
+                size = std::min(size, apart / Real{3});
+            }
+        }
+        sizes[p.source] = math::is_finite(size) ? size : Real{0};
+    }
+    return sizes;
+}
+
+void show_point_sizes(Frame& frame, const std::vector<Real>& sizes)
+{
+    for (Point& p : frame.points)
+    {
+        const Real size = p.source < sizes.size() ? sizes[p.source] : Real{0};
+        p.shown_radius = math::is_finite(size) && size > Real{0} ? size : Real{0};
+    }
 }
 
 Bounds merge(const Bounds& a, const Bounds& b)

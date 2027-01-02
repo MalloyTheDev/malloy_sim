@@ -26,6 +26,7 @@
 #include "shown.hpp"
 #include "stage.hpp"
 #include "window.hpp"
+#include "world_picture.hpp"
 
 // One scenario from the moment it is loaded until another one, or the end of
 // the program, takes its place. A session has one concrete world type; the
@@ -89,6 +90,7 @@ public:
         {
             run_.play(program.clock());
         }
+        drawn_ = program.detail();
         bool started = false;
         while (program.next_frame())
         {
@@ -103,7 +105,7 @@ public:
             }
             if (std::optional<Loaded> next = gui.take_loaded())
             {
-                finish_frame(gui);
+                finish_frame(program);
                 return Ending{std::move(next), 0};
             }
             const ViewSize size = view_size(gui);
@@ -115,7 +117,7 @@ public:
             }
             apply(std::move(actions), gui, size, now);
             advance(now, options_.frame_time ? std::nullopt : std::optional<double>{0.012});
-            finish_frame(gui);
+            finish_frame(program);
         }
         return Ending{std::nullopt, failed() ? 1 : 0};
     }
@@ -208,7 +210,7 @@ private:
     void start_view(const ViewSize& size)
     {
         stage_.start(malloy::view3d::build_frame(run_.world(), malloy::view3d::Bounds{}), size);
-        frame_ = malloy::view3d::build_frame(run_.world(), stage_.bounds());
+        build_frame();
         look_ = stage_.look_at(frame_, size);
     }
 
@@ -237,6 +239,8 @@ private:
         view.leaves_trails = Run<World>::leaves_trails;
         view.auto_fit = stage_.auto_fit();
         view.following = stage_.following();
+        view.detail = drawn_;
+        view.can_draw_full = can_draw_world();
         return view;
     }
 
@@ -246,8 +250,10 @@ private:
     {
         if (actions.click)
         {
+            const bool full = drawn_ != Detail::Simple;
             const std::optional<malloy::view3d::Pick> hit = malloy::view3d::pick(
-                frame_, pick_view(look_, size), actions.click->x, actions.click->y);
+                full ? without_unseen_planes(frame_, look_.camera.position) : frame_,
+                pick_view(look_, size), actions.click->x, actions.click->y);
             gui.select(hit ? std::optional<Entity>{Entity{entity_kind(hit->kind),
                                                            hit->source}}
                             : std::nullopt);
@@ -311,17 +317,23 @@ private:
     }
 
     // The picture of the current state with the interface over it.
-    void finish_frame(Interface& gui, std::vector<std::uint8_t>* pixels = nullptr)
+    void finish_frame(Program& program, std::vector<std::uint8_t>* pixels = nullptr)
     {
+        Interface& gui = program.gui;
         const ViewSize size = view_size(gui);
-        frame_ = malloy::view3d::build_frame(run_.world(), stage_.bounds());
-        // Only what moves can be followed: a body, and not a spring or a plane.
+        stage_.set_true_size(gui.true_size());
         const std::optional<Entity>& chosen = gui.selection();
+        drawn_ = program.detail();
+        build_frame();
+        if (drawn_ != Detail::Simple)
+        {
+            keep_axes_of(chosen);
+        }
+        // Only what moves can be followed: a body, and not a spring or a plane.
         look_ = stage_.look_at(frame_, size,
                                chosen && chosen->kind == EntityKind::Body
                                    ? std::optional<std::size_t>{chosen->index}
                                    : std::nullopt);
-        painter_.paint(frame_, look_, gui.trails() ? &run_.trails() : nullptr, false, list_);
         Overlay overlay;
         overlay.axes = malloy::view3d::view_axes(look_.camera);
         if (chosen)
@@ -332,8 +344,58 @@ private:
         const RunView view = run_view();
         gui.draw_overlay(overlay, &view);
         outline_ = std::move(overlay.outline);
-        present(camera_setup(look_.camera), list_, to_viewport(gui.view()),
-                background_color, true, pixels);
+        draw(gui.trails() ? &run_.trails() : nullptr, size, program, pixels);
+    }
+
+    // The frame of the current state, its points at the sizes they are shown with.
+    void build_frame()
+    {
+        frame_ = malloy::view3d::build_frame(run_.world(), stage_.bounds());
+        stage_.size_points(frame_);
+    }
+
+    // The full look shows how a body is turned by its surface, and draws the axes of
+    // the selected one only. What is not drawn is taken out of the frame, so that it
+    // cannot be clicked either.
+    void keep_axes_of(const std::optional<Entity>& chosen)
+    {
+        using malloy::view3d::Role;
+        std::erase_if(frame_.segments, [&](const malloy::view3d::Segment& s) {
+            const bool axis =
+                s.role == Role::AxisX || s.role == Role::AxisY || s.role == Role::AxisZ;
+            return axis && !(chosen && chosen->kind == EntityKind::Body &&
+                             chosen->index == s.source);
+        });
+    }
+
+    WorldPicture full_picture(const Trails* trails, const ViewSize& size) const
+    {
+        WorldChoices choices;
+        choices.place = std::is_same_v<World, malloy::nbody::NBody3DWorld> ? Place::Space
+                                                                          : Place::Workshop;
+        choices.bounds = stage_.bounds();
+        choices.trails = trails;
+        choices.scale = size.scale;
+        return world_picture(frame_, look_, choices);
+    }
+
+    // The frame, in the look there is time for.
+    void draw(const Trails* trails, const ViewSize& size, Program& program,
+              std::vector<std::uint8_t>* pixels)
+    {
+        const Viewport viewport = to_viewport(program.gui.view());
+        const CameraSetup camera = camera_setup(look_.camera);
+        if (drawn_ == Detail::Simple)
+        {
+            painter_.paint(frame_, look_, trails, false, list_);
+            present(Shot{camera, list_}, viewport, background_color, true, pixels);
+            return;
+        }
+        list_.clear();
+        const WorldPicture picture = full_picture(trails, size);
+        program.pace.note(present(
+            Shot{camera, list_, &picture, drawn_ == Detail::Full ? 1.0F : low_resolution},
+            viewport, background_color, true, pixels));
     }
 
     // The self-test's picture: only what can be computed from the render model,
@@ -342,15 +404,18 @@ private:
     {
         const ViewSize size{static_cast<double>(render_width()),
                             static_cast<double>(render_height()), 1.0};
-        frame_ = malloy::view3d::build_frame(run_.world(), stage_.bounds());
+        build_frame();
         look_ = stage_.look_at(frame_, size);
         painter_.paint(frame_, look_, nullptr, true, list_);
-        present(camera_setup(look_.camera), list_,
+        present(Shot{camera_setup(look_.camera), list_},
                 Viewport{0, 0, render_width(), render_height()}, background_color, false, pixels);
     }
 
     bool checked_frame(const char* when, std::vector<std::uint8_t>& pixels, PixelReport& total);
     bool checked_interface(Program& program);
+    bool checked_look();
+
+    static constexpr float low_resolution = 0.6F; // of the full look, on a slow computer
 
     const Options& options_;
     std::string path_;
@@ -367,6 +432,7 @@ private:
     malloy::view3d::Frame frame_; // the last picture, which a click is aimed at
     Look look_;
     std::optional<malloy::view3d::Outline> outline_;
+    Detail drawn_{Detail::Simple}; // how the last picture was drawn
 };
 
 // Draws the subjects, reads them back and checks them; reports and returns
@@ -396,6 +462,7 @@ template <typename World>
 bool Session<World>::checked_interface(Program& program)
 {
     Interface& gui = program.gui;
+    gui.choose_look(LookChoice::Simple); // whose background is one color
     std::vector<std::uint8_t> plain;
     std::vector<std::uint8_t> marked;
     const auto draw = [&](std::vector<std::uint8_t>* pixels) {
@@ -405,7 +472,7 @@ bool Session<World>::checked_interface(Program& program)
         shown_.refresh(run_, gui.selection(), program.clock());
         const RunView view = run_view();
         gui.update(&view, 60.0);
-        finish_frame(gui, pixels);
+        finish_frame(program, pixels);
     };
     for (int i = 0; i < 4; ++i)
     {
@@ -429,6 +496,41 @@ bool Session<World>::checked_interface(Program& program)
     if (!problem.empty())
     {
         std::cerr << "self-test: interface: " << problem << '\n';
+        return false;
+    }
+    return true;
+}
+
+// The full look: every subject is where the render model has it, which a picture
+// without them shows.
+template <typename World>
+bool Session<World>::checked_look()
+{
+    if (!can_draw_world())
+    {
+        std::cerr << "self-test: the full look cannot be drawn\n";
+        return false;
+    }
+    const ViewSize size{static_cast<double>(render_width()),
+                        static_cast<double>(render_height()), 1.0};
+    start_view(size);
+    const Viewport whole{0, 0, render_width(), render_height()};
+    const CameraSetup camera = camera_setup(look_.camera);
+    keep_axes_of(std::nullopt);
+    WorldPicture picture = full_picture(nullptr, size);
+    std::vector<std::uint8_t> with;
+    std::vector<std::uint8_t> without;
+    list_.clear();
+    present(Shot{camera, list_, &picture}, whole, background_color, false, &with);
+    picture.balls.clear();
+    picture.blocks.clear();
+    picture.star.reset();
+    present(Shot{camera, list_, &picture}, whole, background_color, false, &without);
+    const std::string problem =
+        check_subjects(with, without, render_width(), render_height(), frame_, look_);
+    if (!problem.empty())
+    {
+        std::cerr << "self-test: full look: " << problem << '\n';
         return false;
     }
     return true;
@@ -503,7 +605,7 @@ int Session<World>::self_test(Program& program)
         return 1;
     }
 
-    if (!checked_interface(program))
+    if (!checked_look() || !checked_interface(program))
     {
         return 1;
     }
@@ -511,7 +613,7 @@ int Session<World>::self_test(Program& program)
               << " frames run to tick " << last_tick << ", " << total.subject_probes
               << " subject probes, " << total.clear_probes << " clear probes, " << render_width()
               << "x" << render_height() << ", restart picture identical, "
-              << "panels and selection outline drawn\n";
+              << "full look, panels and selection outline drawn\n";
     return 0;
 }
 } // namespace viewer

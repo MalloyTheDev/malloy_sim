@@ -37,7 +37,7 @@ std::vector<Subject> subjects_of(const view3d::Frame& frame, const Look& look)
     }
     for (const view3d::Point& p : frame.points)
     {
-        const Real r = point_radius(look, p.position);
+        const Real r = point_radius(look, p);
         if (r > 0)
         {
             out.push_back(Subject{p.position, r, r});
@@ -169,6 +169,63 @@ PixelReport check_pixels(const std::vector<std::uint8_t>& rgba, int width, int h
         }
     }
     return report;
+}
+
+std::string check_subjects(const std::vector<std::uint8_t>& with,
+                           const std::vector<std::uint8_t>& without, int width, int height,
+                           const view3d::Frame& frame, const Look& look)
+{
+    if (width <= 0 || height <= 0 || with.size() != without.size() ||
+        with.size() != 4U * static_cast<std::size_t>(width) * static_cast<std::size_t>(height))
+    {
+        return "no pixels were read back";
+    }
+    constexpr int step = 8; // of a color out of 255: more than the grain of the picture
+    const auto differs = [&](int x, int y) {
+        const std::size_t i =
+            4U * (static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+                  static_cast<std::size_t>(x));
+        int most = 0;
+        for (std::size_t k = 0; k < 3; ++k)
+        {
+            most = std::max(most, std::abs(static_cast<int>(with[i + k]) -
+                                           static_cast<int>(without[i + k])));
+        }
+        return most > step;
+    };
+    const Real pixels_per_unit = 0.5 * look.viewport_height / std::tan(look.camera.fovy * 0.5);
+    std::size_t probed = 0;
+    for (const Subject& s : subjects_of(frame, look))
+    {
+        const Vec3 ndc = view3d::project(look.camera, look.aspect, s.center);
+        const Real radius = ndc.z > 0 ? s.inner / ndc.z * pixels_per_unit : Real{0};
+        if (radius < 3.0)
+        {
+            continue;
+        }
+        ++probed;
+        const Real px = (ndc.x + 1.0) * 0.5 * width;
+        const Real py = (1.0 - ndc.y) * 0.5 * height;
+        // One side of a world is night, so the whole of the disc is looked at.
+        bool seen = false;
+        for (int j = -4; j <= 4 && !seen; ++j)
+        {
+            for (int i = -4; i <= 4 && !seen; ++i)
+            {
+                const int x = static_cast<int>(std::floor(px + 0.17 * i * radius));
+                const int y = static_cast<int>(std::floor(py + 0.17 * j * radius));
+                seen = i * i + j * j <= 25 && x >= 0 && y >= 0 && x < width && y < height &&
+                       differs(x, y);
+            }
+        }
+        if (!seen)
+        {
+            std::ostringstream why;
+            why << "the subject at pixel (" << px << ", " << py << ") is not drawn there";
+            return why.str();
+        }
+    }
+    return probed > 0 ? std::string{} : std::string{"no subject is large enough to check"};
 }
 
 namespace

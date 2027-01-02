@@ -64,6 +64,15 @@ void Stage::start(const view3d::Frame& first, const ViewSize& size)
     view_ = view3d::OrbitView{};
     view_ = view3d::fit_view(bounds_, angles(size));
     following_ = false;
+    sizes_ = view3d::point_sizes(first, bounds_.radius);
+}
+
+void Stage::size_points(view3d::Frame& frame) const
+{
+    if (!true_size_)
+    {
+        view3d::show_point_sizes(frame, sizes_);
+    }
 }
 
 Look Stage::look_at(const view3d::Frame& frame, const ViewSize& size,
@@ -99,6 +108,7 @@ void Stage::refit(const view3d::Frame& frame, const ViewSize& size)
     following_ = false;
     bounds_ = view3d::fit_bounds(frame);
     view_ = view3d::fit_view(bounds_, angles(size));
+    sizes_ = view3d::point_sizes(frame, bounds_.radius);
 }
 
 void Stage::toggle_auto_fit()

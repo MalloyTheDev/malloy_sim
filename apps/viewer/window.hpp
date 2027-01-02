@@ -4,8 +4,9 @@
 #include <string>
 #include <vector>
 
-// The window: the only part of the viewer that talks to raylib (window.cpp is
-// the one file that includes raylib.h, rlgl.h and glfw3.h). Everything here is plain
+// The window: the only part of the viewer that talks to raylib (window.cpp, and
+// world_look.cpp, which it alone uses, are the files that include raylib's
+// headers). Everything here is plain
 // data, so the rest of the viewer, and the render model behind it, never sees a
 // graphics type. Geometry arrives already final, in float, relative to the
 // camera target; this layer draws it and computes nothing. The keyboard and the
@@ -109,10 +110,28 @@ struct Viewport
     int height{0};
 };
 
+struct WorldPicture; // world_picture.hpp
+
+// Whether this computer can draw the full look. The first call makes what that
+// needs, and says on stderr why not when it cannot. False from then on if a
+// picture ever fails.
+bool can_draw_world();
+
+// What there is to draw of the scene: the full look when `world` is given, and
+// otherwise the list.
+struct Shot
+{
+    const CameraSetup& camera;
+    const DrawList& list;
+    const WorldPicture* world{nullptr};
+    float resolution{1.0F}; // of the full look, against the size it is shown at
+};
+
 // Draws one frame and presents it: the scene in `viewport`, and the interface
 // over it when asked. When `pixels` is given, the back buffer is read into it
 // first (RGBA, top row first, render_width x render_height), so what is read is
-// exactly what is about to be shown.
-void present(const CameraSetup& camera, const DrawList& list, const Viewport& viewport,
-             Rgb background, bool interface_too, std::vector<std::uint8_t>* pixels);
+// exactly what is about to be shown. Returns the seconds it took, the wait for
+// the display included.
+double present(const Shot& shot, const Viewport& viewport, Rgb background, bool interface_too,
+               std::vector<std::uint8_t>* pixels);
 } // namespace viewer

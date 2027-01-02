@@ -655,6 +655,7 @@ if(MALLOY_BUILD_TESTS)
         apps/viewer/picture.cpp
         apps/viewer/plot.cpp
         apps/viewer/stage.cpp
+        apps/viewer/world_picture.cpp
     )
 
     target_include_directories(malloy_viewer_tests
@@ -973,12 +974,14 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         apps/viewer/program.cpp
         apps/viewer/self_test.cpp
         apps/viewer/stage.cpp
+        apps/viewer/world_picture.cpp
     )
     add_executable(malloy_viewer
         apps/viewer/main.cpp
         apps/viewer/file_dialog.cpp
         ${malloy_viewer_interface}
         apps/viewer/window.cpp
+        apps/viewer/world_look.cpp
         apps/viewer/viewer.manifest
     )
     # GLFW is inside raylib; its header is used for the display's scale and work

@@ -813,6 +813,31 @@ void Interface::view_menu()
         }
     }
     widgets::group_gap();
+    widgets::small("Look of the world");
+    struct Choice
+    {
+        const char* name;
+        LookChoice choice;
+        const char* meaning;
+    };
+    for (const Choice& c :
+         {Choice{"Automatic", LookChoice::Automatic, "Simpler when this computer is too slow"},
+          Choice{"Full", LookChoice::Full, "Light, shadows and a sky, however slow it gets"},
+          Choice{"Simple", LookChoice::Simple, "Plain shapes on a plain background"}})
+    {
+        if (ImGui::RadioButton(c.name, look_choice_ == c.choice))
+        {
+            look_choice_ = c.choice;
+        }
+        widgets::tip(c.meaning);
+        if (c.choice != LookChoice::Simple)
+        {
+            ImGui::SameLine();
+        }
+    }
+    widgets::checkbox("Points at true size", true_size_);
+    widgets::tip("A point has no size. Without this it is drawn as a ball, larger for more mass.");
+    widgets::group_gap();
     widgets::small("Keys");
     widgets::checkbox("Single-key shortcuts", single_keys_);
     ImGui::EndPopup();
@@ -1060,7 +1085,9 @@ std::vector<const char*> Interface::legend(const RunView& run)
     switch (s.type)
     {
     case run_layer::ScenarioType::NBody3D:
-        return {"Dots: bodies, drawn at a fixed size", "Lines behind them: trails"};
+        return {true_size_ ? "Dots: bodies, which are points"
+                           : "Sizes and looks of bodies are for show: each is a point",
+                "Lines behind them: trails"};
     case run_layer::ScenarioType::Particles3D:
         return {"Frame: the walls"};
     case run_layer::ScenarioType::Rigid3D:
@@ -1078,10 +1105,10 @@ std::vector<const char*> Interface::legend(const RunView& run)
                                                       "box of equal inertia"}
                            : std::vector<const char*>{};
     case run_layer::ScenarioType::Springs3D:
-        return {"Dots: nodes, drawn at a fixed size",
+        return {"Balls: nodes, which are points",
                 "Springs: red stretched, blue compressed, gray at rest"};
     case run_layer::ScenarioType::Charges3D:
-        return {"Dots: red positive, blue negative, gray neutral",
+        return {"Charges: red positive, blue negative, gray neutral",
                 "Arrows: yellow electric field, cyan magnetic field"};
     default:
         return {};
@@ -1222,6 +1249,17 @@ void Interface::status_bar(const RunView* run, double fps)
         part("Units: normalized");
         widgets::tip("L, M, T and Q are the world's own units of length, mass, time and "
                      "charge.");
+    }
+    if (run != nullptr && !run->can_draw_full && look_choice_ != LookChoice::Simple)
+    {
+        part("Drawn simply: this computer cannot draw the full look");
+    }
+    else if (run != nullptr && run->detail != Detail::Full &&
+             look_choice_ == LookChoice::Automatic)
+    {
+        part(run->detail == Detail::Low ? "Drawn less sharp, to keep up"
+                                        : "Drawn simply, to keep up");
+        widgets::tip("View, Look of the world changes this.");
     }
     part(std::to_string(static_cast<int>(std::lround(std::clamp(fps, 0.0, 99999.0)))) + " fps",
          widgets::text_width("0000 fps", small));

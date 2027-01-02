@@ -23,6 +23,20 @@ Viewport to_viewport(const Rect& r)
                     static_cast<int>(r.h)};
 }
 
+Detail Program::detail()
+{
+    const LookChoice choice = gui.look_choice();
+    if (choice == LookChoice::Simple || !can_draw_world())
+    {
+        return Detail::Simple;
+    }
+    if (choice == LookChoice::Full)
+    {
+        pace.reset(Detail::Full); // and try again when it is left to the computer
+    }
+    return pace.detail();
+}
+
 bool Program::next_frame()
 {
     if ((options.frames && frames >= *options.frames) || close_requested())
@@ -116,8 +130,8 @@ std::optional<Loaded> choose_scenario(Program& program)
         const Actions actions =
             program.gui.update(nullptr, program.rate.tick(wall_seconds()));
         const bool go_on = program.carry_out(actions);
-        present(CameraSetup{}, DrawList{}, to_viewport(program.gui.view()), background_color,
-                true, nullptr);
+        present(Shot{CameraSetup{}, DrawList{}}, to_viewport(program.gui.view()),
+                background_color, true, nullptr);
         if (!go_on)
         {
             break;

@@ -83,6 +83,12 @@ Real point_target_radius(const PickView& view)
     return std::max(view.point_pixels, view.min_point_target_pixels) * Real{0.5};
 }
 
+// The ball a point is shown as.
+Sphere ball_of(const Point& point)
+{
+    return Sphere{point.position, point.shown_radius, point.source, point.role, {}};
+}
+
 // The part of a segment in front of the near plane, with both ends projected.
 std::optional<std::array<Vec3, 2>> project_clipped(const PickView& view, const Vec3& a,
                                                    const Vec3& b)
@@ -451,6 +457,12 @@ std::optional<Outline> body_outline(const Frame& frame, const PickView& view,
     if (const Point* point = find(frame.points, source))
     {
         const Vec3 center = project(view, point->position);
+        if (point->shown_radius > Real{0} &&
+            world_size_of_pixels(view.camera, view.viewport_height_pixels, center.z,
+                                 view.point_pixels) < Real{2} * point->shown_radius)
+        {
+            return sphere_outline(view, basis, ball_of(*point));
+        }
         if (!(center.z >= view.camera.near_plane))
         {
             return std::nullopt;
@@ -544,6 +556,13 @@ std::optional<Pick> pick(const Frame& frame, const PickView& view, Real ndc_x, R
         if (math::length(from_pointer(center)) <= disc)
         {
             hit.offer(PickKind::Body, p.source, center.z);
+        }
+        if (p.shown_radius > Real{0})
+        {
+            if (const std::optional<Real> depth = enter_sphere(ray, ball_of(p)))
+            {
+                hit.offer(PickKind::Body, p.source, *depth);
+            }
         }
     }
     for (const Segment& s : frame.segments)

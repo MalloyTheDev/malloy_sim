@@ -38,6 +38,13 @@ struct PixelReport
 PixelReport check_pixels(const std::vector<std::uint8_t>& rgba, int width, int height,
                          Rgb background, const malloy::view3d::Frame& frame, const Look& look);
 
+// The full look, which has no background of one color: inside the disc of every
+// subject at least 6 px across, `with` differs from `without`, the same picture
+// without any of them. Returns what is wrong, or nothing.
+std::string check_subjects(const std::vector<std::uint8_t>& with,
+                           const std::vector<std::uint8_t>& without, int width, int height,
+                           const malloy::view3d::Frame& frame, const Look& look);
+
 // The interface's pictures, whose text and controls no model predicts. Both
 // return what is wrong, or nothing.
 
