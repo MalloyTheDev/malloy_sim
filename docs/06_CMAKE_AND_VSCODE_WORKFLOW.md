@@ -109,7 +109,7 @@ ctest --preset windows-msvc-debug
 ```
 
 The same three commands with `windows-msvc-release` give the optimized build.
-CTest runs 65 tests: the 21 test executables (19 without the viewer), seventeen
+CTest runs 67 tests: the 23 test executables (21 without the viewer), seventeen
 checks of the viewer (refusals, flags, the files beside it, and the headless
 report lines against the terminal app's at three frame rates), plus twenty-six
 checks that run the
@@ -133,7 +133,8 @@ that the example then uses (issue #82); a Linux clang 21 build with
 `MALLOY_ENABLE_SANITIZERS=ON`, the tests and the terminal app on and the viewer
 off, running every CTest test of that build under ASan (with leak detection) and
 UBSan on `ubuntu-26.04` (issue #100); and a libFuzzer run on `ubuntu-26.04` of
-60 seconds for the parser and 180 seconds for the app, under ASan and UBSan. It has read-only permissions,
+60 seconds for the parser, 180 seconds for the app and 60 seconds for the formulas, under
+ASan and UBSan. It has read-only permissions,
 needs no secrets, and pins every action to a commit SHA. Branch protection on
 `main` is not set.
 
@@ -221,8 +222,8 @@ sanitizer flags and adds coverage instrumentation.
 
 ## Fuzzing
 
-The scenario file is the one untrusted input, so two libFuzzer targets in
-`fuzz/` exercise it (issues #27 and #30):
+Files are the untrusted input, so four libFuzzer targets in `fuzz/` exercise what reads
+them (issues #27 and #30, ADR 0027):
 
 - `malloy_parse_scenario_fuzzer` (`fuzz/parse_scenario_fuzzer.cpp`) parses each
   input and requires either a clean parse with no negative step or report count,
@@ -237,17 +238,25 @@ The scenario file is the one untrusted input, so two libFuzzer targets in
   that starts as a scene file (`docs/14_SCENE_FILE.md`) is written and read back,
   which must give the same text, and run for 32 steps at most. Names in it are
   UTF-8, so there the rule is no control character, on stdout as well.
+- `malloy_formula_fuzzer` (`fuzz/formula_fuzzer.cpp`) reads each input as a typed formula,
+  with units and without, and as a unit. It requires a short printable sentence about a
+  place inside the text, or a formula that gives the same value with slopes and without.
+  It needs no seeds: `fuzz/formula.dict` has the words.
+- `malloy_nodes_fuzzer` (`fuzz/nodes_fuzzer.cpp`) reads each input as the text of nodes and as a
+  node that somebody passed on. It requires a reason in one line with nothing left behind, or a
+  text that comes back as itself. What is read is built for three sciences, with at most 300
+  things, each finite and with a name of its own. Its seeds are in `fuzz/nodes`.
 
 How they are built (`CMakeLists.txt`, the `MALLOY_BUILD_FUZZERS` block):
 
 - The option is OFF by default and the MSVC presets never set it.
 - It needs `clang++`, the GNU-style driver. Configuring it with MSVC or
   `clang-cl` stops with an error.
-- It instruments EVERY target, not only the two harnesses, because libFuzzer
+- It instruments EVERY target, not only the four harnesses, because libFuzzer
   steers by coverage counters compiled into the code and the sanitizers see
   only code built with them: `-g -O1 -fno-omit-frame-pointer
   -fsanitize=address,undefined -fsanitize=fuzzer-no-link -fno-sanitize-recover=undefined`
-  on `malloy_project_options`. Only the two fuzzers link libFuzzer itself
+  on `malloy_project_options`. Only the four fuzzers link libFuzzer itself
   (`-fsanitize=fuzzer`). UBSan does not recover, so undefined behaviour stops
   the run with a reproducer.
 - On Windows (clang++ targeting the MSVC ABI) every target uses the static
@@ -263,9 +272,11 @@ command is one line):
 ```text
 cmake -S . -B out/fuzz -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ -DMALLOY_BUILD_FUZZERS=ON -DMALLOY_BUILD_TESTS=OFF -DMALLOY_BUILD_APPS=OFF
 cmake --build out/fuzz
-cmake -E make_directory out/fuzz/parse_corpus out/fuzz/app_corpus
+cmake -E make_directory out/fuzz/parse_corpus out/fuzz/app_corpus out/fuzz/formula_corpus out/fuzz/nodes_corpus
 out/fuzz/malloy_parse_scenario_fuzzer out/fuzz/parse_corpus scenarios -max_total_time=60 -artifact_prefix=out/fuzz/
 out/fuzz/malloy_app_fuzzer out/fuzz/app_corpus scenarios scenes -max_total_time=60 -timeout=10 -artifact_prefix=out/fuzz/
+out/fuzz/malloy_formula_fuzzer out/fuzz/formula_corpus -dict=fuzz/formula.dict -max_total_time=60 -timeout=10 -artifact_prefix=out/fuzz/
+out/fuzz/malloy_nodes_fuzzer out/fuzz/nodes_corpus fuzz/nodes -dict=fuzz/nodes.dict -max_total_time=60 -timeout=10 -artifact_prefix=out/fuzz/
 ```
 
 - The FIRST directory is the corpus libFuzzer writes into; the ones after it
@@ -278,8 +289,8 @@ out/fuzz/malloy_app_fuzzer out/fuzz/app_corpus scenarios scenes -max_total_time=
   path instead of the corpus directories, with `UBSAN_OPTIONS=print_stacktrace=1`
   set to see where undefined behaviour happened.
 
-CI runs the parser fuzzer for 60 seconds and the app fuzzer for 180 seconds on
-every push and pull request to `main`. `.github/workflows/nightly-fuzz.yml`
+CI runs the parser fuzzer for 60 seconds, the app fuzzer for 180 seconds and the formula
+fuzzer for 60 seconds on every push and pull request to `main`. `.github/workflows/nightly-fuzz.yml`
 runs each fuzzer for 30 minutes once a night at 06:17 UTC, and can also be
 started manually. A fuzzer binary left in
 `out/fuzz` from an earlier build does not cover parsing added since, so rebuild

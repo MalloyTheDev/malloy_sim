@@ -123,6 +123,19 @@ world.apply_impulse(2, {0.0, 1e-4, 0.0}); // a push: mass times change of veloci
 world.step();
 ```
 
+An orbit from a book or a list goes in by its own numbers, with angles in radians (docs/04,
+An orbit as numbers). What comes out is as seen from the body it goes round:
+
+```cpp
+// Half the long way across, eccentricity, tilt, node, argument, and where it is now.
+const malloy::nbody::OrbitShape path{2.0, 0.4, 0.3, 1.0, 0.5, 0.0};
+if (const auto from_star = malloy::nbody::on_orbit(path, g * (star.mass + planet.mass)))
+{
+    planet.position = star.position + from_star->position;
+    planet.velocity = star.velocity + from_star->velocity;
+}
+```
+
 A car on a road is asked in the same way. This one drives up a hill and brakes. How far it
 needs to stop is known before the run, and the run comes to it:
 

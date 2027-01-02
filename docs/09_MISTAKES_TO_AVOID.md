@@ -18,6 +18,8 @@
     (ADR 0010).
 14. Trusting a documented figure that no `# check` line compares against a run
     (`CLAUDE.md`, Template library).
+15. Using the slope of a formula without checking it. It can be infinite where the value
+    is a good one (`malloy_formula`, ADR 0027).
 
 ## Scope creep watchlist
 
@@ -34,8 +36,10 @@ asset manager. Scenes were approved on 2027-01-01 (ADR 0013).
 it has no graphics dependency, ADR 0012.)
 
 Plugins are permanently rejected, as are scripts that compute physics and a
-general-purpose game or level editor. Scripts that make objects for a
-scene are allowed (ADR 0025). The rejected ones are not on the list above, because that list means
+general-purpose game or level editor. Scripts and nodes that make objects for a
+scene are allowed (ADR 0025, ADR 0027). A node that a person makes is a group, a formula
+or a script in the scene, and never a library that the program loads. Formulas are allowed inside a recipe in a scene file, and
+still not in `.scn` files or packs. The rejected ones are not on the list above, because that list means
 "not before its milestone". A data-driven custom-universe builder, with
 user-defined constants and laws that still run as a deterministic simulation,
 is planned as a future milestone candidate

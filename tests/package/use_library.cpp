@@ -53,8 +53,11 @@ bool right()
     gravity.g = 1.0;
     nbody::NBodyWorld world({0.1}, gravity,
                             {{{-1.0, 0.0}, {0.0, 0.0}, 4.0}, {{1.0, 0.0}, {0.0, 0.0}, 4.0}});
+    // A round path of radius 2 with G (M + m) = 8 is gone along at sqrt(8 / 2) = 2.
+    const auto round = nbody::on_orbit({2.0, 0.0, 0.0, 0.0, 0.0, 0.0}, 8.0);
     return world.step().ok() && close_to(world.bodies()[0].velocity.x, 0.1) &&
-           close_to(world.bodies()[1].velocity.x, -0.1);
+           close_to(world.bodies()[1].velocity.x, -0.1) && round &&
+           close_to(round->position.x, 2.0) && close_to(round->velocity.y, 2.0);
 
 #elif defined(USE_PARTICLES)
     // Equal masses meeting head on with restitution 1 exchange their velocities.

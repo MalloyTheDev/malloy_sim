@@ -1,0 +1,25 @@
+malloy_node 1 e46eb9f2f2498a63d4fc9f37d2bb3afe
+definition e46eb9f2f2498a63d4fc9f37d2bb3afe nodes 1
+  name "Domino ring"
+  about "Dominoes that stand in a circle, each ready to push the next."
+  by "MalloySim examples"
+  in 2 number "" "Dominoes" unit "" start 4 from 3 to 200
+  in 3 number "" "Radius" unit "m" start 2 from 0.1 to 50
+  in 1 number "" "Height" unit "m" start 0.5 from 0.05 to 5
+  out 4 things "" "Dominoes"
+  last 8
+  node 1 Number 1 "Thickness" 0 0 is "m" set 1 0.07
+  node 2 Number 1 "Width" 180 0 is "m" set 1 0.25
+  node 3 Number 1 "Mass" 360 0 is "kg" set 1 1
+  node 7 Box 1 "Domino" 180 120
+  node 8 Ring 1 "Ring" 360 120
+  link 8:4 0:4
+  link 2:2 7:1
+  link 1:2 7:2
+  link 0:1 7:3
+  link 3:2 7:4
+  link 7:8 8:1
+  link 0:2 8:2
+  link 0:3 8:3
+end
+end

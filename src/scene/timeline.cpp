@@ -34,8 +34,30 @@ std::size_t total_bytes(const std::vector<Worlds>& copies)
 // that is opened can always be changed.
 constexpr std::uint64_t max_groups = max_id / 2;
 
-// What no run could have written: changes out of order, or an object whose number is
-// another's.
+std::size_t text_of(const Scene& start)
+{
+    std::size_t total = 0;
+    for (const Recipe& recipe : start.recipes)
+    {
+        total += recipe.text.size() + recipe.built.size();
+    }
+    return total;
+}
+
+std::size_t text_of(const Change& change)
+{
+    const Build* const build = std::get_if<Build>(&change);
+    return build == nullptr ? 0 : build->text.size();
+}
+
+std::string too_much_text()
+{
+    return "the recipes and what they built can have at most " + std::to_string(max_scene_text) +
+           " bytes of text";
+}
+
+// What no run could have written: changes out of order, an object whose number is
+// another's, or a recipe that could not be there.
 std::optional<Problem> list_problem(const Scene& start, const std::vector<TimedChange>& changes)
 {
     std::set<Id> used{start.science.id};
@@ -43,6 +65,8 @@ std::optional<Problem> list_problem(const Scene& start, const std::vector<TimedC
     {
         used.insert(thing.id);
     }
+    std::set<Id> built;
+    std::size_t text = text_of(start);
     for (std::size_t i = 0; i < changes.size(); ++i)
     {
         if (changes[i].group > max_groups || (i > 0 && (changes[i].tick < changes[i - 1].tick ||
@@ -53,13 +77,32 @@ std::optional<Problem> list_problem(const Scene& start, const std::vector<TimedC
         if (const Add* const add = std::get_if<Add>(&changes[i].change))
         {
             const Id id = add->thing.id;
-            if (id == no_id || id > start.last_id || !used.insert(id).second)
+            if (id == no_id || id > start.last_id || find_recipe(start, id) != nullptr ||
+                !used.insert(id).second)
             {
                 return Problem{id, label(add->thing), {}, "is added without a number of its own"};
             }
+            if (std::string error = origin_error(add->thing.origin, start.last_id); !error.empty())
+            {
+                return Problem{id, label(add->thing), "origin", std::move(error)};
+            }
+        }
+        if (const Build* const build = std::get_if<Build>(&changes[i].change))
+        {
+            built.insert(build->recipe);
+            text += build->text.size();
         }
     }
-    return std::nullopt;
+    for (const Id id : built) // its recipe may be gone, and then nothing else says what it is
+    {
+        if (id == no_id || id > start.last_id || used.contains(id))
+        {
+            return Problem{id, "Recipe " + std::to_string(id), {},
+                           "is built without a number of its own"};
+        }
+    }
+    return text > max_scene_text ? std::optional{Problem{no_id, {}, {}, too_much_text()}}
+                                 : std::nullopt;
 }
 } // namespace
 
@@ -88,20 +131,25 @@ Timeline::Timeline(Scene start, Worlds worlds, std::vector<TimedChange> changes,
     : start_{std::move(start)}, worlds_{std::move(worlds)}, keep_{keep},
       changes_{std::move(changes)}
 {
-    for (const Thing& thing : start_.things)
-    {
+    const auto know = [&](const Thing& thing) {
         kinds_.emplace(thing.id, thing.object.kind);
-    }
+        if (thing.origin != Origin{})
+        {
+            origins_.emplace(thing.id, thing.origin);
+        }
+    };
+    std::for_each(start_.things.begin(), start_.things.end(), know);
     for (const TimedChange& change : changes_)
     {
         if (const Add* const add = std::get_if<Add>(&change.change))
         {
-            kinds_.emplace(add->thing.id, add->thing.object.kind);
+            know(add->thing);
         }
         last_group_ = std::max(last_group_, change.group);
         stamps_.push_back(++last_stamp_);
     }
     saved_ = stamp();
+    recipes_ = start_.recipes;
     kept_.push_back(worlds_);
     load(0);
 }
@@ -120,8 +168,25 @@ std::string Timeline::plain_label(Id id) const
                                 : scene::label(Thing{id, {}, {kind->second, {}}});
 }
 
+const Recipe* Timeline::recipe(Id id) const
+{
+    const auto at = std::find_if(recipes_.begin(), recipes_.end(),
+                                 [&](const Recipe& r) { return r.id == id; });
+    return at == recipes_.end() ? nullptr : &*at;
+}
+
+Origin Timeline::origin(Id id) const
+{
+    const auto at = origins_.find(id);
+    return at == origins_.end() ? Origin{} : at->second;
+}
+
 std::string Timeline::label(Id id) const
 {
+    if (const Recipe* const known = recipe(id))
+    {
+        return scene::label(*known);
+    }
     return worlds_.has(id) || names_.contains(id) ? worlds_.label(id, names_) : plain_label(id);
 }
 
@@ -153,6 +218,12 @@ std::string Timeline::describe(const Change& change, bool exact) const
                    ? out
                    : out + ' ' + scenario::unit_label(dimension, units);
     };
+    if (const Build* const build = std::get_if<Build>(&change))
+    {
+        const Recipe* const known = recipe(build->recipe);
+        return "Build " + (known != nullptr ? scene::label(*known)
+                                            : "Recipe " + std::to_string(build->recipe));
+    }
     const std::string who = label(subject(change));
     if (const Add* const add = std::get_if<Add>(&change))
     {
@@ -231,6 +302,11 @@ Scene Timeline::now() const
     out.science.settings.steps = start_.science.settings.steps;
     out.science.settings.output_every = start_.science.settings.output_every;
     out.things = worlds_.things(names_);
+    for (Thing& thing : out.things)
+    {
+        thing.origin = origin(thing.id);
+    }
+    out.recipes = recipes_;
     return out;
 }
 
@@ -309,6 +385,40 @@ void Timeline::find_names()
     }
 }
 
+// What each recipe had built when this tick was come to. The last build of each decides, and
+// a text can be large, so they are looked for from the back.
+void Timeline::find_builds()
+{
+    std::map<Id, const std::string*> last;
+    for (std::size_t i = done_; i > 0 && last.size() < recipes_.size(); --i)
+    {
+        const Build* const build = std::get_if<Build>(&changes_[i - 1].change);
+        if (build != nullptr && !refused_.contains(i - 1) && recipe(build->recipe) != nullptr)
+        {
+            last.emplace(build->recipe, &build->text);
+        }
+    }
+    for (std::size_t i = 0; i < recipes_.size(); ++i)
+    {
+        const auto built = last.find(recipes_[i].id);
+        recipes_[i].built = built == last.end() ? start_.recipes[i].built : *built->second;
+    }
+}
+
+void Timeline::take_build(const Change& change)
+{
+    if (const Build* const build = std::get_if<Build>(&change))
+    {
+        for (Recipe& recipe : recipes_)
+        {
+            if (recipe.id == build->recipe)
+            {
+                recipe.built = build->text;
+            }
+        }
+    }
+}
+
 // Says who each problem is about by the name it has here, or was about to get.
 std::vector<Problem> Timeline::named(std::vector<Problem> found,
                                      const std::vector<Change>& group) const
@@ -338,7 +448,7 @@ std::vector<Problem> Timeline::named(std::vector<Problem> found,
 StepStatus Timeline::go_to(std::uint64_t tick)
 {
     go_near(tick);
-    end_field();
+    field_.clear(); // an edit is not made at a tick, so its field lasts
     return arrive_at(tick);
 }
 
@@ -350,7 +460,7 @@ void Timeline::go_near(std::uint64_t tick)
     }
     if (tick < this->tick())
     {
-        end_field();
+        field_.clear();
         load(tick);
     }
 }
@@ -426,6 +536,7 @@ void Timeline::make_change(std::size_t index)
     {
         refused_.erase(index);
         take_name(change);
+        take_build(change);
     }
     else
     {
@@ -519,6 +630,7 @@ void Timeline::load(std::uint64_t tick)
     worlds_ = nearest(tick);
     done_ = first_at(worlds_.tick_count());
     find_names();
+    find_builds();
     make_changes();
 }
 
@@ -552,6 +664,7 @@ std::vector<Problem> Timeline::change(std::vector<Change> group, const std::stri
         return {Problem{no_id, {}, {}, "the run stopped before it came to where this belongs"}};
     }
     std::set<Id> used;
+    std::size_t text = 0;
     bool names_only = true;
     for (const Change& change : group)
     {
@@ -563,6 +676,22 @@ std::vector<Problem> Timeline::change(std::vector<Change> group, const std::stri
             return {Problem{
                 add->thing.id, scene::label(add->thing), {}, "needs a new number of its own"}};
         }
+        if (add != nullptr)
+        {
+            if (std::string error = origin_error(add->thing.origin, start_.last_id);
+                !error.empty())
+            {
+                return {Problem{
+                    add->thing.id, scene::label(add->thing), "origin", std::move(error)}};
+            }
+        }
+        const Build* const build = std::get_if<Build>(&change);
+        if (build != nullptr && recipe(build->recipe) == nullptr)
+        {
+            return {Problem{build->recipe, "Recipe " + std::to_string(build->recipe), {},
+                            "is not there"}};
+        }
+        text += text_of(change);
     }
 
     // A value set again in the same field at the same tick: the one before it goes.
@@ -579,6 +708,15 @@ std::vector<Problem> Timeline::change(std::vector<Change> group, const std::stri
                                                same_target(before.change, after);
                                     });
         gone = all && marked() != nullptr ? group.size() : 0;
+    }
+
+    if (text > 0)
+    {
+        if (std::vector<Problem> found = text_problem(text + text_of(start_), done_ - gone);
+            !found.empty())
+        {
+            return found;
+        }
     }
 
     Worlds next = gone > 0 ? *marked() : worlds_;
@@ -609,18 +747,36 @@ std::vector<Problem> Timeline::change(std::vector<Change> group, const std::stri
     for (Change& change : group)
     {
         take_name(change);
+        take_build(change);
         if (const Add* const add = std::get_if<Add>(&change))
         {
             given_.erase(add->thing.id);
             kinds_.emplace(add->thing.id, add->thing.object.kind);
+            if (add->thing.origin != Origin{})
+            {
+                origins_.emplace(add->thing.id, add->thing.origin);
+            }
         }
         changes_.push_back(TimedChange{tick(), last_group_, std::move(change)});
         stamps_.push_back(last_stamp_);
     }
     done_ = changes_.size();
     undone_.clear();
+    edit_field_.clear();
     field_ = field;
     return {};
+}
+
+// Why there cannot be this much text beside that of the first changes of the list. A file
+// has to be able to hold what a run has.
+std::vector<Problem> Timeline::text_problem(std::size_t text, std::size_t changes) const
+{
+    for (std::size_t i = 0; i < changes; ++i)
+    {
+        text += text_of(changes_[i].change);
+    }
+    return text > max_scene_text ? std::vector<Problem>{{no_id, {}, {}, too_much_text()}}
+                                 : std::vector<Problem>{};
 }
 
 // Leaves the first changes of the list, and forgets what was said of the others.
@@ -648,7 +804,164 @@ std::vector<Problem> Timeline::remove(Id id)
     return group.empty() ? change(Remove{id}) : change(std::move(group));
 }
 
-// --- Undoing a change ---
+// --- Editing a recipe ---
+
+std::vector<Problem> Timeline::set_recipe(Recipe recipe, const std::string& field)
+{
+    recipe.built.clear();
+    if (std::vector<Problem> found = problems(recipe); !found.empty())
+    {
+        return found;
+    }
+    const auto at = std::find_if(start_.recipes.begin(), start_.recipes.end(),
+                                 [&](const Recipe& r) { return r.id == recipe.id; });
+    const bool there = at != start_.recipes.end();
+    if (there && at->kind == recipe.kind && at->name == recipe.name && at->text == recipe.text)
+    {
+        return {};
+    }
+    if (!there && !given_.contains(recipe.id))
+    {
+        return {Problem{recipe.id, scene::label(recipe), {}, "needs a new number of its own"}};
+    }
+    if (!there && start_.recipes.size() >= max_recipes)
+    {
+        return {Problem{recipe.id, scene::label(recipe), {},
+                        "is one too many: a scene can have at most " +
+                            std::to_string(max_recipes) + " recipes"}};
+    }
+    if (std::vector<Problem> found =
+            text_problem(text_of(start_) - (there ? at->text.size() : 0) + recipe.text.size(),
+                         changes_.size());
+        !found.empty())
+    {
+        return found;
+    }
+    const bool joins = there && !field.empty() && field == edit_field_ && !edits_.empty() &&
+                       edits_.back().other.id == recipe.id;
+    Edit edit;
+    edit.place = static_cast<std::size_t>(at - start_.recipes.begin());
+    edit.there = true;
+    edit.other = std::move(recipe);
+    edit.stamp = ++last_stamp_;
+    given_.erase(edit.other.id);
+    trade(edit);
+    if (!joins) // otherwise the edit before this one has the recipe as it was before both
+    {
+        record_edit(std::move(edit));
+    }
+    edit_field_ = field;
+    return {};
+}
+
+std::vector<Problem> Timeline::remove_recipe(Id id)
+{
+    const auto at = std::find_if(start_.recipes.begin(), start_.recipes.end(),
+                                 [&](const Recipe& r) { return r.id == id; });
+    if (at == start_.recipes.end())
+    {
+        return {Problem{id, "Recipe " + std::to_string(id), {}, "is not there"}};
+    }
+    Edit edit;
+    edit.place = static_cast<std::size_t>(at - start_.recipes.begin());
+    edit.other.id = id;
+    edit.stamp = ++last_stamp_;
+    trade(edit);
+    record_edit(std::move(edit));
+    return {};
+}
+
+// Gives the recipe what the edit holds, and the edit what the recipe had.
+void Timeline::trade(Edit& edit)
+{
+    std::swap(edit.stamp, edit_stamp_);
+    std::vector<Recipe>& all = start_.recipes;
+    const auto place = static_cast<std::ptrdiff_t>(edit.place);
+    const bool there = edit.place < all.size() && all[edit.place].id == edit.other.id;
+    if (there && edit.there)
+    {
+        Recipe& recipe = all[edit.place];
+        std::swap(recipe.kind, edit.other.kind);
+        std::swap(recipe.name, edit.other.name);
+        std::swap(recipe.text, edit.other.text);
+        Recipe& shown = recipes_[edit.place];
+        shown.kind = recipe.kind;
+        shown.name = recipe.name;
+        shown.text = recipe.text;
+    }
+    else if (there)
+    {
+        edit.other = std::move(all[edit.place]);
+        edit.there = true;
+        all.erase(all.begin() + place);
+        recipes_.erase(recipes_.begin() + place);
+    }
+    else
+    {
+        const Id id = edit.other.id;
+        recipes_.insert(recipes_.begin() + place, edit.other);
+        all.insert(all.begin() + place, std::move(edit.other));
+        edit.other = Recipe{};
+        edit.other.id = id;
+        edit.there = false;
+        find_builds(); // it may have built before it was removed
+    }
+}
+
+void Timeline::record_edit(Edit edit)
+{
+    end_field();
+    edit.group = last_group_;
+    edits_.push_back(std::move(edit));
+    undone_.clear();
+    std::size_t total = 0;
+    for (const Edit& one : edits_)
+    {
+        total += sizeof(Edit) + one.other.name.size() + one.other.text.size() +
+                 one.other.built.size();
+    }
+    while (total > max_edit_text && edits_.size() > 1)
+    {
+        const Recipe& oldest = edits_.front().other;
+        total -= sizeof(Edit) + oldest.name.size() + oldest.text.size() + oldest.built.size();
+        edits_.pop_front();
+    }
+}
+
+// --- Undoing ---
+
+// The numbers of groups only go up, so they say what came before what, also when a change
+// made after going back has dropped some of them.
+bool Timeline::undoes_edit() const
+{
+    return !edits_.empty() && (changes_.empty() || edits_.back().group >= changes_.back().group);
+}
+
+bool Timeline::redoes_edit() const
+{
+    return !undone_.empty() && std::holds_alternative<Edit>(undone_.back());
+}
+
+std::string Timeline::undo_words() const
+{
+    if (undoes_edit())
+    {
+        const Edit& edit = edits_.back();
+        const Recipe* const now = recipe(edit.other.id);
+        return now == nullptr ? "Remove " + scene::label(edit.other)
+                              : (edit.there ? "Edit " : "Add ") + scene::label(*now);
+    }
+    if (changes_.empty())
+    {
+        return {};
+    }
+    const Change* told = &changes_.back().change;
+    for (auto c = changes_.rbegin(); c != changes_.rend() && c->group == changes_.back().group; ++c)
+    {
+        told = std::holds_alternative<Build>(c->change) ? &c->change : told;
+    }
+    return describe(*told);
+}
 
 std::uint64_t Timeline::undo_near()
 {
@@ -656,6 +969,14 @@ std::uint64_t Timeline::undo_near()
     const std::uint64_t here = heading_.value_or(tick());
     if (!can_undo())
     {
+        return here;
+    }
+    if (undoes_edit())
+    {
+        Edit edit = std::move(edits_.back());
+        edits_.pop_back();
+        trade(edit);
+        undone_.emplace_back(std::move(edit));
         return here;
     }
     const auto from = std::find_if(changes_.begin(), changes_.end(), [&](const TimedChange& c) {
@@ -670,7 +991,7 @@ std::uint64_t Timeline::undo_near()
         names_only = names_only && only_a_name(changes_[i].change);
         taken.push_back({std::move(changes_[i]), stamps_[i]});
     }
-    undone_.push_back(std::move(taken));
+    undone_.emplace_back(std::move(taken));
     cut_to(first_of);
     done_ = std::min(done_, changes_.size());
     if (names_only)
@@ -690,7 +1011,15 @@ std::uint64_t Timeline::redo_near()
     {
         return here;
     }
-    std::vector<Undone> group = std::move(undone_.back());
+    if (redoes_edit())
+    {
+        Edit edit = std::move(std::get<Edit>(undone_.back()));
+        undone_.pop_back();
+        trade(edit);
+        edits_.push_back(std::move(edit));
+        return here;
+    }
+    std::vector<Undone> group = std::move(std::get<std::vector<Undone>>(undone_.back()));
     undone_.pop_back();
     const std::uint64_t first = group.front().change.tick;
     const std::uint64_t last = group.back().change.tick;
@@ -734,6 +1063,7 @@ void Timeline::head_for(std::uint64_t tick)
 void Timeline::mark_saved()
 {
     saved_ = stamp();
+    saved_edit_ = edit_stamp_;
     end_field();
 }
 } // namespace malloy::scene

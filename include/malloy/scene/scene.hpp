@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -22,7 +23,7 @@ namespace malloy::scene
 using math::Real;
 using scenario::Units;
 
-// The lasting number of an object or a science. It is given once and never used again,
+// The lasting number of an object, a science or a recipe. It is given once and never used again,
 // also after the object is gone, so a selection, a trail, a name or a change can hold
 // it. A world knows its objects by their place in a list, which shifts when one is
 // removed; worlds.hpp keeps the two together.
@@ -33,6 +34,17 @@ using Id = std::uint64_t;
 inline constexpr Id no_id = 0;
 inline constexpr Id max_id = (Id{1} << 53) - 1;
 
+// Where an object came from: the recipe that built it and the name it has in there, which
+// comes from its cause ("7/12"). No recipe when somebody put it in by hand. It is given
+// with the object and never changes.
+struct Origin
+{
+    Id recipe{no_id};
+    std::string item; // one line, as a name is
+
+    bool operator==(const Origin&) const = default;
+};
+
 // One object. Its values are those of a line of a scenario file, by the names and in
 // the order of scenario::fields(), except that a Field marked `index` holds an Id
 // where the file has a place in a list. A pipe that ends in the open air has no_id there.
@@ -41,6 +53,7 @@ struct Thing
     Id id{no_id};
     std::string name; // UTF-8 on one line, and may be empty
     scenario::Object object;
+    Origin origin{};
 
     bool operator==(const Thing&) const = default;
 };
@@ -58,7 +71,7 @@ std::string name_error(const std::string& name);
 // Why a scene, or a change to a run, is refused.
 struct Problem
 {
-    Id id{no_id};      // the object or the science it is about, or no_id for the scene
+    Id id{no_id};      // the object, science or recipe it is about, or no_id for the scene
     std::string who;   // its label, or empty
     std::string field; // the value to mend, as in scenario::Problem, or empty
     std::string reason;
@@ -85,6 +98,43 @@ struct Science
 // Its name, or "Gravity", "Rigid bodies".
 std::string label(const Science& science);
 
+// Something that builds objects: a node graph. Its text is for whoever reads it
+// (malloy_nodes) and is not looked into here. The objects it built say so themselves
+// (Thing::origin), and the changes of a run say when (Build in change.hpp).
+struct Recipe
+{
+    Id id{no_id};
+    std::string kind;  // "nodes"
+    std::string name;  // as an object's, and may be empty
+    std::string text;  // as it was last edited, lines divided by \n
+    std::string built; // as it was when it last built something in the run, or empty
+
+    bool operator==(const Recipe&) const = default;
+};
+
+// What a scene holds of them at most. The texts of a scene are all that its recipes and
+// the builds of its run hold, added up.
+inline constexpr std::size_t max_recipes = 1000;
+inline constexpr std::size_t max_recipe_text = std::size_t{4} << 20U;  // bytes of one text
+inline constexpr std::size_t max_scene_text = std::size_t{64} << 20U;  // and of all of them
+inline constexpr std::size_t max_text_line = 32000; // so that one fits a line of a file
+
+// Its name, or "Recipe 9".
+std::string label(const Recipe& recipe);
+
+// Why a text cannot be that of a recipe, or nothing when it can: valid UTF-8 within the
+// limits above, without control characters other than a tab and \n.
+std::string text_error(const std::string& text);
+
+// Why an object cannot say that it came from there, or nothing when it can: a recipe has a
+// number up to the last one given, and the name in it is one that name_error() takes. A
+// recipe that is gone is no reason.
+std::string origin_error(const Origin& origin, Id last_id);
+
+// Why a recipe cannot be kept: its kind, which is 1 to 32 lower-case letters, its name or
+// a text, each named as the `field`.
+std::vector<Problem> problems(const Recipe& recipe);
+
 struct Scene
 {
     std::string name;  // one line
@@ -93,6 +143,7 @@ struct Scene
 
     Science science;
     std::vector<Thing> things;
+    std::vector<Recipe> recipes;
 
     // The highest Id ever given, those of objects that are gone included. A run
     // raises it as it gives new ones (timeline.hpp).
@@ -102,6 +153,9 @@ struct Scene
 // The object with this Id, or null.
 const Thing* find(const Scene& scene, Id id);
 Thing* find(Scene& scene, Id id);
+
+// The recipe with this Id, or null.
+const Recipe* find_recipe(const Scene& scene, Id id);
 
 // Puts an object at the end of the scene under the next Id, and returns that. When the
 // numbers have run out it adds nothing and returns no_id.
@@ -126,8 +180,8 @@ Scene open_draft(const scenario::Draft& draft, Units units = Units::None);
 // --- Back to a scenario ---
 
 // The draft a scene is checked and run as, with the Id of each of its objects. Also
-// how a scene is saved as a scenario file, which has no room for names or units, and none
-// for cars or pipes at all: write_draft() gives no text for them.
+// how a scene is saved as a scenario file, which has no room for names, units or recipes,
+// and none for cars or pipes at all: write_draft() gives no text for them.
 struct SceneDraft
 {
     scenario::Draft draft;
@@ -135,8 +189,8 @@ struct SceneDraft
     std::vector<Id> springs;
     std::vector<Id> planes;
     // What a draft cannot hold: a type that does not fit a scene, an Id that is missing,
-    // too large or used twice, a name that is none, or a spring or a pipe that joins
-    // something other than two objects of the scene.
+    // too large or used twice, a name that is none, a spring or a pipe that joins something
+    // other than two objects of the scene, or a recipe that cannot be kept.
     std::vector<Problem> problems;
 };
 SceneDraft to_draft(const Scene& scene);

@@ -26,6 +26,12 @@ with, and **Examples** has the four of `scripts/`.
 - **Save script** writes the text to a `.lua` file. A scene file keeps what was made, and not
   the script.
 
+## As a node
+
+A script can also be a node in a graph (`docs/17_NODES.md`). Each `param()` is then an input that
+other nodes can feed, and what the script makes goes out along a wire. One that came from
+somebody else does not run before you allow it.
+
 ## In a program
 
 Two calls do the same:

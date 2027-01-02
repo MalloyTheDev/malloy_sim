@@ -84,7 +84,8 @@ public:
     // no number of steps, which a world is not told. Timeline::now() has it.
     scenario::Scenario moment() const;
 
-    // All of them, in the order of the world's lists: bodies, planes, springs.
+    // All of them, in the order of the world's lists: bodies, planes, springs. A world does
+    // not know where they came from, which Timeline::origin() says.
     std::vector<Thing> things(const Names& names = {}) const;
 
     // The label of an object or the science (scene.hpp), or "Object 12" when it is not
@@ -168,6 +169,7 @@ private:
     std::vector<Problem> make_change(const SetSetting& change);
     std::vector<Problem> make_change(const Push& change);
     std::vector<Problem> make_change(const Pour& change);
+    std::vector<Problem> make_change(const Build& change) const;
 
     std::vector<Problem> named(std::vector<scenario::Problem> problems, Id added = no_id) const;
     std::vector<Problem> refused(const scenario::Scenario& next, sim_core::StepStatus status,

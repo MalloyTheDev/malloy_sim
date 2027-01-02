@@ -59,7 +59,7 @@ all. Changes in a row to the same field are one group, so a drag is one step bac
 at one tick it is one entry in the list.
 
 **`malloy_scene` is above every domain and the scenario layer.** It links them, no
-library links it, and it knows no window. It is not in the package `malloy` (ADR 0019).
+library links it but those that fill a scene (ADR 0025, ADR 0027), and it knows no window. It is not in the package `malloy` (ADR 0019).
 
 **A new science gets a place in the scene file, and no `.scn` type.** A `.scn` file
 stays the start of one of the ten scenario types there are. A science that comes after
@@ -131,3 +131,19 @@ Water in pipes (ADR 0026) is a seventh kind of science, and brought three things
 
 `Worlds::lifting()` lists the changes that lift a tank with the open ends of its pipes, and
 `Worlds::stuck()` says at which junction a step failed.
+
+## Addition, 2027-01-02: recipes
+
+People will build things with node graphs, and a graph has to be kept with what it built. So
+a scene holds recipes. A recipe is a kind, a name and a text that `malloy_scene` does not look
+into, and an object says which recipe built it and under what name. A library above works out
+the changes that a text comes to. They go through `Timeline::change()` like any others, in one
+group with an eighth change, `Build`, which alters no world and records the text that was
+built from. The recipe can be removed, and its objects and their origins stay.
+
+A recipe as it is being edited is a drawing and not an event of the run. So going back leaves
+it alone, and an edit made after going back drops no later change. A build is an event, at a
+tick. Both are undone in one order, the one they were made in, since a person has one Undo.
+Edits are kept within 64 MB, the oldest are forgotten first, and the file has only the text
+as it stands. The texts of a scene and its builds have a limit together, which the timeline
+holds to as well, so that a run that could be made can be saved.

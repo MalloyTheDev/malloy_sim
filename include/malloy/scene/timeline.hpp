@@ -2,10 +2,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <map>
 #include <optional>
 #include <set>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <malloy/scenario/quantity.hpp>
@@ -45,6 +47,10 @@ struct Keep
     std::size_t bytes{std::size_t{256} << 20U};
 };
 
+// How much the edits of recipes that can be undone may take, in bytes: each keeps a text as
+// it was. Past this the oldest are forgotten, and the last one never is.
+inline constexpr std::size_t max_edit_text = std::size_t{64} << 20U;
+
 // A run that can be changed while it goes, and taken back to any earlier moment (ADR
 // 0022). Every way of changing a scene goes through one of these, so there is one
 // list of changes and one undo.
@@ -60,6 +66,10 @@ struct Keep
 //
 // Undo and rewind are two things. Undo takes the last change out of the run and goes
 // back to just before it. Rewind (go_to) moves the clock and leaves the list alone.
+//
+// A recipe as it is being edited is no part of the run. Going back leaves it alone, and so
+// does a change made after going back. What it built is part of the run, a Build among the
+// changes. Edits and changes share one undo, in the order in which they were made.
 class Timeline
 {
 public:
@@ -75,9 +85,19 @@ public:
     const Worlds& worlds() const { return worlds_; }
     std::uint64_t tick() const { return worlds_.tick_count(); }
 
+    // The recipes: the text as it is edited now, and `built` as of this tick.
+    const std::vector<Recipe>& recipes() const { return recipes_; }
+    // One of them, until the next call that changes anything, or null.
+    const Recipe* recipe(Id id) const;
+
+    // Where an object came from, which is nowhere for what was put in by hand. Also for one
+    // that was removed or undone.
+    Origin origin(Id id) const;
+
     // The names at this moment, those of objects that have been removed included, and
     // the label of anything that the start or the list of
-    // changes speaks of, also when it is not there at this tick.
+    // changes speaks of, also when it is not there at this tick. A recipe is not among the
+    // names() and has a label.
     const Names& names() const { return names_; }
     std::string label(Id id) const;
 
@@ -86,7 +106,7 @@ public:
 
     // The scene this run started from, and the list of its changes. The first done()
     // of them have been made on the way to this tick, and the rest will be made again
-    // at theirs.
+    // at theirs. The recipes of the start have their texts as they are edited now.
     const Scene& start() const { return start_; }
     const std::vector<TimedChange>& changes() const { return changes_; }
     std::size_t done() const { return done_; }
@@ -174,15 +194,44 @@ public:
     // Removes an object with what has to go with it, as one group.
     std::vector<Problem> remove(Id id);
 
-    // The next change is undone on its own even if it names the same field.
-    void end_field() { field_.clear(); }
+    // The next change or edit is undone on its own even if it names the same field.
+    void end_field()
+    {
+        field_.clear();
+        edit_field_.clear();
+    }
 
-    // --- Undoing a change ---
+    // --- Editing a recipe ---
 
-    bool can_undo() const { return !changes_.empty(); }
+    // Both alter no run, move no clock and stay when the run goes back. Each is one step
+    // for undo(), after whatever was done before it. Or they say why not, and nothing is
+    // edited.
+
+    // Gives a recipe this kind, name and text, or adds it at the end when its `id`, from
+    // new_id(), is new. Its `built` is not looked at: only a Build sets that. Edits of one
+    // recipe in a row that name the same `field` are one step back, as with change(), and
+    // the clock may go on or back between them. One that changes nothing is no edit.
+    std::vector<Problem> set_recipe(Recipe recipe, const std::string& field = {});
+
+    // What it built stays, and so does what the objects say of where they came from.
+    std::vector<Problem> remove_recipe(Id id);
+
+    // --- Undoing ---
+
+    bool can_undo() const { return !changes_.empty() || !edits_.empty(); }
     bool can_redo() const { return !undone_.empty(); }
 
-    // Takes the last group out of the run, and goes to the moment just before it was
+    // Whether undo() would take back, or redo() put back, an edit of a recipe. Neither then
+    // touches changes(), and the run stays where it is.
+    bool undoes_edit() const;
+    bool redoes_edit() const;
+
+    // What undo() would take back, in words, or nothing: "Edit Domino ring", or the last
+    // change of its group as describe() has it, or what the group built when it built.
+    std::string undo_words() const;
+
+    // Takes back the last thing that was done. An edit gives the recipe its text from
+    // before. A group is taken out of the run, which goes to the moment just before it was
     // made. Nothing moves when it is still ahead, because the run was taken back, or
     // when it only gave names.
     //
@@ -203,9 +252,9 @@ public:
     // The screen is on its way to this tick, as if one of those had led there.
     void head_for(std::uint64_t tick);
 
-    // Whether the list of changes differs from the one last saved, or from the one the
-    // run began with. Moving the clock changes no list.
-    bool unsaved() const { return stamp() != saved_; }
+    // Whether the list of changes or a recipe differs from what was last saved, or from
+    // what the run began with. Moving the clock changes neither.
+    bool unsaved() const { return stamp() != saved_ || edit_stamp_ != saved_edit_; }
     void mark_saved();
 
 private:
@@ -214,6 +263,17 @@ private:
     {
         TimedChange change;
         std::uint64_t stamp{0};
+    };
+
+    // An edit holds the recipe as it is not now: as it was before, and once the edit is
+    // undone as it was after. Undo and redo both trade the one for the other.
+    struct Edit
+    {
+        Recipe other;            // of `built` only what the start has, when it was removed
+        bool there{false};       // whether there is another, or only its Id
+        std::size_t place{0};    // in the list of recipes
+        std::uint64_t group{0};  // the last group of changes that had been made before it
+        std::uint64_t stamp{0};  // the mark of the recipes as they are not now
     };
 
     Timeline(Scene start, Worlds worlds, std::vector<TimedChange> changes, Keep keep);
@@ -227,6 +287,11 @@ private:
     void make_change(std::size_t index);
     void find_names();
     void take_name(const Change& change);
+    void find_builds();
+    void take_build(const Change& change);
+    std::vector<Problem> text_problem(std::size_t text, std::size_t changes) const;
+    void trade(Edit& edit);
+    void record_edit(Edit edit);
     void cut_to(std::size_t count);
     const Worlds* marked() const;
     void keep();
@@ -244,11 +309,15 @@ private:
     Keep keep_;
 
     std::map<Id, scenario::ObjectKind> kinds_; // of every object that the run has had
+    std::map<Id, Origin> origins_;             // of those that came from somewhere
+
+    std::vector<Recipe> recipes_; // those of start_, with what was built by this tick
 
     std::vector<TimedChange> changes_; // in the order of their ticks
     std::vector<std::uint64_t> stamps_; // one for each of them
     std::size_t done_{0};
-    std::vector<std::vector<Undone>> undone_; // the last undone at the back
+    std::deque<Edit> edits_;    // of recipes, in the order they were made in
+    std::vector<std::variant<std::vector<Undone>, Edit>> undone_; // the last at the back
     std::map<std::size_t, Problem> refused_; // by the place of the change
 
     std::map<std::uint64_t, std::uint64_t> expected_; // prints, by their ticks
@@ -258,7 +327,10 @@ private:
     std::uint64_t last_group_{0};
     std::uint64_t last_stamp_{0};
     std::uint64_t saved_{0};
-    std::string field_;
+    std::uint64_t edit_stamp_{0}; // of the recipes as they are edited now
+    std::uint64_t saved_edit_{0};
+    std::string field_;      // of the last change, when nothing was done since
+    std::string edit_field_; // of the last edit, in the same way
     std::uint64_t reached_{0};
     std::optional<std::uint64_t> heading_; // where undo_near() or redo_near() leads
 

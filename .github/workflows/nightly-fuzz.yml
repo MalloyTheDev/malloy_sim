@@ -1,5 +1,7 @@
 # Longer fuzzing runs once a night or on manual request (issue #100).
-# Each target runs in its own job, seeded from the shipped scenario templates.
+# Each target runs in its own job. Those that read files are seeded from the shipped
+# scenario templates, the nodes from texts of their own, and the formulas have a list of their
+# words instead.
 name: Nightly fuzz
 
 on:
@@ -27,9 +29,20 @@ jobs:
           - target: parser
             binary: malloy_parse_scenario_fuzzer
             input_timeout: 1200
+            seeds: scenarios
           - target: app
             binary: malloy_app_fuzzer
             input_timeout: 10
+            seeds: scenarios
+          - target: formula
+            binary: malloy_formula_fuzzer
+            input_timeout: 10
+            seeds: -dict=fuzz/formula.dict
+          - target: nodes
+            binary: malloy_nodes_fuzzer
+            input_timeout: 10
+            seeds: fuzz/nodes
+            words: fuzz/nodes.dict
     env:
       FUZZ_SECONDS: 1800
       ASAN_OPTIONS: halt_on_error=1:abort_on_error=1:detect_leaks=1
@@ -59,9 +72,11 @@ jobs:
         env:
           FUZZ_BINARY: ${{ matrix.binary }}
           INPUT_TIMEOUT: ${{ matrix.input_timeout }}
+          SEEDS: ${{ matrix.seeds }}
+          WORDS: ${{ matrix.words }}
         run: |
           mkdir -p out/fuzz/corpus
-          out/fuzz/"$FUZZ_BINARY" out/fuzz/corpus scenarios \
+          out/fuzz/"$FUZZ_BINARY" out/fuzz/corpus "$SEEDS" ${WORDS:+"-dict=$WORDS"} \
             -max_total_time="$FUZZ_SECONDS" -timeout="$INPUT_TIMEOUT" \
             -artifact_prefix=out/fuzz/
 

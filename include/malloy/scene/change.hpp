@@ -87,13 +87,24 @@ struct Pour
     bool operator==(const Pour&) const = default;
 };
 
-using Change = std::variant<Add, Remove, Set, SetName, SetSetting, Push, Pour>;
+// From here on the objects of this recipe are those that this text gives. It alters no
+// world: it stands in one group with the Adds, Removes and Sets that the build came to,
+// and is undone with them.
+struct Build
+{
+    Id recipe{no_id};
+    std::string text;
+    bool operator==(const Build&) const = default;
+};
 
-// The object a change is about, or the science.
+using Change = std::variant<Add, Remove, Set, SetName, SetSetting, Push, Pour, Build>;
+
+// The object a change is about, or the science, or the recipe.
 Id subject(const Change& change);
 
 // Whether the second makes the first pointless at the same step: both set the same
-// field of the same object, the same setting, or the same name. Two pushes or pours never do.
+// field of the same object, the same setting, or the same name, or both build the same
+// recipe. Two pushes or pours never do.
 bool same_target(const Change& a, const Change& b);
 
 // A change of a run, with when it was made.

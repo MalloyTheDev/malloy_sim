@@ -1,7 +1,8 @@
 // libFuzzer entry point for the scenario parser, the one untrusted input this
 // project takes (a scenario file named on the command line). Its sibling,
-// fuzz/app_fuzzer.cpp, runs the whole app behind the parser (issue #30). Neither
-// is built by the default MSVC presets: they need clang++ with libFuzzer and
+// fuzz/app_fuzzer.cpp, runs the whole app behind the parser (issue #30), and
+// fuzz/formula_fuzzer.cpp and fuzz/nodes_fuzzer.cpp read typed formulas and nodes (ADR
+// 0027) and have the lines that run them. None is built by the default MSVC presets: they need clang++ with libFuzzer and
 // the sanitizers. Build and run them with (the first command is one line,
 // wrapped here):
 //
@@ -21,7 +22,8 @@
 // out/fuzz/crash-<hash> (without -artifact_prefix, into the current directory).
 //
 // CI runs this recipe on Linux on every push and pull request to main, for 60 s
-// on the parser and 180 s on the app (.github/workflows/ci.yml).
+// on the parser, 180 s on the app and 60 s on the formulas
+// (.github/workflows/ci.yml).
 // On Ubuntu, libFuzzer and the sanitizer
 // runtimes come in a package of their own, libclang-rt-<version>-dev.
 //

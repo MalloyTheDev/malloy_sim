@@ -474,6 +474,26 @@ A wall at temperature `T_w > 0` is THERMAL; 0 is the ordinary specular wall.
   tangential together, about `12.1 sqrt(T_w/m)`. Keep that times `dt` well
   under a particle diameter.
 
+## Typed formulas
+
+`malloy_formula` (ADR 0027) reads one line by these rules:
+
+- A power binds first and from the right, then a sign, then `*` and `/`, then `+` and `-`, both
+  from the left. So `-2 ^ 2` is -4, `2 ^ 3 ^ 2` is 512 and `2 ^ -1` works. There is no
+  multiplying without `*`.
+- Angles are in radians and have no unit. `log` is the natural logarithm.
+- Units are powers of meter, kilogram, second, coulomb and kelvin. A bare number has no unit,
+  so 2 meters has to be a name with a unit. Only a plain 0 fits every unit.
+- What is the same for all values is worked out while reading, by the same operations.
+- A part that is not a number makes the whole not a number, also in `min`, `max`, `clamp`,
+  a comparison and a power, where the C++ functions would hide it. The side of an `if` that
+  is not taken does not count.
+- A slope is exact but for rounding, and not a difference of two values. At a corner it is
+  that of the side the value came from, and 0 for `abs` at 0. It can be infinite or not a
+  number where the value is a good one, as for `sqrt(y)` at 0. Whoever uses a slope checks it.
+- `exp`, `log`, `sin`, `cos`, `tan`, `atan2` and powers can round differently on another system
+  (Determinism scope). No formula is used in a step.
+
 ## N-body softening
 
 Use softening from the first N-body implementation.
@@ -550,6 +570,31 @@ Kepler's equation in the universal variable (E. Stiefel and G. Scheifele, "Linea
 regular celestial mechanics", 1971), with Newton's method held between two bounds.
 `in_uniform_fields()` is a single charge in uniform E and B. The tests hold both against a
 fourth order method of Runge and Kutta with tiny steps.
+
+**An orbit as numbers** is an `OrbitShape` (`nbody/orbit.hpp`): the path of one of two bodies
+as seen from the other, and where on it that one is. The libraries take angles in radians.
+
+| Number | From where to where |
+|---|---|
+| `semi_major` | half the long way across a closed path. For an open one (eccentricity from 1) the distance at the nearest point |
+| `eccentricity` | 0 is round, below 1 is closed |
+| `inclination` | from the xy plane to the plane of the path, 0 to pi. Above pi/2 it goes round z by the left hand |
+| `node` | in the xy plane, from x toward y, to where it goes up through that plane |
+| `argument` | along the path, from the node to the nearest point |
+| `true_anomaly` | along the path, from the nearest point to where it is now |
+
+`on_orbit()` gives the place and the velocity, and `orbit_shape()` the numbers back. The
+strength they take is `G (M + m)`, with no softening in it. Where an angle does not exist it is
+0, and the next one is counted from where that one would be: on a round path there is no
+argument, and in the xy plane no node. The place never jumps there. A straight fall has no
+`OrbitShape`.
+
+Many lists print the mean anomaly, which grows evenly with time, in place of the true one.
+`true_anomaly()` turns one into the other for a closed path. It solves Kepler's equation
+`E - e sin E = M` by Newton's method from above, where it cannot overshoot, and writes the
+left side as `(1 - e) E + e (E - sin E)` with a series for small E, so that it keeps its
+digits for every eccentricity below 1. `orbit_period()` is the time once round,
+`2 pi sqrt(a^3 / (G (M + m)))`.
 
 A close pass still needs a small enough dt. A fixed step has no way to slow down for
 it, and softening stays the way to keep a close encounter well behaved.

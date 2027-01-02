@@ -344,7 +344,8 @@ int main()
     for (const std::string& module : domains)
     {
         MALLOY_CHECK_TRUE(declared.count(module) == 1);
-        std::vector<std::string> forbidden = {"scenario", "view3d", "scene", "script"};
+        std::vector<std::string> forbidden = {"scenario", "view3d", "scene",
+                                              "nodes", "script"};
         for (const std::string& other : domains)
         {
             if (other != module)
@@ -403,19 +404,23 @@ int main()
     //     layer here before the build passes, which is the moment to decide
     //     where it belongs.
     //
-    //     0: the vocabulary. 1: the support libraries. 2: the seven domains.
+    //     0: the vocabulary. 1: the support libraries, the checked formulas among
+    //     them (ADR 0027). 2: the seven domains.
     //     3: the layers that know every domain, the scenario loader with its
     //     run layer and the 3D render model, which do not know each other.
     //     4: the scene, which is what a person makes and runs (ADR 0022).
-    //     5: the scripts that fill one (ADR 0025). ---
+    //     5: the nodes that build the things of one (ADR 0027). 6: the scripts that
+    //     fill one (ADR 0025), which may use a graph. ---
     const std::map<std::string, int> layer = {
         {"math", 0},
         {"time", 1},     {"sim_core", 1},  {"collide", 1}, {"ascii", 1},
+        {"formula", 1},
         {"nbody", 2},    {"particles", 2}, {"rigid", 2},   {"springs", 2}, {"charges", 2},
         {"cars", 2},     {"pipes", 2},
         {"scenario", 3}, {"view3d", 3},
         {"scene", 4},
-        {"script", 5},
+        {"nodes", 5},
+        {"script", 6},
     };
     for (const auto& entry : declared)
     {

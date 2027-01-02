@@ -81,6 +81,8 @@ struct Result
     std::vector<Parameter> parameters; // those it came to, also when it failed after them
     std::vector<std::string> output;   // the lines of print()
     std::vector<Error> errors;         // one at most
+    std::uint64_t instructions{0};     // about how many it took, and how long
+    double seconds{0.0};
 
     bool ok() const { return errors.empty(); }
 };

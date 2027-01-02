@@ -118,6 +118,43 @@ bool is_control(char c)
     return (byte < 0x20 && c != '\t') || byte == 0x7F;
 }
 
+// A text, line by line, each as a statement of its own. The lines are what stands between
+// the \n of it, so one that ends with \n has an empty last line. An empty text has none.
+// What no text may have is written as it is, so that reading it back refuses it.
+void put_lines(std::ostream& out, std::string_view text)
+{
+    while (!text.empty())
+    {
+        const std::size_t end = text.find('\n');
+        out << "\ntext \"";
+        for (const char c : text.substr(0, end))
+        {
+            out << (c == '"' || c == '\\' ? "\\" : "") << c;
+        }
+        out << '"';
+        if (end == std::string_view::npos)
+        {
+            return;
+        }
+        text.remove_prefix(end + 1);
+        if (text.empty())
+        {
+            out << "\ntext \"\"";
+        }
+    }
+}
+
+// What was built: `same` when it is the text of the recipe as this file has it.
+void put_built(std::ostream& out, const std::string& built, const Recipe* recipe)
+{
+    if (recipe != nullptr && recipe->text == built)
+    {
+        out << " same";
+        return;
+    }
+    put_lines(out, built);
+}
+
 // Text between quotes. A name has no control characters. Notes may, and lose them.
 void put_text(std::ostream& out, std::string_view text)
 {
@@ -150,10 +187,16 @@ void put_thing(std::ostream& out, const Thing& thing, Id science)
         << (word == kind_words.end() ? scenario::key(thing.object.kind) : word->word);
     put_text(out, thing.name);
     put(out, thing.object.values);
+    if (thing.origin != Origin{})
+    {
+        out << " from " << thing.origin.recipe;
+        put_text(out, thing.origin.item);
+    }
 }
 
-void put_change(std::ostream& out, const Change& change, Id science)
+void put_change(std::ostream& out, const Change& change, const Scene& scene)
 {
+    const Id science = scene.science.id;
     if (const Add* const add = std::get_if<Add>(&change))
     {
         out << " add";
@@ -192,6 +235,11 @@ void put_change(std::ostream& out, const Change& change, Id science)
     {
         out << " pour " << pour->id;
         put(out, std::array{pour->volume});
+    }
+    else if (const Build* const build = std::get_if<Build>(&change))
+    {
+        out << " build " << build->recipe;
+        put_built(out, build->text, find_recipe(scene, build->recipe));
     }
 }
 
@@ -268,11 +316,11 @@ public:
         return out;
     }
 
-    // Every number that is left.
-    std::vector<Real> numbers()
+    // Every number that is left, or those before this word.
+    std::vector<Real> numbers(std::string_view until = {})
     {
         std::vector<Real> out;
-        while (more())
+        while (more() && ahead() != until)
         {
             out.push_back(number<Real>("a number"));
         }
@@ -352,6 +400,12 @@ private:
     void setting(Line& line);
     void finish_settings();
     Thing thing(Line& line);
+    void recipe(Line& line);
+    void built(Line& line);
+    void begin_text(std::string& text, const Recipe* same, Line& line);
+    void text(Line& line);
+    Id recipe_number(Line& line);
+    void more_text(std::size_t bytes, Line& line);
     void change(Line& line);
     void check(Line& line);
     void once(std::string_view word, Line& line);
@@ -378,6 +432,11 @@ private:
     std::set<std::uint64_t> printed_;
     std::optional<Id> last_id_;
     Id highest_{no_id};
+
+    std::string* text_{nullptr}; // that the next lines of text belong to
+    bool first_line_{false};     // of it
+    std::size_t texts_{0};       // the bytes of all of them, a `same` counted in full
+    std::set<Id> built_;         // the recipes that have said what they built
 };
 
 // Two names would leave one of them out when the file is saved again.
@@ -581,6 +640,122 @@ void Reader::finish_settings()
     }
 }
 
+// The number of a recipe, which may be gone.
+Id Reader::recipe_number(Line& line)
+{
+    const Id id = line.number<Id>("the number of a recipe");
+    if (line.error().empty() && (id == no_id || id > max_id))
+    {
+        line.fail("needs the number of a recipe, from 1 up");
+    }
+    if (line.error().empty())
+    {
+        highest_ = std::max(highest_, id);
+    }
+    return id;
+}
+
+// A short file can say `same` of a long text again and again, so this is asked before the
+// text is there.
+void Reader::more_text(std::size_t bytes, Line& line)
+{
+    texts_ += bytes;
+    if (texts_ > max_scene_text)
+    {
+        line.fail("is too much: the recipes and what they built can have at most " +
+                  std::to_string(max_scene_text) + " bytes of text");
+    }
+}
+
+// What follows is a text: the word same, or the lines below.
+void Reader::begin_text(std::string& text, const Recipe* same, Line& line)
+{
+    if (line.ahead() != "same")
+    {
+        text_ = &text;
+        first_line_ = true;
+        return;
+    }
+    line.word("same");
+    if (same == nullptr)
+    {
+        line.fail("is the same as a recipe that is not above it");
+        return;
+    }
+    more_text(same->text.size(), line);
+    if (line.error().empty())
+    {
+        text = same->text;
+    }
+}
+
+void Reader::recipe(Line& line)
+{
+    Recipe out;
+    out.id = line.number<Id>("the number of the recipe");
+    out.kind = line.word("its kind");
+    out.name = line.name("its name");
+    if (line.error().empty())
+    {
+        for (const Problem& problem : problems(out))
+        {
+            line.fail("is a recipe that cannot be used: " + problem.reason);
+        }
+    }
+    new_number(out.id, line);
+    if (line.error().empty())
+    {
+        scene_.recipes.push_back(std::move(out));
+        text_ = &scene_.recipes.back().text;
+        first_line_ = true;
+    }
+}
+
+void Reader::built(Line& line)
+{
+    const Id id = recipe_number(line);
+    const auto at = std::find_if(scene_.recipes.begin(), scene_.recipes.end(),
+                                 [&](const Recipe& r) { return r.id == id; });
+    if (line.error().empty() && at == scene_.recipes.end())
+    {
+        line.fail("is about a recipe that is not above it: " + std::to_string(id));
+    }
+    if (line.error().empty() && !built_.insert(id).second)
+    {
+        line.fail("says a second time what this recipe built");
+    }
+    if (line.error().empty())
+    {
+        begin_text(at->built, &*at, line);
+    }
+}
+
+// One line of the text above it.
+void Reader::text(Line& line)
+{
+    const std::string more = line.text("the line of the text");
+    if (text_ == nullptr)
+    {
+        line.fail("belongs to no recipe and nothing that was built above it");
+    }
+    if (const std::string wrong = text_error(more); !wrong.empty())
+    {
+        line.fail("has a text that cannot be used: " + wrong);
+    }
+    const std::size_t bytes = more.size() + (first_line_ ? 0 : 1);
+    if (line.error().empty() && text_->size() + bytes > max_recipe_text)
+    {
+        line.fail("is too much: a text can have at most " + std::to_string(max_recipe_text) +
+                  " bytes");
+    }
+    more_text(bytes, line);
+    if (line.error().empty())
+    {
+        *text_ += first_line_ ? more : '\n' + more;
+        first_line_ = false;
+    }
+}
+
 Thing Reader::thing(Line& line)
 {
     Thing out;
@@ -605,12 +780,18 @@ Thing Reader::thing(Line& line)
     if (line.error().empty())
     {
         out.object.kind = kind->kind;
-        out.object.values = line.numbers();
+        out.object.values = line.numbers("from");
         const std::size_t needed = value_count(out.object.kind);
         if (line.error().empty() && out.object.values.size() != needed)
         {
             line.fail("needs " + std::to_string(needed) + " numbers after the name, and has " +
                       std::to_string(out.object.values.size()));
+        }
+        if (line.ahead() == "from")
+        {
+            line.word("from");
+            out.origin.recipe = recipe_number(line);
+            out.origin.item = line.name("its name in the recipe");
         }
         new_number(out.id, line);
         kinds_.emplace(out.id, out.object.kind);
@@ -695,6 +876,10 @@ void Reader::change(Line& line)
         }
         timed.change = pour;
     }
+    else if (word == "build")
+    {
+        timed.change = Build{recipe_number(line), {}};
+    }
     else
     {
         line.fail("is a change this version does not have: " + shown(word));
@@ -712,6 +897,10 @@ void Reader::change(Line& line)
     if (line.error().empty())
     {
         changes.push_back(std::move(timed));
+        if (Build* const build = std::get_if<Build>(&changes.back().change))
+        {
+            begin_text(build->text, find_recipe(scene_, build->recipe), line);
+        }
     }
 }
 
@@ -744,6 +933,10 @@ void Reader::check(Line& line)
 void Reader::statement(std::string_view word, Line& line)
 {
     SceneFile& file = out_.file;
+    if (word != "text")
+    {
+        text_ = nullptr;
+    }
     if (word == "name" || word == "units" || word == "last_id" || word == "stood_at")
     {
         once(word, line);
@@ -776,6 +969,18 @@ void Reader::statement(std::string_view word, Line& line)
     else if (word == "setting")
     {
         setting(line);
+    }
+    else if (word == "recipe" && room(scene_.recipes.size(), max_recipes, "recipes", line))
+    {
+        recipe(line);
+    }
+    else if (word == "built")
+    {
+        built(line);
+    }
+    else if (word == "text")
+    {
+        text(line);
     }
     else if (word == "object" && room(scene_.things.size(), max_things, "objects", line))
     {
@@ -986,6 +1191,18 @@ std::string write_scene(const SceneFile& file)
         }
     }
     out << '\n';
+    for (const Recipe& recipe : scene.recipes)
+    {
+        out << "\nrecipe " << recipe.id << ' ' << recipe.kind;
+        put_text(out, recipe.name);
+        put_lines(out, recipe.text);
+        if (!recipe.built.empty())
+        {
+            out << "\nbuilt " << recipe.id;
+            put_built(out, recipe.built, &recipe);
+        }
+    }
+    out << (scene.recipes.empty() ? "" : "\n");
     for (const Thing& thing : scene.things)
     {
         out << "\nobject";
@@ -995,7 +1212,7 @@ std::string write_scene(const SceneFile& file)
     for (const TimedChange& change : file.record.changes)
     {
         out << "\nchange " << change.tick << ' ' << change.group;
-        put_change(out, change.change, science);
+        put_change(out, change.change, scene);
     }
     out << "\nstood_at " << file.tick;
     for (const Print& print : file.prints)

@@ -1509,6 +1509,9 @@ Result run_script(std::string_view source, const scene::Scene& scene,
         run.result.made.clear();
     }
     lua_close(state);
+    run.result.instructions = run.instructions;
+    const std::chrono::duration<double> taken = std::chrono::steady_clock::now() - run.started;
+    run.result.seconds = taken.count();
     return std::move(run.result);
 }
 

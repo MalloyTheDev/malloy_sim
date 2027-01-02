@@ -46,8 +46,9 @@ file is saved again, so what should stay belongs in a `note`.
 
 ## The statements
 
-`name`, `units`, `last_id`, `stood_at` and `science` stand once in a file, and a setting
-and the print of a step once each. An object stands above what is said of it.
+`name`, `units`, `last_id`, `stood_at` and `science` stand once in a file, and a setting,
+what a recipe built and the print of a step once each. An object stands above what is said
+of it.
 
 | Statement | What it says |
 |---|---|
@@ -55,16 +56,19 @@ and the print of a step once each. An object stands above what is said of it.
 | `name "..."` | The name of the scene. |
 | `note "..."` | One line of its notes. |
 | `units SI` or `units none` | What the numbers are in (ADR 0016). Without it, none. |
-| `last_id N` | The highest number ever given to an object or a science, those that are gone included. Without it, the highest in the file. |
+| `last_id N` | The highest number ever given to an object, a science or a recipe, those that are gone included. Without it, the highest in the file. |
 | `science ID TYPE "name"` | A science: `nbody3d`, `particles3d`, `rigid3d`, `springs3d`, `charges3d`, `cars` or `pipes`. It stands above its settings and its objects. |
 | `setting ID NAME values` | A setting of the science with that number. One that is not written has the value it has in a `.scn` file that does not write it. For cars and pipes the gravity is then 9.80665, and pipes hold water at 20 degrees C. |
-| `object ID in SCIENCE KIND "name" values` | An object. |
+| `recipe ID KIND "name"` | Something that builds objects. Its text is the `text` lines below it. |
+| `text "..."` | One line of the text of the `recipe`, `built` or `change ... build` above it. |
+| `built ID same` or `built ID` | What a recipe had built when the run began: its text as it is above, or the `text` lines below. Without it, nothing. |
+| `object ID in SCIENCE KIND "name" values` | An object. `from RECIPE "item"` after the values says what built it. |
 | `change STEP GROUP ...` | A change that is made on arrival at that step. |
 | `stood_at STEP` | Where the run was when it was saved. |
 | `print STEP NUMBER` | What the run was like on arrival there. |
 | `check STEP [ID] QUANTITY VALUE tol T` | What the run is claimed to give. |
 
-**Numbers of objects and sciences.** Each has one of its own, from 1 up to 2^53 - 1. They
+**Numbers of objects, sciences and recipes.** Each has one of its own, from 1 up to 2^53 - 1. They
 are never used again. The ends of a spring, `a` and `b`, are the numbers of its two
 objects, and so are `from` and `to` of a pipe, where 0 is the open air. In a rigid science a plane is an object as well, and with cars a stretch of road is.
 
@@ -124,6 +128,33 @@ pascals and kilograms.
   mouths in it, so that they stay as deep.
 - **A scene holds** at most 10,000 pipes, and as many things that they join.
 
+**Recipes.** A recipe is a text from which objects are built, such as a graph of nodes. Its
+kind is one word of 1 to 32 lower-case letters, and says who reads the text. The file does
+not: this program keeps a text it cannot read as it is.
+
+```text
+recipe 9 nodes "Domino ring"
+text "node 1 number 0 0"
+text ""
+text "node 2 ring 120 0"
+built 9 same
+object 3 in 1 rigid_box3d "Domino 1" 1 0.1 0.02 0.2 2 0 0.2 0 0 1 0 0 0 0 0 0 0 from 9 "7/12"
+change 400 1 build 9
+text "node 1 number 0 0"
+change 400 1 remove 3
+```
+
+- **The lines** of a text stand one under the other, each in a `text` of its own. An empty
+  line is `text ""`. The text is these lines with a line end between each two, so one that
+  ends with a line end has `text ""` as its last, and an empty text has no lines. Empty lines
+  and comments of the file may stand between them.
+- **The text of a recipe** is as it was last edited. Edits are no part of the run and are not
+  listed. What was built is: a `build` among the changes says from which text, and the
+  objects that it came to are added, removed and set by the changes of its group.
+- **`same`** is the text of the recipe as it stands in this file.
+- **`from`** has the number of the recipe, and the name that the object has in it. The recipe
+  can be gone, and so can that of a `build`, which then has its own lines.
+
 **The changes** of one step are made in their order. Those with the same group number are
 undone together. Group numbers never go down along the file, and neither do the steps.
 
@@ -134,6 +165,7 @@ undone together. Group numbers never go down along the file, and neither do the 
 | `set ID FIELD values` | Sets one value, by the first of its names above: `mass`, `px`. A turn is `turn` with four values, the axis and the angle. |
 | `name ID "..."` | Names an object or the science. |
 | `setting ID NAME values` | Changes a setting. Not `dt`, `steps`, `output_every` or the seed. |
+| `build RECIPE same` or `build RECIPE` | From here on the objects of the recipe are those that this text gives: its own, or the `text` lines below. It moves nothing by itself. |
 | `push ID x y z` | An impulse. `at x y z` after it says where a rigid body is hit. A car takes only the x, along its road, and y and z must be 0. |
 | `pour ID VOLUME` | A bucket of water into a tank, or out of it below 0. It is counted as water from outside. |
 
@@ -169,14 +201,16 @@ same one.
 
 ## What is refused
 
-A file comes from outside. So it is read with limits: 65,536 characters in a line,
-101,000 objects, 1,000,000 changes, 10,000 each of lines of notes, prints and checks, and
-1e10 for the changes times the objects, since each change copies all of them. The limits
-of a scenario file hold as well, such as 100,000 reports. The parser of scenario files and
-the worlds judge the values, as they do for a change in a run (ADR
-0018). An error names its line, or what it is about when it is about the whole file. A
-value that only the run can judge, such as a mass a change sets, is judged when the run
-comes to it.
+A file comes from outside. So it is read with limits: 65,536 characters in a line, 101,000
+objects, 1,000 recipes, 1,000,000 changes, 10,000 each of lines of notes, prints and checks,
+and 1e10 for the changes times the objects, since each change copies all of them. A line of
+a text has at most 32,000 bytes, a text 4,194,304, and the recipes and what they built
+67,108,864 together, where each `same` counts as the whole text. A text is UTF-8 without
+control characters other than tabs. The limits of a scenario file hold as well, such as
+100,000 reports. The parser of scenario files and the worlds judge the values, as they do
+for a change in a run (ADR 0018). An error names its line, or what it is about when it is
+about the whole file. A value that only the run can judge, such as a mass a change sets, is
+judged when the run comes to it.
 
 **Saving writes the file anew.** Its comments, the lines that begin with `#`, and the order
 of its lines are not kept. Notes, checks and everything else in it are.
@@ -203,5 +237,5 @@ newer file, drops what it does not understand, and saves it without.
 - **Which version of the program wrote the file.** The number of the format says what a
   program must know to read it, and the prints say whether the run is the same. A version
   number would invite guessing from it.
-- **Where an object came from.** What a script made is in the file as changes, in one
-  group. Which script it was, so that it can be run again, comes with the nodes (step 7).
+- **Which script made an object.** What a script made that was run by itself is in the file
+  as changes, in one group, and the script is not.

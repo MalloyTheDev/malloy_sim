@@ -139,6 +139,23 @@ target_link_libraries(malloy_nbody
         malloy::project_warnings
 )
 
+# malloy_formula (ADR 0027): one typed line, checked once, with units and slopes
+# (STATIC). It knows no physics, and is not packaged.
+add_library(malloy_formula STATIC
+    src/formula/evaluate.cpp
+    src/formula/parse.cpp
+    src/formula/units.cpp
+)
+add_library(malloy::formula ALIAS malloy_formula)
+target_include_directories(malloy_formula PUBLIC include)
+target_link_libraries(malloy_formula
+    PUBLIC
+        malloy::math
+        malloy::project_options
+    PRIVATE
+        malloy::project_warnings
+)
+
 # malloy_scenario (M7): minimal text scenario/config loading (compiled STATIC).
 add_library(malloy_scenario STATIC
     src/scenario/scenario.cpp
@@ -221,6 +238,32 @@ target_link_libraries(malloy_scene
         malloy::project_warnings
 )
 
+# malloy_nodes (ADR 0027): nodes that make objects for a scene, those that people make
+# themselves, and building again in a run. It has no Lua and no window. Not packaged.
+add_library(malloy_nodes STATIC
+    src/nodes/build.cpp
+    src/nodes/change.cpp
+    src/nodes/model.cpp
+    src/nodes/rebuild.cpp
+    src/nodes/sha256.cpp
+    src/nodes/share.cpp
+    src/nodes/text.cpp
+)
+add_library(malloy::nodes ALIAS malloy_nodes)
+target_include_directories(malloy_nodes PUBLIC include)
+target_link_libraries(malloy_nodes
+    PUBLIC
+        malloy::scene
+        malloy::scenario
+        malloy::formula
+        malloy::nbody
+        malloy::particles
+        malloy::math
+        malloy::project_options
+    PRIVATE
+        malloy::project_warnings
+)
+
 # malloy_script (ADR 0025): scripts in Lua that fill a scene. Lua 5.5.1 is fetched at
 # configure time from the archive of its tag, commit
 # 7579fc9d7ed90240487251dfb69168f8e64e9294, and checked against the archive's SHA-256.
@@ -250,6 +293,7 @@ if(MALLOY_BUILD_SCRIPT OR (MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER))
     endif()
 
     add_library(malloy_script STATIC
+        src/script/for_nodes.cpp
         src/script/script.cpp
         $<TARGET_OBJECTS:script_lua>
     )
@@ -258,6 +302,7 @@ if(MALLOY_BUILD_SCRIPT OR (MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER))
     target_include_directories(malloy_script SYSTEM PRIVATE "${lua_SOURCE_DIR}")
     target_link_libraries(malloy_script
         PUBLIC
+            malloy::nodes
             malloy::scene
             malloy::scenario
             malloy::math
@@ -574,6 +619,7 @@ if(MALLOY_BUILD_TESTS)
 
     add_executable(malloy_nbody_tests
         tests/nbody/nbody_world_tests.cpp
+        tests/nbody/orbit_tests.cpp
     )
 
     target_include_directories(malloy_nbody_tests
@@ -630,6 +676,7 @@ if(MALLOY_BUILD_TESTS)
         tests/scene/starts_tests.cpp
         tests/scene/answers_tests.cpp
         tests/scene/sizes_tests.cpp
+        tests/scene/recipe_tests.cpp
     )
     target_include_directories(malloy_scene_tests
         PRIVATE
@@ -647,6 +694,40 @@ if(MALLOY_BUILD_TESTS)
             MALLOY_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenes"
     )
     add_test(NAME malloy_scene_tests COMMAND malloy_scene_tests)
+
+    add_executable(malloy_formula_tests
+        tests/formula/formula_tests.cpp
+        tests/formula/mistake_tests.cpp
+    )
+    target_include_directories(malloy_formula_tests PRIVATE tests)
+    target_link_libraries(malloy_formula_tests
+        PRIVATE
+            malloy::formula
+            malloy::project_options
+            malloy::project_warnings
+    )
+    add_test(NAME malloy_formula_tests COMMAND malloy_formula_tests)
+
+    add_executable(malloy_nodes_tests
+        tests/nodes/known_tests.cpp
+        tests/nodes/nodes_tests.cpp
+        tests/nodes/random_tests.cpp
+        tests/nodes/rebuild_tests.cpp
+        tests/nodes/hands_tests.cpp
+    )
+    target_include_directories(malloy_nodes_tests PRIVATE tests)
+    target_link_libraries(malloy_nodes_tests
+        PRIVATE
+            malloy::nodes
+            malloy::project_options
+            malloy::project_warnings
+    )
+    target_compile_definitions(malloy_nodes_tests
+        PRIVATE
+            MALLOY_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenes"
+            MALLOY_DOC_DIR="${CMAKE_CURRENT_SOURCE_DIR}/docs"
+    )
+    add_test(NAME malloy_nodes_tests COMMAND malloy_nodes_tests)
 
     add_executable(malloy_ascii_tests
         tests/ascii/grid_tests.cpp
@@ -880,7 +961,10 @@ endif()
 # The script library's tests, which are there only when it is, so they come after the
 # count as the viewer's do.
 if(MALLOY_BUILD_TESTS AND TARGET malloy_script)
-    add_executable(malloy_script_tests tests/script/script_tests.cpp)
+    add_executable(malloy_script_tests
+        tests/script/node_tests.cpp
+        tests/script/script_tests.cpp
+    )
     target_include_directories(malloy_script_tests PRIVATE tests)
     target_link_libraries(malloy_script_tests
         PRIVATE
@@ -1490,6 +1574,24 @@ if(MALLOY_BUILD_FUZZERS)
             malloy::project_warnings
     )
     target_link_options(malloy_app_fuzzer PRIVATE -fsanitize=fuzzer)
+
+    # A typed formula (ADR 0027), which a scene file may hold in a recipe.
+    add_executable(malloy_formula_fuzzer fuzz/formula_fuzzer.cpp)
+    target_link_libraries(malloy_formula_fuzzer
+        PRIVATE
+            malloy::formula
+            malloy::project_warnings
+    )
+    target_link_options(malloy_formula_fuzzer PRIVATE -fsanitize=fuzzer)
+
+    # Nodes (ADR 0027): the text of a recipe, and of a node that somebody passed on.
+    add_executable(malloy_nodes_fuzzer fuzz/nodes_fuzzer.cpp)
+    target_link_libraries(malloy_nodes_fuzzer
+        PRIVATE
+            malloy::nodes
+            malloy::project_warnings
+    )
+    target_link_options(malloy_nodes_fuzzer PRIVATE -fsanitize=fuzzer)
 
     # Windows (clang++ targeting the MSVC ABI). libFuzzer's prebuilt runtime is
     # compiled against the static release CRT and without ASan's container

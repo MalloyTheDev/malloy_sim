@@ -4,6 +4,7 @@
 #include <cmath>
 #include <map>
 #include <optional>
+#include <set>
 #include <string_view>
 
 #include <malloy/scenario/load.hpp>
@@ -19,6 +20,7 @@ using scenario::ScenarioType;
 // As many as scenario::problems() lists.
 constexpr std::size_t max_listed = 100;
 constexpr std::size_t max_name = 200;
+constexpr std::size_t max_kind = 32;
 constexpr const char* no_number = "has no number of its own";
 
 // Takes one character of valid UTF-8 from the front, or returns nothing.
@@ -51,6 +53,8 @@ std::optional<char32_t> take_character(std::string_view& text)
     return longer_than_needed || half_a_pair || out > 0x10FFFF ? std::nullopt : std::optional{out};
 }
 
+bool is_control(char32_t c) { return c < 0x20 || (c >= 0x7F && c < 0xA0); }
+
 Problem about(const Thing& thing, std::string reason, std::string field = {})
 {
     return Problem{thing.id, label(thing), std::move(field), std::move(reason)};
@@ -76,6 +80,7 @@ std::vector<Problem> in_scene(const Scene& scene, const SceneDraft& made,
     }
     return out;
 }
+
 // Where a science of a 3D type keeps a constant.
 Real& value_of(const Constant& constant, scenario::Scenario& science)
 {
@@ -116,12 +121,88 @@ std::string name_error(const std::string& name)
             return "a name must be valid UTF-8";
         }
         // The line and paragraph separators end a line as well.
-        if (*c < 0x20 || (*c >= 0x7F && *c < 0xA0) || *c == 0x2028 || *c == 0x2029)
+        if (is_control(*c) || *c == 0x2028 || *c == 0x2029)
         {
             return "a name must be one line, without control characters";
         }
     }
     return {};
+}
+
+std::string origin_error(const Origin& origin, Id last_id)
+{
+    if (origin.recipe > last_id)
+    {
+        return "comes from a recipe that has no number of its own";
+    }
+    if (origin.recipe == no_id && !origin.item.empty())
+    {
+        return "has a name in a recipe and no recipe";
+    }
+    const std::string error = name_error(origin.item);
+    return error.empty() ? error : "has a name in its recipe that cannot be used: " + error;
+}
+
+std::string label(const Recipe& recipe)
+{
+    return recipe.name.empty() ? "Recipe " + std::to_string(recipe.id) : recipe.name;
+}
+
+std::string text_error(const std::string& text)
+{
+    if (text.size() > max_recipe_text)
+    {
+        return "a text can have at most " + std::to_string(max_recipe_text) + " bytes";
+    }
+    std::size_t begun = 0; // where the line begins
+    for (std::string_view rest = text; !rest.empty();)
+    {
+        const std::optional<char32_t> c = take_character(rest);
+        const std::size_t here = text.size() - rest.size();
+        if (!c)
+        {
+            return "a text must be valid UTF-8";
+        }
+        if (*c == '\n')
+        {
+            begun = here;
+        }
+        else if (is_control(*c) && *c != '\t')
+        {
+            return "a text must have no control characters but tabs and line ends";
+        }
+        else if (here - begun > max_text_line)
+        {
+            return "a line of a text can have at most " + std::to_string(max_text_line) +
+                   " bytes";
+        }
+    }
+    return {};
+}
+
+std::vector<Problem> problems(const Recipe& recipe)
+{
+    std::vector<Problem> out;
+    Recipe named;
+    named.id = recipe.id;
+    named.name = name_error(recipe.name).empty() ? recipe.name : std::string{};
+    const std::string who = label(named);
+    const auto judge = [&](const char* field, std::string error) {
+        if (!error.empty())
+        {
+            out.push_back({recipe.id, who, field, std::move(error)});
+        }
+    };
+    const bool letters = std::all_of(recipe.kind.begin(), recipe.kind.end(),
+                                     [](char c) { return c >= 'a' && c <= 'z'; });
+    judge("kind", letters && !recipe.kind.empty() && recipe.kind.size() <= max_kind
+                      ? ""
+                      : "its kind must be 1 to " + std::to_string(max_kind) +
+                            " lower-case letters");
+    judge("name", name_error(recipe.name));
+    judge("text", text_error(recipe.text));
+    judge("built", text_error(recipe.built));
+    return out;
 }
 
 std::string describe(const Problem& problem)
@@ -139,6 +220,13 @@ const Thing* find(const Scene& scene, Id id)
 Thing* find(Scene& scene, Id id)
 {
     return const_cast<Thing*>(find(std::as_const(scene), id));
+}
+
+const Recipe* find_recipe(const Scene& scene, Id id)
+{
+    const auto at = std::find_if(scene.recipes.begin(), scene.recipes.end(),
+                                 [&](const Recipe& r) { return r.id == id; });
+    return at == scene.recipes.end() ? nullptr : &*at;
 }
 
 Id add(Scene& scene, scenario::Object object, std::string name)
@@ -240,6 +328,10 @@ SceneDraft to_draft(const Scene& scene)
         {
             refuse({thing.id, label({thing.id, {}, thing.object}), "name", std::move(error)});
         }
+        if (std::string error = origin_error(thing.origin, scene.last_id); !error.empty())
+        {
+            refuse(about(thing, std::move(error), "origin"));
+        }
         switch (scenario::entity_kind(thing.object.kind))
         {
         case EntityKind::Body:
@@ -289,6 +381,37 @@ SceneDraft to_draft(const Scene& scene)
                 value = static_cast<Real>(joined->second);
             }
         }
+    }
+
+    std::set<Id> recipes;
+    std::size_t texts = 0;
+    for (const Recipe& recipe : scene.recipes)
+    {
+        const std::string who = "Recipe " + std::to_string(recipe.id);
+        if (recipe.id == no_id || recipe.id > scene.last_id || recipe.id > max_id)
+        {
+            refuse({recipe.id, who, {}, no_number});
+        }
+        else if (recipe.id == science.id || seen.contains(recipe.id) ||
+                 !recipes.insert(recipe.id).second)
+        {
+            refuse({recipe.id, who, {}, "has the number of something else"});
+        }
+        for (Problem& problem : problems(recipe))
+        {
+            refuse(std::move(problem));
+        }
+        texts += recipe.text.size() + recipe.built.size();
+    }
+    if (scene.recipes.size() > max_recipes)
+    {
+        refuse({no_id, {}, {}, "a scene can have at most " + std::to_string(max_recipes) +
+                                   " recipes"});
+    }
+    if (texts > max_scene_text)
+    {
+        refuse({no_id, {}, {}, "the texts of the recipes can have at most " +
+                                   std::to_string(max_scene_text) + " bytes"});
     }
     return out;
 }

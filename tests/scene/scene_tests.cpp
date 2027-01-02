@@ -328,13 +328,15 @@ int ready_tests();    // in ready_tests.cpp
 int starts_tests();   // in starts_tests.cpp
 int answers_tests();  // in answers_tests.cpp
 int sizes_tests();    // in sizes_tests.cpp
+int recipe_tests();   // in recipe_tests.cpp
 
 int main()
 {
     if (test_blank_scenes_run() != 0 || test_constants() != 0 || test_names() != 0 ||
         test_templates_as_scenes() != 0 || test_problems() != 0 || worlds_tests() != 0 ||
         timeline_tests() != 0 || file_tests() != 0 || car_tests() != 0 || pipe_tests() != 0 ||
-        ready_tests() != 0 || starts_tests() != 0 || answers_tests() != 0 || sizes_tests() != 0)
+        ready_tests() != 0 || starts_tests() != 0 || answers_tests() != 0 || sizes_tests() != 0 ||
+        recipe_tests() != 0)
     {
         return 1;
     }

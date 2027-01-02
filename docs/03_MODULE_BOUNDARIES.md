@@ -21,7 +21,10 @@ malloy_nbody_terminal (app)
 malloy_viewer (app, built only with MALLOY_BUILD_VIEWER)
   -> malloy_scenario, malloy_view3d, raylib, Dear ImGui and rlImGui (#81)
 malloy_script (built only with MALLOY_BUILD_SCRIPT or the viewer)
-  -> malloy_scene, malloy_scenario, malloy_math, and Lua, compiled in
+  -> malloy_nodes, malloy_scene, malloy_scenario, malloy_math, and Lua, compiled in
+malloy_nodes
+  -> malloy_scene, malloy_scenario, malloy_formula, malloy_nbody, malloy_particles,
+     malloy_math
 malloy_scene
   -> malloy_scenario, every domain, malloy_sim_core, malloy_math
 malloy_scenario
@@ -32,21 +35,23 @@ malloy_particles, malloy_rigid
   -> malloy_collide, malloy_sim_core, malloy_time, malloy_math
 malloy_nbody, malloy_springs, malloy_charges, malloy_cars, malloy_pipes
   -> malloy_sim_core, malloy_time, malloy_math
-malloy_collide, malloy_ascii, malloy_time, malloy_sim_core
+malloy_collide, malloy_ascii, malloy_formula, malloy_time, malloy_sim_core
   -> malloy_math
 ```
 
 "Every domain" is seven: the five with a scenario type of their own, cars, and pipes.
 `malloy_view3d` links all but `malloy_pipes`, which it cannot draw yet.
 
-`malloy_scene` is over every domain (ADR 0022). It may link every library under it, and
-only `malloy_script` may link it, which is the one library that has Lua (ADR 0025). Solver
+`malloy_scene` is over every domain (ADR 0022). It may link every library under it. Two
+libraries may link it: `malloy_nodes`, which builds things from a graph (ADR 0027), and over
+that `malloy_script`, which is the one library that has Lua (ADR 0025). Solver
 libraries such as rates will sit with the domains, under the same rules (ADR
 0021). `malloy_layering_tests` gets each layer in the commit that adds the library.
 
 Eleven of these libraries are also the CMake package `malloy`, for use in other
-projects (#82, ADR 0019): all but `malloy_scenario`, `malloy_scene`, `malloy_ascii` and
-`malloy_view3d`, which serve the apps. The graph is the same there, and
+projects (#82, ADR 0019): all but `malloy_scenario`, `malloy_scene`, `malloy_formula`,
+`malloy_nodes`, `malloy_script`, `malloy_ascii` and `malloy_view3d`, which serve the apps.
+The graph is the same there, and
 `tests/package` checks it on the installed copy.
 
 Each of the twelve worlds can be changed between two steps by calls of its own: add,
@@ -80,7 +85,7 @@ Not responsible for polymorphic simulation interfaces, generic world base classe
 
 ## `malloy_nbody`
 
-Responsible for `Body2D`, `NBodySettings`, `NBodyWorld`, pairwise gravity, softening, a second-order symmetric step (docs/04), deterministic update order, N-body-specific validation, the speed of a round path and the exact motion of two bodies (`orbit.hpp`), the masses and distances of the Sun, its planets and the Moon with their sources (`real_bodies.hpp`), and the system diagnostics (energy, momentum, angular momentum). Since M19 it also owns `Body3D` and `NBody3DWorld`, the same physics in three dimensions with the same `NBodySettings`: the dimension is not a domain (ADR 0009).
+Responsible for `Body2D`, `NBodySettings`, `NBodyWorld`, pairwise gravity, softening, a second-order symmetric step (docs/04), deterministic update order, N-body-specific validation, the speed of a round path, the exact motion of two bodies, and orbits as people write them down, turned into a place and a velocity and back (`orbit.hpp`), the masses and distances of the Sun, its planets and the Moon with their sources (`real_bodies.hpp`), and the system diagnostics (energy, momentum, angular momentum). Since M19 it also owns `Body3D` and `NBody3DWorld`, the same physics in three dimensions with the same `NBodySettings`: the dimension is not a domain (ADR 0009).
 
 Not responsible for printing, rendering, app loop policy, config files, input, or GUI.
 
@@ -113,12 +118,12 @@ Not responsible for layout, colour, input, or which object is selected.
 
 ## `malloy_scene`
 
-Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types, cars on a road, or water in pipes), objects with lasting numbers and names, and units (ADR 0016); the seven changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In these files:
+Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types, cars on a road, or water in pipes), objects with lasting numbers and names, recipes that say how objects were built, and units (ADR 0016); the eight changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In these files:
 
-- `scene.hpp`: `Scene`, `Science`, `Thing`, the lasting number (`Id`), where a scene starts (blank, or from a draft), why it cannot run (`problems()`) and what is probably a mistake (`warnings()`), and the constants of nature. `to_draft()` is how a scene is checked and how it is saved as a `.scn` file.
-- `change.hpp`: add, remove, set a field, set a name, set a setting, push. Plain values that can be listed, compared and saved.
+- `scene.hpp`: `Scene`, `Science`, `Thing`, `Recipe`, the lasting number (`Id`), where an object came from (`Origin`), where a scene starts (blank, or from a draft), why it cannot run (`problems()`) and what is probably a mistake (`warnings()`), and the constants of nature. `to_draft()` is how a scene is checked and how it is saved as a `.scn` file.
+- `change.hpp`: add, remove, set a field, set a name, set a setting, push, build. Plain values that can be listed, compared and saved.
 - `worlds.hpp`: `Worlds`, a struct of concrete worlds of which one is there. It keeps which object sits at which index, steps by a function written by hand, and `apply()` is the one function that alters a run.
-- `timeline.hpp`: `Timeline`, the record of a run. Every change of a run goes through it: `change()`, `add()`, `remove()`, `undo()`, `redo()`, and `go_to()` to rewind.
+- `timeline.hpp`: `Timeline`, the record of a run. Every change of a run goes through it: `change()`, `add()`, `remove()`, `undo()`, `redo()`, and `go_to()` to rewind. Recipes are edited through it as well, with the same undo: `set_recipe()` and `remove_recipe()`, which alter no run.
 - `ready.hpp`: ready-made things, each as the changes that put it into a run: what there is for a science, how large and heavy it is, and where it goes. A new body in space gets the speed of a round path.
 - `starts.hpp`: what a new scene can begin with, in SI: the Sun with its real planets, a tower and a ball, a gas, a car on a road, or next to nothing. Each is an ordinary scene.
 - `answers.hpp`: what theory says about a run that was left alone, beside what it has: energies and momenta that stay, the exact path of two bodies, the pressure and the speeds of a gas. It uses the formulas of the domains.
@@ -127,7 +132,21 @@ Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` a
 
 A front end keeps an `Id` and asks for the rest. It never holds an index, and never changes what `Timeline::worlds()` shows it.
 
-Not responsible for physics, a second set of limits (the parser and the worlds judge, ADR 0018), drawing, windows, input, or what is selected.
+Not responsible for physics, a second set of limits (the parser and the worlds judge, ADR 0018), what the text of a recipe means, drawing, windows, input, or what is selected.
+
+## `malloy_formula`
+
+Responsible for one typed line, such as `-k * (distance - rest)` (ADR 0027): checking it against the names it may use and the unit it should give, one sentence and a place in the text for what is wrong, its value, and how fast that changes with each name (its slopes). Also for units as text. A formula has no loops, no memory and no randomness, and its length, depth and operations have limits. Nothing in it throws or depends on the locale, and its messages are printable ASCII.
+
+A good value can come with a slope that is infinite or not a number, as `sqrt(y)` has at 0. Whoever uses a slope checks it.
+
+Not responsible for where the numbers come from, physics, objects or scenes. It knows no domain, and a formula is not used in a step yet: a typed force is step 8 (`docs/07`).
+
+## `malloy_nodes`
+
+Responsible for graphs that make things for a scene (ADR 0027): reading and writing the text of one, saying what is wrong with it, working out the objects it gives, and the nodes that people make themselves. Building again compares what the last text gave with what the text gives now, and hands the scene the difference as one group of changes. The guide for people is `docs/17_NODES.md`.
+
+Not responsible for keeping a graph or undoing an edit of it (`malloy_scene` does both, and does not look into the text), running a script (`malloy_script`, which is above it), judging an object (the parser and the world), physics in a step, or drawing a node. It links `malloy_nbody` for the orbit formula and the real bodies, and `malloy_particles` for its random numbers alone.
 
 ## `malloy_view3d`
 
@@ -284,4 +303,4 @@ Not responsible for reusable physics logic, flags or a CLI parser, or evaluating
 
 ## Fuzz targets
 
-`fuzz/` holds two libFuzzer harnesses, `malloy_parse_scenario_fuzzer` and `malloy_app_fuzzer`. They are not modules: they are built only with `MALLOY_BUILD_FUZZERS=ON` and clang, link the scenario loader (and, for the app fuzzer, the app's own `main.cpp`, `malloy_ascii` and `malloy_scene`), and add nothing to any library (`docs/06`).
+`fuzz/` holds four libFuzzer harnesses, `malloy_parse_scenario_fuzzer`, `malloy_app_fuzzer`, `malloy_formula_fuzzer` and `malloy_nodes_fuzzer`. They are not modules: they are built only with `MALLOY_BUILD_FUZZERS=ON` and clang, link what they test (the scenario loader; for the app fuzzer also the app's own `main.cpp`, `malloy_ascii` and `malloy_scene`; `malloy_formula`; `malloy_nodes`), and add nothing to any library (`docs/06`).

@@ -259,6 +259,10 @@ and each check, and exits with 1 when a check fails.
 
 [docs/14](14_SCENE_FILE.md) describes the whole file.
 
+**Made with nodes:** `scenes/satellites_from_nodes.mscene` has three satellites that stand still
+in the sky. Nodes put them there, and a typed formula works out how far
+([docs/17](17_NODES.md)). The window runs the scene and does not show the nodes yet.
+
 **Cars on a road** run only from scene files. Six are ready in `scenes/`:
 
 | File | What happens |

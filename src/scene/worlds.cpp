@@ -574,7 +574,7 @@ std::vector<Thing> Worlds::things(const Names& names) const
         {
             const auto name = names.find(ids(kind)[i]);
             out.push_back(
-                {ids(kind)[i], name == names.end() ? std::string{} : name->second, here[i]});
+                {ids(kind)[i], name == names.end() ? std::string{} : name->second, here[i], {}});
             give_back(out.back().object, i);
         }
     }
@@ -1290,5 +1290,19 @@ std::vector<Problem> Worlds::make_change(const Pour& change)
                                                : "cannot take that much water");
     }
     return {};
+}
+
+// Nothing moves. The world has no recipes, so it judges what it is handed and no more.
+std::vector<Problem> Worlds::make_change(const Build& change) const
+{
+    const std::string who = "Recipe " + std::to_string(change.recipe);
+    if (change.recipe == no_id || change.recipe > max_id || change.recipe == science_ ||
+        has(change.recipe))
+    {
+        return refusal(change.recipe, who, "is built without a number of its own");
+    }
+    std::string error = text_error(change.text);
+    return error.empty() ? std::vector<Problem>{}
+                         : refusal(change.recipe, who, std::move(error), "text");
 }
 } // namespace malloy::scene

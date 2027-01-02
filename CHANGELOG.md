@@ -255,6 +255,66 @@ All notable changes to MalloySim are recorded here. The format follows
     written, and the scene otherwise.
   - The letters of one width are Dear ImGui's own font, ProggyForever (MIT), so nothing new
     is fetched. No physics, report line, template result or file format changes.
+- **Orbits as people write them down** (`malloy_nbody`, `nbody/orbit.hpp`, docs/04).
+  - `on_orbit()` turns a size, an eccentricity, a tilt and three angles into a place and a
+    velocity, and `orbit_shape()` turns them back. Paths that close and paths that do not.
+    An open one is given by its nearest distance.
+  - `true_anomaly()` turns the mean anomaly that many lists print into the true one, for every
+    eccentricity below 1, and `orbit_period()` is the time once round.
+  - A number that makes no path gives nothing, and never a NaN.
+  - No world steps differently, and nothing that exists gives other numbers.
+- **Recipes in a scene** (ADR 0022, addition of 2027-01-02; docs/14), the place for node graphs.
+  - **A recipe** is a text that says how objects were built. A scene keeps it without looking
+    into it, and an object says which recipe it came from and under what name.
+  - **Editing one** is no part of the run: going back in time leaves it alone, and it has the
+    same Undo as everything else. **A build** is a change of the run like any other.
+  - **In the file** there are the new words `recipe`, `text` and `built`, the change `build`, and
+    `from` after an object. The format is still 1. A file without them is written as before,
+    to the letter, and an older version refuses a file that has one.
+- **Typed formulas** (`malloy_formula`, ADR 0027, `docs/research/nodes/SCOPE.md`), the first
+  library of the nodes that the owner approved on 2027-01-02.
+  - **What it does.** One line such as `-k * (distance - rest)` is checked once and then
+    worked out as often as needed. It has numbers, names, `+ - * / ^`, eleven functions, pi,
+    and a choice, `if(a < b, this, that)`. It has no loops and no memory, and at most 500
+    characters and 200 operations.
+  - **Units.** Each name has one, and the unit of the whole is worked out. A mistake is
+    answered with a sentence and its place in the text: "distance is in m and speed is in
+    m/s, so they can't be added."
+  - **Slopes.** It also says how fast its value changes with each name. A slope can be
+    infinite or not a number where the value is a good one, and the header says so.
+  - **Where it may stand.** In a recipe of a scene file (ADR 0027), and still not in a `.scn`
+    file or a pack (ADR 0018, ADR 0021). Nothing uses one in a step.
+  - **Tests.** `malloy_formula_tests` is new (docs/05 says what it is held against). All 66
+    deliberate defects fail a test. Four passed at first and showed gaps that are closed: units
+    after a plain 0, a name that is given twice in a row, a name kept twice, and the room for
+    slopes when the deepest part comes first. A third fuzz target, `malloy_formula_fuzzer`,
+    read 1.9 million texts in two minutes under ASan and UBSan without a finding. CI runs it
+    for 60 seconds on every push, and for 30 minutes a night.
+  - Not in the package `malloy`. No physics, report line, template result or file format
+    changes.
+- **Nodes that make things for a scene** (`malloy_nodes`, ADR 0027, `docs/17_NODES.md`). No
+  screen shows them yet.
+  - **20 kinds of node:** numbers, sums and chance, the objects of the five sciences, orbits,
+    springs, and rings, grids, lines and scattered copies of anything.
+  - **Nodes of one's own,** from a group of nodes, from typed formulas, or from a script. They are
+    data in the scene. One can be passed on with all that it uses, and a script in it does not
+    run before it is allowed on that computer.
+  - **Building again** changes only what the graph gives in another way. So a run goes on, and what
+    somebody changed by hand stays, value by value.
+  - **Names that last.** An object is called after the node that made it. Putting nodes into a
+    group, or taking them out, makes no object another one.
+  - **`scenes/satellites_from_nodes.mscene`** is made of nodes: three satellites that stand still in
+    the sky, where a typed formula puts them.
+  - **Tests.** `malloy_nodes_tests` is new (docs/05 says what it is held against), and
+    `malloy_script_tests` has the nodes that run scripts. A fourth fuzz target,
+    `malloy_nodes_fuzzer`, read 315,000 texts under ASan and UBSan without a finding. Of 99
+    mistakes put in on purpose, 94 fail a test, and no test was found that could tell the other
+    five apart. Three reviews by somebody who did not write it found faults in building again
+    each time, and each fault has a test now.
+  - `script::Result` also says how many instructions a run took, and how long.
+- **Decisions on nodes** (ADR 0027): what a node may do, how a graph is kept and built again,
+  how people make nodes of their own, and when a script from somebody else may run.
+  `malloy_layering_tests` has a layer for `malloy_formula` and one for `malloy_nodes`.
 - **Known answers in the lab** (#81): what a run has beside what theory says it must have
   (`docs/11`, section 6.8).
   - **A table** with the measured value, the known answer and how far apart they are: energies

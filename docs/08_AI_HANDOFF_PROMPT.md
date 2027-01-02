@@ -26,8 +26,8 @@ Before doing anything, read:
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
 - docs/decisions/ (ADRs 0001-0029; 0014 and 0015 are reserved by open issues
-  #101 and #109 and have no file, and ADR 0029 settles #109; 0027 and 0028 are
-  kept for nodes and models)
+  #101 and #109 and have no file, and ADR 0029 settles #109; 0028 is kept for
+  models)
 
 Current status:
 
@@ -86,6 +86,12 @@ and runs only by being written and read back. The library part is in
 malloy_scenario: the writer, drafts, errors that name the object and the
 reason, and warnings. Lua scripts make objects for a scene, in the library
 malloy_script (ADR 0025), which the Script tab of the window runs.
+
+Nodes that make things for a scene were approved on 2027-01-02 (ADR 0027,
+docs/research/nodes/SCOPE.md). The library part is in: malloy_formula, one typed line with
+units and slopes, and malloy_nodes, which builds the objects of a graph that the scene
+keeps as text. A kind of node is a value of an enum, and a person's own node is data.
+A node computes no physics in a step. The node panel is approved and not built.
 
 Changing a simulation while it runs was approved later that day (ADR 0020,
 docs/research/live-changes/SCOPE.md). Every world has calls to add, remove, replace

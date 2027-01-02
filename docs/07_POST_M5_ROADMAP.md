@@ -89,8 +89,8 @@ The steps are not milestone numbers: a milestone gets its number when it starts.
 | 5 | Everyday pressure: tanks, pipes, pumps (`malloy_pipes`, ADR 0026) | Under way: the library is in, and tanks and pipes in a scene with six scene files, which the terminal app runs. The screens are not |
 | 6 | Continuum heat, and hot metal in water | |
 | 6b | Rates: one solver library for amounts that change each other. The first three packs are a heartbeat, a crop, and an outbreak with births and deaths (ADR 0021) | |
-| 7 | Nodes, scripts and imported models that fill a scene | Scripts are in, in the library `malloy_script` and the Script tab (ADR 0025). |
-| 8 | A steady force and turning push on one body, solved with its contacts (`CLAUDE.md` rule 5) | |
+| 7 | Nodes, scripts and imported models that fill a scene, and one run tried many times | Under way: scripts are in the library `malloy_script` and the Script tab (ADR 0025), and nodes in `malloy_nodes`, with nodes that people make themselves and typed formulas (ADR 0027). No screen shows a node yet. The node panel, importing models and "try many" are not in |
+| 8 | A steady force and turning push on one body, solved with its contacts (`CLAUDE.md` rule 5). On it, a person's own typed forces and When rules ("when this happens, do that"), approved on 2027-01-02 | |
 | 9 | The car on four wheels, and boats that float | |
 | 10 | The tides of a planet, then ponds and floods | |
 | 11 | A kettle, a wheel and a lamp, then a small factory | |
@@ -138,8 +138,13 @@ Decided with it:
 - **Results that are the same on every computer** are not promised in 0.1.0
   (`docs/04`, Determinism scope).
 
-These still need the owner's own yes: making 0.1.0 public, the code for nodes and
-for the ocean, and any new third-party library.
+Approved by the owner on 2027-01-02: the code for nodes (ADR 0027) and for the ocean, a
+person's own typed forces and When rules in step 8, and three third-party libraries for step 7:
+imgui-node-editor (MIT), tinygltf (MIT) and Wuffs (Apache 2.0 or MIT). Each part still waits
+for its turn in the order, and none of the three libraries is in yet.
+
+These still need the owner's own yes: making 0.1.0 public, and any other new third-party
+library.
 
 ## What is next: milestone candidates
 
@@ -159,6 +164,11 @@ Changing a simulation while it runs was approved later that day (ADR 0020,
 scene records the changes and goes back (step 2 above). The viewer adds, changes,
 throws and removes things with them. Neither this nor
 making scenarios has a number.
+
+Nodes that fill a scene (step 7 above) were approved on 2027-01-02 (ADR 0027,
+`docs/research/nodes/SCOPE.md`). The library part is in the repository: typed formulas,
+graphs that a scene keeps, and the nodes that build. The node panel comes next. It has no
+number.
 
 A car on a straight road (step 4 above) was approved on 2027-01-01 (ADR 0024,
 `docs/research/car/SCOPE.md`). Its library is in the repository, and so are cars in a scene
@@ -368,7 +378,7 @@ a number that collides with whatever actually ships. This block used to read
 Since M14 the shell has gained, without a milestone number: `# check` lines
 compared against a real run, documentation counts derived from the code, the
 layering test, resource caps on the scenario file, escaped error messages, and
-two fuzz targets (`docs/05`, `docs/06`). The open hardening work is tracked as
+fuzz targets (`docs/05`, `docs/06`). The open hardening work is tracked as
 issues, among them one shared `# check` evaluator so a user's own scenario
 checks can run ([#64](https://github.com/MalloyTheDev/malloy_sim/issues/64))
 and template coverage gaps
@@ -458,6 +468,7 @@ a per-point iterative contact solver    [done, M40: resting boxes and short stac
 rendering in 3D         [done, M41: malloy_viewer over the run layer and malloy_view3d, ADR 0012]
 a GUI, UI and UX        [under way, #81: the GUI is in (ADR 0017); its checks on a Windows display are not done]
 making scenarios in the app             [under way, ADR 0018: new scenes, adding, saving and scripts are in the window]
+nodes that make things for a scene      [under way, ADR 0027: the library is in; the node panel is not built]
 the libraries as a CMake package        [in, #82: eleven libraries, ADR 0019; no release yet]
 ```
 

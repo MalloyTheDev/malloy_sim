@@ -30,6 +30,8 @@ using malloy::nbody::total_potential_energy;
 using malloy::sim_core::SimulationSettings;
 using malloy::sim_core::StepStatus;
 
+int test_orbits(); // orbit_tests.cpp
+
 namespace
 {
 // A valid two-body baseline: a normalized "sun" and a light "planet" placed on
@@ -1231,6 +1233,11 @@ int main()
         MALLOY_CHECK_FALSE(mended.step().ok());
         MALLOY_CHECK_TRUE(mended.remove(1) == StepStatus::Ok);
         MALLOY_CHECK_TRUE(mended.step().ok());
+    }
+
+    if (test_orbits() != 0)
+    {
+        return 1;
     }
 
     std::cout << "malloy_nbody_tests passed\n";

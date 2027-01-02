@@ -1,0 +1,17 @@
+malloy_nodes 1
+graph
+  last 7
+  node 1 Bead 1 "Bead" 0 0
+  node 2 Line 1 "Line" 180 0
+  node 3 Springs 1 "Springs between neighbors" 360 0 is "closed"
+  node 4 Random 1 "Random number" 540 0
+  node 5 Pick 1 "Pick some" 720 0 set 2 1
+  node 6 Grid 1 "Grid" 0 120 set 2 2 set 3 2
+  node 7 Put 1 "Put in scene" 180 120
+  link 1:8 2:1
+  link 2:7 3:1
+  link 3:5 5:1
+  link 4:4 5:2
+  link 5:4 6:1
+  link 6:8 7:1
+end

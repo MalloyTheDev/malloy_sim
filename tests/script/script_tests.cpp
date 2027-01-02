@@ -886,12 +886,15 @@ int test_stopping()
 
 } // namespace
 
+int node_script_tests();
+
 int main()
 {
     if (test_objects() != 0 || test_reading_back() != 0 || test_parameters() != 0 ||
         test_mistakes() != 0 || test_language() != 0 || test_countries() != 0 ||
         test_limits() != 0 || test_adding() != 0 || test_shipped_scripts() != 0 ||
-        test_the_guide() != 0 || test_broken_scripts() != 0 || test_stopping() != 0)
+        test_the_guide() != 0 || test_broken_scripts() != 0 || test_stopping() != 0 ||
+        node_script_tests() != 0)
     {
         return 1;
     }

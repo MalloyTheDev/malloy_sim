@@ -28,6 +28,10 @@ Id subject(const Change& change)
             {
                 return c.id;
             }
+            else if constexpr (requires { c.recipe; })
+            {
+                return c.recipe;
+            }
             else
             {
                 return c.science;
@@ -50,6 +54,10 @@ bool same_target(const Change& a, const Change& b)
     {
         return set->science == std::get<SetSetting>(b).science &&
                set->name == std::get<SetSetting>(b).name;
+    }
+    if (const Build* const build = std::get_if<Build>(&a))
+    {
+        return build->recipe == std::get<Build>(b).recipe;
     }
     const SetName* const named = std::get_if<SetName>(&a);
     return named != nullptr && named->id == std::get<SetName>(b).id;

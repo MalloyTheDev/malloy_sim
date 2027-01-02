@@ -28,19 +28,20 @@ header without linking it) still compiles. Since issue #13,
 a module it does not link, if any physics domain links or includes another
 (ADR 0006), or if `malloy_sim_core` depends on anything but `malloy_math`.
 Since M41 it also places every library on a layer (math 0; time, sim_core,
-collide and ascii 1; the seven domains 2; scenario and view3d 3; scene 4; script 5) and fails if one
+collide, ascii and formula 1; the seven domains 2; scenario and view3d 3; scene 4; nodes 5;
+script 6) and fails if one
 links a library on its own layer or above, links anything but `malloy::`
 targets, includes a graphics or other third-party header (Lua's in `malloy_script` are the
-exception), has a quoted include, or if a domain links or includes the run layer, the render model, the scene or
-the scripts. It does not check the test executables themselves.
+exception), has a quoted include, or if a domain links or includes the run layer, the render model, the scene, the
+nodes or the scripts. It does not check the test executables themselves.
 
 ## Test executable layout
 
-All twenty-one exist and pass (one per module, the render model's
+All twenty-three exist and pass (one per module, the render model's
 `malloy_view3d_tests` among them, plus `malloy_quat_tests` for the quaternion
 half of `malloy_math`, `malloy_viewer_tests` and `malloy_viewer_gui_tests` for
 the viewer's own code, and `malloy_layering_tests`, which checks the build graph
-against the module boundaries). Nineteen are in every build;
+against the module boundaries). Twenty-one are in every build;
 `malloy_viewer_gui_tests` is built only with the viewer, and `malloy_script_tests` with the
 viewer or with `MALLOY_BUILD_SCRIPT`:
 
@@ -54,6 +55,8 @@ malloy_sim_core_tests
 malloy_nbody_tests
 malloy_scenario_tests
 malloy_scene_tests
+malloy_formula_tests
+malloy_nodes_tests
 malloy_script_tests
 malloy_ascii_tests
 malloy_collide_tests
@@ -81,7 +84,7 @@ the GUI's toolkit, so it runs in every build, with the viewer or without it.
 ImGui, which is fetched only for the viewer, but no raylib, display or OpenGL.
 
 `CMakeLists.txt` counts the executables before it reaches the viewer, so the
-count that `malloy_scenario_tests` holds the README and docs/00 to is nineteen,
+count that `malloy_scenario_tests` holds the README and docs/00 to is twenty-one,
 with or without the viewer.
 
 CTest also runs twenty-six app checks, registered after the executables are
@@ -147,7 +150,7 @@ installed file may name a folder of the build, and nothing of the apps may be
 installed. A sanitizer build refuses to install, and there the test
 `malloy_package_refuses_instrumented` takes this one's place.
 
-That makes 65 CTest tests with the viewer built: 21 executables, twenty-six app
+That makes 67 CTest tests with the viewer built: 23 executables, twenty-six app
 checks, seventeen viewer checks and the package's.
 
 ## What the fast-pair count (#90) is tested against
@@ -384,6 +387,10 @@ are compared bit for bit.
   and run again to the same bits. 2,000 damaged files are refused or opened, and what is
   opened comes back as itself. A nudge of 1e-12 in one number is seen at the first print
   after it. Every scene in `scenes/` keeps to its checks.
+- **Recipes** (`recipe_tests.cpp`). 60 runs of 150 random edits, builds, changes, rewinds,
+  undos and redos are compared after each with a model that keeps every state whole. Texts
+  of every shape come back from a file to the letter, a scene without recipes is written as
+  it was before there were any, and every limit is met from both sides.
 - **Cars** (`car_tests.cpp`). Every reason to refuse a car or a road, in words written by
   hand, and every field changed in a run. What the inspector and the readouts say is compared
   with sums done by hand, and a scene of cars gives the bits of the library run alone.
@@ -403,6 +410,78 @@ watches for leaks. 2,000 damaged scripts give an error or objects. Each script i
 and stepped with no overlap at its start, or says itself that its numbers do not go
 together, and its planet must be back where it was after the time of one orbit. The
 guide's examples are run from the guide.
+
+## What an orbit as numbers is tested against
+
+All of it is in `malloy_nbody_tests` (`tests/nbody/orbit_tests.cpp`).
+
+- **Published examples** with their printed digits: Curtis, Vallado, the University of
+  Colorado, the manual of a MathWorks toolbox and the program poliastro. An open path, one that
+  runs backward, one over the poles and one in the xy plane are among them.
+- **70-digit numbers** worked out apart from the library: Kepler's equation up to the last
+  eccentricity below 1, a place near the far end of a path that is all but open, and the Moon
+  by JPL's mean elements.
+- **The planets' years**, from the library's own masses and distances, against how fast JPL has
+  their longitudes grow.
+- **200,000 random paths** of every kind, to a place and back, with the tolerance worked out
+  from how many digits each number can keep.
+- **The definition**: the energy, the axis and the vector to the nearest point, worked out from
+  the place and the velocity alone.
+- **Other parts of the library.** Moving along by the mean anomaly gives the place of
+  `two_body_motion()`, and a world of two bodies comes to the same place, four times nearer
+  with half the step.
+- **Any bits.** 300,000 calls with numbers of any size, infinite ones and NaN among them, give
+  finite numbers or nothing.
+
+## What formulas (ADR 0027) are tested against
+
+All of it is in `malloy_formula_tests`. No expected answer comes from the library.
+
+- **Values** (`formula_tests.cpp`). Sums by hand for the order in which things bind. Then
+  texts that were put together by chance, with the answers of Python's own reader in whole
+  fractions, and functions worked out to 50 digits from their series. What is not a number
+  has to show, whatever `min`, `clamp`, `if` or a power is put around it.
+- **Slopes.** 26 formulas by the rules of school, to 25 digits, at a place where no two
+  names have the same value. Every operator and function at 40 places against the difference
+  of two values. Corners, walls such as `sqrt` at 0, and an angle between lengths of 1e200.
+- **Units** (`mistake_tests.cpp`). Each named unit against its definition in the SI, and 4,000
+  units read back from their own text.
+- **Sentences.** More than 90 mistakes, each with the sentence and the place in the text
+  written by hand, among them every limit at the last thing it takes and the first it does not.
+- **Damaged texts.** 30,000 of them give a printable sentence about a place inside the text,
+  or a formula whose value is the same with slopes and without. `malloy_formula_fuzzer` goes
+  on from there.
+- **Another country.** The same under a locale with a decimal comma, where the system has one.
+
+## What nodes (ADR 0027) are tested against
+
+All of it is in `malloy_nodes_tests`, but for the nodes made of scripts, which need Lua and are
+in `malloy_script_tests`.
+
+- **Known answers** (`known_tests.cpp`). Fifteen cases with numbers that were worked out with
+  70-digit decimals: rings, grids, lines, a wheel that stands up, a ring of rings, orbits at
+  their edges, the Moon from JPL's printed elements, and a moon of a moon. Things that turn and
+  move already go through a ring too, which tells the order of two turns.
+- **Chance.** Random nodes give the published numbers of SplitMix64, and 200 scattered balls are
+  spread evenly within four standard deviations. One copy more moves no other.
+- **Making one's own** (`nodes_tests.cpp`, `random_tests.cpp`). 700 rows of 12 edits of every
+  sort. A refused one changes nothing, every graph comes back from its own text, and grouping
+  or opening gives the same things under the same names, to the bit.
+- **Building again** (`rebuild_tests.cpp`, `hands_tests.cpp`). In a run that goes on: what was pushed stays where it
+  is, what a hand changed stays, and one undo gives back the bits from before. Beads in a chain
+  change places, go and come in between, and last digits are changed as another computer would.
+  1,200 random edits are each built into a run, which then has to hold what a fresh build gives,
+  and nothing else. The world may refuse none of them but for a limit.
+- **Hands and nodes in turns** (`hands_tests.cpp`). 4,800 random acts on a chain of beads: values,
+  ends of springs and things taken out by hand, edits of the graph, and runs that begin anew.
+  Each is followed by a build, which the world has to take and which has to leave what a hand
+  did. Springs as stiff as the world takes them change their order 100 times.
+- **Damaged texts.** 20,000 are refused and leave nothing, or are read and come back from their
+  own text. `malloy_nodes_fuzzer` goes on from there.
+- **Scripts** (`tests/script/node_tests.cpp`). One that is not allowed does not run, and one
+  letter more is another script. Thirty uses of one script share its limits.
+- **The guide.** The graph in `docs/17_NODES.md` is built, and its tables must name every node
+  with its inputs and outputs. The scene that ships must hold what its nodes give.
 
 ## What a car on a road (ADR 0024) is tested against
 
@@ -633,13 +712,14 @@ mean something.
 
 ## Fuzzing
 
-The scenario file is the one untrusted input. Besides the hostile-input battery
+Files are the untrusted input: the scenario file, the scene file, and the nodes and formulas
+that a scene file may hold in a recipe (ADR 0027). Besides the hostile-input battery
 in `malloy_scenario_tests` (control bytes, non-finite and overflowing numbers,
 enormous tokens and lines, the resource caps at their boundaries, all 256 byte
-values through every place a token is echoed), two libFuzzer targets run the
-parser and the whole app under ASan and UBSan. They are built only with clang;
-CI runs the parser fuzzer for 60 seconds and the app fuzzer for 180 seconds on
-every push and pull request, and `docs/06` has the recipe for longer runs. A
+values through every place a token is echoed), four libFuzzer targets run the
+parser, the whole app, the formulas and the nodes under ASan and UBSan. They are built only with clang;
+CI runs the parser fuzzer for 60 seconds, the app fuzzer for 180 seconds, and the formula
+and node fuzzers for 60 seconds each on every push and pull request, and `docs/06` has the recipe for longer runs. A
 separate CI job builds with `MALLOY_ENABLE_SANITIZERS=ON` and runs every CTest
 test of the build without the viewer under ASan (with leak detection) and UBSan
 (issue #100).

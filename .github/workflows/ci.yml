@@ -3,7 +3,7 @@
 # every CTest test and the 3D viewer's pixel self-test (M41, issue #80), a GCC
 # build in Debug and Release with the libraries used from outside (issue #82), the
 # tests and the terminal app under ASan and UBSan (issue #100), and a short
-# fuzzing run of both fuzz targets under ASan and UBSan.
+# fuzzing run of the four fuzz targets under ASan and UBSan.
 #
 # Third-party actions are pinned to a full commit SHA, the release named in the
 # comment beside it. The workflow reads the repository and nothing else, and
@@ -242,6 +242,8 @@ jobs:
     env:
       PARSE_FUZZ_SECONDS: 60
       APP_FUZZ_SECONDS: 180
+      FORMULA_FUZZ_SECONDS: 60
+      NODES_FUZZ_SECONDS: 60
       ASAN_OPTIONS: halt_on_error=1:abort_on_error=1:detect_leaks=1
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
     steps:
@@ -277,6 +279,18 @@ jobs:
           mkdir -p out/fuzz/app_corpus
           out/fuzz/malloy_app_fuzzer out/fuzz/app_corpus scenarios scenes \
             -max_total_time="$APP_FUZZ_SECONDS" -timeout=10 -artifact_prefix=out/fuzz/
+
+      - name: Fuzz the formulas
+        run: |
+          mkdir -p out/fuzz/formula_corpus
+          out/fuzz/malloy_formula_fuzzer out/fuzz/formula_corpus -dict=fuzz/formula.dict \
+            -max_total_time="$FORMULA_FUZZ_SECONDS" -timeout=10 -artifact_prefix=out/fuzz/
+
+      - name: Fuzz the nodes
+        run: |
+          mkdir -p out/fuzz/nodes_corpus
+          out/fuzz/malloy_nodes_fuzzer out/fuzz/nodes_corpus fuzz/nodes -dict=fuzz/nodes.dict \
+            -max_total_time="$NODES_FUZZ_SECONDS" -timeout=10 -artifact_prefix=out/fuzz/
 
       - name: Keep any reproducer
         if: failure()
