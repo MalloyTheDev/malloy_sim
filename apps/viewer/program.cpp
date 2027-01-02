@@ -24,10 +24,10 @@ Viewport to_viewport(const Rect& r)
                     static_cast<int>(r.h)};
 }
 
-Detail Program::detail()
+Detail Program::detail(Place place)
 {
     const LookChoice choice = gui.look_choice();
-    if (choice == LookChoice::Simple || !can_draw_world())
+    if (choice == LookChoice::Simple || !can_draw_world(place))
     {
         return Detail::Simple;
     }
@@ -40,7 +40,8 @@ Detail Program::detail()
 
 bool Program::next_frame()
 {
-    if ((options.frames && frames >= *options.frames) || close_requested())
+    if ((options.frames && frames >= *options.frames) ||
+        (close_requested() && gui.may_close()))
     {
         return false;
     }
@@ -54,14 +55,14 @@ bool Program::next_frame()
     {
         gui.refuse(Problem{{},
                             "Several files were dropped",
-                            "Drop one scenario file at a time."});
+                            "Drop one file at a time."});
     }
     gui.prepare(display_scale());
     begin_interface();
     return true;
 }
 
-bool Program::carry_out(const Actions& actions)
+bool Program::carry_out(Actions& actions)
 {
     if (actions.quit)
     {
@@ -84,6 +85,24 @@ bool Program::carry_out(const Actions& actions)
             break;
         }
     }
+    if (actions.save_as)
+    {
+        std::string path = *actions.save_as;
+        const FileDialogResult result = save_file_dialog(window_handle(), path);
+        gui.forget_held_keys();
+        switch (result)
+        {
+        case FileDialogResult::Chosen:
+            actions.save_to = SaveTo{std::move(path), true}; // the system has asked about that
+            break;
+        case FileDialogResult::Canceled:
+            gui.saving_canceled();
+            break;
+        case FileDialogResult::Unavailable:
+            gui.ask_save_path(*actions.save_as);
+            break;
+        }
+    }
     return true;
 }
 
@@ -95,7 +114,7 @@ std::optional<Loaded> choose_scene(Program& program)
 {
     while (program.next_frame())
     {
-        const Actions actions =
+        Actions actions =
             program.gui.update(nullptr, program.rate.tick(wall_seconds()));
         const bool go_on = program.carry_out(actions);
         present(Shot{CameraSetup{}, DrawList{}}, to_viewport(program.gui.view()),
@@ -145,11 +164,11 @@ int run_interactive(Program& program)
             }
         }
         Playback::Begun begun =
-            Playback::begin(next->scenario, program.options.stop_at, program.clock());
+            Playback::begin(next->start, program.options.stop_at, program.clock());
         if (!begun.run)
         {
-            // Every scenario that loads makes a scene today. If one ever does not, its
-            // reason belongs where every other reason is.
+            // Every file that loads can be run today. If one ever cannot, its reason
+            // belongs where every other reason is.
             const Problem problem{next->path,
                                   run::file_name(next->path) + " could not be opened",
                                   begun.problem};
@@ -160,9 +179,8 @@ int run_interactive(Program& program)
         }
         set_window_title("MalloySim - " + run::title(run::file_name(next->path)));
         std::cout << "scene: " << next->path << '\n';
-        program.gui.run_replaced(next->scenario);
-        Session session{program.options, std::move(next->path), std::move(next->scenario),
-                        std::move(*begun.run)};
+        program.gui.run_replaced(next->start.scenario);
+        Session session{program.options, std::move(*next), std::move(*begun.run)};
         Ending ending = session.run_interactive(program, play);
         if (!ending.next)
         {
@@ -197,21 +215,21 @@ int run_headless(const Options& options, const Scenario& scenario)
     case ScenarioType::Rigid:
     case ScenarioType::Springs:
     case ScenarioType::Charges:
-    case ScenarioType::Cars: // in a scene file only, which this does not open
+    case ScenarioType::Cars: // in a scene file only, which the terminal app runs
         break;
     }
     return 1;
 }
 
-int run_self_test(Program& program, Scenario scenario)
+int run_self_test(Program& program, Start start)
 {
-    Playback::Begun begun = Playback::begin(scenario, program.options.stop_at, 0.0);
+    Playback::Begun begun = Playback::begin(start, program.options.stop_at, 0.0);
     if (!begun.run)
     {
         std::cerr << program.options.path << ": " << begun.problem << '\n';
         return 1;
     }
-    Session session{program.options, program.options.path, std::move(scenario),
+    Session session{program.options, Loaded{program.options.path, std::move(start)},
                     std::move(*begun.run)};
     return session.self_test(program);
 }

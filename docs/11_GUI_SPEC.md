@@ -18,8 +18,8 @@ what is in:
 - **Part three:** the new screens, which the owner approved on 2027-01-01. The world
   fills the window, and the rest lies over it. They are built one piece at a time. In so
   far: the full look of the world, the frame of section 3, whose run can go back to any
-  step, changing things while the scene runs, with Undo, and moving, turning and throwing
-  them with the mouse.
+  step, changing things while the scene runs, with Undo, moving, turning and throwing
+  them with the mouse, opening and saving scene files, and cars on their road.
 
 **The milestone is not complete.** The interface has been run by hand only on
 Linux, on a virtual display with software OpenGL. Its checks on a Windows
@@ -29,8 +29,8 @@ Not built:
 
 - check evaluation (#64), contacts (section 8, #101) and the universe builder
   (section 12, #107);
-- adding things to the running scene, the start screen with the kinds of world, and
-  saving. The libraries can (ADR 0020, 0022);
+- adding things to the running scene, and the start screen with the kinds of world. The
+  libraries can (ADR 0020, 0022);
 - making scenarios in the window, with fields or with a script. The owner approved
   both on 2027-01-01. ADR 0018 and `docs/research/scenario-making/SCOPE.md` say
   what they are, and ADR 0025 what a script does; the libraries are in, the screens are
@@ -116,7 +116,8 @@ science needs more than a frame, that one thread may be a thread of its own
 - `apps/viewer` (`malloy_viewer`) is the only program that uses raylib, Dear
   ImGui or rlImGui; its interface tests use Dear ImGui too. CMake fetches all three, each pinned by SHA-256. It opens an
   OpenGL 3.3 window. `raylib.h`, `rlgl.h`, GLFW's header and `rlImGui.h` are
-  included only by `apps/viewer/window.cpp` and `world_look.cpp`; the `gui*.cpp` files,
+  included only by `apps/viewer/window.cpp`, `world_look.cpp`, `road_look.cpp` and
+  `gl_parts`; the `gui*.cpp` files,
   `icons.cpp`, `fonts.cpp` and `window.cpp` include Dear ImGui's.
 - `malloy_view3d` builds a `Frame` of spheres, boxes, patches, segments, points
   and arrows from a const world. Most primitives carry `source`, the index of
@@ -145,9 +146,11 @@ science needs more than a frame, that one thread may be a thread of its own
 | `headless.hpp` | `--headless`: the scenario's own world, never a scene made from it, so that its lines stay the terminal app's |
 | `gui`, `gui_drawers`, `gui_lab`, `gui_dialogs`, `gui_widgets` | The interface, with Dear ImGui: the frame and the bar, the drawers and cards, the lab, the dialogs, and the controls they are made of. It reads the run and returns what the user asked for; it changes nothing itself |
 | `icons`, `fonts`, `fonts/` | Our own icons, drawn from lines, and Inter in three weights, which the build compiles in (ADR 0023) |
+| `scenes` | Reading the two kinds of file as one thing to start from, and listing scene files |
 | `layout`, `picker`, `plot`, `stage`, `palette.hpp` | Where things go, choosing a scene, plot arithmetic, the camera, and colors. No toolkit, so they are tested without one |
 | `world_picture`, `picture` | What the full look and the simple look draw, as plain data, from one frame |
-| `window`, `world_look`, `file_dialog` | raylib, the full look's shaders (`world_shaders.hpp`), and the system's open dialog |
+| `land` | The land round a road, its trees, and the shape of a car, as plain data |
+| `window`, `world_look`, `road_look`, `gl_parts`, `file_dialog` | raylib, the full look and its shaders (`world_shaders.hpp`, `road_shaders.hpp`), and the system's dialogs for opening and saving |
 
 ### Constraints from decisions
 
@@ -166,7 +169,7 @@ science needs more than a frame, that one thread may be a thread of its own
 | 0017, 0023 | The toolkit is Dear ImGui through rlImGui, in `malloy_viewer` only. The font is Inter, compiled in and never loaded from a file. |
 | 0018 | Scenarios are made as drafts, which run only by being written and read back. A script only builds a draft. No draft edits a running world. |
 | 0016 | A scene is in SI or has no units. Nothing is converted. A `.scn` file opens as a scene without units. |
-| 0020, 0022 | A running world can be changed between steps, and a scene records the changes, goes back and undoes them. The GUI does all of that, and adding and pushing things are to come. |
+| 0020, 0022 | A running world can be changed between steps, and a scene records the changes, goes back and undoes them. The GUI does all of that, and adding things is to come. |
 
 ## 3. Information architecture and layout
 
@@ -242,7 +245,8 @@ numbers while 640 logical pixels are left for them, and over them otherwise.
 ### Smaller windows
 
 - Below 1000 logical pixels of width one drawer is open at a time and begins under the
-  groups at the top. The lab has its numbers under the world.
+  groups at the top. The lab has its numbers under the world, and both stand beside an open
+  drawer while there is room.
 - Below 700 What is shown, Camera and Help are only in the menu, and the tabs are one
   line there, **Show the lab** or **Show the world**. Undo and Redo are lines of the menu
   too. The speed is left out of
@@ -266,23 +270,30 @@ refuses a 2D type. The window opens the rest as a scene; `--headless` dispatches
 switch to the matching `make_<type>_world()`. The same caps on file content, entities, steps and work
 apply to every file.
 
-`list_templates()` finds and describes the scenario files in a folder. The
-build copies `scenarios/` to a `scenarios` folder beside the viewer, and the
-**Scenes** drawer reads that folder whatever the working directory is. Every build copies
-it afresh, so a template that was renamed or removed does not stay behind.
+A **scene file** (`.mscene`, `docs/14`) holds a scene with its names, its units and every
+change of its run. `open_scene_file()` reads one and `save_scene()` writes it. `scenes/` has
+seven, six of them cars on a road. `load_file()` in `scenes.hpp` reads either kind
+(`is_scene_file()` tells them apart) into the one thing that a run begins from. `--headless` refuses a scene
+file and names the terminal app, which runs it.
+
+`list_templates()` finds and describes the scenario files in a folder, and
+`list_scene_files()` the scene files. The
+build copies `scenarios/` and `scenes/` beside the viewer, and the
+**Scenes** drawer reads both folders whatever the working directory is. Every build copies
+them afresh, so a file that was renamed or removed does not stay behind.
 The viewer has no install rule: the package (#82) holds the libraries only.
 
 ### The Scenes drawer
 
-- List `*.scn` files from the shipped templates directory, in file-name order,
+- List the shipped `*.scn` and `*.mscene` files, in file-name order,
   grouped by domain in the order gravity, particles, rigid bodies, springs,
-  charges. Files that do not parse have no domain and come last.
+  charges, cars. Files that do not parse have no domain and come last.
 - Show the file name as a person reads it: `title()` in the run layer makes
   "Box stack" of `box_stack.scn`. Beside it stands its kind, and under it the start of its
   description. Under the list the chosen one is told in full.
 - Use the first comment paragraph of the file as a short description, without a
-  leading `MalloySim scenario:`. The 3D templates say there, in plain words, what
-  happens and what to watch.
+  leading `MalloySim scenario:`, or of a scene file's notes. The 3D templates say there, in
+  plain words, what happens and what to watch.
 - After it come the number of objects, the length in steps and in simulated time, and the
   file name, all from the parsed file. Search matches names, file names and descriptions.
 - One entry is always chosen: the first on show until the user picks another.
@@ -304,14 +315,16 @@ Deriving descriptions from comments changes no file format.
 
 1. The user selects a template and presses **Open this scene**, or chooses **Open a
    file** there or in the menu. Opening a file
-   uses the Windows common file dialog, filtered to `*.scn` with an "All files"
+   uses the Windows common file dialog, filtered to scenes and scenarios with an "All files"
    option, and passes UTF-8 paths. On Linux, and if the Windows dialog cannot be
    shown, a text field asks for the path. Dropping one file onto the window does
    the same as opening it; dropping several is refused. A question or a refusal
    that follows pauses the run, and closes the help or the path field if one is
    open.
-2. Call `load_scenario_file()`. It parses the file, refuses an empty scenario,
-   and builds and validates a candidate world apart from the current run.
+2. Call `load_file()`. For a scenario file, `load_scenario_file()` parses it, refuses an
+   empty one, and builds and validates a candidate world apart from the current run. A
+   scene file is read with its own limits, and its changes must be those of a scene that
+   can run.
 3. Refuse a 2D scenario that has parsed and is not empty with the existing
    explanation (`is_3d()` of the result's type), whether or not its world
    validates.
@@ -319,11 +332,13 @@ Deriving descriptions from comments changes no file format.
 5. If the current run has advanced beyond tick 0 and is neither at the scene's end nor
    failed, ask before replacing it: "Open Box stack and leave the current run at
    step N?" with **Open it** and **Cancel**. It also asks, at any step, when changes
-   made by hand, changed settings or kept copies would be lost, and names each. Cancel is the
+   made by hand that are in no file, changed settings or kept copies would be lost, and names
+   each. Then **Save first** is there too. Cancel is the
    default focus. The run waits for the answer.
 6. On success, replace the session, clear trails and plots, clear the
    selection, close the drawers, fit the camera, set the speed to 1, and hold at tick 0,
-   paused. Move focus to **Play**.
+   paused, or at the step where a scene file was saved. Move focus to **Play**. A road begins
+   with its first car selected and followed.
 
 **Switching types.** The `Scenario` becomes a scene with one science (`open_draft()`), and
 a `scene::Timeline` runs it. It holds one of the six concrete worlds (ADR 0022), so the
@@ -335,6 +350,32 @@ it paused.
 
 **Open the file again**, in **Scene settings**, opens the current file again through the
 same steps, the question included.
+
+### Saving
+
+**Save**, at the top and in the menu, writes the scene as it began, its names and every change
+of the run into a scene file, with the step on show. The run from that file is this run, to
+the last bit.
+
+- A scene that came from a scene file, or was saved before, goes into that file again. One
+  from a scenario file, which could not hold the changes, asks for a new name first. So does
+  one that ships with the program, whose folder each build makes anew, or an unchanged copy
+  of it, such as the repository's own. So does **Save as a new file**.
+- On Windows the system's dialog asks. Elsewhere a text field does, with the name that is
+  proposed. It adds `.mscene` when it is not there, and **Replace** takes the place of
+  **Save** when there is such a file already.
+- The file is written beside the old one and then put in its place (`save_scene()`), so a
+  failure leaves the old one whole. The reason stands over the world until the scene is saved
+  or another one is opened, and the place of a file that was saved for six seconds.
+- **Not saved** stands beside the name of the scene while a change, an undo or other settings
+  are in no file. It goes when the run is again what the file has.
+- The checks of a file go with it. After a start with another step size each is made at the
+  step nearest to its old time, as the changes are.
+- **Save first** and then another scene: the file of that scene is read once more, since it
+  can be the one that was just written.
+- **Quit** asks only then, with **Save first**, **Quit without saving** and **Cancel**, and so
+  does the close button of the window.
+- Undone changes and kept copies are not in a file.
 
 ### First run and command line
 
@@ -368,10 +409,10 @@ times:
   goes back to step 0 of this run.
 - **Put back** puts the file's values back into the form. A run with changed settings
   keeps them until the form is used again.
-- The file on disk is not changed. The GUI writes no scenario file. Making,
-  changing and saving scenarios in the app is approved and not built yet; ADR 0018
+- The file on disk is not changed until the scene is saved, and the GUI writes no scenario
+  file. Making scenes from nothing in the app is approved and not built yet; ADR 0018
   and `docs/research/scenario-making/SCOPE.md` specify it. This form is then used
-  for a draft's settings as well.
+  for a new scene's settings as well.
 - A run that was started with other settings says **Settings changed from the file** over
   the world, and **Modified from file** in **Copy run details**, which also lists each
   changed setting with the file's value. Settings changed back to the file's values are not
@@ -782,6 +823,8 @@ leaves out those that it has a field for; a box's half-extents are its field **H
 | Spring | Extension | L | m | Current length less rest length, positive when stretched | Live |
 | Spring | Stiffness | M / T^2 | N/m | `stiffness` | On load, and when changed |
 | Spring | Damping | M / T | N s/m | `damping` | On load, and when changed |
+| Car | Position, velocity | L; L / T | m; m/s | Along the road, one number each | Live |
+| Car | What acts on it, where it is and what it has done | as listed | N, J, m, 1 | `forces()`, the road and the car's tally, as `inspect()` lists them | Live |
 | Ground plane | Normal (world) | dimensionless | dimensionless | `Rigid3DSettings::ground[i].normal` | On load, and when changed |
 | Ground plane | Plane offset | L | m | `Rigid3DSettings::ground[i].offset`; the plane is dot(normal, p) = offset | On load, and when changed |
 
@@ -806,7 +849,8 @@ every refresh is not required for this design.
 Four tools stand in the middle of the bar: **Select**, **Move**, **Turn** and **Throw**. The
 last three put handles on the selected thing. Without one, a line over the bar says to click
 a thing. Only bodies have handles: a plane stays where it is, and a spring goes where its
-ends go. Turn is for solid bodies, and is disabled in a scene without them.
+ends go. Turn is for solid bodies, and is disabled in a scene without them. A car keeps to
+its road: Move has one arrow, along x, and Throw sets how fast it goes along the slope.
 
 - **Move** has an arrow along each axis of the world, with its letter, and a ring in the
   middle, which goes where the pointer goes, in the plane that faces the eye. An axis that
@@ -1030,13 +1074,15 @@ The **Help** dialog lists these keys.
 | Ctrl+Y, Ctrl+Shift+Z | Redo | |
 | Delete | Delete the selected thing | Undo brings it back. |
 | Ctrl+O | Open file | Pauses the run. |
+| Ctrl+S | Save | Into the scene's own file, or a new one when it has none. |
+| Ctrl+Shift+S | Save as a new file | |
 | Ctrl+T | Scenes | The run goes on. |
 | F1 | Open help | The run goes on. |
 | F6 / Shift+F6 | Move focus to the next / previous part of the window | |
 | Tab / Shift+Tab | Move focus to the next / previous control | |
 | Enter | Activate the focused control | In the list of scenes and its search field, opens the chosen one. |
 | Esc | Close one thing at a time: a dialog or menu, then a card, then Scenes, then the list of things, then the tool. Otherwise clear the selection | It does not quit. Quit with the window close button or Ctrl+Q. |
-| Ctrl+Q | Quit | Works in a dialog and in a text field too, and does not ask. |
+| Ctrl+Q | Quit | Works in a dialog and in a text field too. Asks when something is not saved. |
 | Ctrl+= / Ctrl+- | Increase / decrease UI scale | |
 | Ctrl+0 | Size of everything back to 100 percent | |
 | Left drag in the world | Turn the view | |
@@ -1137,6 +1183,9 @@ itself. The looks of the world are in `docs/12`, section 11.
 | At the end | "The end of this scene. Play goes on from here." | Everything that Paused has. |
 | Step failed | "Error", and "Step N failed. <Invalid settings or Invalid state>. This is step N-1, the last one that could be taken. Go back to an earlier moment." | Start, the timeline back, select, open another scene. |
 | Changed | An amber flag on the timeline, and under a number what it was at the start. | Undo, Redo. |
+| Not saved | "Not saved" beside the name of the scene. Leaving it asks first. | Save, Save as a new file. |
+| Saving failed | "The scene could not be saved. <why>" in red. The run and the old file are as they were. | Save, Save as a new file. |
+| The steps come out otherwise | "By step N this run is no longer what it was when it was saved. This computer, or this version, computes it a little differently." | Everything. |
 | A change is refused | The number stays as it was typed, with a red edge and "Error: <what it must be>." The run is as it was. | Type another, undo, select. |
 | A run was kept | "The later changes are gone from this run. It is kept as it was under Kept copies, in the menu." It stands for eight seconds. | Kept copies, in the menu. |
 | No selection | No drawer for it. The list of things says "Click to select. Double click for its numbers." | Select. |
@@ -1369,6 +1418,8 @@ the window.
 | Going back to an earlier step | Timeline | ADR 0022 | Closed: `scene::Timeline`, driven by the timeline over the bar |
 | Changing the things and the settings of the running scene, Undo and Redo | World | ADR 0020, 0022 | Closed: every change goes through `scene::Timeline` |
 | Moving, turning and throwing things with the mouse, and where a thrown one goes | World | ADR 0020, 0022 | Closed: `handles.hpp`, `scene::Forecast`, `hands.hpp` |
+| Opening and saving scene files | Scenes | ADR 0022 | Closed: `scenes.hpp`, `save_scene()` |
+| Cars on their road | World | ADR 0024 | Closed: `view3d/road.hpp`, `land`, `road_look` |
 | Adding things to the running scene | World | ADR 0020, 0022 | Open: the library is in, and no screen uses it |
 | Template discovery, names and descriptions | Scenes | #81 | Closed: `list_templates()`, `title()`, `describe()`, `matches()` |
 | Shipping templates with the viewer | Scenes | #81 | Closed for a build: copied beside the executable. The package of #82 holds the libraries only |
@@ -1382,7 +1433,7 @@ the window.
 | Shared `# check` evaluator | Checks tab | #64 | Open: there is no tab until then |
 | Detailed validation errors | Error messages | #71 | In the run layer: `LoadResult::reasons` has the line, the object and the reason. Open in the window: it shows "Invalid settings" or "Invalid state" |
 | Detailed step errors | Error messages | #71 | Open: a failed step is "Invalid settings" or "Invalid state" |
-| Making scenarios: the draft screen, and scripts | Making scenarios in the app | ADR 0018, 0025 | Open: the libraries are in, and no screen uses them |
+| Making scenes from nothing, and scripts | Making scenarios in the app | ADR 0018, 0025 | Open: the libraries are in, and no screen uses them |
 | A scenario file cannot declare units | Unit labels | #107 | Open: every label is in normalized base units. A scene has units (ADR 0016), and no screen shows one |
 | Contact geometry and solver statistics | Contacts tab | #101, proposed ADR 0014 | Open |
 | Validation of edited settings against the parser's limits | Settings | #81 | Closed: `limit_error()` and `with_settings()` |
@@ -1416,7 +1467,7 @@ complete until this is done:
 
 - display scaling at 100, 150 and 200 percent, and a window moved between
   displays with different scales;
-- the Windows open dialog, its effect on a running simulation, and paths
+- the Windows dialogs for opening and saving, their effect on a running simulation, and paths
   outside the ANSI code page in it;
 - keyboard-only use, the focus mark, the clipboard, and contrast on a real
   screen.

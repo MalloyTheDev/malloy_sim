@@ -64,6 +64,7 @@ public:
 
     math::Real height(math::Real position) const;
     math::Real run(math::Real position) const; // horizontal distance from position 0
+    math::Real position(math::Real run) const; // and back
     math::Real grade(math::Real position) const;
 
     // The level road before the start, the stretches, the level road after them: two

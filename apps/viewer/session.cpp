@@ -1,7 +1,6 @@
 #include "session.hpp"
 
 #include <algorithm>
-#include <fstream>
 #include <iostream>
 #include <utility>
 
@@ -60,24 +59,29 @@ ViewSize view_size(const Interface& gui)
 }
 } // namespace
 
-Session::Session(const Options& options, std::string path, run_layer::Scenario scenario,
-                 Playback run)
+Session::Session(const Options& options, Loaded opened, Playback run)
     : options_{options},
-      path_{std::move(path)},
-      file_{std::move(scenario)},
+      path_{std::move(opened.path)},
+      description_{first_paragraph(opened.start.file.record.start.notes)},
+      file_{std::move(opened.start.scenario)},
+      checks_{std::move(opened.start.file.checks)},
+      saved_tick_{opened.start.file.tick},
       run_{std::move(run)}
 {
 }
 
 Ending Session::run_interactive(Program& program, bool play)
 {
-    std::ifstream file{path_};
-    description_ = run_layer::describe(file);
     if (play)
     {
         run_.play(program.clock());
     }
-    drawn_ = program.detail();
+    if (saved_tick_ > 0)
+    {
+        // Where somebody left it, past the end as well, if nothing was said about a stop.
+        run_.go_to(std::min(saved_tick_, options_.stop_at.value_or(saved_tick_)), program.clock());
+    }
+    drawn_ = program.detail(place());
     bool started = false;
     while (program.next_frame())
     {
@@ -94,6 +98,10 @@ Ending Session::run_interactive(Program& program, bool play)
         {
             break;
         }
+        if (actions.save_to)
+        {
+            save(*actions.save_to, gui);
+        }
         if (std::optional<Loaded> next = gui.take_loaded())
         {
             finish_frame(program);
@@ -104,6 +112,7 @@ Ending Session::run_interactive(Program& program, bool play)
         {
             // The first layout is known now, and with it the shape to fit.
             start_view(size);
+            join_first_car(size, gui);
             started = true;
         }
         apply(std::move(actions), gui, size, now);
@@ -128,9 +137,19 @@ void Session::restart_with(const run_layer::Scenario& scenario, double now)
         std::cerr << path_ << ": " << begun.problem << '\n';
         return;
     }
+    move_checks(scenario);
     run_ = std::move(*begun.run);
     run_.set_speed_exponent(speed, now);
     has_restarted(now);
+}
+
+// What the file checks is checked at the same moments when the steps have another size.
+void Session::move_checks(const run_layer::Scenario& to)
+{
+    for (malloy::scene::Check& check : checks_)
+    {
+        check.tick = run_.same_moment(check.tick, to);
+    }
 }
 
 void Session::has_restarted(double now)
@@ -138,6 +157,44 @@ void Session::has_restarted(double now)
     modified_ = !run_layer::changed_settings(run_.scenario(), file_).empty();
     shown_ = Shown{}; // a new world at step 0 is not the old one there
     shown_.refresh(run_, no_id, now);
+}
+
+// What the top of the window calls it.
+std::string Session::name() const
+{
+    if (!path_.empty())
+    {
+        return run_layer::title(run_layer::file_name(path_));
+    }
+    const std::string& given = run_.scene().start().name;
+    return given.empty() ? "New scene" : given;
+}
+
+// The run as a scene file, with where it stands (docs/14). What is in the window goes on.
+void Session::save(const SaveTo& where, Interface& gui)
+{
+    malloy::scene::SceneFile file = malloy::scene::to_file(run_.scene(), checks_);
+    file.tick = run_.going_to().value_or(file.tick); // it may still be on its way there
+    std::string& called = file.record.start.name;
+    if (called.empty())
+    {
+        called = run_layer::title(run_layer::file_name(where.path));
+        if (!malloy::scene::name_error(called).empty())
+        {
+            called.clear(); // the file's own name will do
+        }
+    }
+    const std::string error = malloy::scene::save_scene(where.path, file, where.replace);
+    if (error.empty())
+    {
+        path_ = where.path;
+        file_ = run_.scenario();
+        modified_ = false;
+        saved_tick_ = file.tick;
+        run_.mark_saved();
+        set_window_title("MalloySim - " + name());
+    }
+    gui.take_saved(where.path, error);
 }
 
 void Session::report_failure() const
@@ -172,6 +229,44 @@ void Session::start_view(const ViewSize& size)
     look_ = stage_.look_at(frame_, size);
 }
 
+// A road is long, so the view begins at its first car and goes along with it, from near the
+// ground, where the road can be seen to go somewhere.
+void Session::join_first_car(const ViewSize& size, Interface& gui)
+{
+    const std::vector<Id>& cars = run_.worlds().ids(EntityKind::Body);
+    if (run_.worlds().cars() == nullptr || cars.empty())
+    {
+        return;
+    }
+    view3d::Frame first = viewer::build_frame(run_.worlds(), view3d::Bounds{});
+    if (first.boxes.empty())
+    {
+        return;
+    }
+    first.boxes.resize(1);
+    stage_.start(first, size, cars);
+    stage_.orbit_by(0.0, -0.24);
+    stage_.zoom(-2.5);
+    stage_.toggle_follow();
+    gui.select(cars.front());
+}
+
+// What the view follows when it does: the selected thing, if it moves. At a road it stays
+// with a car that is no longer selected, since everything else drives out of sight.
+std::optional<std::size_t> Session::followed(Id selection)
+{
+    const malloy::scene::Worlds& worlds = run_.worlds();
+    const std::optional<run_layer::Entity> chosen = worlds.seat(selection);
+    const bool moves = chosen && chosen->kind == EntityKind::Body;
+    if (worlds.cars() == nullptr)
+    {
+        return moves ? std::optional<std::size_t>{chosen->index} : std::nullopt;
+    }
+    driven_ = moves ? selection : driven_;
+    const std::optional<run_layer::Entity> seat = worlds.seat(driven_);
+    return seat ? std::optional<std::size_t>{seat->index} : std::nullopt;
+}
+
 RunView Session::run_view() const
 {
     RunView view;
@@ -180,6 +275,8 @@ RunView Session::run_view() const
     view.file = &file_;
     view.modified = modified_;
     view.path = path_;
+    view.name = name();
+    view.saved_tick = saved_tick_;
     view.description = description_;
     view.behind = behind_;
     view.dropped = frame_.dropped;
@@ -189,7 +286,7 @@ RunView Session::run_view() const
     view.auto_fit = stage_.auto_fit();
     view.following = stage_.following();
     view.detail = drawn_;
-    view.can_draw_full = can_draw_world();
+    view.can_draw_full = can_draw_world(place());
     return view;
 }
 
@@ -232,6 +329,10 @@ void Session::apply(Actions actions, Interface& gui, const ViewSize& size, doubl
     }
     if (actions.open_copy)
     {
+        if (*actions.open_copy < run_.copies().size())
+        {
+            move_checks(*run_.copies()[*actions.open_copy].scenario);
+        }
         run_.open_copy(*actions.open_copy, now);
         has_restarted(now);
     }
@@ -300,26 +401,86 @@ void Session::finish_frame(Program& program, std::vector<std::uint8_t>* pixels)
     Interface& gui = program.gui;
     const ViewSize size = view_size(gui);
     stage_.set_true_size(gui.true_size());
-    drawn_ = program.detail();
+    drawn_ = program.detail(place());
     build_frame();
     if (drawn_ != Detail::Simple)
     {
         keep_axes_of(gui.selection());
     }
-    // Only what moves can be followed: a body, and not a spring or a plane.
-    const std::optional<run_layer::Entity> seat = run_.worlds().seat(gui.selection());
+    const std::optional<std::size_t> along_with = followed(gui.selection());
     if (!hands_.holding()) // the view stands still under a hand
     {
-        look_ = stage_.look_at(frame_, size,
-                               seat && seat->kind == EntityKind::Body
-                                   ? std::optional<std::size_t>{seat->index}
-                                   : std::nullopt);
+        look_ = stage_.look_at(frame_, size, along_with);
+        fit_to_road();
     }
     Overlay overlay = overlay_of(gui, size);
     gui.draw_overlay(overlay, run_view());
     outline_ = std::move(overlay.outline);
     draw(gui.trails() ? run_.trails().of(run_.worlds().ids(EntityKind::Body)) : TrailList{}, size,
          program, pixels);
+}
+
+// At a road there are hills, and the eye does not go into one. The road is long, and a car
+// that one comes close to is not cut off for that.
+void Session::fit_to_road()
+{
+    const auto* const cars = run_.worlds().cars();
+    if (cars == nullptr)
+    {
+        return;
+    }
+    view3d::Camera& camera = look_.camera;
+    const double away = malloy::math::distance(camera.position, camera.target);
+    camera.near_plane =
+        std::min(camera.near_plane, std::max(0.02 * away, 1e-5 * camera.far_plane));
+    if (drawn_ != Detail::Simple)
+    {
+        constexpr double least = 0.9; // m
+        landscape_.round(*cars, look_.camera);
+        view3d::Vec3& eye = look_.camera.position;
+        eye.z = std::max(eye.z, landscape_.height(*cars, eye.x, eye.y) + least);
+    }
+}
+
+// The line round an object. A car has it on the road, round the place that it takes up.
+std::optional<view3d::Outline> Session::outline_of(const run_layer::Entity& seat,
+                                                   const ViewSize& size) const
+{
+    const view3d::PickView view = pick_view(look_, size);
+    std::optional<view3d::Outline> round =
+        view3d::outline(frame_, view, pick_kind(seat.kind), seat.index);
+    const bool car = run_.worlds().cars() != nullptr && seat.kind == EntityKind::Body;
+    if (!car || !round)
+    {
+        return round;
+    }
+    const auto box = std::find_if(frame_.boxes.begin(), frame_.boxes.end(),
+                                  [&](const view3d::Box& b) { return b.source == seat.index; });
+    if (box == frame_.boxes.end())
+    {
+        return round;
+    }
+    // Along the side that the eye is on, a little outside of it, and round both corners.
+    const std::array<view3d::Vec3, 8>& c = box->corners;
+    const view3d::Vec3 ahead = malloy::math::normalize(c[1] - c[0]) * 0.3;
+    const double side = look_.camera.position.y < box->center.y ? -1.0 : 1.0;
+    const view3d::Vec3 out{0.0, side * 0.3, 0.0};
+    const view3d::Vec3 back = (side < 0.0 ? c[0] : c[2]) - ahead + out;
+    const view3d::Vec3 front = (side < 0.0 ? c[1] : c[3]) + ahead + out;
+    const view3d::Vec3 in{0.0, -side * 0.55, 0.0};
+    view3d::Outline line;
+    line.closed = false;
+    line.label = round->label;
+    for (const view3d::Vec3& p : {back + in, back, front, front + in})
+    {
+        const view3d::Vec3 at = view3d::project(view.camera, view.aspect, p);
+        if (!(at.z >= view.camera.near_plane))
+        {
+            return round;
+        }
+        line.points.push_back({at.x, at.y});
+    }
+    return line;
 }
 
 Overlay Session::overlay_of(const Interface& gui, const ViewSize& size) const
@@ -329,8 +490,7 @@ Overlay Session::overlay_of(const Interface& gui, const ViewSize& size) const
     overlay.tool = hands_.marks(gui.tool(), run_, gui.selection(), pick_view(look_, size));
     if (const std::optional<run_layer::Entity> seat = run_.worlds().seat(gui.selection()))
     {
-        overlay.outline = view3d::outline(frame_, pick_view(look_, size), pick_kind(seat->kind),
-                                          seat->index);
+        overlay.outline = outline_of(*seat, size);
     }
     const std::vector<Id>& bodies = run_.worlds().ids(EntityKind::Body);
     if (!gui.names() || bodies.size() > most_names)
@@ -376,10 +536,26 @@ void Session::keep_axes_of(Id chosen)
     });
 }
 
-WorldPicture Session::full_picture(const TrailList& trails, const ViewSize& size) const
+Place Session::place() const
+{
+    return run_.worlds().nbody() != nullptr  ? Place::Space
+           : run_.worlds().cars() != nullptr ? Place::Road
+                                             : Place::Workshop;
+}
+
+WorldPicture Session::full_picture(const TrailList& trails, const ViewSize& size)
 {
     WorldChoices choices;
-    choices.place = run_.worlds().nbody() != nullptr ? Place::Space : Place::Workshop;
+    choices.place = place();
+    if (const auto* const cars = hands_.shown(run_).cars())
+    {
+        choices.cars = cars;
+        for (const Id id : hands_.shown(run_).ids(EntityKind::Body))
+        {
+            choices.turns.push_back(paints_.try_emplace(id, paints_.size()).first->second);
+        }
+        choices.land = &landscape_.round(*cars, look_.camera);
+    }
     choices.bounds = stage_.bounds();
     choices.trails = trails;
     choices.scale = size.scale;
@@ -489,7 +665,7 @@ bool Session::checked_interface(Program& program)
 // without them shows.
 bool Session::checked_look()
 {
-    if (!can_draw_world())
+    if (!can_draw_world(place()))
     {
         std::cerr << "self-test: the full look cannot be drawn\n";
         return false;
@@ -507,6 +683,7 @@ bool Session::checked_look()
     present(Shot{camera, list_, &picture}, whole, background_color, false, &with);
     picture.balls.clear();
     picture.blocks.clear();
+    picture.cars.clear();
     picture.star.reset();
     present(Shot{camera, list_, &picture}, whole, background_color, false, &without);
     const std::string problem =

@@ -43,8 +43,10 @@ struct RunView
     const malloy::scenario::Scenario* scenario{nullptr}; // what it was started from
     const malloy::scenario::Scenario* file{nullptr};     // and as the file has it
     bool modified{false}; // whether the settings of the two differ
-    std::string path;
+    std::string path; // empty for a scene that has no file yet
+    std::string name;
     std::string description; // the file's opening comment
+    std::uint64_t saved_tick{0}; // where the run stood when it was opened or saved
     bool behind{false};
     std::size_t dropped{0}; // objects the last picture had to leave out
     bool has_points{false}; // bodies without a size of their own
@@ -55,6 +57,13 @@ struct RunView
     bool following{false}; // the camera looks at the selected object
     Detail detail{Detail::Simple}; // how the last picture was drawn
     bool can_draw_full{true};      // false where OpenGL refuses the full look
+};
+
+// Where to put a scene, and whether a file that is there may go.
+struct SaveTo
+{
+    std::string path;
+    bool replace{false};
 };
 
 // What the person asked for in one frame.
@@ -70,6 +79,8 @@ struct Actions
     bool toggle_follow{false};
     std::optional<Angle> look_from;
     bool open_file{false}; // show the system's open dialog, or ask_path()
+    std::optional<std::string> save_as; // show its dialog for a new file, with this name first
+    std::optional<SaveTo> save_to;
     std::optional<int> speed_exponent;
     // A change of the run, and what the hand that makes it is on (Playback::change()).
     struct Edit
@@ -141,7 +152,7 @@ class Interface
 public:
     using Id = malloy::scene::Id;
 
-    explicit Interface(std::string template_directory);
+    explicit Interface(std::string scenarios, std::string scenes = {});
 
     // Before the toolkit starts a frame: the look follows the display's scale and the
     // person's own.
@@ -173,6 +184,12 @@ public:
     void request(const std::string& path);
     void refuse(Problem problem); // a path that was never tried, or a scene that is none
     void ask_path();              // where there is no system dialog
+    void ask_save_path(const std::string& suggested);
+    // What became of a scene that was to be saved: the reason why not, or nothing.
+    void take_saved(const std::string& path, const std::string& error);
+    void saving_canceled() { after_saving_ = false; }
+    // The window's own close button: true when there is nothing to ask first.
+    bool may_close();
     // A system dialog has been up in the middle of a frame and has had the events
     // meanwhile: whatever was held down then has been let go of.
     void forget_held_keys();
@@ -188,6 +205,7 @@ public:
     bool scenes_open() const { return scenes_open_; }
     bool help_open() const { return help_open_; }
     bool path_open() const { return path_open_; }
+    bool asks_to_quit() const { return quit_asked_; }
     bool things_open() const { return drawer_ == Drawer::Things; }
     bool thing_open() const { return drawer_ == Drawer::Thing; }
     bool single_keys() const { return single_keys_; }
@@ -234,6 +252,7 @@ private:
     void top(const RunView* run, Actions& actions);
     void top_left(const RunView* run, Actions& actions);
     void tabs();
+    float tabs_left() const;
     void top_right(const RunView& run, Actions& actions);
     void menu(const RunView* run, Actions& actions);
     void size_menu();
@@ -280,6 +299,7 @@ private:
         std::vector<std::string> letters;
         double step{0.01};
         std::string start; // what it was at the start, in words, when that is another value
+        bool share{false}; // from 0 to 1, like a pedal
     };
     struct RowEdit
     {
@@ -302,7 +322,7 @@ private:
     // Whether opening another scene would lose something a person did.
     bool discards() const
     {
-        return discards_progress_ || discards_settings_ || discards_edits_ > 0 ||
+        return discards_progress_ || discards_settings_ || unsaved_ ||
                discards_copies_;
     }
 
@@ -313,13 +333,19 @@ private:
     void numbers(const RunView& run);
 
     // gui_dialogs.cpp
-    void dialogs(const RunView* run);
-    void path_dialog();
-    void confirm_dialog();
+    void dialogs(const RunView* run, Actions& actions);
+    void path_dialog(Actions& actions);
+    void confirm_dialog(const RunView* run, Actions& actions);
+    void save(const RunView& run, Actions& actions);
+    void save_as(const RunView& run, Actions& actions);
+    void quit(Actions& actions);
+    void clear_dialogs();
+    bool asks() const { return (picker_.waiting() != nullptr || quit_asked_) && !after_saving_; }
     void help_dialog();
 
     Picker picker_;
     Layout layout_;
+    Rect legend_; // where the lines about colors and looks stand in the world
     Tab tab_{Tab::World};
     bool scenes_open_{false};
     bool reveal_choice_{false};
@@ -363,7 +389,20 @@ private:
     bool path_open_{false};
     bool path_just_opened_{false};
     std::string path_;
+    bool path_saves_{false};      // what the path is for
+    std::string path_replaces_;   // the file that would be lost, once the person has been told
     bool confirm_shown_{false};
+    bool unsaved_{false};
+    bool quit_asked_{false};
+    bool quit_now_{false};
+    bool after_saving_{false}; // what was asked goes on once the scene is saved
+    struct Said
+    {
+        std::string text;
+        bool bad{false};
+        double until{0.0}; // a reason stays until the next try
+    };
+    Said said_; // about the last file that was written
     bool help_open_{false};
 
     std::optional<Part> focus_request_;

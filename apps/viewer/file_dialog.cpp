@@ -13,7 +13,9 @@
 #include <objbase.h>
 #include <shobjidl.h>
 
+#include <algorithm>
 #include <array>
+#include <string>
 
 namespace viewer
 {
@@ -36,6 +38,7 @@ public:
     }
     T** put() { return &object_; }
     T* operator->() const { return object_; }
+    T* get() const { return object_; }
 
 private:
     T* object_{nullptr};
@@ -81,6 +84,46 @@ bool to_utf8(const wchar_t* wide, std::string& out)
 }
 } // namespace
 
+namespace
+{
+std::wstring to_wide(const std::string& utf8)
+{
+    const int size = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()),
+                                         nullptr, 0);
+    std::wstring wide(static_cast<std::size_t>(std::max(size, 0)), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), wide.data(),
+                        size);
+    return wide;
+}
+
+// Shows either dialog, once it has been told all but its options, and takes what was chosen.
+FileDialogResult answer_of(IFileDialog& dialog, FILEOPENDIALOGOPTIONS wanted, void* owner,
+                           std::string& path)
+{
+    FILEOPENDIALOGOPTIONS options = 0;
+    if (FAILED(dialog.GetOptions(&options)) ||
+        FAILED(dialog.SetOptions(options | wanted | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR)))
+    {
+        return FileDialogResult::Unavailable;
+    }
+    const HRESULT shown = dialog.Show(static_cast<HWND>(owner));
+    if (shown == HRESULT_FROM_WIN32(ERROR_CANCELLED))
+    {
+        return FileDialogResult::Canceled;
+    }
+    ComObject<IShellItem> item;
+    PWSTR wide = nullptr;
+    if (FAILED(shown) || FAILED(dialog.GetResult(item.put())) ||
+        FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &wide)))
+    {
+        return FileDialogResult::Unavailable;
+    }
+    const bool converted = to_utf8(wide, path);
+    CoTaskMemFree(wide);
+    return converted ? FileDialogResult::Chosen : FileDialogResult::Unavailable;
+}
+} // namespace
+
 FileDialogResult open_file_dialog(void* owner, std::string& path)
 {
     const ComApartment com;
@@ -95,32 +138,37 @@ FileDialogResult open_file_dialog(void* owner, std::string& path)
         return FileDialogResult::Unavailable;
     }
     const std::array<COMDLG_FILTERSPEC, 2> types{
-        COMDLG_FILTERSPEC{L"Scenario files (*.scn)", L"*.scn"},
+        COMDLG_FILTERSPEC{L"Scenes and scenarios (*.mscene, *.scn)", L"*.mscene;*.scn"},
         COMDLG_FILTERSPEC{L"All files (*.*)", L"*.*"}};
-    FILEOPENDIALOGOPTIONS options = 0;
     if (FAILED(dialog->SetFileTypes(static_cast<UINT>(types.size()), types.data())) ||
-        FAILED(dialog->SetTitle(L"Open a scenario file")) ||
-        FAILED(dialog->GetOptions(&options)) ||
-        FAILED(dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST |
-                                  FOS_NOCHANGEDIR)))
+        FAILED(dialog->SetTitle(L"Open a scene")))
     {
         return FileDialogResult::Unavailable;
     }
-    const HRESULT shown = dialog->Show(static_cast<HWND>(owner));
-    if (shown == HRESULT_FROM_WIN32(ERROR_CANCELLED))
-    {
-        return FileDialogResult::Canceled;
-    }
-    ComObject<IShellItem> item;
-    PWSTR wide = nullptr;
-    if (FAILED(shown) || FAILED(dialog->GetResult(item.put())) ||
-        FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &wide)))
+    return answer_of(*dialog.get(), FOS_FILEMUSTEXIST, owner, path);
+}
+
+FileDialogResult save_file_dialog(void* owner, std::string& path)
+{
+    const ComApartment com;
+    if (!com.usable())
     {
         return FileDialogResult::Unavailable;
     }
-    const bool converted = to_utf8(wide, path);
-    CoTaskMemFree(wide);
-    return converted ? FileDialogResult::Chosen : FileDialogResult::Unavailable;
+    ComObject<IFileSaveDialog> dialog;
+    if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                IID_PPV_ARGS(dialog.put()))))
+    {
+        return FileDialogResult::Unavailable;
+    }
+    const COMDLG_FILTERSPEC type{L"Scenes (*.mscene)", L"*.mscene"};
+    if (FAILED(dialog->SetFileTypes(1, &type)) || FAILED(dialog->SetTitle(L"Save the scene")) ||
+        FAILED(dialog->SetDefaultExtension(L"mscene")) ||
+        FAILED(dialog->SetFileName(to_wide(path).c_str())))
+    {
+        return FileDialogResult::Unavailable;
+    }
+    return answer_of(*dialog.get(), FOS_OVERWRITEPROMPT | FOS_STRICTFILETYPES, owner, path);
 }
 } // namespace viewer
 
@@ -129,6 +177,11 @@ FileDialogResult open_file_dialog(void* owner, std::string& path)
 namespace viewer
 {
 FileDialogResult open_file_dialog(void* /*owner*/, std::string& /*path*/)
+{
+    return FileDialogResult::Unavailable;
+}
+
+FileDialogResult save_file_dialog(void* /*owner*/, std::string& /*path*/)
 {
     return FileDialogResult::Unavailable;
 }

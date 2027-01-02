@@ -6,7 +6,9 @@
 
 #include <malloy/scenario/draft.hpp>
 #include <malloy/scenario/load.hpp>
+#include <malloy/scenario/settings.hpp>
 #include <malloy/scene/scene.hpp>
+#include <malloy/view3d/road.hpp>
 
 namespace viewer
 {
@@ -41,16 +43,47 @@ const char* state_text(RunState state)
     return "Unknown";
 }
 
+std::string sentence(std::string reason)
+{
+    if (!reason.empty() && reason[0] >= 'a' && reason[0] <= 'z')
+    {
+        reason[0] = static_cast<char>(reason[0] - 'a' + 'A');
+    }
+    return reason;
+}
+
 std::string speed_text(int exponent)
 {
     return exponent >= 0 ? std::to_string(1 << exponent) : "1/" + std::to_string(1 << -exponent);
 }
 
+Playback::Begun Playback::begin(const Start& start, std::optional<std::uint64_t> stop_at,
+                                double now)
+{
+    Begun begun = started(start.file.record,
+                          std::make_shared<const run_layer::Scenario>(start.scenario), stop_at, now);
+    if (begun.run)
+    {
+        begun.run->scene_.expect(start.file.prints);
+        begun.run->mark_saved();
+    }
+    return begun;
+}
+
 Playback::Begun Playback::begin(const run_layer::Scenario& scenario,
                                 std::optional<std::uint64_t> stop_at, double now)
 {
-    return started({scene::open_draft(run_layer::make_draft(scenario)), {}},
-                   std::make_shared<const run_layer::Scenario>(scenario), stop_at, now);
+    return begin(start_of(scenario), stop_at, now);
+}
+
+void Playback::mark_saved()
+{
+    scene_.mark_saved();
+    unsaved_ = false;
+    saved_edits_ = edits();
+    saved_scenario_ = scenario_;
+    saved_changes_ = scene_.changes();
+    settled_ = scene_.differs();
 }
 
 Playback::Begun Playback::again(const run_layer::Scenario& scenario,
@@ -59,12 +92,9 @@ Playback::Begun Playback::again(const run_layer::Scenario& scenario,
     scene::Record record = scene_.record();
     record.start.science.settings =
         scene::open_draft(run_layer::make_draft(scenario)).science.settings;
-    const double longer = dt() / scenario.simulation.dt;
     for (scene::TimedChange& change : record.changes)
     {
-        change.tick = longer == 1.0 ? change.tick
-                                    : static_cast<std::uint64_t>(std::llround(std::min(
-                                          static_cast<double>(change.tick) * longer, 1e15)));
+        change.tick = same_moment(change.tick, scenario);
     }
     Begun begun = started(std::move(record),
                           std::make_shared<const run_layer::Scenario>(scenario), stop_at, now);
@@ -73,8 +103,27 @@ Playback::Begun Playback::again(const run_layer::Scenario& scenario,
         begun.run->version_ = version_ + 1;
         begun.run->copies_ = copies_;
         begun.run->kept_ = kept_;
+        begun.run->keep_saved(*this);
     }
     return begun;
+}
+
+// It may also be what was saved once more, when the settings were put back.
+void Playback::keep_saved(const Playback& before)
+{
+    saved_scenario_ = before.saved_scenario_;
+    saved_changes_ = before.saved_changes_;
+    saved_edits_ = before.saved_edits_;
+    unsaved_ = scene_.changes() != saved_changes_ ||
+               !run_layer::changed_settings(*scenario_, *saved_scenario_).empty();
+}
+
+std::uint64_t Playback::same_moment(std::uint64_t tick, const run_layer::Scenario& scenario) const
+{
+    const double longer = dt() / scenario.simulation.dt;
+    return longer == 1.0 ? tick
+                         : static_cast<std::uint64_t>(std::llround(
+                               std::min(static_cast<double>(tick) * longer, 1e15)));
 }
 
 Playback::Begun Playback::started(scene::Record record, From scenario,
@@ -352,6 +401,7 @@ void Playback::open_copy(std::size_t which, double now)
         there.copies_[which] = this->copy();
     }
     there.kept_ = kept_;
+    there.keep_saved(*this);
     there.version_ = version_ + 1;
     there.stop_ = copy.stop;
     there.set_speed_exponent(speed_exponent_, now);

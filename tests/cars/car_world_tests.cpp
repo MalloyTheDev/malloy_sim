@@ -390,6 +390,7 @@ int roads()
     {
         MALLOY_CHECK_NEAR(road.height(s), h, tol);
         MALLOY_CHECK_NEAR(road.run(s), x, tol);
+        MALLOY_CHECK_NEAR(road.position(x), s, tol * 2.0);
         MALLOY_CHECK_TRUE(road.grade(s) == g);
     }
     MALLOY_CHECK_TRUE(road.grade(std::nextafter(10.0, 0.0)) == 0.75);

@@ -111,6 +111,7 @@ struct FakeWindow
     viewer::Viewport viewport;
     viewer::FileDialogResult dialog{viewer::FileDialogResult::Unavailable};
     std::string dialog_path;
+    std::string suggested; // the name that a dialog for saving began with
     int dialogs{0};
     bool full_look{false}; // whether this computer could draw it
     std::optional<viewer::WorldPicture> world; // the last one, when it was asked for
@@ -360,7 +361,12 @@ void set_window_title(const std::string& title)
 }
 bool close_requested()
 {
-    return fake.failed || fake.script->done();
+    const bool done = fake.failed || fake.script->done();
+    if (done && fake.program->gui.asks_to_quit())
+    {
+        click("Quit without saving"); // what a script has changed is for nobody
+    }
+    return done;
 }
 double wall_seconds()
 {
@@ -420,7 +426,7 @@ void begin_interface()
     ImGui::LogToBuffer();
 }
 
-bool can_draw_world()
+bool can_draw_world(Place /*place*/)
 {
     return fake.full_look;
 }
@@ -468,6 +474,13 @@ FileDialogResult open_file_dialog(void*, std::string& path)
     path = fake.dialog_path;
     return fake.dialog;
 }
+FileDialogResult save_file_dialog(void*, std::string& path)
+{
+    ++fake.dialogs;
+    fake.suggested = path;
+    path = fake.dialog_path;
+    return fake.dialog;
+}
 } // namespace viewer
 
 namespace
@@ -479,9 +492,11 @@ std::string clipboard;
 // and what the program printed in `printed`.
 bool run(const char* name, Script script, viewer::Options options = {},
          const std::string& templates = scenario_dir, std::string* printed = nullptr,
-         bool quits = false)
+         bool quits = false, const std::string& scenes = {},
+         const std::string& dialog_path = {})
 {
     fake = FakeWindow{};
+    fake.dialog_path = dialog_path;
     fake.script = &script;
     clipboard.clear();
     if (!options.frame_time)
@@ -505,7 +520,7 @@ bool run(const char* name, Script script, viewer::Options options = {},
     std::streambuf* const cerr_was = std::cerr.rdbuf(errors.rdbuf());
     int code = 0;
     {
-        viewer::Program program{options, viewer::Interface{templates}};
+        viewer::Program program{options, viewer::Interface{templates, scenes}};
         fake.program = &program;
         code = viewer::run_interactive(program);
     }
@@ -1260,7 +1275,7 @@ Script opening_files()
     key(ImGuiMod_Ctrl | ImGuiKey_O);
     co_await settle();
     EXPECT(ui().path_open());
-    EXPECT(shows("Type or paste the path of a scenario file"));
+    EXPECT(shows("Type or paste the path of a scene or a scenario"));
     // Keys are text now, and not shortcuts.
     type("r n");
     key(ImGuiKey_N);
@@ -1280,7 +1295,7 @@ Script opening_files()
 
     fake.dropped = {scenario_dir + "/box_stack.scn", scenario_dir + "/two_body.scn"};
     co_await settle();
-    EXPECT(shows("Drop one scenario file at a time."));
+    EXPECT(shows("Drop one file at a time."));
     EXPECT(fake.title == "MalloySim - Magnetic helix");
     fake.dropped = {scenario_dir + "/two_body.scn"};
     co_await settle();
@@ -1617,7 +1632,7 @@ Script arriving_files()
     // Several at once are refused, and that pauses it too.
     fake.dropped = {scenario_dir + "/box_stack.scn", scenario_dir + "/box_drop.scn"};
     co_await settle();
-    EXPECT(shows("Drop one scenario file at a time."));
+    EXPECT(shows("Drop one file at a time."));
     EXPECT(!playing());
 
     // The system's dialog swallows the release of the key that opened it.
@@ -2890,6 +2905,358 @@ Script tools_in_space()
     EXPECT(ui().tool() == Tool::Select);
 }
 
+// What was changed is in no file until it is saved, and nobody loses it by leaving.
+Script saving()
+{
+    const std::string place = fake.dialog_path; // where main() wants it
+    const std::string second = place + "2.mscene";
+    const auto box = [](std::size_t i) { return thing("box_stack.scn", EntityKind::Body, i); };
+    co_await settle();
+    EXPECT(!shows("Not saved"));
+    ui().select(box(2));
+    key(ImGuiKey_Delete);
+    co_await settle();
+    EXPECT(shows("Not saved"));
+
+    // A scenario file cannot hold a change, so it goes into a new file.
+    fake.dialog = viewer::FileDialogResult::Canceled;
+    key(ImGuiMod_Ctrl | ImGuiKey_S);
+    co_await settle();
+    EXPECT(fake.dialogs == 1);
+    EXPECT(fake.suggested == "box_stack.mscene");
+    EXPECT(shows("Not saved"));
+
+    // Quitting asks, and Esc is no.
+    key(ImGuiMod_Ctrl | ImGuiKey_Q);
+    co_await settle();
+    EXPECT(shows("Quit and leave the change you made?"));
+    EXPECT(focused() == "Cancel");
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(!ui().asks_to_quit());
+
+    // A place that cannot be written to says so and changes nothing.
+    fake.dialog = viewer::FileDialogResult::Chosen;
+    fake.dialog_path = place + "/no/such/folder/x.mscene";
+    click("Save");
+    co_await settle();
+    EXPECT(shows("The scene could not be saved."));
+    EXPECT(shows("Not saved"));
+
+    // Another scene asks too. Saving first goes on to it, and with no system dialog there
+    // is a field for the path.
+    fake.dialog = viewer::FileDialogResult::Unavailable;
+    fake.dropped = {scenario_dir + "/magnetic_helix.scn"};
+    co_await settle();
+    EXPECT(shows("Open Magnetic helix and leave "));
+    click("Save first");
+    co_await settle();
+    EXPECT(ui().path_open());
+    EXPECT(shows("Type or paste where to put it"));
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(!ui().path_open());
+    EXPECT(shows("Open Magnetic helix and leave ")); // the question is still there
+    click("Save first");
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_A);
+    type(second.substr(0, second.size() - 7)); // the ending is added
+    key(ImGuiKey_Enter);
+    co_await frames(8);
+    EXPECT(fake.title == "MalloySim - Magnetic helix");
+
+    // It is there as it was left, with its change, and nothing to save.
+    ui().request(second);
+    co_await frames(8);
+    EXPECT(fake.title == "MalloySim - Kept2");
+    EXPECT(!shows("Not saved"));
+    key(ImGuiMod_Ctrl | ImGuiKey_Z);
+    co_await settle();
+    EXPECT(shows("Not saved")); // taking it back is a change as well
+    key(ImGuiMod_Ctrl | ImGuiKey_Y);
+    co_await settle();
+    EXPECT(!shows("Not saved"));
+
+    // Now it has a file that holds everything, and Ctrl+S asks for nothing.
+    const int asked = fake.dialogs;
+    key(ImGuiKey_N);
+    ui().select(box(0));
+    key(ImGuiKey_Delete);
+    co_await settle();
+    EXPECT(shows("Not saved"));
+    key(ImGuiMod_Ctrl | ImGuiKey_S);
+    co_await settle();
+    EXPECT(fake.dialogs == asked);
+    EXPECT(!shows("Not saved"));
+    EXPECT(shows("Saved as "));
+
+    // As a new file, over one that is there, only after a word about it.
+    key(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S);
+    co_await settle();
+    EXPECT(ui().path_open());
+    key(ImGuiMod_Ctrl | ImGuiKey_A);
+    type(second);
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(shows("There is a file with this name."));
+    click("Replace");
+    co_await settle();
+    EXPECT(!ui().path_open());
+    EXPECT(shows("Saved as "));
+
+    // Opened again it stands where it was.
+    ui().request(second);
+    co_await frames(8);
+    EXPECT(shown_step() == 1);
+
+    // And saving first, when the program is left, ends it.
+    ui().select(box(1));
+    key(ImGuiKey_Delete);
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_Q);
+    co_await settle();
+    click("Save first");
+    co_await frames(6);
+    EXPECT(false); // the program has ended by now
+}
+
+// Nothing that comes in between may leave a question that cannot be answered, or lose what
+// was just saved.
+Script saving_in_between()
+{
+    const std::string place = fake.dialog_path;
+    fake.dialog = viewer::FileDialogResult::Unavailable;
+    const std::string other = scenario_dir + "/magnetic_helix.scn";
+    const std::string road = place + "_road.mscene";
+    co_await settle();
+    ui().select(thing("box_stack.scn", EntityKind::Body, 2));
+    key(ImGuiKey_Delete);
+    co_await settle();
+
+    // Help and the field for a path make room for the question.
+    key(ImGuiKey_F1);
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_Q);
+    co_await settle();
+    EXPECT(shows("Quit and leave the change you made?"));
+    click("Cancel");
+    co_await settle();
+    EXPECT(!ui().asks_to_quit() && !shows("Getting started"));
+    key(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S);
+    co_await settle();
+    EXPECT(ui().path_open());
+    EXPECT(!ui().may_close()); // the window's own button
+    co_await settle();
+    EXPECT(!ui().path_open());
+    click("Cancel");
+    co_await settle();
+    EXPECT(!ui().asks_to_quit());
+
+    // A file that is dropped while the path for saving is asked for.
+    key(ImGuiMod_Ctrl | ImGuiKey_Q);
+    co_await settle();
+    click("Save first");
+    co_await settle();
+    EXPECT(ui().path_open());
+    fake.dropped = {other};
+    co_await settle();
+    EXPECT(shows("Open Magnetic helix and leave the change you made?"));
+    click("Cancel");
+    co_await settle();
+
+    // The next save is a save and nothing more.
+    key(ImGuiMod_Ctrl | ImGuiKey_S);
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_A);
+    type(road);
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(fake.title == "MalloySim - Kept road");
+    EXPECT(!shows("Not saved"));
+
+    // The file that is open, opened again with Save first: what comes up is what was saved.
+    ui().select(thing("box_stack.scn", EntityKind::Body, 1));
+    key(ImGuiKey_Delete);
+    co_await settle();
+    ui().request(road);
+    co_await settle();
+    EXPECT(shows("Open Kept road and leave the change you made?"));
+    click("Save first");
+    co_await frames(8);
+    EXPECT(ui().selection() == no_id);
+    EXPECT(!shows("Not saved"));
+    key(ImGuiMod_Ctrl | ImGuiKey_Z);
+    co_await settle();
+    EXPECT(shows("Not saved")); // the change is there to be taken back
+    key(ImGuiMod_Ctrl | ImGuiKey_Y);
+    co_await settle();
+
+    // A scene that ships with the program is never written over.
+    ui().request(std::string{MALLOY_SCENE_DIR} + "/car_braking.mscene");
+    co_await frames(8);
+    fake.dialog = viewer::FileDialogResult::Canceled;
+    const int asked = fake.dialogs;
+    key(ImGuiMod_Ctrl | ImGuiKey_S);
+    co_await settle();
+    EXPECT(fake.dialogs == asked + 1);
+    EXPECT(fake.suggested == "car_braking.mscene");
+
+    // Nor is a copy of one that is as it came.
+    std::filesystem::copy_file(std::string{MALLOY_SCENE_DIR} + "/car_braking.mscene",
+                               std::filesystem::path{place}.parent_path() / "car_braking.mscene");
+    EXPECT(ui().picker().ships(
+        (std::filesystem::path{place}.parent_path() / "car_braking.mscene").string()));
+    EXPECT(!ui().picker().ships(road));
+
+    // Its checks go with it, each at its moment when the step is another one.
+    fake.dialog = viewer::FileDialogResult::Chosen;
+    fake.dialog_path = place + "_braking.mscene";
+    key(ImGuiMod_Ctrl | ImGuiKey_S);
+    co_await settle();
+    const auto first = malloy::scene::open_scene_file(std::string{MALLOY_SCENE_DIR} +
+                                                      "/car_braking.mscene");
+    auto kept = malloy::scene::open_scene_file(fake.dialog_path);
+    EXPECT(kept.run.has_value());
+    EXPECT(!first.file.checks.empty() && kept.file.checks == first.file.checks);
+    const auto checked_at = [] {
+        return malloy::scene::open_scene_file(fake.dialog_path).file.checks.front().tick;
+    };
+    const std::uint64_t before = checked_at();
+    const auto first_body = first.run->worlds().ids(EntityKind::Body).front();
+    click("One step");
+    co_await settle();
+    ui().select(first_body); // what was to come is dropped, and kept as a copy
+    key(ImGuiKey_Delete);
+    co_await settle();
+    click("Menu");
+    co_await settle();
+    click("Scene settings");
+    co_await settle();
+    fill_in("##Fixed timestep ", "0.005");
+    click("Start again with these");
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_S);
+    co_await settle();
+    EXPECT(checked_at() == 2 * before);
+    key(ImGuiKey_Escape);
+    co_await settle();
+    click("Menu");
+    co_await settle();
+    click("Kept copies");
+    co_await settle();
+    click("Go back to it");
+    co_await frames(8);
+    key(ImGuiMod_Ctrl | ImGuiKey_S);
+    co_await settle();
+    EXPECT(checked_at() == before);
+}
+
+// A scene that was saved past its end stands there again.
+Script past_its_end()
+{
+    co_await settle();
+    co_await frames(30);
+    EXPECT(shown_step() == 55);
+    EXPECT(!shows("Not saved"));
+}
+
+// Where the answers do not fit beside each other they stand under each other, whole.
+Script leaving_a_small_window()
+{
+    fake.width = 480.0F;
+    fake.height = 360.0F;
+    co_await settle();
+    for (int i = 0; i < 4; ++i)
+    {
+        key(ImGuiMod_Ctrl | ImGuiKey_Equal);
+    }
+    ui().select(thing("box_stack.scn", EntityKind::Body, 2));
+    key(ImGuiKey_Delete);
+    co_await settle();
+    EXPECT(shows("Not saved"));
+    key(ImGuiMod_Ctrl | ImGuiKey_Q);
+    co_await settle();
+    for (const char* name : {"Save first", "Quit without saving", "Cancel"})
+    {
+        const auto at = find(name);
+        EXPECT(at.has_value());
+        EXPECT(at->Min.x == find("Cancel")->Min.x);
+        EXPECT(at->Min.x >= 0.0F && at->Max.x <= fake.width);
+    }
+}
+
+// A file whose steps come out otherwise here says so.
+Script a_parted_run()
+{
+    co_await settle();
+    EXPECT(!shows("no longer what it was when it was saved"));
+    key(ImGuiKey_Space);
+    co_await frames(200);
+    EXPECT(shows("no longer what it was when it was saved"));
+    key(ImGuiKey_Space);
+    fake.dialog = viewer::FileDialogResult::Chosen;
+    key(ImGuiMod_Ctrl | ImGuiKey_S);
+    co_await settle();
+    EXPECT(shows("Saved as "));
+    EXPECT(!shows("no longer what it was when it was saved")); // the file is this run now
+}
+
+// A road: the view goes along with the first car, the pedals come first, and a car is moved
+// along the road and no other way.
+Script a_road()
+{
+    using malloy::view3d::Handle;
+    using viewer::Tool;
+    co_await settle();
+    const Id car = ui().selection();
+    EXPECT(car != no_id);
+    EXPECT(shows("Following"));
+    EXPECT(shows("The width of the road and the size of a car are for show")); // the simple look
+    EXPECT(fake.text.find("Throttle") < fake.text.find("Mass"));
+    key(ImGuiKey_7); // it cannot be turned
+    co_await settle();
+    EXPECT(ui().tool() == Tool::Select);
+
+    key(ImGuiKey_6);
+    co_await settle();
+    EXPECT(ui().tool_marks().handles.size() == 1);
+    EXPECT(ui().tool_marks().handles[0].part == Handle::X);
+    EXPECT(shows("Drag the arrow to move it along the road"));
+    key(ImGuiKey_8);
+    co_await settle();
+    EXPECT(!ui().tool_marks().handles.empty());
+    EXPECT(!ui().tool_marks().path.empty());
+    EXPECT(shows("Drag the ring: how fast it goes along the road"));
+    key(ImGuiKey_5);
+
+    // It drives on with nothing selected, and the view with it.
+    key(ImGuiKey_Space);
+    co_await frames(20);
+    ui().select(no_id);
+    co_await frames(20);
+    EXPECT(shown_step() > 30);
+    EXPECT(!shows("Not saved"));
+    ui().select(car);
+    co_await settle();
+    EXPECT(shows("Following"));
+}
+
+// The scenes are listed with the scenarios, by what they are about.
+Script scene_files()
+{
+    co_await settle();
+    EXPECT(ui().scenes_open());
+    type("eight real");
+    co_await settle();
+    EXPECT(ui().picker().chosen() != nullptr);
+    EXPECT(ui().picker().chosen()->file_name == "car_eight_real_cars.mscene");
+    EXPECT(ui().picker().refusal().empty());
+    EXPECT(shows("8 cars"));
+    click("Open this scene");
+    co_await frames(8);
+    EXPECT(fake.title == "MalloySim - Car eight real cars");
+}
+
 int main()
 {
     bool good = true;
@@ -2936,6 +3303,47 @@ int main()
     const fs::path folder =
         fs::temp_directory_path() / ("malloy_gui_" + std::to_string(std::random_device{}()));
     fs::create_directories(folder);
+    {
+        good = run("saving", saving(), with_file("box_stack.scn"), scenario_dir, nullptr, true, {},
+                   (folder / "kept").string()) &&
+               good;
+        good = run("saving_in_between", saving_in_between(), with_file("box_stack.scn"),
+                   scenario_dir, nullptr, false, MALLOY_SCENE_DIR, (folder / "kept").string()) &&
+               good;
+        check("leaving_a_small_window", leaving_a_small_window(), with_file("box_stack.scn"));
+        viewer::Options parted;
+        {
+            auto file = malloy::scene::open_scene_file(std::string{MALLOY_SCENE_DIR} +
+                                                       "/car_over_a_hill.mscene")
+                            .file;
+            file.prints = {{20, 1234}};
+            parted.path = (folder / "parted.mscene").string();
+            good = malloy::scene::save_scene(parted.path, file, true).empty() && good;
+            parted.paused = true;
+        }
+        check("a_parted_run", a_parted_run(), parted);
+        viewer::Options late;
+        {
+            auto file = malloy::scene::open_scene_file(std::string{MALLOY_SCENE_DIR} +
+                                                       "/car_over_a_hill.mscene")
+                            .file;
+            file.record.start.science.settings.steps = 50;
+            file.checks.clear();
+            file.prints.clear();
+            file.tick = 55;
+            late.path = (folder / "late.mscene").string();
+            good = malloy::scene::save_scene(late.path, file, true).empty() && good;
+            late.paused = true;
+        }
+        check("past_its_end", past_its_end(), late);
+        viewer::Options road;
+        road.path = std::string{MALLOY_SCENE_DIR} + "/car_over_a_hill.mscene";
+        road.paused = true;
+        check("a_road", a_road(), road);
+        good = run("scene_files", scene_files(), {}, scenario_dir, nullptr, false,
+                   MALLOY_SCENE_DIR) &&
+               good;
+    }
     const auto with_text = [&folder](const char* name, const std::string& text) {
         std::ofstream{folder / name} << text;
         viewer::Options options;

@@ -1,6 +1,10 @@
 #include <malloy/scene/forecast.hpp>
 
 #include <algorithm>
+#include <cmath>
+
+#include <malloy/cars/car_world.hpp>
+#include <malloy/scenario/run.hpp>
 
 namespace malloy::scene
 {
@@ -41,6 +45,14 @@ std::optional<Motion> motion_of(const Worlds& worlds, Id id)
     {
         return read(world->particles(), where->index);
     }
+    if (const auto* world = worlds.cars())
+    {
+        const cars::Car& car = world->cars()[where->index];
+        const cars::RoadProfile& road = world->road();
+        const cars::Slope slope = road.pieces()[road.index(car.position)].slope;
+        return Motion{scenario::place_on_road(road, car.position),
+                      math::Vec3{slope.cosine, 0.0, slope.sine} * car.velocity, car.mass};
+    }
     return std::nullopt;
 }
 
@@ -54,8 +66,24 @@ math::Vec3 velocity_to(const Motion& now, const math::Vec3& place, Real time)
     return (place - now.position) / time;
 }
 
-Throw throw_at(Id id, const Motion& now, const math::Vec3& velocity)
+Set put_at(const Worlds& worlds, Id id, const math::Vec3& place)
 {
+    if (const auto* world = worlds.cars())
+    {
+        return Set{id, "position", {world->road().position(place.x)}};
+    }
+    return Set{id, "px", {place.x, place.y, place.z}};
+}
+
+Throw throw_at(const Worlds& worlds, Id id, const Motion& now, const math::Vec3& velocity)
+{
+    if (const auto* world = worlds.cars())
+    {
+        const cars::RoadProfile& road = world->road();
+        const std::size_t here = road.index(road.position(now.position.x));
+        const Real speed = velocity.x / road.pieces()[here].slope.cosine;
+        return Throw{Set{id, "velocity", {speed}}, std::abs(speed)};
+    }
     return Throw{Push{id, (velocity - now.velocity) * now.mass, {}}, math::length(velocity)};
 }
 

@@ -94,7 +94,7 @@ std::optional<Real> enter_box(const Ray& ray, const Box& box)
     return enter;
 }
 
-// The depth at which the ray crosses a ground patch, inside its square only.
+// The depth at which the ray crosses a patch, inside what is drawn of it only.
 std::optional<Real> cross_patch(const Ray& ray, const Patch& patch)
 {
     const Real depth = math::dot(patch.normal, patch.center - ray.origin) /
@@ -102,7 +102,8 @@ std::optional<Real> cross_patch(const Ray& ray, const Patch& patch)
     const Vec3 from_center = ray.origin + ray.direction * depth - patch.center;
     // A ray along the plane gives an infinite or NaN depth, which fails these.
     if (!(std::abs(math::dot(from_center, patch.u)) <= patch.half_size) ||
-        !(std::abs(math::dot(from_center, patch.v)) <= patch.half_size))
+        !(std::abs(math::dot(from_center, patch.v)) <=
+          (patch.half_across > Real{0} ? patch.half_across : patch.half_size)))
     {
         return std::nullopt;
     }

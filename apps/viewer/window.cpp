@@ -387,7 +387,7 @@ void begin_interface()
     tell_taps();
 }
 
-bool can_draw_world()
+bool can_draw_world(Place place)
 {
     if (!world_look_tried)
     {
@@ -401,7 +401,7 @@ bool can_draw_world()
                          "simple picture is used\n";
         }
     }
-    return world_look_works;
+    return world_look_works && world_look->can_draw(place);
 }
 
 namespace
@@ -476,7 +476,7 @@ double present(const Shot& shot, const Viewport& viewport, Rgb background, bool 
     const double start = GetTime();
     BeginDrawing();
     ClearBackground(color_of(background));
-    if (shot.world == nullptr || !can_draw_world())
+    if (shot.world == nullptr || !can_draw_world(shot.world->place))
     {
         draw_list(shot.camera, shot.list, viewport);
     }

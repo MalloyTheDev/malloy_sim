@@ -54,7 +54,7 @@ across ten scenario types, and each of the five runs in two dimensions and three
 A sixth, cars on a straight road (malloy_cars, ADR 0024, docs/research/car/SCOPE.md), moves
 along one line, so it has no 2D or 3D form and no momentum to report. No scenario file can
 name it: its templates are scene files (scenes/car_*.mscene), which the terminal app runs.
-The viewer does not draw it yet.
+The viewer draws it, on a road through hills.
 
 Since M41 (ADR 0012) the five 3D types are drawn in real time by malloy_viewer,
 a second front end over a shared run layer (malloy_scenario, run.hpp) and a
@@ -72,7 +72,8 @@ screens (docs/11, section 1) and the list of
 manual checks on a Windows display in docs/research/issue-81/SCOPE.md, section
 9; the milestone has no number until they are done. The settings and the
 things of a running scene can be changed in the window, with Undo, and moved, turned and
-thrown with the mouse (owner's decisions, 2027-01-01). The GUI writes no file.
+thrown with the mouse (owner's decisions, 2027-01-01). The GUI opens and saves scene files,
+and writes no scenario file.
 
 Making scenarios in the app was approved on 2027-01-01 (ADR 0018,
 docs/research/scenario-making/SCOPE.md). A draft is the values of a scenario file
@@ -91,8 +92,8 @@ One scene for every science was approved the same day (ADR 0013, section 3, and 
 0022, docs/research/scene/SCOPE.md). It is a library above the domains, malloy_scene.
 It holds one science so far: objects with lasting numbers and names, units, one list of
 changes, going back, one undo, and the scene file (docs/14_SCENE_FILE.md), which the
-terminal app runs. The viewer runs on it, goes back with it, and changes things
-while it runs, with Undo.
+terminal app runs. The viewer runs on it, goes back with it, changes things
+while it runs, with Undo, and saves it.
 Several sciences in one scene are not built. Its step is one function written by hand. It is not a base for
 anything, and no domain may link it or know that it is linked to another. Every way of
 changing a run goes through its Timeline, so there is never a second undo.

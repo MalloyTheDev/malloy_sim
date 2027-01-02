@@ -1,21 +1,23 @@
 // malloy_viewer (M41, issue #80; its interface, issue #81): the five 3D
-// scenario types, chosen, run and inspected in a window.
+// scenario types and cars on a road, chosen, run, changed and saved in a window.
 //
 // A client of the libraries and nothing more (rules 14 and 15). The run layer
 // builds the world, formats the report line and words every value shown,
 // malloy_view3d turns the world into a frame, frames it with a camera and paces
 // the steps, gui.cpp lays out the panels, and window.cpp draws what it is
-// handed. The physics advances only through world.step(), one
-// whole fixed step at a time, so every state the viewer shows is a state the
-// terminal app reaches, and its report lines are the terminal app's lines.
+// handed. The physics advances only through the step of the world or the
+// scene, one whole fixed step at a time, so every state the viewer shows is a
+// state the terminal app reaches, and its report lines are the terminal app's
+// lines.
 //
-//   malloy_viewer [scenario.scn] [--paused] [--stop-at N] [--frames N]
-//                 [--frame-time S] [--headless | --self-test]
+//   malloy_viewer [scenario.scn | scene.mscene] [--paused] [--stop-at N]
+//                 [--frames N] [--frame-time S] [--headless | --self-test]
 //
-//   no scenario    start with the scenario picker
-//   --headless     no window and no OpenGL: the same loop on a synthetic clock
-//                  of --frame-time seconds a frame (default 1/60), printing the
-//                  report line at every report step, then exiting at the end
+//   no file        start with the list of scenes
+//   --headless     no window and no OpenGL, for a scenario file: the same loop on
+//                  a synthetic clock of --frame-time seconds a frame (default
+//                  1/60), printing the report line at every report step, then
+//                  exiting at the end
 //   --frame-time S the clock advances S seconds a frame instead of following
 //                  the wall clock (S may be written 1/60)
 //   --stop-at N    end the run at tick N (or at the scenario's steps, if fewer)
@@ -26,7 +28,7 @@
 //                  and check the panels and the selection outline; exit 0 on a
 //                  pass, 1 on a failure, 77 with no OpenGL
 //
-// A scenario given here starts at once, unless --paused; one chosen in the
+// A file given here starts at once, unless --paused; one chosen in the
 // window waits for Play. F1 in the window lists the keys.
 
 #include <charconv>
@@ -40,7 +42,7 @@
 #include <utility>
 
 #include <malloy/scenario/load.hpp>
-#include <malloy/scenario/scenario.hpp>
+#include <malloy/scene/file.hpp>
 
 #include "gui.hpp"
 #include "program.hpp"
@@ -49,14 +51,13 @@
 namespace
 {
 namespace run = malloy::scenario;
-using malloy::scenario::Scenario;
 using viewer::Options;
 
 constexpr int kExitNoGl = 77; // the automake/CTest "skipped" convention
 
 void print_usage(std::ostream& out)
 {
-    out << "usage: malloy_viewer [scenario.scn] [--paused] [--stop-at N] [--frames N]\n"
+    out << "usage: malloy_viewer [scenario.scn | scene.mscene] [--paused] [--stop-at N] [--frames N]\n"
            "                     [--frame-time S] [--headless | --self-test]\n";
 }
 
@@ -195,9 +196,9 @@ std::optional<Options> parse_options(int argc, char** argv)
 }
 
 // Loads the file the command line names, or says on stderr why not.
-std::optional<Scenario> load_or_explain(const std::string& path)
+std::optional<viewer::Start> load_or_explain(const std::string& path)
 {
-    run::LoadResult loaded = run::load_scenario_file(path);
+    viewer::LoadedFile loaded = viewer::load_file(path);
     if (loaded.status == run::LoadStatus::ParseError || loaded.status == run::LoadStatus::Empty)
     {
         std::cerr << "scenario error: " << loaded.error << '\n';
@@ -205,7 +206,7 @@ std::optional<Scenario> load_or_explain(const std::string& path)
     }
     // The dimension before the contents: a 2D file is not one the viewer could
     // draw if it were valid.
-    if (!run::is_3d(loaded.type))
+    if (!run::fits_a_scene(loaded.type))
     {
         std::cerr << "malloy_viewer: " << path << " is a 2D scenario (type "
                   << run::type_name(loaded.type)
@@ -213,12 +214,12 @@ std::optional<Scenario> load_or_explain(const std::string& path)
                      "springs3d, charges3d). Run it with malloy_nbody_terminal.\n";
         return std::nullopt;
     }
-    if (!loaded.ok())
+    if (!loaded.start)
     {
         std::cerr << path << ": invalid configuration\n";
         return std::nullopt;
     }
-    return std::move(loaded.scenario);
+    return std::move(loaded.start);
 }
 
 } // namespace
@@ -234,18 +235,24 @@ int main(int argc, char** argv)
     }
 
     // Without a person to choose another file, a bad one ends the program.
-    std::optional<Scenario> scenario;
+    std::optional<viewer::Start> start;
     if (options->headless || options->self_test)
     {
-        scenario = load_or_explain(options->path);
-        if (!scenario)
+        start = load_or_explain(options->path);
+        if (!start)
         {
             return 1;
         }
     }
     if (options->headless)
     {
-        return viewer::run_headless(*options, *scenario);
+        if (malloy::scene::is_scene_file(options->path))
+        {
+            std::cerr << "malloy_viewer: --headless runs scenario files (.scn). "
+                         "malloy_nbody_terminal runs a scene.\n";
+            return 1;
+        }
+        return viewer::run_headless(*options, start->scenario);
     }
 
     viewer::WindowOptions window;
@@ -269,8 +276,9 @@ int main(int argc, char** argv)
     int code = 0;
     {
         viewer::Program program{*options,
-                                viewer::Interface{viewer::program_directory() + "scenarios"}};
-        code = options->self_test ? viewer::run_self_test(program, std::move(*scenario))
+                                viewer::Interface{viewer::program_directory() + "scenarios",
+                                                  viewer::program_directory() + "scenes"}};
+        code = options->self_test ? viewer::run_self_test(program, std::move(*start))
                                   : viewer::run_interactive(program);
     }
     viewer::stop_interface();

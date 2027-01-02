@@ -58,8 +58,8 @@ bool matches(const TemplateInfo& info, const std::string& search);
 std::string file_name(const std::string& path);
 
 // A file name as a person reads it: "box_stack.scn" is "Box stack" and
-// "particle_collision3d.scn" is "Particle collision 3D". A ".scn" at the end is
-// dropped, each run of underscores and spaces becomes one space, a name that
+// "particle_collision3d.scn" is "Particle collision 3D". A ".scn" or ".mscene" at
+// the end is dropped, each run of underscores and spaces becomes one space, a name that
 // starts with an ASCII letter starts with a capital, and a "2d" or "3d" that
 // ends the name becomes a word of its own, unless a digit stands before it.
 // Everything else, UTF-8 included, is kept as it is, in every locale. A name

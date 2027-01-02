@@ -3,11 +3,15 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <filesystem>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <vector>
 
 #include <imgui.h>
 
+#include <malloy/scenario/draft.hpp>
 #include <malloy/scenario/inspect.hpp>
 #include <malloy/scenario/load.hpp>
 #include <malloy/scenario/quantity.hpp>
@@ -90,61 +94,122 @@ std::string cleaned(std::string path)
 }
 } // namespace
 
-void Interface::dialogs(const RunView* run)
+void Interface::dialogs(const RunView* run, Actions& actions)
 {
     dialog_tick_ = run != nullptr ? run->run->tick() : 0;
-    path_dialog();
-    confirm_dialog();
+    path_dialog(actions);
+    confirm_dialog(run, actions);
     help_dialog();
 }
 
-void Interface::path_dialog()
+// --- saving and leaving ------------------------------------------------------------
+
+// Into the file the scene is in, or a new one while it has none that can hold it. What is
+// beside the program stays as it came, and each build makes it anew.
+void Interface::save(const RunView& run, Actions& actions)
 {
-    if (!begin_dialog("Open a file", path_open_, ImVec2(620.0F, 0.0F), scale_))
+    if (is_scene_path(run.path) && !picker_.ships(run.path))
+    {
+        actions.save_to = SaveTo{run.path, true};
+    }
+    else
+    {
+        save_as(run, actions);
+    }
+}
+
+void Interface::save_as(const RunView& run, Actions& actions)
+{
+    constexpr std::string_view old_ending = ".scn";
+    std::string name = run_layer::suggested_file_name(run.name);
+    name.resize(name.size() - old_ending.size());
+    actions.save_as = name + ".mscene";
+    actions.pause = true;
+}
+
+void Interface::quit(Actions& actions)
+{
+    if (may_close())
+    {
+        actions.quit = true;
+    }
+}
+
+void Interface::path_dialog(Actions& actions)
+{
+    const char* const name = path_saves_ ? "Save the scene" : "Open a file";
+    if (!begin_dialog("File path", path_open_, ImVec2(620.0F, 0.0F), scale_))
     {
         return;
     }
-    widgets::title("Open a file");
-    widgets::small("Type or paste the path of a scenario file");
+    widgets::title(name);
+    widgets::small(path_saves_ ? "Type or paste where to put it"
+                               : "Type or paste the path of a scene or a scenario");
     if (path_just_opened_)
     {
         ImGui::SetKeyboardFocusHere();
         path_just_opened_ = false;
     }
     bool entered = false;
-    widgets::text_field("##path", "/home/me/scenario.scn", path_,
+    widgets::text_field("##path", "/home/me/road_test.mscene", path_,
                         ImGui::GetContentRegionAvail().x, &entered);
-    const std::string path = cleaned(path_);
+    std::string path = cleaned(path_);
+    if (path_saves_ && !path.empty() && !is_scene_path(path))
+    {
+        path += ".mscene";
+    }
+    const bool replaces = path_saves_ && !path_replaces_.empty() && path == path_replaces_;
+    if (replaces)
+    {
+        widgets::wrapped("There is a file with this name. Replacing it loses what is in it.",
+                         palette::warning);
+    }
+    const char* const act = !path_saves_ ? "Open" : replaces ? "Replace" : "Save";
     push_right(widgets::button_width("Cancel") + ImGui::GetStyle().ItemSpacing.x +
-               widgets::button_width("Open"));
+               widgets::button_width(act));
     if (widgets::button("Cancel"))
     {
         path_open_ = false;
+        after_saving_ = false;
     }
     ImGui::SameLine();
-    if ((widgets::button("Open", !path.empty(), widgets::ButtonKind::Primary) || entered) &&
+    if ((widgets::button(act, !path.empty(), widgets::ButtonKind::Primary) || entered) &&
         !path.empty())
     {
-        path_open_ = false;
-        request(path);
+        std::error_code unknown;
+        const std::u8string text{path.begin(), path.end()};
+        if (!path_saves_)
+        {
+            path_open_ = false;
+            request(path);
+        }
+        else if (!replaces && std::filesystem::exists(std::filesystem::path{text}, unknown))
+        {
+            path_replaces_ = path;
+        }
+        else
+        {
+            path_open_ = false;
+            actions.save_to = SaveTo{path, replaces};
+        }
     }
     ImGui::EndPopup();
 }
 
-void Interface::confirm_dialog()
+// Before something that a person made is left behind: what goes, and a way to keep it.
+void Interface::confirm_dialog(const RunView* run, Actions& actions)
 {
-    const Loaded* waiting = picker_.waiting();
-    if (!begin_dialog("Leave the current scene?", waiting != nullptr, ImVec2(520.0F, 0.0F),
-                      scale_))
+    if (!begin_dialog("Leave the current scene?", asks(), ImVec2(560.0F, 0.0F), scale_))
     {
         confirm_shown_ = false;
         return;
     }
+    const bool quitting = quit_asked_;
     // The run can have ended since the question came up; its step is then what is
     // left to name.
     std::vector<std::string> parts;
-    if (discards_progress_ ||
-        (!discards_settings_ && discards_edits_ == 0 && !discards_copies_))
+    if (!quitting && (discards_progress_ ||
+                      (!discards_settings_ && !unsaved_ && !discards_copies_)))
     {
         parts.push_back("the current run at step " + grouped(dialog_tick_));
     }
@@ -153,6 +218,10 @@ void Interface::confirm_dialog()
         parts.push_back(discards_edits_ == 1 ? "the change you made"
                                              : "the " + grouped(discards_edits_) +
                                                    " changes you made");
+    }
+    else if (unsaved_ && !discards_settings_)
+    {
+        parts.emplace_back("what you changed");
     }
     if (discards_settings_)
     {
@@ -167,14 +236,38 @@ void Interface::confirm_dialog()
     {
         lost += (i + 1 < parts.size() ? ", " : " and ") + parts[i];
     }
-    widgets::wrapped("Open " + run_layer::title(run_layer::file_name(waiting->path)) +
-                         " and leave " + lost + "?",
-                     palette::text);
+    const Loaded* const waiting = picker_.waiting();
+    widgets::wrapped(
+        (quitting || waiting == nullptr
+             ? std::string{"Quit"}
+             : "Open " + run_layer::title(run_layer::file_name(waiting->path))) +
+            " and leave " + lost + "?",
+        palette::text);
     ImGui::Spacing();
-    push_right(widgets::button_width("Open it") + ImGui::GetStyle().ItemSpacing.x +
-               widgets::button_width("Cancel"));
-    const bool load = widgets::button("Open it");
-    ImGui::SameLine();
+    const char* const leave = quitting ? "Quit without saving" : "Open it";
+    const bool can_save = unsaved_ && run != nullptr;
+    const float gap = ImGui::GetStyle().ItemSpacing.x;
+    const float all = (can_save ? widgets::button_width("Save first") + gap : 0.0F) +
+                      widgets::button_width(leave) + gap + widgets::button_width("Cancel");
+    const bool in_a_row = all <= ImGui::GetContentRegionAvail().x; // or under each other
+    push_right(all);
+    if (can_save)
+    {
+        if (widgets::button("Save first"))
+        {
+            after_saving_ = true;
+            save(*run, actions);
+        }
+        if (in_a_row)
+        {
+            ImGui::SameLine();
+        }
+    }
+    const bool go_on = widgets::button(leave);
+    if (in_a_row)
+    {
+        ImGui::SameLine();
+    }
     if (!confirm_shown_)
     {
         // The safe answer has the focus, and says so.
@@ -182,12 +275,18 @@ void Interface::confirm_dialog()
         widgets::focus_next_item();
     }
     const bool cancel = widgets::button("Cancel", true, widgets::ButtonKind::Primary);
-    if (load)
+    if (go_on && quitting)
+    {
+        quit_asked_ = false;
+        actions.quit = true;
+    }
+    else if (go_on)
     {
         picker_.confirm();
     }
     else if (cancel)
     {
+        quit_asked_ = false;
         picker_.decline();
     }
     ImGui::EndPopup();
@@ -251,6 +350,7 @@ void Interface::help_dialog()
     constexpr std::array program_keys{
         Key{"Ctrl+T", "Scenes"},
         Key{"Ctrl+O", "Open a file"},
+        Key{"Ctrl+S", "Save the scene (Ctrl+Shift+S: as a new file)"},
         Key{"Ctrl+Plus", "Everything larger (Ctrl+Minus: smaller, Ctrl+0: standard)"},
         Key{"F1", "This help"},
         Key{"Ctrl+Q", "Quit"},
@@ -272,6 +372,7 @@ void Interface::help_dialog()
     constexpr std::array marks{
         Mark{Icon::Menu, "Menu", "Scenes, files, settings and the size of everything"},
         Mark{Icon::Start, "Start", "Back to step 0. Playing again takes the same steps"},
+        Mark{Icon::Save, "Save", "Keep the scene, and what was changed on the way, in a file"},
         Mark{Icon::Undo, "Undo", "Take back the last change"},
         Mark{Icon::Redo, "Redo", "Make it again"},
         Mark{Icon::Play, "Play", "Run, and pause"},

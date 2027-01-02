@@ -152,7 +152,7 @@ std::vector<Segment> patch_grid(const Patch& patch)
     std::vector<Segment> lines;
     const Real h = patch.half_size;
     const Real spacing = grid_spacing(Real{2} * h, 20);
-    if (!(spacing > Real{0}) || !math::is_finite(patch.offset) ||
+    if (patch.role == Role::Road || !(spacing > Real{0}) || !math::is_finite(patch.offset) ||
         !math::is_finite(patch.center) || !math::is_finite(patch.u) ||
         !math::is_finite(patch.v) || !math::is_finite(patch.normal))
     {

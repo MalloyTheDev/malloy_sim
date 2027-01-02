@@ -145,7 +145,7 @@ void include(Vec3& lo, Vec3& hi, const Vec3& p)
 bool is_subject(Role role)
 {
     return role != Role::Ground && role != Role::Wall && role != Role::Electric &&
-           role != Role::Magnetic;
+           role != Role::Magnetic && role != Role::Road;
 }
 
 std::array<Vec3, 8> box_corners(const Vec3& center, const Quat& orientation,

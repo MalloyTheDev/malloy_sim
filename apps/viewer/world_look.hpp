@@ -23,6 +23,10 @@ public:
     // behind, and draw() may not be called.
     bool start();
 
+    // Whether it can draw this kind of world. What a road needs of its own is made when
+    // the first one is asked about, and a computer that refuses it still has the rest.
+    bool can_draw(Place place);
+
     // Draws into the part of the window the world has, over what is there, and
     // leaves the drawing state as the interface expects to find it. `resolution`
     // is the size of the picture against the size it is shown at. False when the

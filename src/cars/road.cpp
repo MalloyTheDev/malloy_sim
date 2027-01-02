@@ -82,6 +82,15 @@ Real RoadProfile::run(Real position) const
     return piece.run + (position - piece.start) * piece.slope.cosine;
 }
 
+Real RoadProfile::position(Real run) const
+{
+    const auto after = std::upper_bound(
+        pieces_.begin() + 1, pieces_.end(), run,
+        [](Real value, const Piece& piece) { return value < piece.run; });
+    const Piece& piece = *(after - 1);
+    return piece.start + (run - piece.run) / piece.slope.cosine;
+}
+
 Real RoadProfile::grade(Real position) const
 {
     return pieces_[index(position)].grade;

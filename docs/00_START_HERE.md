@@ -11,7 +11,7 @@ templates, with no engine kernel and no simulation base class
 
 M1-M41 are complete: the math, time, sim-core, N-body, scenario, ASCII, view3d,
 collide, particles, rigid, springs and charges libraries are built, the terminal
-app runs all ten scenario types, and the viewer draws the five 3D ones. Gravity, colliding particles, rigid bodies,
+app runs all ten scenario types, and the viewer draws the five 3D ones and cars on a road. Gravity, colliding particles, rigid bodies,
 spring networks and charged particles are the finished domains, and all five of
 them run in three dimensions as well as two. Cars on a straight road are the sixth
 (`malloy_cars`, ADR 0024). They move along a line, run from scene files in the terminal app,
@@ -84,8 +84,8 @@ ctest --preset windows-msvc-debug
 All 18 test executables should pass, and the two that come with the viewer
 (`malloy_viewer_gui_tests` and `malloy_script_tests`), and
 `out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe` should run to
-completion. CTest runs 61 tests in all: the executables, twenty-four checks that
-run the terminal app, sixteen of the viewer and one of the installed libraries. CI runs the Debug and
+completion. CTest runs 62 tests in all: the executables, twenty-four checks that
+run the terminal app, seventeen of the viewer and one of the installed libraries. CI runs the Debug and
 Release builds with every test, a Linux clang build with every test and the
 viewer's pixel self-test, a Linux GCC build in Debug and Release, every test of
 the build without the viewer under ASan
@@ -104,7 +104,7 @@ A scene file, with the changes of its run and its checks, runs the same way:
 out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe scenes/orbit_transfer.mscene
 ```
 
-To choose and watch the 3D ones in a window:
+To choose and watch the 3D ones and the scene files in a window:
 
 ```powershell
 out/build/windows-msvc-debug/Debug/malloy_viewer.exe
@@ -128,8 +128,9 @@ owner authorized it on 2027-01-01 and chose Dear ImGui through rlImGui (ADR
 0017). The GUI is in the repository (`CHANGELOG.md`, [Unreleased]), and since part three
 the world fills its window: a list of scenes, run controls, a timeline that goes back to
 any step, the things in the scene with their numbers, which can be changed while it runs
-and taken back with Undo, tools to move, turn and throw them with the mouse, and a lab with
-a graph and the readouts. The start screen and adding things are the next piece. Its checks on a Windows display are still to do, so the milestone
+and taken back with Undo, tools to move, turn and throw them with the mouse, a lab with
+a graph and the readouts, scene files to open and save, and cars on their road. The start
+screen and adding things are the next piece. Its checks on a Windows display are still to do, so the milestone
 is not complete and has no number. The scope report is
 `docs/research/issue-81/SCOPE.md`, with the list of those checks in section 9,
 and the design is `docs/11_GUI_SPEC.md`, with the rules for how screens look in

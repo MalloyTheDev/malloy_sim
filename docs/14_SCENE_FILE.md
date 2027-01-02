@@ -1,7 +1,8 @@
 # 14 - The Scene File
 
 A scene file holds a scene, the names of what is in it, and every change that was made
-while it ran (ADR 0022). Its name ends in `.mscene`. The terminal app runs one:
+while it ran (ADR 0022). Its name ends in `.mscene`. The window opens, changes and saves one
+(docs/15), and the terminal app runs one, with its checks:
 
 ```powershell
 out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe scenes/orbit_transfer.mscene
@@ -146,6 +147,9 @@ the worlds judge the values, as they do for a change in a run (ADR
 0018). An error names its line, or what it is about when it is about the whole file. A
 value that only the run can judge, such as a mass a change sets, is judged when the run
 comes to it.
+
+**Saving writes the file anew.** Its comments, the lines that begin with `#`, and the order
+of its lines are not kept. Notes, checks and everything else in it are.
 
 The terminal app allows a scene the work it allows a scenario file, 1e11 units, with the
 changes and the checks counted (issue #25).

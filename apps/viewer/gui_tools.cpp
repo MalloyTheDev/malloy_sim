@@ -190,7 +190,11 @@ void Interface::cue(const RunView& run)
                 : seat->kind == run_layer::EntityKind::Spring
                     ? std::string{"A spring goes where its ends go. Click one of those"}
                 : seat->kind == run_layer::EntityKind::Plane
-                    ? std::string{"The ground stays where it is. Click something else"}
+                    ? std::string{"That stays where it is. Click something else"}
+                : run.run->worlds().cars() != nullptr && tool_ == Tool::Move
+                    ? std::string{"Drag the arrow to move it along the road"}
+                : run.run->worlds().cars() != nullptr
+                    ? std::string{"Drag the ring: how fast it goes along the road"}
                 : tool_ == Tool::Throw && !shows_arrow(tool_marks_)
                     ? std::string{"Drag the ring to throw it"}
                     : about(tool_).cue;
@@ -201,7 +205,11 @@ void Interface::cue(const RunView& run)
     }
     const ImVec2 size(widgets::text_width(words) + 2.0F * px(10.0F),
                       widgets::line_height(widgets::text_size) + 2.0F * px(7.0F));
-    const ImVec2 at(r.x + (r.w - size.x) * 0.5F, r.y + r.h - size.y - px(56.0F));
+    ImVec2 at(r.x + (r.w - size.x) * 0.5F, r.y + r.h - size.y - px(56.0F));
+    if (at.x < legend_.x + legend_.w + px(8.0F))
+    {
+        at.y = std::min(at.y, legend_.y - size.y - px(8.0F)); // not over what colors mean
+    }
     if (words.empty() || size.x > r.w || at.y < r.y + r.h * 0.4F)
     {
         return; // the world needs the room more

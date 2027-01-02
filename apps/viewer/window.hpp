@@ -115,7 +115,8 @@ struct WorldPicture; // world_picture.hpp
 // Whether this computer can draw the full look. The first call makes what that
 // needs, and says on stderr why not when it cannot. False from then on if a
 // picture ever fails.
-bool can_draw_world();
+enum class Place; // world_picture.hpp
+bool can_draw_world(Place place);
 
 // What there is to draw of the scene: the full look when `world` is given, and
 // otherwise the list.

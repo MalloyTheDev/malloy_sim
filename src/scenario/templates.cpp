@@ -102,11 +102,14 @@ std::string file_name(const std::string& path)
 
 std::string title(const std::string& name)
 {
-    constexpr std::string_view extension = ".scn";
     std::string_view stem{name};
-    if (stem.ends_with(extension))
+    for (const std::string_view extension : {std::string_view{".scn"}, std::string_view{".mscene"}})
     {
-        stem.remove_suffix(extension.size());
+        if (stem.ends_with(extension))
+        {
+            stem.remove_suffix(extension.size());
+            break;
+        }
     }
 
     std::string text;

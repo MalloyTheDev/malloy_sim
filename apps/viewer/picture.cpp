@@ -23,6 +23,7 @@ constexpr Rgb kNegative{72, 124, 236};
 constexpr Rgb kNeutral{170, 172, 180};
 constexpr Rgb kNode{190, 200, 216};
 constexpr Rgb kGround{78, 84, 96};
+constexpr Rgb kRoad{92, 96, 106};
 constexpr Rgb kGrid{112, 118, 130};
 constexpr Rgb kWall{150, 154, 166};
 constexpr Rgb kAxisX{226, 70, 70};
@@ -213,10 +214,11 @@ void Painter::paint(const view3d::Frame& frame, const Look& look, const TrailLis
     {
         for (const view3d::Patch& patch : frame.patches)
         {
+            const Rgb& base = patch.role == Role::Road ? kRoad : kGround;
             for (const view3d::Triangle& t : view3d::patch_triangles(patch))
             {
-                sink.triangle(t.a, t.b, t.c, lit(kGround, t.normal));
-                sink.triangle(t.a, t.c, t.b, scaled(lit(kGround, -t.normal), 0.6));
+                sink.triangle(t.a, t.b, t.c, lit(base, t.normal));
+                sink.triangle(t.a, t.c, t.b, scaled(lit(base, -t.normal), 0.6));
             }
             for (const view3d::Segment& s : view3d::patch_grid(patch))
             {

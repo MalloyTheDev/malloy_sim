@@ -10,6 +10,7 @@
 #include <malloy/scene/scene.hpp>
 #include <malloy/view3d/view3d.hpp>
 
+#include "land.hpp"
 #include "picture.hpp"
 #include "window.hpp"
 
@@ -43,6 +44,7 @@ enum class Place
 {
     Space,    // stars all round, and light from the star in the scene if it has one
     Workshop, // a plain room with a light from above
+    Road,     // a road through hills by day
 };
 
 // What a ball is made of. The kinds of world are for bodies that are points, whose
@@ -110,6 +112,15 @@ struct Ribbon
     std::vector<Part> parts;
 };
 
+// A car on its wheels (land.hpp).
+struct Car
+{
+    Float3 at{}; // on the road, under its middle
+    Float4 turn{};
+    float rolled{0.0F}; // the turn of its wheels, in radians
+    Rgb color{};
+};
+
 struct WorldPicture
 {
     Place place{Place::Workshop};
@@ -122,6 +133,12 @@ struct WorldPicture
     std::vector<Ball> balls;
     std::vector<Block> blocks;
     std::vector<Ribbon> ribbons;
+
+    // At a road only.
+    const Land* land{nullptr};
+    Float3 land_at{}; // its base
+    float meter{1.0F};
+    std::vector<Car> cars;
 };
 
 // What one picture shows besides the frame.
@@ -136,6 +153,9 @@ struct WorldChoices
     std::vector<malloy::scene::Id> ids;
     // The looks of WorldLooks. Without them they are world_surfaces().
     std::vector<Surface> surfaces;
+    const Land* land{nullptr};              // at a road
+    const malloy::cars::CarWorld* cars{nullptr};
+    std::vector<std::size_t> turns; // which of the paints each car has
 };
 
 WorldPicture world_picture(const malloy::view3d::Frame& frame, const Look& look,

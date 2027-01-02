@@ -10,13 +10,14 @@ names and are run from the top folder of the repository.
 
 ## The window
 
-`malloy_viewer` runs the five 3D types. Started without a file, it opens on a list of the
-template scenes, which the build copies beside it. With a file it plays at once:
+`malloy_viewer` runs the five 3D types and cars on a road. Started without a file, it opens
+on a list of the scenes, which the build copies beside it. With a file it plays at once:
 
 ```bash
 ./out/linux/malloy_viewer
 ./out/linux/malloy_viewer scenarios/box_stack.scn
 ./out/linux/malloy_viewer scenarios/box_stack.scn --paused
+./out/linux/malloy_viewer scenes/car_over_a_hill.mscene
 ```
 
 Double-click a scene in the list, or choose **Open this scene**. It then waits for Play.
@@ -32,6 +33,15 @@ You can also drop a file on the window.
   its handles. Time holds until you let go. Throw draws an arrow out of the thing, and while
   you aim a dashed line shows the way it will take. Shift goes in steps, and Esc puts the
   thing back.
+- **Save,** at the top, writes the scene with everything you changed, and the step you are at,
+  into a scene file (`.mscene`). Open it later and go on from there, or go back and undo.
+  "Not saved" stands beside the name while something is in no file, and the window asks
+  before it closes then. **Save as a new file,** in the menu, leaves the old file as it was.
+  A scene from the list always asks for a new file. Keep yours in a folder of your own: the
+  one beside the program is made anew by every build.
+- **On a road** the view goes along with the first car. Its throttle and brake are at the top
+  of its panel, from 0 to 1. Move puts it elsewhere along the road, and Throw sets how
+  fast it goes. The land, the lanes and the size of a car are only for show.
 - **Kept copies,** in the menu, is for when you go back and then change something else. The
   later changes are then gone from the run, and the run as it was is kept there.
 - **Lab** shows the same run beside a graph and its totals. A `.scn` file has no units of
@@ -42,7 +52,7 @@ You can also drop a file on the window.
   things bounce) and the like change at once, with the same Undo. The step size, the number
   of steps and the seed belong to the start: **Start again with these** starts the same
   scene again with them, and makes your changes again at the same times. **Put back** fills
-  in the file's values again. The file itself is never changed.
+  in the file's values again. The file itself changes only when you save into it.
 - **What is shown** has the full look, with a sky, light and shadows, and a simple one. On
   Automatic the window picks what the computer keeps up with.
 
@@ -64,6 +74,7 @@ You can also drop a file on the window.
 | Ctrl+Z, Ctrl+Y | Undo and redo |
 | Delete | Take the selected thing out |
 | Ctrl+O, Ctrl+T | Open a file, or the list of scenes |
+| Ctrl+S, Ctrl+Shift+S | Save, or save as a new file |
 | Esc | Close one thing at a time, then the tool, then clear the selection |
 | F1, Ctrl+Q | Help with every key, and quit |
 
@@ -71,12 +82,12 @@ The letters, numbers, brackets and Space can be switched off in the menu.
 [docs/11](11_GUI_SPEC.md), section 9, is the full list, with moving the view by keyboard.
 
 A run stops at the `steps` of its scene, and Play goes on from there. A 2D scene is
-refused with a pointer to the terminal app. Adding things while a scene runs, and saving,
-are planned and not built yet (ADR 0020, ADR 0022). What you changed is gone
-when you close the window, and **Copy run details** in the lab copies it as text.
+refused with a pointer to the terminal app. Adding things while a scene runs is planned and
+not built yet (ADR 0020). What you undid, and kept copies, are not in a saved file, and
+**Copy run details** in the lab copies what you changed as text.
 
 The window has been tried by hand on Linux only so far, with software OpenGL. Display
-scaling and the open dialog have not been checked on Windows.
+scaling and the dialogs for opening and saving have not been checked on Windows.
 
 ## The terminal app
 
@@ -204,8 +215,8 @@ worked out for you.
 ## Scene files
 
 A scene file, `.mscene`, keeps more: units, the names of things, and every change made
-during a run. The terminal app runs it, prints each change and each check, and exits with 1
-when a check fails. The window does not open these yet.
+during a run. The window opens and saves them. The terminal app runs one, prints each change
+and each check, and exits with 1 when a check fails.
 
 ```bash
 ./out/linux/malloy_nbody_terminal scenes/orbit_transfer.mscene
@@ -224,8 +235,9 @@ when a check fails. The window does not open these yet.
 | `car_hill_hold.mscene` | One car rolls up a hill and back, and another is held by its brakes. |
 | `car_eight_real_cars.mscene` | Eight cars that the US EPA has tested coast from 55 mph side by side. |
 
-Open one in a text editor to change the slope, the weight or the moment a pedal is pressed.
-Its checks are for the run as it ships, so they fail after such a change.
+Open one in the window and change the slope, the weight or a pedal while it drives, or write
+another number into the file with a text editor. Its checks are for the run as it ships, so
+they fail after such a change.
 Cars pass through each other, and the weight and drag of a real car are published while its
 grip, its push, its power at the road and the mass its turning parts add are guesses.
 

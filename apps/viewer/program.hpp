@@ -60,7 +60,7 @@ struct Program
 
     // How much to draw of the world: what the person chose, or what the computer
     // can do in time.
-    Detail detail();
+    Detail detail(Place place);
     // Starts the next frame, or returns false when it is time to stop. What was
     // dropped on the window is asked for here, so it works with no run as well.
     bool next_frame();
@@ -74,8 +74,8 @@ struct Program
     }
 
     // The rest of what the interface asked for that has nothing to do with a
-    // run: the system's open dialog. Returns false on a quit.
-    bool carry_out(const Actions& actions);
+    // run: the system's dialogs for files. Returns false on a quit.
+    bool carry_out(Actions& actions);
 };
 
 // How a session in the window ended: with the scenario to go on with, or not.
@@ -93,5 +93,5 @@ int run_interactive(Program& program);
 
 // The two modes for which the scenario has to load (docs/11, section 4).
 int run_headless(const Options& options, const malloy::scenario::Scenario& scenario);
-int run_self_test(Program& program, malloy::scenario::Scenario scenario);
+int run_self_test(Program& program, Start start);
 } // namespace viewer

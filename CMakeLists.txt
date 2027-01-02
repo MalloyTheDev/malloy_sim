@@ -261,18 +261,20 @@ endif()
 # malloy_view3d (M41): the 3D render model, the sibling of malloy_ascii. It
 # turns a 3D world's state into final world-space primitives and triangle
 # meshes, and frames them with a camera, so the viewer computes no geometry of
-# its own. A client of the five domains like any other project, and pure: no
+# its own. A client of the domains like any other project, and pure: no
 # graphics library is linked or included here, ever.
 add_library(malloy_view3d STATIC
     src/view3d/view3d.cpp
     src/view3d/mesh.cpp
     src/view3d/pick.cpp
     src/view3d/handles.cpp
+    src/view3d/road.cpp
 )
 add_library(malloy::view3d ALIAS malloy_view3d)
 target_include_directories(malloy_view3d PUBLIC include)
 target_link_libraries(malloy_view3d
     PUBLIC
+        malloy::cars
         malloy::charges
         malloy::collide
         malloy::nbody
@@ -292,6 +294,7 @@ if(MALLOY_BUILD_TESTS)
         tests/view3d/view3d_tests.cpp
         tests/view3d/pick_tests.cpp
         tests/view3d/handle_tests.cpp
+        tests/view3d/road_tests.cpp
     )
 
     target_include_directories(malloy_view3d_tests
@@ -745,11 +748,14 @@ if(MALLOY_BUILD_TESTS)
     add_executable(malloy_viewer_tests
         tests/viewer/run_tests.cpp
         tests/viewer/interface_tests.cpp
+        tests/viewer/scene_tests.cpp
         apps/viewer/hands.cpp
+        apps/viewer/land.cpp
         apps/viewer/layout.cpp
         apps/viewer/picker.cpp
         apps/viewer/picture.cpp
         apps/viewer/playback.cpp
+        apps/viewer/scenes.cpp
         apps/viewer/plot.cpp
         apps/viewer/stage.cpp
         apps/viewer/world_picture.cpp
@@ -773,6 +779,7 @@ if(MALLOY_BUILD_TESTS)
     target_compile_definitions(malloy_viewer_tests
         PRIVATE
             MALLOY_SCENARIO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenarios"
+            MALLOY_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenes"
     )
 
     add_test(NAME malloy_viewer_tests COMMAND malloy_viewer_tests)
@@ -1125,12 +1132,14 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         apps/viewer/gui_widgets.cpp
         apps/viewer/hands.cpp
         apps/viewer/icons.cpp
+        apps/viewer/land.cpp
         apps/viewer/layout.cpp
         apps/viewer/picker.cpp
         apps/viewer/picture.cpp
         apps/viewer/playback.cpp
         apps/viewer/plot.cpp
         apps/viewer/program.cpp
+        apps/viewer/scenes.cpp
         apps/viewer/self_test.cpp
         apps/viewer/session.cpp
         apps/viewer/stage.cpp
@@ -1162,6 +1171,8 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         ${malloy_viewer_interface}
         apps/viewer/window.cpp
         apps/viewer/world_look.cpp
+        apps/viewer/gl_parts.cpp
+        apps/viewer/road_look.cpp
         apps/viewer/viewer.manifest
     )
     # GLFW is inside raylib; its header is used for the display's scale and work
@@ -1211,6 +1222,7 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         target_compile_definitions(malloy_viewer_gui_tests
             PRIVATE
                 MALLOY_SCENARIO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenarios"
+                MALLOY_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenes"
         )
         add_test(NAME malloy_viewer_gui_tests COMMAND malloy_viewer_gui_tests)
     endif()
@@ -1222,7 +1234,10 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:malloy_viewer>/scenarios"
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/scenarios"
                 "$<TARGET_FILE_DIR:malloy_viewer>/scenarios"
-        COMMENT "Copying the scenario templates beside malloy_viewer"
+        COMMAND ${CMAKE_COMMAND} -E rm -rf "$<TARGET_FILE_DIR:malloy_viewer>/scenes"
+        COMMAND ${CMAKE_COMMAND} -E copy_directory "${PROJECT_SOURCE_DIR}/scenes"
+                "$<TARGET_FILE_DIR:malloy_viewer>/scenes"
+        COMMENT "Copying the scenarios and the scenes beside malloy_viewer"
         VERBATIM
     )
     add_dependencies(malloy_viewer malloy_viewer_templates)
@@ -1268,6 +1283,9 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         malloy_add_viewer_run(malloy_viewer_refuses_2d 1
             "is a 2D scenario \\(type nbody\\).*malloy_nbody_terminal"
             "-DSCENARIO=${PROJECT_SOURCE_DIR}/scenarios/two_body.scn" "-DARGS=--headless")
+        malloy_add_viewer_run(malloy_viewer_refuses_scene_headless 1
+            "--headless runs scenario files.*malloy_nbody_terminal runs a scene"
+            "-DSCENARIO=${PROJECT_SOURCE_DIR}/scenes/car_braking.mscene" "-DARGS=--headless")
         malloy_add_viewer_run(malloy_viewer_refuses_unknown_option 1 "unknown option --fast"
             "-DSCENARIO=${PROJECT_SOURCE_DIR}/scenarios/box_stack.scn" "-DARGS=--fast")
         # Issue #33 for the viewer: only a run that opened the file prints step 10.
@@ -1292,7 +1310,7 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         add_test(NAME malloy_viewer_ships_templates
                  COMMAND ${CMAKE_COMMAND} -DMODE=templates
                      "-DVIEWER=$<TARGET_FILE:malloy_viewer>"
-                     "-DTEMPLATES=${PROJECT_SOURCE_DIR}/scenarios"
+                     "-DREPOSITORY=${PROJECT_SOURCE_DIR}"
                      -P "${PROJECT_SOURCE_DIR}/apps/viewer/viewer_check.cmake")
 
         foreach(template IN ITEMS box_stack hard_sphere_gas inclined_orbits

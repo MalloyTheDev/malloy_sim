@@ -264,6 +264,7 @@ int test_units()
         {d::inertia, "kg m^2"},
         {d::force, "N"},
         {d::energy, "J"},
+        {d::power, "W"},
         {d::torque, "N m"},
         {d::pressure, "Pa"},
         {d::stiffness, "N/m"},
@@ -459,6 +460,7 @@ int test_titles()
         {"box_drop2d.scn", "Box drop 2D"},
         {"gyroscope.scn", "Gyroscope"},
         {"gyroscope", "Gyroscope"},
+        {"car_over_a_hill.mscene", "Car over a hill"},
         {"Two_Body.scn", "Two Body"},
         // Runs of underscores and spaces, and both ends.
         {"__a___b _ c__.scn", "A b c"},

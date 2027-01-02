@@ -905,6 +905,47 @@ int test_a_step_that_fails()
     return 0;
 }
 
+// A car keeps to its road, whatever a hand asks for.
+int test_moving_cars()
+{
+    Scene scene = blank_scene(ScenarioType::Cars);
+    Id up{no_id};
+    for (const double grade : {0.0, 0.3})
+    {
+        up = add(scene, made(ObjectKind::Stretch, {{"length", {100.0}}, {"grade", {grade}}}));
+    }
+    const Id car =
+        add(scene, made(ObjectKind::Car, {{"position", {120.0}}, {"velocity", {5.0}}}));
+    Timeline run = begun(scene);
+    MALLOY_CHECK_FALSE(motion_of(run.worlds(), up).has_value());
+
+    const double slope = std::sqrt(1.09);
+    const Motion now = motion_of(run.worlds(), car).value();
+    MALLOY_CHECK_NEAR(now.position.x, 100.0 + 20.0 / slope, 1e-12);
+    MALLOY_CHECK_NEAR(now.position.z, 6.0 / slope, 1e-12);
+    MALLOY_CHECK_NEAR(now.velocity.z / now.velocity.x, 0.3, 1e-12);
+
+    // To the side and into the air it goes nowhere, and along x as far as the hand.
+    const Set put = put_at(run.worlds(), car, now.position + Vec3{10.0, 4.0, 7.0});
+    MALLOY_CHECK_TRUE(run.change(put).empty());
+    const Motion there = motion_of(run.worlds(), car).value();
+    MALLOY_CHECK_NEAR(there.position.x, now.position.x + 10.0, 1e-12);
+    MALLOY_CHECK_NEAR(there.position.z, now.position.z + 3.0, 1e-12);
+
+    // Thrown with some x, it has the speed along the slope whose x that is.
+    const Throw back = throw_at(run.worlds(), car, there, Vec3{-2.0, 1.0, 9.0});
+    MALLOY_CHECK_TRUE(run.change(back.change).empty());
+    MALLOY_CHECK_NEAR(back.speed, 2.0 * slope, 1e-12);
+    MALLOY_CHECK_NEAR(motion_of(run.worlds(), car)->velocity.x, -2.0, 1e-12);
+    Forecast forecast(run.worlds(), std::nullopt, car, 50);
+    while (forecast.step())
+    {
+    }
+    run.go_to(50);
+    MALLOY_CHECK_TRUE(motion_of(run.worlds(), car)->position.x == forecast.path().back().x);
+    return 0;
+}
+
 // What a forecast says is what the run does, with a throw first and without one.
 int test_forecasts()
 {
@@ -917,10 +958,10 @@ int test_forecasts()
             const auto now = motion_of(run.worlds(), 2);
             MALLOY_CHECK_TRUE(now.has_value());
             const Vec3 wanted{0.75, -1.5, 0.25};
-            const Throw to = throw_at(2, *now, wanted);
+            const Throw to = throw_at(run.worlds(), 2, *now, wanted);
             MALLOY_CHECK_NEAR(to.speed, std::sqrt(0.5625 + 2.25 + 0.0625), 1e-15);
             const std::optional<Change> first =
-                thrown ? std::optional<Change>{to.push} : std::nullopt;
+                thrown ? std::optional<Change>{to.change} : std::nullopt;
             const std::vector<std::uint64_t> before = bits(run.worlds());
 
             Forecast forecast(run.worlds(), first, 2, 90);
@@ -986,7 +1027,7 @@ int timeline_tests()
                    test_words() != 0 || test_labels() != 0 || test_fields() != 0 ||
                    test_groups_and_numbers() != 0 || test_names_move_no_clock() != 0 ||
                    test_now() != 0 || test_saved_marks() != 0 || test_records_from_outside() != 0 ||
-                   test_a_step_that_fails() != 0 || test_forecasts() != 0
+                   test_a_step_that_fails() != 0 || test_forecasts() != 0 || test_moving_cars() != 0
                ? 1
                : 0;
 }

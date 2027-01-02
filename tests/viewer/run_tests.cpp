@@ -83,9 +83,13 @@ std::string state_of(const World& world)
     {
         bodies = bytes_of(world.bodies());
     }
-    else
+    else if constexpr (requires { world.particles(); })
     {
         bodies = bytes_of(world.particles());
+    }
+    else
+    {
+        bodies = bytes_of(world.cars());
     }
     return bodies + run::copy_text(run::quantities(run::readout(world)));
 }
@@ -1101,13 +1105,15 @@ int test_taps()
 
 // The interface's logic, in interface_tests.cpp.
 int run_interface_tests();
+// Scene files and the road, in scene_tests.cpp.
+int run_scene_tests();
 
 int main()
 {
     if (test_same_states() != 0 || test_going_back_restores_hidden_state() != 0 ||
         test_going() != 0 || test_failed_step() != 0 || test_playback_details() != 0 || test_limits() != 0 ||
         test_trails() != 0 || test_changing() != 0 || test_hands() != 0 || test_taps() != 0 ||
-        test_headless() != 0 || run_interface_tests() != 0)
+        test_headless() != 0 || run_interface_tests() != 0 || run_scene_tests() != 0)
     {
         return 1;
     }

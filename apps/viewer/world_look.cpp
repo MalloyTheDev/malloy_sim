@@ -5,23 +5,19 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
-#include <map>
+#include <iostream>
 #include <string>
 #include <utility>
 #include <vector>
 
-// With window.cpp, the only file that includes raylib.
-#include <raylib.h>
-#include <raymath.h>
-#include <rlgl.h>
-
+#include "gl_parts.hpp"
+#include "road_look.hpp"
 #include "world_shaders.hpp"
 
 namespace viewer
 {
 namespace
 {
-constexpr int shadow_size = 2048;
 constexpr int fine_map = 512;  // pixels along a side of a world's map
 constexpr int rough_map = 64;  // for one that is small on screen
 constexpr int star_count = 52000;
@@ -29,22 +25,6 @@ constexpr std::size_t many_balls = 250; // from here on all are drawn in one cal
 constexpr std::size_t glow_levels = 5;
 constexpr int one_minus_source_alpha = 0x0303; // OpenGL's names for blending
 constexpr int add = 0x8006;
-
-Vector3 vec(const Float3& f)
-{
-    return Vector3{f.x, f.y, f.z};
-}
-
-Vector3 color_of(const Rgb& c)
-{
-    return Vector3{static_cast<float>(c.r) / 255.0F, static_cast<float>(c.g) / 255.0F,
-                   static_cast<float>(c.b) / 255.0F};
-}
-
-Quaternion turn_of(const Float4& q)
-{
-    return Quaternion{q.x, q.y, q.z, q.w};
-}
 
 // A fixed sequence of numbers in [0, 1), the same on every computer, so the stars
 // are the same stars.
@@ -59,78 +39,6 @@ public:
 
 private:
     unsigned int state_{20270101U};
-};
-
-class Shading
-{
-public:
-    // False when the driver refuses it; raylib has then said why on stderr.
-    bool load(const std::string& vertex, const std::string& fragment)
-    {
-        shader_ = LoadShaderFromMemory(vertex.empty() ? nullptr : vertex.c_str(),
-                                       fragment.c_str());
-        loaded_ = shader_.id != 0 && shader_.id != rlGetShaderIdDefault();
-        return loaded_;
-    }
-    void unload()
-    {
-        if (loaded_)
-        {
-            UnloadShader(shader_);
-            loaded_ = false;
-        }
-    }
-
-    Shader& shader() { return shader_; }
-    unsigned int id() const { return shader_.id; }
-
-    void set(const char* name, float v) { put(name, &v, SHADER_UNIFORM_FLOAT); }
-    void set(const char* name, int v) { put(name, &v, SHADER_UNIFORM_INT); }
-    void set(const char* name, const Vector2& v) { put(name, &v, SHADER_UNIFORM_VEC2); }
-    void set(const char* name, const Vector3& v) { put(name, &v, SHADER_UNIFORM_VEC3); }
-    void set(const char* name, const Vector4& v) { put(name, &v, SHADER_UNIFORM_VEC4); }
-    void set(const char* name, const Matrix& v) { SetShaderValueMatrix(shader_, at(name), v); }
-    void set(const char* name, const std::vector<Vector4>& v)
-    {
-        if (!v.empty())
-        {
-            SetShaderValueV(shader_, at(name), v.data(), SHADER_UNIFORM_VEC4,
-                            static_cast<int>(v.size()));
-        }
-    }
-    // Binds a picture to a slot and tells the shader, which has to be in use.
-    void picture(const char* name, unsigned int texture, int slot, bool cube = false)
-    {
-        rlActiveTextureSlot(slot);
-        if (cube)
-        {
-            rlEnableTextureCubemap(texture);
-        }
-        else
-        {
-            rlEnableTexture(texture);
-        }
-        rlSetUniform(at(name), &slot, RL_SHADER_UNIFORM_INT, 1);
-    }
-
-private:
-    int at(const char* name)
-    {
-        const auto found = places_.find(name);
-        if (found != places_.end())
-        {
-            return found->second;
-        }
-        return places_.emplace(name, GetShaderLocation(shader_, name)).first->second;
-    }
-    void put(const char* name, const void* value, int type)
-    {
-        SetShaderValue(shader_, at(name), value, type);
-    }
-
-    Shader shader_{};
-    bool loaded_{false};
-    std::map<std::string, int> places_;
 };
 
 // Something to draw into: a picture, its depths, or both.
@@ -198,36 +106,6 @@ struct Target
         *this = Target{};
     }
 };
-
-// Vertices as they are made, before they go to the graphics card.
-struct Shape
-{
-    std::vector<float> places;
-    std::vector<float> normals;
-    std::vector<unsigned short> indices;
-};
-
-float* copied(const std::vector<float>& from)
-{
-    const std::size_t bytes = from.size() * sizeof(float);
-    auto* to = static_cast<float*>(MemAlloc(static_cast<unsigned int>(bytes)));
-    std::memcpy(to, from.data(), bytes);
-    return to;
-}
-
-Mesh uploaded(const Shape& shape)
-{
-    Mesh mesh{};
-    mesh.vertexCount = static_cast<int>(shape.places.size() / 3);
-    mesh.triangleCount = static_cast<int>(shape.indices.size() / 3);
-    mesh.vertices = copied(shape.places);
-    mesh.normals = copied(shape.normals);
-    const std::size_t bytes = shape.indices.size() * sizeof(unsigned short);
-    mesh.indices = static_cast<unsigned short*>(MemAlloc(static_cast<unsigned int>(bytes)));
-    std::memcpy(mesh.indices, shape.indices.data(), bytes);
-    UploadMesh(&mesh, false);
-    return mesh;
-}
 
 // A ball of radius 1 with its poles on z, as the maps of a world have them.
 Shape ball_shape(int rings, int slices)
@@ -388,13 +266,6 @@ Mesh stars_mesh()
     return mesh;
 }
 
-Matrix placed(const Vector3& scale, const Quaternion& turn, const Vector3& at)
-{
-    return MatrixMultiply(MatrixMultiply(MatrixScale(scale.x, scale.y, scale.z),
-                                         QuaternionToMatrix(turn)),
-                          MatrixTranslate(at.x, at.y, at.z));
-}
-
 unsigned int cube_map(int size)
 {
     const unsigned int id =
@@ -415,24 +286,6 @@ Quaternion world_turn(Surface surface)
                               QuaternionFromAxisAngle(up, -0.8F));
 }
 
-struct Maps
-{
-    unsigned int color{0};
-    unsigned int slope{0};
-};
-
-// What one picture is seen through.
-struct View
-{
-    Vector3 eye{};
-    float near_plane{0.01F};
-    float far_plane{100.0F};
-    float tangent_x{1.0F}; // of half the angle of view
-    float tangent_y{1.0F};
-    Matrix view{};
-    Matrix projection{};
-    Matrix both{};
-};
 } // namespace
 
 struct WorldLook::State
@@ -454,6 +307,9 @@ struct WorldLook::State
     Shading tone;
     Shading edge;
     Shading world_map; // used while the maps are made
+    RoadLook road;
+    bool road_tried{false}; // it is made when a scene has one
+    bool road_works{false};
 
     unsigned int whole{0}; // the vertex array of a triangle over the whole picture
     unsigned int whole_places{0};
@@ -489,6 +345,7 @@ struct WorldLook::State
         {
             p->unload();
         }
+        road.unload();
         for (Mesh* m : meshes)
         {
             if (m->vertexCount > 0)
@@ -719,26 +576,6 @@ struct WorldLook::State
         rlViewport(0, 0, GetRenderWidth(), GetRenderHeight());
     }
 
-    // Draws a mesh with up to three pictures: two cube maps and a flat one. The
-    // names are those of the shader's samplers.
-    void draw_mesh(Shading& program, const Mesh& mesh, const Matrix& at, const Maps& maps = {},
-                   const char* flat_name = nullptr, unsigned int flat = 0)
-    {
-        Shader& shader = program.shader();
-        const auto sampler = [&](int which, int map, const char* name, unsigned int id) {
-            shader.locs[which] = name != nullptr ? GetShaderLocation(shader, name) : -1;
-            material.maps[map].texture.id = name != nullptr ? id : 0;
-        };
-        const bool cubes = maps.color != 0;
-        sampler(SHADER_LOC_MAP_CUBEMAP, MATERIAL_MAP_CUBEMAP, cubes ? "color_map" : nullptr,
-                maps.color);
-        sampler(SHADER_LOC_MAP_IRRADIANCE, MATERIAL_MAP_IRRADIANCE,
-                cubes ? "slope_map" : nullptr, maps.slope);
-        sampler(SHADER_LOC_MAP_BRDF, MATERIAL_MAP_BRDF, flat_name, flat);
-        material.shader = shader;
-        DrawMesh(mesh, material, at);
-    }
-
     static View view_of(const CameraSetup& camera, float aspect)
     {
         View v;
@@ -834,12 +671,12 @@ struct WorldLook::State
         {
             for (const Ball& b : picture.balls)
             {
-                draw_mesh(depth, ball_mesh(b, v), ball_place(b));
+                draw_mesh(material, depth, ball_mesh(b, v), ball_place(b));
             }
         }
         for (const Block& b : picture.blocks)
         {
-            draw_mesh(depth, block, block_place(b));
+            draw_mesh(material, depth, block, block_place(b));
         }
         return MatrixMultiply(view, projection);
     }
@@ -872,7 +709,7 @@ struct WorldLook::State
         stars.set("pixel", Vector2{1.0F / (static_cast<float>(light.width) * 720.0F /
                                            static_cast<float>(light.height)),
                                    1.0F / 720.0F});
-        draw_mesh(stars, star_mesh, MatrixIdentity());
+        draw_mesh(material, stars, star_mesh, MatrixIdentity());
         rlDisableColorBlend();
     }
 
@@ -953,7 +790,7 @@ struct WorldLook::State
             const Quaternion turn = world_turn(b.surface);
             const Vector3 pole = Vector3RotateByQuaternion(Vector3{0.0F, 0.0F, 1.0F}, turn);
             world.set("ring", Vector4{pole.x, pole.y, pole.z, b.ring ? 1.0F : 0.0F});
-            draw_mesh(world, near ? ball : small_ball,
+            draw_mesh(material, world, near ? ball : small_ball,
                       placed(Vector3{b.radius, b.radius, b.radius}, turn, vec(b.at)), maps,
                       "ring_map", ring_map.color);
         }
@@ -1001,7 +838,7 @@ struct WorldLook::State
                 {
                     solid.set("surface", b.surface == Surface::Striped ? 1 : 0);
                     solid.set("tint", color_of(b.color));
-                    draw_mesh(solid, ball_mesh(b, v), ball_place(b), {}, "shadow_map",
+                    draw_mesh(material, solid, ball_mesh(b, v), ball_place(b), {}, "shadow_map",
                               shadow.depth);
                 }
             }
@@ -1010,7 +847,7 @@ struct WorldLook::State
         {
             solid.set("surface", b.wood ? 2 : 0);
             solid.set("tint", color_of(b.color));
-            draw_mesh(solid, block, block_place(b), {}, "shadow_map", shadow.depth);
+            draw_mesh(material, solid, block, block_place(b), {}, "shadow_map", shadow.depth);
         }
     }
 
@@ -1047,7 +884,7 @@ struct WorldLook::State
             const Matrix at =
                 placed(Vector3{size, 1.0F, size},
                        QuaternionFromVector3ToVector3(Vector3{0.0F, 1.0F, 0.0F}, normal), foot);
-            draw_mesh(program, card, at, {}, f.solid ? "shadow_map" : nullptr, shadow.depth);
+            draw_mesh(material, program, card, at, {}, f.solid ? "shadow_map" : nullptr, shadow.depth);
             rlEnableBackfaceCulling();
         }
     }
@@ -1126,7 +963,7 @@ struct WorldLook::State
                 rlDisableBackfaceCulling();
                 corona.set("size", size);
                 const Vector3 to_eye = Vector3Normalize(Vector3Subtract(v.eye, at));
-                draw_mesh(corona, card,
+                draw_mesh(material, corona, card,
                           placed(Vector3{size * b->radius, 1.0F, size * b->radius},
                                  QuaternionFromVector3ToVector3(Vector3{0.0F, 1.0F, 0.0F}, to_eye),
                                  at));
@@ -1140,7 +977,7 @@ struct WorldLook::State
                 const Vector3 pole = Vector3RotateByQuaternion(Vector3{0.0F, 0.0F, 1.0F},
                                                                world_turn(b->surface));
                 const float size = 2.4F * b->radius;
-                draw_mesh(ring, card,
+                draw_mesh(material, ring, card,
                           placed(Vector3{size, 1.0F, size},
                                  QuaternionFromVector3ToVector3(Vector3{0.0F, 1.0F, 0.0F}, pole),
                                  at),
@@ -1161,7 +998,7 @@ struct WorldLook::State
                 // Beyond the edge the far side of the shell is drawn, which the
                 // ball does not hide and the eye can be inside of.
                 rlSetCullFace(inside ? RL_CULL_FACE_BACK : RL_CULL_FACE_FRONT);
-                draw_mesh(air, ball, placed(Vector3{r, r, r}, QuaternionIdentity(), at));
+                draw_mesh(material, air, ball, placed(Vector3{r, r, r}, QuaternionIdentity(), at));
             }
             rlSetCullFace(RL_CULL_FACE_BACK);
         }
@@ -1175,6 +1012,7 @@ struct WorldLook::State
         rlDisableDepthMask();
         rlDisableBackfaceCulling();
         const bool in_space = picture.place == Place::Space;
+        const bool by_day = picture.place == Place::Road;
 
         shade.use();
         if (in_space)
@@ -1200,7 +1038,7 @@ struct WorldLook::State
                 to->use();
                 halve.set("pixel", Vector2{1.0F / static_cast<float>(from->width),
                                            1.0F / static_cast<float>(from->height)});
-                halve.set("cut", from == &light ? (in_space ? 0.9F : 1.6F) : 0.0F);
+                halve.set("cut", from == &light ? (in_space ? 0.9F : by_day ? 1.25F : 1.6F) : 0.0F);
                 rlEnableShader(halve.id());
                 halve.picture("source", from->color, 0);
                 fill(halve);
@@ -1209,8 +1047,8 @@ struct WorldLook::State
         }
 
         toned.use();
-        tone.set("contact_part", in_space ? 0.0F : 0.75F);
-        tone.set("exposure", in_space ? 1.0F : 0.85F);
+        tone.set("contact_part", in_space ? 0.0F : by_day ? 0.6F : 0.75F);
+        tone.set("exposure", in_space ? 1.0F : by_day ? 0.80F : 0.85F);
         tone.set("contact_pixel", Vector2{1.0F / static_cast<float>(shade.width),
                                           1.0F / static_cast<float>(shade.height)});
         rlEnableShader(tone.id());
@@ -1232,6 +1070,26 @@ struct WorldLook::State
         rlEnableShader(edge.id());
         edge.picture("source", toned.color, 0);
         fill(edge);
+    }
+
+    bool can_draw(Place place)
+    {
+        if (place != Place::Road)
+        {
+            return true;
+        }
+        if (!road_tried)
+        {
+            road_tried = true;
+            road_works = road.start();
+            if (!road_works)
+            {
+                road.unload();
+                std::cerr << "malloy_viewer: this computer cannot draw a road in the full look, "
+                             "so the simple picture is used for it\n";
+            }
+        }
+        return road_works;
     }
 
     bool draw(const WorldPicture& picture, const Viewport& viewport, float resolution)
@@ -1268,6 +1126,25 @@ struct WorldLook::State
         rlSetBlendFactorsSeparate(1, one_minus_source_alpha, 1, one_minus_source_alpha, add, add);
 
         rlDisableColorBlend();
+        if (picture.place == Place::Road)
+        {
+            shadow.use();
+            rlEnableDepthTest();
+            rlEnableDepthMask();
+            rlEnableBackfaceCulling();
+            rlClearScreenBuffers();
+            const Matrix seen_from_light = road.draw_shadows(picture, v, depth, material);
+            light.use();
+            rlEnableDepthMask();
+            rlClearColor(0, 0, 0, 255);
+            rlClearScreenBuffers();
+            road.draw(picture, v, seen_from_light, shadow.depth, whole, material);
+            finish(picture, v, viewport);
+            rlSetMatrixModelview(old_view);
+            rlSetMatrixProjection(old_projection);
+            give_back_state();
+            return true;
+        }
         Matrix light_matrix = MatrixIdentity();
         if (picture.place == Place::Workshop)
         {
@@ -1316,6 +1193,11 @@ bool WorldLook::start()
         state_.reset();
     }
     return state_ != nullptr;
+}
+
+bool WorldLook::can_draw(Place place)
+{
+    return state_->can_draw(place);
 }
 
 bool WorldLook::draw(const WorldPicture& picture, const Viewport& viewport, float resolution)

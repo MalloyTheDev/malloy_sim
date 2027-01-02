@@ -35,8 +35,7 @@ malloy_collide, malloy_ascii, malloy_time, malloy_sim_core
   -> malloy_math
 ```
 
-For `malloy_scenario` and `malloy_scene` "every domain" is all six. For `malloy_view3d` it is the
-five with a scenario type of their own: it does not draw cars.
+"Every domain" is all six: the five with a scenario type of their own, and cars.
 
 `malloy_scene` is over every domain (ADR 0022). It may link every library under it, and
 only `malloy_script` may link it, which is the one library that has Lua (ADR 0025). Solver
@@ -124,11 +123,11 @@ Not responsible for physics, a second set of limits (the parser and the worlds j
 
 ## `malloy_view3d`
 
-The 3D render model (M41), the sibling of `malloy_ascii`. Responsible for turning a 3D world's state into final world-space primitives (spheres, oriented boxes with their corners, plane patches, segments, points, arrows) and triangle meshes, fitting a camera to a frame (grow-only, with context such as walls and ground never enlarging the fit), projecting points for tests, and pacing fixed steps against a wall clock. Since #81 it also answers which object of a frame is under the pointer (`pick()`), gives the outline that marks a selected one (`outline()`) and the directions of a corner axis marker (`view_axes()`), all in `pick.hpp`. `handles.hpp` has the handles a thing is moved, turned and thrown with: where they are on screen, which one is under the pointer, and how far a drag goes in the world. Not responsible for any graphics library, window, input or drawing, and it never changes a world (a lock-step test pins that).
+The 3D render model (M41), the sibling of `malloy_ascii`. Responsible for turning a 3D world's state into final world-space primitives (spheres, oriented boxes with their corners, plane patches, segments, points, arrows) and triangle meshes, and cars on their road into a box for each and a strip for each stretch (`road.hpp`, which also says which lane a car is drawn in), fitting a camera to a frame (grow-only, with context such as walls and ground never enlarging the fit), projecting points for tests, and pacing fixed steps against a wall clock. Since #81 it also answers which object of a frame is under the pointer (`pick()`), gives the outline that marks a selected one (`outline()`) and the directions of a corner axis marker (`view_axes()`), all in `pick.hpp`. `handles.hpp` has the handles a thing is moved, turned and thrown with: where they are on screen, which one is under the pointer, and how far a drag goes in the world. Not responsible for any graphics library, window, input or drawing, and it never changes a world (a lock-step test pins that).
 
 ## `malloy_viewer`
 
-The real-time 3D viewer (M41, ADR 0012), an executable and the only target that uses a graphics library (raylib, in `apps/viewer/window.cpp` and `world_look.cpp` alone). Draws the five 3D types, refuses 2D ones, and runs a file as a scene (`malloy_scene`) that can go back to any step. `--headless` runs the scenario's own world instead, so that its lines stay the terminal app's. Not responsible for physics, geometry (that is `malloy_view3d`) or world building (the run layer).
+The real-time 3D viewer (M41, ADR 0012), an executable and the only target that uses a graphics library (raylib, in `window.cpp`, `world_look.cpp`, `road_look.cpp` and `gl_parts` of `apps/viewer` alone). Draws the five 3D types and cars on a road, refuses 2D types, and runs a file as a scene (`malloy_scene`) that can go back to any step and be saved. `--headless` runs the scenario's own world instead, so that its lines stay the terminal app's. Not responsible for physics, geometry (that is `malloy_view3d`) or world building (the run layer).
 
 Since #81 it has a GUI, in parts that each know as little as they can:
 
@@ -138,9 +137,9 @@ Since #81 it has a GUI, in parts that each know as little as they can:
 - **Without a window** (`headless.hpp`). The scenario's own world, built by the switch over the type in `program.cpp`.
 - **The interface** (`gui*.cpp`), with Dear ImGui. It reads the run and returns what the user asked for. It is handed nothing that it could change.
 - **Icons and letters** (`icons`, `fonts`). Our own icons as lines, and the Inter font, which the build compiles in (ADR 0023).
-- **Without window or toolkit:** where things go (`layout`), choosing and loading a scenario (`picker`), plot arithmetic (`plot`), the camera (`stage`), and colors (`palette.hpp`). `malloy_viewer_tests` builds these and the run in every build.
-- **The looks** (`docs/12`, section 11). `world_picture` turns a frame into a sky, a light, floors, balls, blocks and lines as plain data, and `picture` into plain triangles. Neither sees a graphics type.
-- **The platform:** `window.cpp` (raylib, GLFW, rlImGui), `world_look.cpp` (raylib; draws a `WorldPicture` with the shaders of `world_shaders.hpp`, for `window.cpp` alone) and `file_dialog.cpp` (the Windows open dialog). Everything else reaches the window through `window.hpp`, which is plain data, so `malloy_viewer_gui_tests` runs the whole program over a window of its own.
+- **Without window or toolkit:** the two kinds of file as one thing to start from (`scenes`), where things go (`layout`), choosing and loading a scene (`picker`), plot arithmetic (`plot`), the camera (`stage`), and colors (`palette.hpp`). `malloy_viewer_tests` builds these and the run in every build.
+- **The looks** (`docs/12`, section 11). `world_picture` turns a frame into a sky, a light, floors, balls, blocks and lines as plain data, and `picture` into plain triangles. `land` makes the land round a road, its trees, and the shape of a car. None of them sees a graphics type.
+- **The platform:** `window.cpp` (raylib, GLFW, rlImGui), `world_look.cpp` (raylib; draws a `WorldPicture` with the shaders of `world_shaders.hpp`, for `window.cpp` alone), `road_look.cpp` (the same for a road, with `road_shaders.hpp`), `gl_parts` (what both share) and `file_dialog.cpp` (the Windows dialogs for opening and saving). Everything else reaches the window through `window.hpp`, which is plain data, so `malloy_viewer_gui_tests` runs the whole program over a window of its own.
 
 The toolkit is confined to this executable and that test, like raylib (ADR 0017); `malloy_layering_tests` refuses its headers in every library.
 

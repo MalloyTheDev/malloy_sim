@@ -49,12 +49,7 @@ bool any_popup()
 
 std::string status_sentence(malloy::sim_core::StepStatus status)
 {
-    std::string s = run_layer::status_text(status);
-    if (!s.empty() && s[0] >= 'a' && s[0] <= 'z')
-    {
-        s[0] = static_cast<char>(s[0] - 'a' + 'A');
-    }
-    return s;
+    return sentence(run_layer::status_text(status));
 }
 
 // The time with as many digits after the point as the step size has, so that it keeps
@@ -90,19 +85,31 @@ std::string steady_time(double time, double dt)
 bool begin_region(const char* id, const Rect& r, const Ground& ground)
 {
     ImGui::SetCursorScreenPos(ImVec2(r.x, r.y));
-    ImGui::PushStyleColor(ImGuiCol_ChildBg,
-                          widgets::color(palette::panel, ground.solid ? 1.0F : ground.cover));
-    ImGui::PushStyleColor(ImGuiCol_Border, widgets::color(palette::line));
-    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, px(ground.round));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, 0U);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(ground.pad), px(ground.pad)));
     const bool shown = ImGui::BeginChild(
         id, ImVec2(std::max(r.w, 1.0F), std::max(r.h, 1.0F)),
         ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_NavFlattened |
-            (ground.edge ? ImGuiChildFlags_Borders : ImGuiChildFlags_None),
+            ImGuiChildFlags_None,
         ground.scrolls ? ImGuiWindowFlags_None
                        : ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-    ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+    // Its ground goes into its own list. The toolkit can put it into that of the window
+    // round it, and then what lies under a drawer shows at its edges.
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    const ImVec2 from = ImGui::GetWindowPos();
+    const ImVec2 to(from.x + ImGui::GetWindowSize().x, from.y + ImGui::GetWindowSize().y);
+    const float bar = ImGui::GetScrollMaxY() > 0.0F ? ImGui::GetStyle().ScrollbarSize : 0.0F;
+    list.PushClipRect(from, to);
+    list.AddRectFilled(from, ImVec2(to.x - bar, to.y), // the toolkit has drawn the bar already
+                       widgets::color(palette::panel, ground.solid ? 1.0F : ground.cover),
+                       px(ground.round));
+    if (ground.edge)
+    {
+        list.AddRect(from, to, widgets::color(palette::line), px(ground.round));
+    }
+    list.PopClipRect();
     return shown;
 }
 
@@ -122,7 +129,10 @@ void configure_toolkit()
     g.ConfigNavWindowingKeyPrev = 0;
 }
 
-Interface::Interface(std::string template_directory) : picker_{std::move(template_directory)} {}
+Interface::Interface(std::string scenarios, std::string scenes)
+    : picker_{std::move(scenarios), std::move(scenes)}
+{
+}
 
 void Interface::prepare(float display_scale)
 {
@@ -162,19 +172,23 @@ void Interface::take_answer(const std::vector<malloy::scene::Problem>& problems)
         attempt_ = Attempt{};
         return;
     }
-    attempt_.reason = problems.front().reason;
-    if (!attempt_.reason.empty() && attempt_.reason[0] >= 'a' && attempt_.reason[0] <= 'z')
-    {
-        attempt_.reason[0] = static_cast<char>(attempt_.reason[0] - 'a' + 'A');
-    }
+    attempt_.reason = sentence(problems.front().reason);
+}
+
+// A question or a reason takes the place of whatever is open (two dialogs at one level
+// would fight for it), with what was to happen after that.
+void Interface::clear_dialogs()
+{
+    help_open_ = false;
+    path_open_ = false;
+    quit_asked_ = false;
+    after_saving_ = false;
 }
 
 void Interface::request(const std::string& path)
 {
-    // A question or a reason takes the place of a dialog that is open (two at one
-    // level would fight for it), and the run waits.
-    help_open_ = false;
-    path_open_ = false;
+    // The run waits for the answer.
+    clear_dialogs();
     picker_.request(path, discards());
     pause_wanted_ = picker_.waiting() != nullptr || picker_.problem().has_value();
     if (picker_.problem())
@@ -185,8 +199,7 @@ void Interface::request(const std::string& path)
 
 void Interface::refuse(Problem problem)
 {
-    help_open_ = false;
-    path_open_ = false;
+    clear_dialogs();
     pause_wanted_ = true;
     picker_.refuse(std::move(problem));
     open_scenes();
@@ -194,8 +207,59 @@ void Interface::refuse(Problem problem)
 
 void Interface::ask_path()
 {
+    path_saves_ = false;
+    path_replaces_.clear();
     path_open_ = true;
     path_just_opened_ = true;
+}
+
+void Interface::ask_save_path(const std::string& suggested)
+{
+    ask_path();
+    path_saves_ = true;
+    path_ = suggested;
+}
+
+void Interface::take_saved(const std::string& path, const std::string& error)
+{
+    if (!error.empty())
+    {
+        after_saving_ = false;
+        said_ = Said{"The scene could not be saved. " + sentence(error), true, 0.0};
+        return;
+    }
+    said_ = Said{"Saved as " + path, false, ImGui::GetTime() + 6.0};
+    if (!after_saving_)
+    {
+        return;
+    }
+    after_saving_ = false;
+    if (quit_asked_)
+    {
+        quit_asked_ = false;
+        quit_now_ = true;
+    }
+    else if (const Loaded* const waiting = picker_.waiting())
+    {
+        // Read again, since it may be the file that has just been written.
+        const std::string next = waiting->path;
+        picker_.request(next, false);
+        if (picker_.problem())
+        {
+            open_scenes();
+        }
+    }
+}
+
+bool Interface::may_close()
+{
+    if (unsaved_)
+    {
+        clear_dialogs();
+        quit_asked_ = true;
+        pause_wanted_ = true;
+    }
+    return !unsaved_;
 }
 
 void Interface::forget_held_keys()
@@ -244,6 +308,10 @@ void Interface::run_replaced(const run_layer::Scenario& scenario)
     turned_ = malloy::scene::no_id;
     kept_ = 0;
     speak_until_ = 0.0;
+    said_ = Said{};
+    unsaved_ = false;
+    quit_asked_ = false;
+    after_saving_ = false;
     discards_progress_ = false;
     discards_settings_ = false;
     discards_edits_ = 0;
@@ -259,10 +327,11 @@ Actions Interface::update(const RunView* run, double fps)
     Actions actions;
     fps_ = fps;
     const RunState state = run != nullptr ? run->run->state() : RunState::Ready;
+    unsaved_ = run != nullptr && run->run->unsaved();
     discards_progress_ = run != nullptr && run->run->tick() > 0 && state != RunState::Finished &&
-                         state != RunState::Failed;
+                         state != RunState::Failed && run->run->tick() != run->saved_tick;
     discards_settings_ = run != nullptr && (run->modified || settings_changed(*run));
-    discards_edits_ = run != nullptr ? run->run->edits() : 0;
+    discards_edits_ = unsaved_ ? run->run->new_edits() : 0;
     discards_copies_ = run != nullptr && !run->run->copies().empty();
     if (run != nullptr && version_ != run->run->version())
     {
@@ -334,8 +403,10 @@ Actions Interface::update(const RunView* run, double fps)
         card(*run, actions);
     }
     bar(run, actions);
-    dialogs(run);
+    dialogs(run, actions);
     ImGui::End();
+    actions.quit = actions.quit || quit_now_;
+    quit_now_ = false;
     actions.pause = actions.pause || pause_wanted_;
     pause_wanted_ = false;
 
@@ -358,13 +429,15 @@ Actions Interface::update(const RunView* run, double fps)
 // selection.
 void Interface::close_newest()
 {
-    if (picker_.waiting() != nullptr)
+    if (asks())
     {
+        quit_asked_ = false;
         picker_.decline();
     }
     else if (path_open_)
     {
         path_open_ = false;
+        after_saving_ = false;
     }
     else if (help_open_)
     {
@@ -399,11 +472,14 @@ void Interface::close_newest()
 void Interface::shortcuts(const RunView* run, Actions& actions)
 {
     const ImGuiIO& io = ImGui::GetIO();
-    const bool dialog = path_open_ || help_open_ || picker_.waiting() != nullptr;
+    const bool dialog = path_open_ || help_open_ || asks();
     const bool popup = any_popup();
 
     // Anywhere, a text field included: none of these writes a character.
-    actions.quit = chord(ImGuiMod_Ctrl | ImGuiKey_Q);
+    if (chord(ImGuiMod_Ctrl | ImGuiKey_Q))
+    {
+        quit(actions);
+    }
     if (press_ == Press::Handle)
     {
         // A hand is on a thing, and nothing else happens until it lets go.
@@ -454,6 +530,16 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
     if (chord(ImGuiMod_Ctrl | ImGuiKey_T))
     {
         open_scenes();
+        return;
+    }
+    if (run != nullptr && chord(ImGuiMod_Ctrl | ImGuiKey_S))
+    {
+        save(*run, actions);
+        return;
+    }
+    if (run != nullptr && chord(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S))
+    {
+        save_as(*run, actions);
         return;
     }
     if (chord(ImGuiKey_F6))
@@ -625,16 +711,21 @@ void Interface::top_left(const RunView* run, Actions& actions)
         return;
     }
     const float high = px(top_height);
-    const std::string file = run != nullptr ? run_layer::file_name(run->path) : std::string{};
-    const std::string whole = run != nullptr ? run_layer::title(file) : std::string{"MalloySim"};
-    const float free = layout_.tiny ? layout_.view.w * 0.5F : px(280.0F);
+    const std::string whole = run != nullptr ? run->name : std::string{"MalloySim"};
+    const char* const state = run != nullptr && run->run->unsaved() ? "Not saved" : "";
+    const float more =
+        *state != '\0' ? widgets::text_width(state, widgets::small_size) + px(10.0F) : 0.0F;
+    // Up to the tabs, or to what else stands in the middle of a small window.
+    const float limit = layout_.tiny ? layout_.view.w * 0.5F + high : tabs_left() - px(top_gap);
+    const float free = std::clamp(limit - px(top_gap) - high - px(18.0F) - more, px(30.0F),
+                                  px(280.0F));
     const std::string name =
         widgets::elided(whole, free, widgets::group_size, Weight::SemiBold);
     const float words = widgets::text_width(name, widgets::group_size, Weight::SemiBold);
     Ground ground;
     ground.solid = tab_ == Tab::Lab;
-    begin_region("Top left", Rect{px(top_gap), px(top_gap), high + words + px(18.0F), high},
-                 ground);
+    begin_region("Top left",
+                 Rect{px(top_gap), px(top_gap), high + words + more + px(18.0F), high}, ground);
     focus_requested(Part::Top);
     const ImVec2 at = ImGui::GetCursorScreenPos();
     if (widgets::icon_button({"Menu", Icon::Menu}))
@@ -650,51 +741,75 @@ void Interface::top_left(const RunView* run, Actions& actions)
     menu(run, actions);
     words_at(at.x + high + px(4.0F), at.y + high * 0.5F, name, widgets::group_size,
              palette::text, Weight::SemiBold);
-    widgets::tip(run != nullptr ? run->path.c_str() : whole.c_str());
+    widgets::tip(run != nullptr && !run->path.empty() ? run->path.c_str() : whole.c_str());
+    if (more > 0.0F)
+    {
+        words_at(at.x + high + words + px(14.0F), at.y + high * 0.5F, state, widgets::small_size,
+                 palette::warning);
+        widgets::tip("There are changes that no file has yet (Ctrl+S)");
+    }
     note_focus(Part::Top);
     ImGui::EndChild();
 }
 
+namespace
+{
+struct TabName
+{
+    const char* name;
+    Tab tab;
+    const char* meaning;
+};
+constexpr std::array<TabName, 2> tab_names{
+    TabName{"World", Tab::World, "The scene, over the whole window"},
+    TabName{"Lab", Tab::Lab, "The same scene beside its numbers"}};
+
+float tab_width(const TabName& tab)
+{
+    return std::round(widgets::text_width(tab.name, widgets::text_size, Weight::SemiBold) +
+                      2.0F * px(14.0F));
+}
+
+float tabs_width()
+{
+    float width = 0.0F;
+    for (const TabName& tab : tab_names)
+    {
+        width += tab_width(tab);
+    }
+    return width;
+}
+} // namespace
+
+float Interface::tabs_left() const
+{
+    return std::round(ImGui::GetIO().DisplaySize.x * 0.5F - tabs_width() * 0.5F);
+}
+
 void Interface::tabs()
 {
-    struct Name
-    {
-        const char* name;
-        Tab tab;
-        const char* meaning;
-    };
-    constexpr std::array<Name, 2> all{Name{"World", Tab::World, "The scene, over the whole window"},
-                                      Name{"Lab", Tab::Lab, "The same scene beside its numbers"}};
+    constexpr auto& all = tab_names;
     const float high = px(top_height);
     const float pad = px(14.0F);
-    float width = 0.0F;
-    std::array<float, all.size()> wide{};
-    for (std::size_t i = 0; i < all.size(); ++i)
-    {
-        wide[i] = std::round(widgets::text_width(all[i].name, widgets::text_size,
-                                                 Weight::SemiBold) +
-                             2.0F * pad);
-        width += wide[i];
-    }
+    const float width = tabs_width();
     Ground ground;
     ground.solid = tab_ == Tab::Lab;
-    const float middle = ImGui::GetIO().DisplaySize.x * 0.5F;
-    begin_region("Tabs", Rect{std::round(middle - width * 0.5F), px(top_gap), width, high},
-                 ground);
+    begin_region("Tabs", Rect{tabs_left(), px(top_gap), width, high}, ground);
     focus_requested(Part::Top); // where the menu is covered
     ImVec2 at = ImGui::GetCursorScreenPos();
     for (std::size_t i = 0; i < all.size(); ++i)
     {
         widgets::place(at.x, at.y);
         const bool here = tab_ == all[i].tab;
-        if (ImGui::InvisibleButton(all[i].name, ImVec2(wide[i], high),
+        const float wide = tab_width(all[i]);
+        if (ImGui::InvisibleButton(all[i].name, ImVec2(wide, high),
                                    ImGuiButtonFlags_EnableNav))
         {
             tab_ = all[i].tab;
         }
         widgets::tip(all[i].meaning);
         ImDrawList& list = *ImGui::GetWindowDrawList();
-        const ImVec2 to(at.x + wide[i], at.y + high);
+        const ImVec2 to(at.x + wide, at.y + high);
         const float inset = px(3.0F);
         if (here || ImGui::IsItemHovered())
         {
@@ -711,9 +826,9 @@ void Interface::tabs()
         }
         const Weight weight = here ? Weight::SemiBold : Weight::Medium;
         const float words = widgets::text_width(all[i].name, widgets::text_size, weight);
-        words_at(at.x + (wide[i] - words) * 0.5F, at.y + high * 0.5F - px(0.5F), all[i].name,
+        words_at(at.x + (wide - words) * 0.5F, at.y + high * 0.5F - px(0.5F), all[i].name,
                  widgets::text_size, here ? palette::text : palette::secondary, weight);
-        at.x += wide[i];
+        at.x += wide;
     }
     note_focus(Part::Top);
     ImGui::EndChild();
@@ -730,9 +845,15 @@ void Interface::top_right(const RunView& run, Actions& actions)
                             : layout_.right.x;
     Ground ground;
     ground.solid = tab_ == Tab::Lab;
-    begin_region("Changes", Rect{right - px(top_gap) - 2.0F * high, px(top_gap), 2.0F * high, high},
+    begin_region("Changes", Rect{right - px(top_gap) - 3.0F * high, px(top_gap), 3.0F * high, high},
                  ground);
-    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImVec2 at = ImGui::GetCursorScreenPos();
+    if (widgets::icon_button({"Save", Icon::Save, "Ctrl+S"}))
+    {
+        save(run, actions);
+    }
+    at.x += high;
+    widgets::place(at.x, at.y);
     std::string last;
     if (scene.can_undo())
     {
@@ -798,6 +919,14 @@ void Interface::menu(const RunView* run, Actions& actions)
         actions.open_file = true;
         actions.pause = true;
     }
+    if (row("Save", Icon::Save, "Ctrl+S", run != nullptr))
+    {
+        save(*run, actions);
+    }
+    if (row("Save as a new file", Icon::Save, "Ctrl+Shift+S", run != nullptr))
+    {
+        save_as(*run, actions);
+    }
     apart();
     if (layout_.tiny && run != nullptr)
     {
@@ -853,7 +982,7 @@ void Interface::menu(const RunView* run, Actions& actions)
     apart();
     if (row("Quit", Icon::Close, "Ctrl+Q"))
     {
-        actions.quit = true;
+        quit(actions);
     }
     ImGui::EndPopup();
 }
@@ -1084,6 +1213,19 @@ void Interface::notices(const RunView& run)
                            " was not made. " + malloy::scene::describe(refused->problem) + '.',
                        &palette::warning});
     }
+    if (const auto parted = now.parted())
+    {
+        all.push_back({"Warning",
+                       "By step " + grouped(*parted) +
+                           " this run is no longer what it was when it was saved. This computer, "
+                           "or this version, computes it a little differently.",
+                       &palette::warning});
+    }
+    if (said_.bad || ImGui::GetTime() < said_.until)
+    {
+        all.push_back({said_.bad ? "Error" : "", said_.text,
+                       said_.bad ? &palette::error : &palette::edge});
+    }
     if (ImGui::GetTime() < speak_until_)
     {
         all.push_back({"", "The later changes are gone from this run. It is kept as it was "
@@ -1156,6 +1298,15 @@ std::vector<const char*> Interface::legend(const RunView& run)
         break;
     case run_layer::ScenarioType::Springs3D:
         lines.push_back("Springs: red stretched, blue compressed, gray at rest");
+        break;
+    case run_layer::ScenarioType::Cars:
+        lines.push_back(run.detail == Detail::Simple
+                            ? "The width of the road and the size of a car are for show"
+                            : "The land, the lanes and the size of a car are for show");
+        if (worlds.count(EntityKind::Body) > 1)
+        {
+            lines.push_back("Cars do not meet: one passes through another");
+        }
         break;
     case run_layer::ScenarioType::Charges3D:
         lines.push_back("Charges: red positive, blue negative, gray neutral");
@@ -1288,8 +1439,11 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
                            r.w;
     }
     float y = r.y + r.h - high - px(12.0F);
+    legend_ = Rect{r.x, y, 0.0F, high};
     for (const char* entry : fits ? lines : std::vector<const char*>{})
     {
+        legend_.w = std::max(legend_.w, px(14.0F) +
+                                            widgets::text_width(entry, widgets::small_size));
         widgets::world_text(list, ImVec2(r.x + px(14.0F), y), entry, palette::secondary,
                             widgets::small_size, Weight::Regular);
         y += row;

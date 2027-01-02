@@ -66,6 +66,7 @@ constexpr std::array named_units{
     NamedUnit{dimension::torque, "N m"},
     NamedUnit{dimension::force, "N"},
     NamedUnit{dimension::energy, "J"},
+    NamedUnit{dimension::power, "W"},
     NamedUnit{dimension::pressure, "Pa"},
     NamedUnit{dimension::stiffness, "N/m"},
     NamedUnit{dimension::damping, "N s/m"},

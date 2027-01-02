@@ -5,9 +5,11 @@
 #include <cmath>
 #include <numbers>
 #include <utility>
+#include <variant>
 
 #include <malloy/scenario/draft.hpp>
 #include <malloy/scenario/quantity.hpp>
+#include <malloy/view3d/road.hpp>
 
 namespace viewer
 {
@@ -67,18 +69,28 @@ Real rounded(Real moved_by, Real aim, Real value, Real step, Real before)
     return view3d::in_steps(moved_by, aim) == Real{0} ? before : view3d::in_steps(value, step);
 }
 
+// A car keeps to its road, and the picture has it in a lane and standing on its wheels.
+const malloy::cars::CarWorld* road_of(const scene::Worlds& worlds)
+{
+    return worlds.cars();
+}
+
+Vec3 beside(const scene::Worlds& worlds, scene::Id id, const scene::Motion& now)
+{
+    const auto* const road = road_of(worlds);
+    const std::optional<run_layer::Entity> seat = worlds.seat(id);
+    return road != nullptr && seat ? view3d::car_center(*road, seat->index) - now.position : Vec3{};
+}
+
+// The one number a change sets.
+Real& value_of(scene::Change& change)
+{
+    return std::get<scene::Set>(change).values.front();
+}
+
 bool same(const Vec2& a, const Vec2& b)
 {
     return a.x == b.x && a.y == b.y;
-}
-
-std::string sentence(std::string reason)
-{
-    if (!reason.empty() && reason[0] >= 'a' && reason[0] <= 'z')
-    {
-        reason[0] = static_cast<char>(reason[0] - 'a' + 'A');
-    }
-    return reason;
 }
 } // namespace
 
@@ -104,12 +116,13 @@ std::optional<scene::Change> Hands::take(const Grip& grip, Tool tool, const Play
         held.from = grip.at;
         held.last = grip.at;
         held.start = *now;
+        held.beside = beside(run.worlds(), id, *now);
         held.turn = turn.value_or(run_layer::AxisAngle{});
         held.arrow_time = arrow_time(run, *now, view);
         held.place =
             tool == Tool::Throw ? scene::straight_on(*now, held.arrow_time) : now->position;
         held.amount =
-            tool == Tool::Throw ? scene::throw_at(id, *now, now->velocity).speed : Real{0};
+            tool == Tool::Throw ? scene::throw_at(run.worlds(), id, *now, now->velocity).speed : Real{0};
         held_ = std::move(held);
         return std::nullopt;
     }
@@ -179,18 +192,44 @@ void Hands::move(const Grip& grip, const Playback& run, scene::Id id)
         const bool throwing = held.tool == Tool::Throw;
         const Vec3 began = throwing ? scene::straight_on(held.start, held.arrow_time)
                                     : held.start.position;
+        const auto* const road = road_of(run.worlds());
         const std::optional<Vec3> by =
-            same(grip.at, held.from) ? std::optional{Vec3{}}
-                                 : view3d::moved(held.view, held.part, began, held.from, grip.at);
+            same(grip.at, held.from)
+                ? std::optional{Vec3{}}
+                : view3d::moved(held.view, road != nullptr ? Handle::X : held.part,
+                                began + held.beside, held.from, grip.at);
         if (!by)
         {
             return;
         }
-        const Real step = view3d::handy_step(held.view, began) * (grip.in_steps ? 1.0 : finer);
+        const Real step =
+            view3d::handy_step(held.view, began + held.beside) * (grip.in_steps ? 1.0 : finer);
         place = began + *by;
         if (same(grip.at, held.from))
         {
             place = began;
+        }
+        else if (road != nullptr)
+        {
+            // One number says it: how far along the road it is, or how fast it goes.
+            scene::Change wanted =
+                throwing ? scene::throw_at(run.worlds(), id, held.start,
+                                           scene::velocity_to(held.start, place, held.arrow_time))
+                               .change
+                         : scene::Change{scene::put_at(run.worlds(), id, place)};
+            scene::Change before =
+                throwing ? scene::throw_at(run.worlds(), id, held.start, held.start.velocity).change
+                         : scene::Change{scene::put_at(run.worlds(), id, began)};
+            const Real one = throwing ? step / held.arrow_time : step;
+            Real& value = value_of(wanted);
+            value = rounded(by->x, step, value, one, value_of(before));
+            const Real from = road->road().position(held.start.position.x);
+            place = throwing ? held.start.position +
+                                   view3d::road_place(road->road(), from).along *
+                                       (value * held.arrow_time)
+                             : view3d::road_place(road->road(), value).at;
+            amount = throwing ? std::abs(value) : value;
+            change = std::move(wanted);
         }
         else if (throwing)
         {
@@ -201,11 +240,11 @@ void Hands::move(const Grip& grip, const Playback& run, scene::Id id)
                 velocity.*part = rounded((*by).*part, step, velocity.*part, step / held.arrow_time,
                                          held.start.velocity.*part);
             }
-            const scene::Throw thrown = scene::throw_at(id, held.start, velocity);
+            const scene::Throw thrown = scene::throw_at(run.worlds(), id, held.start, velocity);
             place = scene::straight_on({held.start.position, velocity, held.start.mass},
                                        held.arrow_time);
             amount = thrown.speed;
-            change = thrown.push;
+            change = thrown.change;
         }
         else
         {
@@ -213,11 +252,12 @@ void Hands::move(const Grip& grip, const Playback& run, scene::Id id)
             {
                 place.*part = rounded((*by).*part, step, place.*part, step, began.*part);
             }
-            change = scene::Set{id, "px", {place.x, place.y, place.z}};
+            change = scene::put_at(run.worlds(), id, place);
         }
         // Where it could not be seen it cannot be aimed at: toward the horizon a few pixels
         // are a very long way.
-        const Real depth = view3d::project(held.view.camera, held.view.aspect, place).z;
+        const Real depth =
+            view3d::project(held.view.camera, held.view.aspect, place + held.beside).z;
         if (!(depth >= held.view.camera.near_plane) || !(depth <= held.view.camera.far_plane))
         {
             return;
@@ -256,22 +296,36 @@ ToolMarks Hands::marks(Tool tool, const Playback& run, scene::Id id,
     {
         return marks;
     }
+    const Vec3 aside = held_ ? held_->beside : beside(run.worlds(), id, *now);
+    const Vec3 at = now->position + aside;
+    const bool on_a_road = road_of(run.worlds()) != nullptr;
     if (tool == Tool::Move)
     {
-        marks.handles = view3d::move_handles(view, now->position);
+        marks.handles = view3d::move_handles(view, at);
+        if (on_a_road) // the only way it can go
+        {
+            std::erase_if(marks.handles, [](const view3d::HandleShape& shape) {
+                return shape.part != Handle::X;
+            });
+        }
     }
     else if (tool == Tool::Turn)
     {
-        marks.handles = view3d::turn_handles(view, now->position);
+        marks.handles = view3d::turn_handles(view, at);
     }
     else
     {
         const Vec3 tip = held_ ? held_->place
                                : scene::straight_on(*now, arrow_time(run, *now, view));
-        marks.handles = view3d::throw_handles(view, now->position, tip);
+        marks.handles = view3d::throw_handles(view, at, tip + aside);
         if (ahead_ && basis_.id == id && (held_ || !run.moving()))
         {
-            marks.path = view3d::on_screen(view, ahead_->path());
+            std::vector<Vec3> path = ahead_->path();
+            for (Vec3& place : path)
+            {
+                place += aside;
+            }
+            marks.path = view3d::on_screen(view, path);
         }
     }
     if (!held_)
@@ -292,7 +346,8 @@ ToolMarks Hands::marks(Tool tool, const Playback& run, scene::Id id,
     {
     case Tool::Move:
         marks.words =
-            held_->part == Handle::Free
+            on_a_road ? length(held_->amount) + " along the road"
+            : held_->part == Handle::Free
                 ? run_layer::format_number(held_->place.x) + ", " +
                       run_layer::format_number(held_->place.y) + ", " + length(held_->place.z)
                 : std::string{held_->part == Handle::X   ? "x = "

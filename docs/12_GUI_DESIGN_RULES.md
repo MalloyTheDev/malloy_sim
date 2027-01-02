@@ -108,6 +108,8 @@ nothing depends on seeing it.
   with a dark edge (#05080E) all round.
 - **A bright edge means "you can use this".** Drawers, cards, lists and tables are
   divided by the quiet line.
+- **A share,** such as the throttle, fills its field from the left in the same blue, and its
+  number is white over it.
 - **Blue** is the primary button, the selection, the focus, and on the timeline what was
   played. The paler blue after it is what was worked out and is still known.
 - **Amber** asks for notice and stops nothing: a warning, or a value that is not used yet.
@@ -122,20 +124,20 @@ message and in `docs/11`. A new control is added here first.
 
 | Where | Icon alone | With its word |
 |---|---|---|
-| Top | Menu, Undo, Redo (in the menu of a narrow window, with their words) | World, Lab (in the menu of a narrow window: Show the lab, Show the world) |
+| Top | Menu, Undo, Redo, Save (in the menu of a narrow window, with their words) | World, Lab (in the menu of a narrow window: Show the lab, Show the world) |
 | Bar | Start, Play, Pause, One step, Slower, Faster, Things in this scene, What is shown, Camera, Help | |
 | Bar, no buttons | | Timeline, Speed |
 | Drawers, by title | Close | Scenes, Things in this scene; the selected thing has its own name as the title |
 | Scenes | Clear search | Open this scene, Open a file, Also list 2D scenes; after an error Copy error, Try again, Dismiss |
 | Things in this scene | | Open its numbers |
 | The selected thing | | Follow (Following while it does), Copy, Delete; Name, beside its field |
-| Menu | | Scenes, Open a file, Scene settings, Kept copies, Size of everything, Single-key shortcuts, Help, Quit |
+| Menu | | Scenes, Open a file, Save, Save as a new file, Scene settings, Kept copies, Size of everything, Single-key shortcuts, Help, Quit |
 | Scene settings | | Start again with these, Put back, Open the file again |
 | Kept copies | | Go back to it |
 | What is shown | | Names, Trails, True size; Automatic, Full, Simple |
 | Camera | | Fit everything, Follow, Top, Front, Side, Corner, Keep everything in view |
 | Lab | | Copy numbers, Copy run details |
-| Questions | | Open it, Open, Cancel |
+| Questions | | Open it, Open, Save first, Save, Replace, Quit without saving, Cancel |
 
 Icons are our own, drawn from lines in an 18 x 18 square (`icons.cpp`). An icon stands
 beside its word, except where the table has it in the second column. There it has a
@@ -213,7 +215,7 @@ tooltip that begins with the name.
 ## 8. What is to come
 
 Approved and not built: the tabs Build, Nodes and Script, the start screen with the kinds
-of world, adding things to the running scene, saving, and known answers beside measured
+of world, adding things to the running scene, and known answers beside measured
 numbers. None of them has a place on the screen until it works. The plan is in `docs/07`.
 
 When something has to be shown before it works, it is marked "planned", in amber, with
@@ -223,7 +225,7 @@ what is missing, and its button is disabled. The app never shows example numbers
 
 - Sentence case, no exclamation marks, and no abbreviations but units.
 - A **scene** is what a person opens, the **world** is the view of it, a **thing** is
-  anything in it. A file on the disk is a scenario file.
+  anything in it. A file on the disk is a scene file, or a scenario file when it is a `.scn`.
 - The plain name first ("Box stack"), the file's name after it, quieter.
 - "Step" everywhere for the count of fixed steps, "step size" for their length, "start"
   for step 0. Scene settings and Copy run details still say "Fixed timestep", and the
@@ -234,6 +236,7 @@ what is missing, and its button is disabled. The app never shows example numbers
 - "Settings changed from the file" is a run that was started with other settings than the
   file's. "Not used
   yet" is an edit that the run does not have.
+- "Not saved" is a change that no file has.
 - A **change** is what a person did to the running scene, and the lab says how often:
   "changed by hand 3 times".
 
@@ -251,7 +254,7 @@ what is missing, and its button is disabled. The app never shows example numbers
 - Nothing flashes. The camera moves by itself only under Keep everything in view or
   Follow.
 - Below 1000 wide one drawer is open at a time and begins under the groups at the top,
-  and the lab has its numbers under the world. Below 700 the tabs, What is shown,
+  and the lab has its numbers under the world, both beside the drawer while there is room. Below 700 the tabs, What is shown,
   Camera and Help are in the menu. A low window gives up what stands under a list before it gives
   up the list, and the buttons last.
 - What holds more than fits scrolls with the arrow keys as well as the wheel.
@@ -264,8 +267,8 @@ The world is drawn in one of two looks. Both show the same frame, from the same
 camera, with everything where the render model has it.
 
 - **Full:** a sky, a light with shadows, surfaces and glow. Gravity is in space,
-  lit by its star if one body outweighs the others twenty times. Everything else
-  is in a plain workshop.
+  lit by its star if one body outweighs the others twenty times. Cars are on a road
+  through green hills by day. Everything else is in a plain workshop.
 - **Simple:** plain shapes on one color. It is for computers that cannot draw the
   full look, and for the pixel self-test, which needs exact colors.
 
@@ -287,6 +290,16 @@ A look must not say more than the simulation knows:
   heavier.
 - **A turn is shown only where there is one.** A rigid ball has stripes; a particle,
   which has no turn, has none.
+- **A road is where the run has it,** with its slopes as steep as they are. It is level
+  before the first stretch and after the last. The lanes are for show: the run knows one
+  line, and each car gets a lane of its own, so that cars which pass through each other can
+  be told apart. There are eight lanes, and a ninth car shares one. The land falls and rises
+  with the road and then goes its own way, and its hills and trees are made from a fixed
+  rule, the same each time. A line over the world says that the land, the lanes and the size
+  of a car are for show.
+- **Every car is the same plain car,** 4.5 m long, in one of eight paints, whatever its name.
+  In a scene without units that length is 4.5 of its units. Its wheels turn as far as it
+  goes, and never steer.
 - **The axes** of a body are drawn in the full look only when it is selected, since its
   surface already shows how it is turned. The simple look draws them for every body.
 - **Picking** follows the exact shapes. What the look leaves out, such as the axes of

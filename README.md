@@ -77,6 +77,9 @@ name its file:
 ./out/linux/malloy_viewer scenarios/box_stack.scn
 ```
 
+Six more scenes have cars on a road. **Save**, at the top, keeps a scene with everything you
+changed on the way.
+
 The window shows 3D scenes. The terminal app runs the 2D ones too, and prints the totals
 at each report with a small text picture:
 
@@ -148,12 +151,12 @@ If the window refuses your file, run it in the terminal app. That gives the reas
 a bad object, its line and number.
 
 There is a second kind of file, `.mscene`, that keeps the names of things and every change
-made during a run, such as a push on a planet halfway through. For now the terminal app
-runs these and the window does not. [docs/14](docs/14_SCENE_FILE.md) describes the file,
-and this one moves a planet to a wider orbit:
+made during a run, such as a push on a planet halfway through. **Save** in the window writes
+one. [docs/14](docs/14_SCENE_FILE.md) describes the file, and this one moves a planet to a
+wider orbit:
 
 ```bash
-./out/linux/malloy_nbody_terminal scenes/orbit_transfer.mscene
+./out/linux/malloy_viewer scenes/orbit_transfer.mscene
 ```
 
 ## Use it in your own project

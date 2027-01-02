@@ -20,6 +20,7 @@
 
 int test_picking();
 int test_handles(); // pick_tests.cpp
+int test_roads();
 
 namespace
 {
@@ -1629,6 +1630,7 @@ int main(int argc, char** argv)
         {"meshes", test_meshes},
         {"picking", test_picking},
         {"handles", test_handles},
+        {"roads", test_roads},
     };
     int failures = 0;
     for (const auto& [name, test] : groups)

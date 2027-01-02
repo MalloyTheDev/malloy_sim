@@ -1,5 +1,10 @@
 #include "picker.hpp"
 
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <system_error>
 #include <utility>
 
 namespace viewer
@@ -9,6 +14,21 @@ namespace run = malloy::scenario;
 void Picker::refresh()
 {
     templates_ = run::list_templates(directory_);
+    if (!scenes_.empty())
+    {
+        for (run::TemplateInfo& info : list_scene_files(scenes_))
+        {
+            templates_.push_back(std::move(info));
+        }
+        // By domain, and the files with an error last, as the two lists are.
+        std::stable_sort(templates_.begin(), templates_.end(), [](const auto& a, const auto& b) {
+            const auto place = [](const run::TemplateInfo& info) {
+                return std::pair{!info.error.empty(),
+                                 info.error.empty() ? run::domain_of(info.type) : run::Domain{}};
+            };
+            return place(a) < place(b);
+        });
+    }
     build_rows();
 }
 
@@ -33,7 +53,7 @@ void Picker::build_rows()
     {
         const run::TemplateInfo& info = templates_[i];
         const bool readable = info.error.empty();
-        if ((readable && !run::is_3d(info.type) && !show_2d_) || !run::matches(info, search_))
+        if ((readable && !run::fits_a_scene(info.type) && !show_2d_) || !run::matches(info, search_))
         {
             continue;
         }
@@ -44,7 +64,7 @@ void Picker::build_rows()
             group = heading;
             rows_.push_back(Row{heading, {}, std::nullopt});
         }
-        const char* const detail = !readable ? "Error" : run::is_3d(info.type) ? "" : "2D";
+        const char* const detail = !readable ? "Error" : run::fits_a_scene(info.type) ? "" : "2D";
         rows_.push_back(Row{run::title(info.file_name), detail, i});
         still_there = still_there || info.path == chosen_;
     }
@@ -95,11 +115,38 @@ std::string Picker::refusal() const
     {
         return "This file has an error and cannot be loaded.";
     }
-    if (!run::is_3d(info->type))
+    if (!run::fits_a_scene(info->type))
     {
         return "2D: run with malloy_nbody_terminal";
     }
     return {};
+}
+
+bool Picker::ships(const std::string& path) const
+{
+    const auto as_path = [](const std::string& text) {
+        return std::filesystem::path{std::u8string{text.begin(), text.end()}};
+    };
+    std::error_code unknown;
+    if (scenes_.empty())
+    {
+        return false;
+    }
+    const std::filesystem::path here = as_path(path);
+    const std::filesystem::path folder = as_path(scenes_);
+    if (std::filesystem::equivalent(here.parent_path(), folder, unknown))
+    {
+        return true;
+    }
+    const auto text = [](const std::filesystem::path& file) {
+        std::ostringstream all;
+        all << std::ifstream{file, std::ios::binary}.rdbuf();
+        return all.str();
+    };
+    const std::filesystem::path shipped = folder / here.filename();
+    const auto size = std::filesystem::file_size(here, unknown);
+    return !unknown && std::filesystem::file_size(shipped, unknown) == size && !unknown &&
+           text(here) == text(shipped);
 }
 
 void Picker::request(const std::string& path, bool discards_progress)
@@ -107,7 +154,7 @@ void Picker::request(const std::string& path, bool discards_progress)
     problem_.reset();
     waiting_.reset();
     ready_.reset();
-    run::LoadResult result = run::load_scenario_file(path);
+    LoadedFile result = load_file(path);
     const std::string file = run::file_name(path);
     Problem problem{path, file + " could not be loaded", {}};
 
@@ -115,7 +162,7 @@ void Picker::request(const std::string& path, bool discards_progress)
     // not one the viewer could draw if it were valid.
     const bool read = result.status != run::LoadStatus::ParseError &&
                       result.status != run::LoadStatus::Empty;
-    if (read && !run::is_3d(result.type))
+    if (read && !run::fits_a_scene(result.type))
     {
         problem.message = "This is a 2D scenario (type " + std::string{run::type_name(result.type)} +
                           "). The viewer draws 3D scenarios only. Run it with "
@@ -126,7 +173,7 @@ void Picker::request(const std::string& path, bool discards_progress)
     switch (result.status)
     {
     case run::LoadStatus::Ok:
-        (discards_progress ? waiting_ : ready_) = Loaded{path, std::move(result.scenario)};
+        (discards_progress ? waiting_ : ready_) = Loaded{path, std::move(*result.start)};
         return;
     case run::LoadStatus::ParseError:
         problem.message = result.error;

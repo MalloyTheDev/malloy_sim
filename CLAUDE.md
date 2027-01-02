@@ -79,7 +79,7 @@ Quantum is the last of the physics, as its own library here, and has not started
 
 **It is rendered.** Showing the simulation in 3D is the point of the 3D arc.
 M41 (issue #80, ADR 0012) added real-time rendering as a separate front end:
-`malloy_viewer` draws the five 3D types with raylib 6.0 (pinned by SHA-256),
+`malloy_viewer` draws the five 3D types, and cars on a road, with raylib 6.0 (pinned by SHA-256),
 over two pure layers it shares with the terminal app, the run layer
 (`include/malloy/scenario/run.hpp`) and the render model (`malloy_view3d`). The
 GUI (issue #81) is built over the same layers. The owner authorized it on
@@ -91,7 +91,7 @@ index into a world. Its checks on a Windows
 display are still to do, and the milestone is not complete until they are. The
 settings and the things of a running scene can be changed in it, with Undo, and things can
 be moved, turned and thrown with the mouse, by the owner's decisions of 2027-01-01. It
-writes no file
+opens scene files and saves into them, and writes no scenario file
 (`docs/11_GUI_SPEC.md`, `docs/research/issue-81/SCOPE.md`).
 
 **Scenarios will be made in it.** The owner approved this on 2027-01-01 (ADR
@@ -118,7 +118,7 @@ own, `malloy_scene`, above every domain (ADR 0022,
 At first a scene is one place with one clock. **Built:** a scene with ONE science, its
 units (ADR 0016), the list of changes, going back, undo, and the scene file
 (`docs/14_SCENE_FILE.md`), which the terminal app runs. **NOT built:** several sciences
-in one scene, links, materials, and the screens that add things, build and save. A run is
+in one scene, links, materials, and the screens that add things and build. A run is
 changed only through `scene::Timeline`. Do not add a second list of changes or a second undo.
 
 **Sciences that share a kind of math will be packs.** The owner approved this on
@@ -132,8 +132,8 @@ rates, step 6b of the order of work. NONE of this is built.
 speed are one number each, and `CarWorld` alone moves it. Cars touch nothing, and every
 number of a real car is published or is a named guess. Cars run in a scene, with changes and
 undo, from six scene files (`scenes/car_*.mscene`), which are its templates for rule 16. No
-scenario file can name them (`ScenarioType::Cars` is for the scene alone), and the viewer does
-not draw them yet.
+scenario file can name them (`ScenarioType::Cars` is for the scene alone). The viewer draws
+them and changes them; it does not add any yet.
 
 **Its libraries are foundations.** The domain libraries are meant to be reused
 as the base of other science projects, linked on their own. That is one more
@@ -235,8 +235,8 @@ correctness and library gates, in that order, and a classification of every
 capability (foundation, scientific domain, pack, application) before it is scheduled.
 The order of work has 24 numbered steps and a 6b, the last six as a direction only,
 listed in `docs/07_POST_M5_ROADMAP.md`. Step 1 is in (ADR 0020). Step 2, the
-scene, is under way. Step 4, the car on a straight road, has its library and its scene files
-(ADR 0024), and no screen yet.
+scene, is under way. Step 4, the car on a straight road, has its library, its scene files and
+its picture in the viewer (ADR 0024), and no screen that adds a car yet.
 The order is not authorization: each milestone or numerical fix still needs its own
 scope report. Milestones are planned by the project lead without per-milestone owner
 approval. These still escalate to the owner, unchanged: spending or paid compute,
@@ -415,7 +415,7 @@ and one ASCII view frame per report.
 MalloySim nbody_terminal
 ```
 
-The viewer (`malloy_viewer [scenario]`, 3D types only) opens a window titled
+The viewer (`malloy_viewer [scenario | scene]`, no 2D types) opens a window titled
 with the template's name, or on the list of scenes when none is given;
 `--headless` prints the terminal app's report lines instead, which its app
 checks compare with the terminal app's byte for byte.

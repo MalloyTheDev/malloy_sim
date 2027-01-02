@@ -848,7 +848,8 @@ NumberEdit number_field(const NumberField& f)
             const ImGuiIO& io = ImGui::GetIO();
             hand.moved += io.MouseDelta.x / px(1.0F) * (io.KeyShift ? 0.1 : 1.0);
             const double fine = io.KeyShift ? hand.step * 0.1 : hand.step;
-            const double wanted = tidy(hand.start + hand.moved * hand.step, fine);
+            double wanted = tidy(hand.start + hand.moved * hand.step, fine);
+            wanted = f.share ? std::clamp(wanted, 0.0, 1.0) : wanted;
             if (wanted != hand.last && std::isfinite(wanted))
             {
                 hand.last = wanted;
@@ -885,6 +886,13 @@ NumberEdit number_field(const NumberField& f)
     const ImVec2 to = ImGui::GetItemRectMax();
     ImDrawList& list = *ImGui::GetWindowDrawList();
     list.AddRectFilled(from, to, color(lit ? palette::hovered : palette::control), px(6.0F));
+    if (f.share && f.value > 0.0)
+    {
+        const float part = static_cast<float>(std::min(f.value, 1.0));
+        list.PushClipRect(from, ImVec2(from.x + (to.x - from.x) * part, to.y), true);
+        list.AddRectFilled(from, to, color(palette::primary), px(6.0F));
+        list.PopClipRect();
+    }
     list.AddRect(from, to,
                  color(f.state == FieldState::Refused  ? palette::error
                        : f.state == FieldState::Edited ? palette::warning
@@ -920,7 +928,8 @@ NumberEdit number_field(const NumberField& f)
     shown = elided(shown, free);
     const ImVec2 at(to.x - pad - tail - text_width(shown),
                     std::round((from.y + to.y - line_height(text_size)) * 0.5F));
-    list.AddText(at, color(palette::text), begin_of(shown), end_of(shown));
+    list.AddText(at, color(f.share ? palette::primary_text : palette::text), begin_of(shown),
+                 end_of(shown));
     ImGui::LogRenderedText(&at, begin_of(shown), end_of(shown));
     return edit;
 }
@@ -1177,6 +1186,28 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
     return result;
 }
 
+std::string marked_label(const std::string& label, const std::string& note, float width)
+{
+    if (note.empty())
+    {
+        return label;
+    }
+    const Sized sized(small_size);
+    const auto high = [width](const std::string& s) {
+        return ImGui::CalcTextSize(begin_of(s), end_of(s), false, width).y;
+    };
+    std::string whole = label + note_mark;
+    if (high(whole) > high(label))
+    {
+        // The last word goes to the next line with it.
+        const std::size_t last = label.find_last_of(' ');
+        whole = last == std::string::npos ? label + '\n' + std::string{note_mark}.substr(1)
+                                          : label.substr(0, last) + '\n' + label.substr(last + 1) +
+                                                note_mark;
+    }
+    return whole;
+}
+
 void note_label(const std::string& label, const std::string& note, int index, float width)
 {
     row_label(label, note, index, width, !note.empty());
@@ -1197,7 +1228,7 @@ bool row_label(const std::string& label, const std::string& note, int index, flo
         words(label);
         return false;
     }
-    const std::string shown = note.empty() ? label : label + note_mark;
+    const std::string shown = marked_label(label, note, room);
     const ImVec2 size = ImGui::CalcTextSize(begin_of(shown), end_of(shown), false, room);
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::PushID(index);

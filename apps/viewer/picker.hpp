@@ -7,8 +7,9 @@
 #include <vector>
 
 #include <malloy/scenario/load.hpp>
-#include <malloy/scenario/scenario.hpp>
 #include <malloy/scenario/templates.hpp>
+
+#include "scenes.hpp"
 
 // Choosing a scenario (docs/11, section 4), without a window: what the list
 // holds, which entry is chosen, and the steps between "load this file" and a
@@ -16,13 +17,6 @@
 // from here; take() hands over a scenario that has already loaded.
 namespace viewer
 {
-// A file that loaded and is ready to run.
-struct Loaded
-{
-    std::string path;
-    malloy::scenario::Scenario scenario;
-};
-
 // Why a file was not loaded, in words for the person.
 struct Problem
 {
@@ -34,8 +28,11 @@ struct Problem
 class Picker
 {
 public:
-    // The folder the templates are in. Nothing is read until refresh().
-    explicit Picker(std::string directory) : directory_{std::move(directory)} {}
+    // The folders the scenarios and the scenes are in. Nothing is read until refresh().
+    explicit Picker(std::string scenarios, std::string scenes = {})
+        : directory_{std::move(scenarios)}, scenes_{std::move(scenes)}
+    {
+    }
 
     const std::string& directory() const { return directory_; }
     void refresh(); // reads the folder again and keeps the choice if it is still there
@@ -70,6 +67,10 @@ public:
     // `discards_progress` says that the current run has gone past tick 0 and
     // could still go on.
     void request(const std::string& path, bool discards_progress);
+
+    // Whether a file is one of the scenes beside the program, or the same one elsewhere,
+    // as it came. Nobody writes over those by pressing Save.
+    bool ships(const std::string& path) const;
     const std::optional<Problem>& problem() const { return problem_; }
     void dismiss_problem() { problem_.reset(); }
     void refuse(Problem problem) { problem_ = std::move(problem); } // a path never tried
@@ -82,6 +83,7 @@ private:
     void build_rows();
 
     std::string directory_;
+    std::string scenes_;
     std::vector<malloy::scenario::TemplateInfo> templates_;
     std::string search_;
     bool show_2d_{false};

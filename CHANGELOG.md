@@ -156,9 +156,30 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **Cars on a road in the window, and scene files that open and save** (#81, ADR 0022, ADR
+  0024). It is the first half of the fourth piece of the approved screens (`docs/11`).
+  - **Scene files.** The window opens an `.mscene` file with its names, its units and every
+    change of its run, and stands where it was saved. The seven shipped ones are in the list
+    of scenes.
+  - **Save** writes the scene with everything that was changed on the way, into its own file
+    or a new one. What is in no file says "Not saved", and the window asks before it closes
+    then. A file that cannot be written leaves the old one whole.
+  - **A road.** Cars drive on a road through green hills by day. The road is where the run
+    has it and as steep as it is. The lanes, the land, the trees and the one shape of every
+    car are for show, and a line over the world says so.
+  - **Driving.** The view goes along with the first car, or the last one that was selected.
+    The throttle and the brake come first among its numbers. Move takes a car along the road,
+    and Throw sets how fast it goes.
+  - **The libraries.** `malloy_view3d` has `road.hpp`, which makes a frame of cars on their
+    road. `RoadProfile::position()` is the distance along the road of a distance over the
+    ground. A forecast, a place and a throw (`scene/forecast.hpp`) work for cars, and a power
+    has the unit W.
+  - **`--headless` stays with scenario files.** It names the terminal app for a scene.
+  - **Tests.** `tests/view3d/road_tests.cpp` and `tests/viewer/scene_tests.cpp` are new, the
+    interface has five more scripts, and one more check makes 62 CTest tests.
+  - No physics, report line, template result or file format changes.
 - **Cars in a scene, with six scene files** (ADR 0024, ADR 0022). This is the second part of
-  step 4, and with it the domain has the templates that `CLAUDE.md` rule 16 asks for. The
-  screens are the part that is left, and the viewer draws no cars yet.
+  step 4, and with it the domain has the templates that `CLAUDE.md` rule 16 asks for.
   - **A scene can hold cars on a road** as its one science: `science ID cars`, objects of the
     kinds `car` and `stretch`, and the setting `gravity`. Every value can be changed while it
     runs, with undo. A push goes along the road, and one across it is refused.

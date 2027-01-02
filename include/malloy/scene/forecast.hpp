@@ -19,7 +19,8 @@ struct Motion
     Real mass{0.0};
 };
 
-// Nothing for what does not move by itself: a spring, a plane, the science.
+// Nothing for what does not move by itself: a spring, a plane, the science. A car is in the
+// middle of its road, and moves along it.
 std::optional<Motion> motion_of(const Worlds& worlds, Id id);
 
 // Where it would be after a time if nothing acted on it, which is how the arrow of a throw
@@ -27,13 +28,18 @@ std::optional<Motion> motion_of(const Worlds& worlds, Id id);
 math::Vec3 straight_on(const Motion& now, Real time);
 math::Vec3 velocity_to(const Motion& now, const math::Vec3& place, Real time);
 
-// A throw: the push after which a body has a velocity, and how fast that is.
+// The change that puts a body at a place. A car goes along its road to what is straight
+// above or below it there.
+Set put_at(const Worlds& worlds, Id id, const math::Vec3& place);
+
+// A throw: what gives a body a velocity, and how fast that is. To a body it is a push. A car
+// keeps to its road, so only the part along x counts, and it is given that speed.
 struct Throw
 {
-    Push push;
+    Change change;
     Real speed{0.0};
 };
-Throw throw_at(Id id, const Motion& now, const math::Vec3& velocity);
+Throw throw_at(const Worlds& worlds, Id id, const Motion& now, const math::Vec3& velocity);
 
 // Where a body will go: a copy of the worlds, stepped ahead. What it says is what the run
 // does, to the last bit, for as long as nobody changes anything else. It is no formula and

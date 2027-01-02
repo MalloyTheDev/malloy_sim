@@ -55,7 +55,7 @@ Layout make_layout(const LayoutInput& input)
         return out;
     }
     // The lab: the world at the left and the numbers at the right, or under it where
-    // there is no room beside it, and then a drawer lies over both.
+    // there is no room beside it. A drawer stands beside both while they have room.
     const float room = floor - strip;
     if (!out.narrow)
     {
@@ -67,9 +67,12 @@ Layout make_layout(const LayoutInput& input)
         out.lab = Rect{first + world, strip, free - world, room};
         return out;
     }
+    const bool beside = to - from >= px(min_numbers_width); // the drawer, or it lies over them
+    const float first = beside ? from : 0.0F;
+    const float free = beside ? to - from : width;
     const float world = std::min(std::max(std::floor(room * 0.4F), px(min_view_height)), room);
-    out.view = Rect{0.0F, strip, width, world};
-    out.lab = Rect{0.0F, strip + world, width, room - world};
+    out.view = Rect{first, strip, free, world};
+    out.lab = Rect{first, strip + world, free, room - world};
     return out;
 }
 } // namespace viewer

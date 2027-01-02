@@ -303,7 +303,7 @@ void Interface::left_drawer(Actions& actions)
         actions.open_file = true;
         actions.pause = true;
     }
-    widgets::tip("A scenario file (Ctrl+O)");
+    widgets::tip("A scene or a scenario (Ctrl+O)");
     note_focus(Part::Left);
     ImGui::EndChild();
 }
@@ -321,8 +321,8 @@ void Interface::scene_details()
         widgets::wrapped("Error: this file cannot be read. " + info->error, palette::error);
         return;
     }
-    const bool is_3d = run_layer::is_3d(info->type);
-    if (!is_3d)
+    const bool runs_here = run_layer::fits_a_scene(info->type);
+    if (!runs_here)
     {
         widgets::wrapped("2D scenes run in the terminal app and not here.", palette::warning);
     }
@@ -331,7 +331,7 @@ void Interface::scene_details()
         widgets::wrapped(info->description, palette::text);
     }
     std::string noun = info->entities == 1 ? run_layer::body_noun(info->type)
-                       : is_3d ? run_layer::plural(info->type, EntityKind::Body)
+                       : runs_here ? run_layer::plural(info->type, EntityKind::Body)
                                : "bodies";
     noun[0] = static_cast<char>(noun[0] >= 'A' && noun[0] <= 'Z' ? noun[0] - 'A' + 'a' : noun[0]);
     widgets::wrapped(grouped(info->entities) + ' ' + noun + ", " +
@@ -709,7 +709,15 @@ void Interface::object_fields(const RunView& run, Actions& actions)
     // axis, and the turn waits for one.
     const bool no_axis = attempt_.id == selection_ && attempt_.field == "turn axis" &&
                          !attempt_.reason.empty() && axis_ == std::array{0.0, 0.0, 0.0};
-    for (const run_layer::Field& field : run_layer::fields(object->kind))
+    // The pedals first, since those are what a driver has a foot on.
+    const auto pedal = [](const run_layer::Field& field) {
+        const std::string_view name{field.names};
+        return name == "throttle" || name == "brake";
+    };
+    const std::span<const run_layer::Field> in_file = run_layer::fields(object->kind);
+    std::vector<run_layer::Field> ordered(in_file.begin(), in_file.end());
+    std::stable_partition(ordered.begin(), ordered.end(), pedal);
+    for (const run_layer::Field& field : ordered)
     {
         if (field.index)
         {
@@ -799,7 +807,8 @@ void Interface::object_fields(const RunView& run, Actions& actions)
         }
 
         // What does not change by itself says what it was.
-        const bool moves = name == "px" || name == "vx" || name == "wx";
+        const bool moves = name == "px" || name == "vx" || name == "wx" || name == "position" ||
+                           name == "velocity";
         if (begun != nullptr && !moves)
         {
             const std::span<const double> first = run_layer::values_of(begun->object, name);
@@ -812,6 +821,7 @@ void Interface::object_fields(const RunView& run, Actions& actions)
                 row.start += (row.unit.empty() ? "" : " " + row.unit) + " at the start";
             }
         }
+        row.share = pedal(field);
         const RowEdit edit = numbers_row(row, index++, actions);
         if (edit.part)
         {
@@ -847,7 +857,7 @@ Interface::RowEdit Interface::numbers_row(const Numbers& n, int index, Actions& 
     float words = 0.0F;
     {
         const widgets::Sized sized(widgets::small_size);
-        words = ImGui::CalcTextSize((n.label + (n.note.empty() ? "" : " (?)")).c_str(), nullptr,
+        words = ImGui::CalcTextSize(widgets::marked_label(n.label, n.note, label).c_str(), nullptr,
                                     false, label)
                     .y +
                 (unit_under ? line : 0.0F);
@@ -887,7 +897,8 @@ Interface::RowEdit Interface::numbers_row(const Numbers& n, int index, Actions& 
         field.letter = i < n.letters.size() ? n.letters[i].c_str() : "";
         field.unit = alone && !unit_under ? n.unit.c_str() : "";
         field.value = n.values[i];
-        field.step = n.step;
+        field.share = n.share;
+        field.step = n.share ? 1.0 / static_cast<double>(wide / px(1.0F)) : n.step;
         field.digits = alone ? 6 : 4;
         field.width = cell;
         const bool this_one = refused && attempt_.part == i;

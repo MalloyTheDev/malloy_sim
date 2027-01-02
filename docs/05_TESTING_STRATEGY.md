@@ -106,12 +106,12 @@ terminal app is run:
   collide, which must exit 0 with its final report and a warning on stderr
   (issue #90).
 
-Since M41 CTest also runs viewer checks, sixteen of them since #81 (registered
+Since M41 CTest also runs viewer checks, seventeen of them since #81 (registered
 only when the viewer is built). They need no window: refusals with `--headless`
 (no argument, an empty file, a 2D type, a parse error, an invalid
-configuration), an unknown option, a path outside the ANSI code page,
-`--stop-at`, `--paused`, pacing by a synthetic clock, the templates beside the
-program, which must be the repository's byte for byte, and for one template of
+configuration, a scene file), an unknown option, a path outside the ANSI code page,
+`--stop-at`, `--paused`, pacing by a synthetic clock, the templates and the scene files
+beside the program, which must be the repository's byte for byte, and for one template of
 each 3D type the viewer's `--headless` report lines, which must equal the
 terminal app's byte for byte at 1/20, 1/60 and 1/144 s frames (the viewer never
 changes the physics).
@@ -146,8 +146,8 @@ installed file may name a folder of the build, and nothing of the apps may be
 installed. A sanitizer build refuses to install, and there the test
 `malloy_package_refuses_instrumented` takes this one's place.
 
-That makes 61 CTest tests with the viewer built: 20 executables, twenty-four app
-checks, sixteen viewer checks and the package's.
+That makes 62 CTest tests with the viewer built: 20 executables, twenty-four app
+checks, seventeen viewer checks and the package's.
 
 ## What the fast-pair count (#90) is tested against
 
@@ -185,9 +185,19 @@ other than the code under test:
 - **A hand on a thing** (`malloy_viewer_tests`, `test_hands`). A drag from where a point of
   the world is seen to where another one is seen moves, turns or throws by what lies between
   them, makes one change, and nothing after Esc.
+- **A hand on a car** (`malloy_viewer_tests`, `scene_tests.cpp`). The same on a slope, where
+  the car must stay on its road.
+- **Scene files in the window** (`scene_tests.cpp`). Each shipped one opens, and the run from
+  it is the one that the library makes of the same file. What counts as not saved is asked
+  after a change, undo, redo, a new start and a kept copy.
+- **The road and its land** (`malloy_view3d_tests`, `scene_tests.cpp`). Each box stands with
+  its floor where `RoadProfile` has the road, and the strips join. Every corner of the road
+  that is drawn lies on the road of the run, no land and no tree lies on it, and the shapes
+  are closed the right way round.
 - **Handles** (`malloy_view3d_tests`). The pointer's places come from `project()`, and the
   expected distance or angle from the points that were projected.
-- **The way ahead** (`malloy_scene_tests`, `test_forecasts`). For each science, with a throw
+- **The way ahead** (`malloy_scene_tests`, `test_forecasts` and `test_moving_cars`). For each
+  science, with a throw
   and without, every place is the one the run then reaches, bit for bit.
 - **Picking and outlines** (`malloy_view3d_tests`). Picking casts a ray, so the
   tests never do: they use `project()` and triangles tested in screen space.
@@ -222,6 +232,10 @@ other than the code under test:
   - the tools: a drag while the run plays, which holds time and goes on after, turning in
     steps, a throw and its path, Esc, the Tab key, a window that loses the mouse and a file
     dropped under a hand, and the tools in the menu of a small window;
+  - saving: into a new file and the same one again, over another file, to a place that
+    cannot be written to, before another scene is opened and before the program ends, with
+    the dialog of the system and without one;
+  - a road, its first car and the tools on it;
   - files dropped while a dialog is open or the run plays, the camera with the
     mouse, and reading a plot;
   - changing the settings: nothing happens before they are used, a refused
@@ -240,7 +254,7 @@ other than the code under test:
 
 Not covered by any test, and checked by hand: how it looks and behaves on a real
 display. That has been done on Linux with software OpenGL only. The list for
-Windows (scaling, moving between displays, the open dialog, keyboard-only use,
+Windows (scaling, moving between displays, the file dialogs, keyboard-only use,
 the clipboard, contrast) is in `docs/research/issue-81/SCOPE.md`, section 9, and
 is still to be done. The M41 record of such checks is in `CHANGELOG.md` ([M41],
 Verified after merge).

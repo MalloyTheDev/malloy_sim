@@ -85,6 +85,7 @@ private:
         malloy::math::Vec2 from{};
         malloy::math::Vec2 last{};
         malloy::scene::Motion start{};
+        malloy::math::Vec3 beside{}; // where it is drawn, from where it is
         malloy::scenario::AxisAngle turn{}; // at the start
         malloy::math::Real arrow_time{1.0};
         malloy::math::Real turned{0.0};

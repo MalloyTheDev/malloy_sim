@@ -174,6 +174,7 @@ struct NumberField
     float width{0.0F};
     FieldState state{FieldState::Plain};
     const std::string* instead{nullptr}; // what stands there in place of the value
+    bool share{false};                   // from 0 to 1, and shown as a part of the field
 };
 struct NumberEdit
 {
@@ -241,6 +242,8 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
 // region when that is 0.
 void note_label(const std::string& label, const std::string& note, int index,
                 float width = 0.0F);
+// Its text in so much room, with the mark that says there is a note kept whole.
+std::string marked_label(const std::string& label, const std::string& note, float width);
 // The same for the name of a row of numbers. With `stop` the arrow keys reach it
 // without a note too, so that they can bring every row into sight. True when they
 // have just reached it.

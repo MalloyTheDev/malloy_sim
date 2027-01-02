@@ -455,7 +455,7 @@ int test_saving()
     for (const char* name : {"/none/mine.scn", "/mine.scn/mine.scn"})
     {
         MALLOY_CHECK_EQ(save_text(folder.path() + name, "x", true),
-                        "cannot write scenario file: " + folder.path() + name);
+                        "cannot write the file: " + folder.path() + name);
     }
     fs::create_directory(folder.path() + "/folder.scn");
     MALLOY_CHECK_EQ(save_text(folder.path() + "/folder.scn", "x", true),

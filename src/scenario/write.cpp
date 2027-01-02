@@ -516,7 +516,7 @@ std::string save_text(const std::string& path, const std::string& text, bool rep
             if (!file)
             {
                 fs::remove(temporary, error);
-                return "cannot write scenario file: " + path;
+                return "cannot write the file: " + path;
             }
         }
         fs::rename(temporary, target, error);
@@ -524,14 +524,14 @@ std::string save_text(const std::string& path, const std::string& text, bool rep
         {
             std::error_code ignored;
             fs::remove(temporary, ignored);
-            return "cannot write scenario file: " + path;
+            return "cannot write the file: " + path;
         }
         return {};
     }
     catch (const std::exception&)
     {
         // A name that is not valid UTF-8 cannot be made into a path on Windows.
-        return "cannot write scenario file: " + path;
+        return "cannot write the file: " + path;
     }
 }
 } // namespace malloy::scenario

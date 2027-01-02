@@ -66,4 +66,5 @@ inline constexpr float tiny_width = 700.0F;
 inline constexpr float min_view_width = 240.0F;
 inline constexpr float min_view_height = 160.0F;
 inline constexpr float min_lab_width = 640.0F; // the world and the numbers side by side
+inline constexpr float min_numbers_width = 420.0F; // the numbers beside a drawer
 } // namespace viewer

@@ -15,6 +15,7 @@
 #include <malloy/view3d/view3d.hpp>
 
 #include "picture.hpp"
+#include "scenes.hpp"
 
 // The run a window shows (issue #81): play, pause, step, go to a moment and the
 // speed of playback, over a scene::Timeline that only ever advances by whole calls to
@@ -23,7 +24,7 @@
 namespace viewer
 {
 // Calls `f` with the one world that is there. A scene holds one science for now, and
-// one of the five worlds with it.
+// one of the six worlds with it.
 template <typename F>
 auto with_world(const malloy::scene::Worlds& worlds, F&& f)
 {
@@ -40,6 +41,10 @@ auto with_world(const malloy::scene::Worlds& worlds, F&& f)
         return f(*world);
     }
     if (const auto* world = worlds.springs())
+    {
+        return f(*world);
+    }
+    if (const auto* world = worlds.cars())
     {
         return f(*world);
     }
@@ -61,6 +66,9 @@ enum class RunState
 
 const char* state_text(RunState state);
 
+// A reason as the library has it, with a capital at its start.
+std::string sentence(std::string reason);
+
 // Playback speeds are powers of two, from 1/64 to 64: units of time of the scene for
 // each second of waiting.
 inline constexpr int max_speed_exponent = 6;
@@ -71,8 +79,9 @@ class Playback
 public:
     struct Begun;
 
-    // Ready at step 0, to stop where the scenario says or at `stop_at`, whichever is
-    // first. Or why the scenario cannot be run as a scene.
+    // Ready at step 0, to stop where the scene says or at `stop_at`, whichever is
+    // first. Or why it cannot be run.
+    static Begun begin(const Start& start, std::optional<std::uint64_t> stop_at, double now);
     static Begun begin(const malloy::scenario::Scenario& scenario,
                        std::optional<std::uint64_t> stop_at, double now);
     // The same run from step 0 with the settings of `scenario`, those of its start that no
@@ -80,6 +89,8 @@ public:
     // the step nearest to its old time.
     Begun again(const malloy::scenario::Scenario& scenario, std::optional<std::uint64_t> stop_at,
                 double now) const;
+    // The step of such a run that is nearest in time to one of this run.
+    std::uint64_t same_moment(std::uint64_t tick, const malloy::scenario::Scenario& scenario) const;
 
     // --- Running ---
 
@@ -126,6 +137,12 @@ public:
     // there is now in its place if that has changes.
     void open_copy(std::size_t which, double now);
     std::uint64_t kept() const { return kept_; } // how many there have been
+
+    // --- Keeping it (docs/14) ---
+
+    // Whether there is something that no file has: a change, or other settings.
+    bool unsaved() const { return unsaved_ || scene_.unsaved(); }
+    void mark_saved();
 
     // The steps due at `now`, or the ones on the way. `budget` is a cap on the real
     // seconds spent stepping in this frame, and none for tests, where a run has to be
@@ -177,6 +194,13 @@ public:
     std::uint64_t version() const { return version_; }
     // How many times something was changed: how often Undo has something to take back.
     std::size_t edits() const;
+    // From which step on it is not what its file says it was, until it is saved as it is.
+    std::optional<std::uint64_t> parted() const
+    {
+        return scene_.differs() == settled_ ? std::nullopt : scene_.differs();
+    }
+    // Those since it was saved or opened. None when some were only taken back.
+    std::size_t new_edits() const { return edits() > saved_edits_ ? edits() - saved_edits_ : 0; }
     // What was changed, one line each with its step, or nothing.
     std::string changes_text() const;
 
@@ -190,6 +214,8 @@ private:
     using From = std::shared_ptr<const malloy::scenario::Scenario>;
     Playback(malloy::scene::Timeline scene, From scenario, std::optional<std::uint64_t> limit,
              double now);
+
+    void keep_saved(const Playback& before);
 
     static Begun started(malloy::scene::Record record, From scenario,
                          std::optional<std::uint64_t> limit, double now);
@@ -217,6 +243,13 @@ private:
     malloy::scenario::History history_;
     std::vector<Copy> copies_;
     std::uint64_t kept_{0};
+    // What was last saved or opened, to tell a run that was begun again from it. The scene
+    // knows only of changes.
+    From saved_scenario_;
+    std::vector<malloy::scene::TimedChange> saved_changes_;
+    std::size_t saved_edits_{0};
+    std::optional<std::uint64_t> settled_; // where it had parted from its file by then
+    bool unsaved_{false};
     std::uint64_t version_{0};
     mutable std::optional<std::vector<malloy::scenario::Quantity>> readouts_;
     std::vector<malloy::scenario::Quantity> first_;

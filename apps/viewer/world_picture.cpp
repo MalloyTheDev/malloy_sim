@@ -309,9 +309,66 @@ Rgb surface_color(Surface surface)
     return Rgb{0xC9, 0xCC, 0xD6};
 }
 
+namespace
+{
+constexpr std::array<Rgb, 8> car_colors{{{196, 30, 26}, {226, 228, 230}, {34, 88, 172}, {222, 158, 24},
+                                         {36, 40, 46}, {44, 120, 84}, {150, 156, 164}, {206, 92, 28}}};
+constexpr Real road_unit = 4.0; // m: about a car, whatever the scene has grown to
+
+// Colors as light and not as they are on the screen.
+Rgb painted(const Rgb& c)
+{
+    const auto part = [](std::uint8_t v) {
+        return static_cast<std::uint8_t>(std::lround(std::pow(v / 255.0, 2.2) * 255.0));
+    };
+    return Rgb{part(c.r), part(c.g), part(c.b)};
+}
+
+WorldPicture road_picture(const view3d::Frame& frame, const Look& look,
+                          const WorldChoices& choices)
+{
+    WorldPicture picture;
+    picture.place = Place::Road;
+    const Vec3& target = look.camera.target;
+    const Scale scale{target, road_unit};
+    picture.camera = camera_setup(look.camera);
+    for (float& x : picture.camera.position)
+    {
+        x = static_cast<float>(static_cast<Real>(x) / road_unit);
+    }
+    // To the hills at the horizon, and as near as a hand could reach from close by.
+    const Real away = math::distance(look.camera.position, target);
+    picture.camera.near_plane = std::clamp(away * 0.02, 0.05, 20.0) / road_unit;
+    picture.camera.far_plane = 2.5 * choices.land->reach / road_unit;
+    picture.middle = scale.place(target);
+    picture.to_light = Scale::direction(math::normalize(Vec3{-0.45, -0.62, 0.72}));
+    picture.land = choices.land;
+    picture.land_at = scale.place(choices.land->base);
+    picture.meter = scale.length(Real{1});
+    for (const view3d::Box& box : frame.boxes)
+    {
+        const view3d::Quat& q = box.orientation;
+        const Vec3 up = math::rotate(q, Vec3{0.0, 0.0, 1.0});
+        const Real around = Real{2} * pi * static_cast<Real>(wheel_radius);
+        const Real rolled = std::fmod(choices.cars->cars()[box.source].position, around);
+        picture.cars.push_back(
+            Car{scale.place(box.center - up * box.half_extents.z), Scale::turn(q),
+                static_cast<float>(rolled / static_cast<Real>(wheel_radius)),
+                painted(car_colors[(box.source < choices.turns.size() ? choices.turns[box.source]
+                                                                    : box.source) %
+                                   car_colors.size()])});
+    }
+    return picture;
+}
+} // namespace
+
 WorldPicture world_picture(const view3d::Frame& frame, const Look& look,
                            const WorldChoices& choices)
 {
+    if (choices.place == Place::Road)
+    {
+        return road_picture(frame, look, choices);
+    }
     WorldPicture picture;
     picture.place = choices.place;
     const view3d::Camera& camera = look.camera;

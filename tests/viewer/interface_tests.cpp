@@ -130,6 +130,13 @@ int run_layout()
     const Layout under = viewer::make_layout(narrow);
     MALLOY_CHECK_TRUE(under.view.w == 800.0F && under.lab.w == 800.0F);
     MALLOY_CHECK_EQ(under.lab.y, under.view.y + under.view.h);
+    narrow.right_open = true;
+    MALLOY_CHECK_TRUE(viewer::make_layout(narrow).lab.w == 500.0F); // beside the drawer
+    MALLOY_CHECK_TRUE(viewer::make_layout(narrow).view.w == 500.0F);
+    LayoutInput less = window(719, 600, 1);
+    less.tab = Tab::Lab;
+    less.right_open = true;
+    MALLOY_CHECK_TRUE(viewer::make_layout(less).lab.w == 719.0F); // under it
     // One that would leave the world no room covers it.
     LayoutInput small = window(480, 360, 1);
     small.right_open = true;
@@ -229,7 +236,7 @@ int run_palette()
     // The played part of the timeline on what is left of it, and its handle on both.
     MALLOY_CHECK_TRUE(p::contrast(p::focus, p::line) >= 3.0);
     MALLOY_CHECK_TRUE(p::contrast(p::reached, p::line) >= 3.0);
-    for (const viewer::Rgb& back : {p::primary, p::primary_hovered, p::primary_pressed})
+    for (const viewer::Rgb& back : {p::primary, p::control, p::hovered, p::primary_hovered, p::primary_pressed})
     {
         MALLOY_CHECK_TRUE(p::contrast(p::primary_text, back) >= 4.5);
     }
@@ -435,7 +442,7 @@ int run_picker()
     const std::optional<viewer::Loaded> taken = picker.take();
     MALLOY_CHECK_TRUE(taken.has_value());
     MALLOY_CHECK_EQ(taken->path, orbit);
-    MALLOY_CHECK_EQ(taken->scenario.steps, 7);
+    MALLOY_CHECK_EQ(taken->start.scenario.steps, 7);
     MALLOY_CHECK_FALSE(picker.take().has_value()); // once
 
     // Over one that has: nothing is handed over until the answer, and "no"

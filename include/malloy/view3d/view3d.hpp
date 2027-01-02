@@ -38,7 +38,7 @@ using math::Vec3;
 
 // What a primitive stands for, so a viewer can colour it without knowing which
 // domain made it. SUBJECT roles are what the camera frames; CONTEXT roles
-// (Ground, Wall, Electric, Magnetic) are drawn but never enlarge the fit, so a
+// (Ground, Wall, Electric, Magnetic, Road) are drawn but never enlarge the fit, so a
 // particle box a hundred times wider than its particles does not shrink them
 // to dots.
 enum class Role : std::uint8_t
@@ -56,6 +56,7 @@ enum class Role : std::uint8_t
     Wall,     // an edge of a particle box                    (context)
     Electric, // the uniform electric field direction         (context)
     Magnetic, // the uniform magnetic field direction         (context)
+    Road,     // a piece of the road that cars are on (road.hpp) (context)
 };
 
 bool is_subject(Role role);
@@ -83,7 +84,8 @@ struct Box
 };
 
 // A finite square of an infinite plane dot(normal, p) == offset, centred on the
-// point of the plane nearest the view centre. (u, v, normal) is right-handed,
+// point of the plane nearest the view centre, or a piece of road, which is narrower than it
+// is long. (u, v, normal) is right-handed,
 // and the corners run counter-clockwise seen from the FREE side, the side the
 // normal points into.
 struct Patch
@@ -97,6 +99,7 @@ struct Patch
     std::array<Vec3, 4> corners{};
     std::size_t source{0}; // index in the world's ground planes
     Role role{Role::Ground};
+    Real half_across{0.0}; // along v, where that is not half_size
 };
 
 struct Segment
