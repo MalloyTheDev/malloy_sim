@@ -1,8 +1,10 @@
 # Scope report: what happens when something is too far out to calculate well
 
-Written 2027-01-02 against `main` at `c298ef8`, for issue #109. Nothing here is approved or
-built. It takes the proposal beside it (`ADR-0015-c-proposed.md`) on to worlds that are
-changed while they run, and it ends with three choices for the owner.
+Written 2027-01-02 against `main` at `c298ef8`, for issue #109. The owner approved it the same
+day, with the pick for each choice, and it is built. ADR 0029 says how, and goes before this
+where the two differ: it compares the sums every ten steps, and the mark in the world and in
+the list is still to come. It takes the proposal beside it (`ADR-0015-c-proposed.md`) on to
+worlds that are changed while they run, and it ends with the three choices.
 
 Evidence is marked **run** (run locally), **read** (in this repository) or **worked out**.
 
@@ -127,7 +129,7 @@ out**.
 | The two walkers of section 1 | 1.95 m for 1 m | speaks | step 11 |
 | The same two, both also moving at 5.4 km/s | 1.95 m for 1 m | silent | step 11 |
 | The same two in a ship at 1000 km/s | 1.95 m for 1 m | silent | step 11 |
-| Two people on Earth, going round the Sun; one walks | 0.4 m too far in 60 s | silent | step 328 |
+| Two people on Earth, going round the Sun; one walks | 1.4 m short in 60 s | silent | step 328 |
 | One thing alone at 1e17 m (issue #109) | stands still | speaks | step 1000 |
 | Two things at rest at 1e17 m, 7 m apart | both on one mark | silent | when placed |
 | A box that creeps at 1 mm/s, at 5e10 m | stands still | speaks | step 500 |

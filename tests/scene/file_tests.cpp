@@ -581,6 +581,7 @@ int test_checks()
     const std::string angular = " angular_momentum_x angular_momentum_y angular_momentum_z";
     const std::string point = "position_x position_y position_z velocity_x velocity_y velocity_z "
                               "speed mass";
+    const std::string lost = " lost_to_rounding";
     MALLOY_CHECK_EQ(names_of(ScenarioType::NBody3D, no_id), "total_energy" + momentum + angular);
     MALLOY_CHECK_EQ(names_of(ScenarioType::Rigid3D, no_id), "total_energy" + momentum + angular);
     MALLOY_CHECK_EQ(names_of(ScenarioType::Particles3D, no_id),
@@ -598,10 +599,10 @@ int test_checks()
                     std::string{"position velocity speed mass height grade kinetic_energy "
                                 "drive_force hill_force road_load brake_force net_force "
                                 "stopping_distance distance_driven drive_work road_heat "
-                                "brake_heat"});
-    MALLOY_CHECK_EQ(names_of(ScenarioType::NBody3D, 1), point);
-    MALLOY_CHECK_EQ(names_of(ScenarioType::Particles3D, 1), point + " radius");
-    MALLOY_CHECK_EQ(names_of(ScenarioType::Charges3D, 1), point + " charge");
+                                "brake_heat lost_to_rounding"});
+    MALLOY_CHECK_EQ(names_of(ScenarioType::NBody3D, 1), point + lost);
+    MALLOY_CHECK_EQ(names_of(ScenarioType::Particles3D, 1), point + " radius" + lost);
+    MALLOY_CHECK_EQ(names_of(ScenarioType::Charges3D, 1), point + " charge" + lost);
     MALLOY_CHECK_EQ(names_of(ScenarioType::Springs3D, 4),
                     std::string{"rest_length current_length extension stiffness damping"});
     MALLOY_CHECK_EQ(names_of(ScenarioType::Rigid3D, 1),
@@ -614,7 +615,8 @@ int test_checks()
             "principal_moments_of_inertia_x principal_moments_of_inertia_y "
             "principal_moments_of_inertia_z spin_angular_momentum_x spin_angular_momentum_y "
             "spin_angular_momentum_z rotational_kinetic_energy half_extents_x half_extents_y "
-            "half_extents_z");
+            "half_extents_z" +
+            lost);
 
     // Every name is of letters, digits and _, and no row has the name of another.
     for (const ScenarioType type : sciences)

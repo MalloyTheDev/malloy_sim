@@ -156,6 +156,20 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **A warning for things too far out to be calculated well** (#109, ADR 0029, `docs/04`).
+  - **What was wrong.** At the distance of Neptune somebody who should walk 1 m walks
+    1.95 m, and at 1e17 nothing moves. Every readout said that all was well.
+  - **Now** each thing that moves has a sum of what rounding can have taken from its moves.
+    When that is too much for its size or for the distance to what is near, it is marked.
+    The run goes on with the same numbers.
+  - **The terminal app** says it after the run, on stderr, for scenario and scene files. The
+    results and the exit code are as they were.
+  - **In a scene** (`Worlds::too_far_out()`) the sums follow every change, undo and going
+    back. The inspector of each object has a new last row, "Lost to rounding", and the
+    readouts have a row "Too far out" once there is a mark.
+  - **Tests.** No shipped template gets a mark, from its start or from twenty moments of it.
+    Scenes that go wrong do, in all eleven worlds.
+
 - **The Script tab** (#81, ADR 0025, `docs/11`, section 7.7, `docs/16`). A Lua script is
   written and run beside the world that it adds things to.
   - **The text** has the numbers of its lines, and begins with a short script that fits the
@@ -810,7 +824,7 @@ All notable changes to MalloySim are recorded here. The format follows
   refuses a position that is too far out for its motion to be held exactly. It has the two
   probes, their results, and what main has changed since they were run. Its `SCOPE.md`
   (2027-01-02) proposes another rule, and a warning in place of a stop, for worlds that are
-  changed while they run. Both wait for the owner's decision, and no behavior changes.
+  changed while they run. That is what was built (ADR 0029).
 - The README is new: what MalloySim is, pictures of the real viewer, steps to run it on
   Windows and Linux, what each science is checked against, and what is planned, kept apart
   from what runs.

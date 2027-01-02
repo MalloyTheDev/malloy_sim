@@ -148,6 +148,7 @@ add_library(malloy_scenario STATIC
     src/scenario/quantity.cpp
     src/scenario/settings.cpp
     src/scenario/inspect.cpp
+    src/scenario/rounding.cpp
     src/scenario/history.cpp
     src/scenario/problems.cpp
     src/scenario/draft.cpp
@@ -571,6 +572,7 @@ if(MALLOY_BUILD_TESTS)
         tests/scenario/front_end_tests.cpp
         tests/scenario/problem_tests.cpp
         tests/scenario/draft_tests.cpp
+        tests/scenario/rounding_tests.cpp
     )
 
     target_include_directories(malloy_scenario_tests

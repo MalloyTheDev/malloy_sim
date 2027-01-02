@@ -25,9 +25,9 @@ Before doing anything, read:
 - docs/06_CMAKE_AND_VSCODE_WORKFLOW.md
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
-- docs/decisions/ (ADRs 0001-0025; 0014 and 0015 are reserved by open issues
-  #101 and #109 and have no file; what #109 proposes is in
-  docs/research/issue-109/)
+- docs/decisions/ (ADRs 0001-0029; 0014 and 0015 are reserved by open issues
+  #101 and #109 and have no file, and ADR 0029 settles #109; 0026 to 0028 are
+  kept for water in pipes, nodes and models)
 
 Current status:
 

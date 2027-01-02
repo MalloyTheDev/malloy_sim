@@ -14,6 +14,7 @@
 #include <malloy/rigid/rigid.hpp>
 #include <malloy/scenario/inspect.hpp>
 #include <malloy/scenario/quantity.hpp>
+#include <malloy/scenario/rounding.hpp>
 #include <malloy/scene/change.hpp>
 #include <malloy/scene/scene.hpp>
 #include <malloy/sim_core/sim_core.hpp>
@@ -25,6 +26,10 @@ namespace malloy::scene
 // in it. A plain struct of concrete worlds with a hand-written step: no base class,
 // no registry and nothing that registers itself (ADR 0006, ADR 0022). One of the six
 // is there for now, since a scene holds one science.
+//
+// It also adds up what rounding can have taken from the moves of each object, and marks
+// those that are too far out to be calculated well (ADR 0029). That changes nothing in
+// the worlds, and comes out the same each time a run is gone over again.
 //
 // A copy is a whole state and steps on by itself, to the same bits. So a screen or a
 // lab that must not see half a step can be handed a copy, which carries its tick.
@@ -88,10 +93,24 @@ public:
     std::vector<scenario::Quantity> inspect(Id id, const Names& names = {}) const;
     std::vector<scenario::Quantity> readouts(const Names& names = {}) const;
 
+    // An object that is too far out to be calculated well, what to say about it after its
+    // name ("has lost up to 0.98 m to rounding. ..."), and the tick it was first seen at.
+    // The run goes on with the same numbers as without it. It stays until the object's
+    // position is set or the run goes back to before it.
+    struct TooFarOut
+    {
+        Id id{no_id};
+        std::uint64_t tick{0};
+        std::string text;
+    };
+    // All of them, those seen first in front. Most often there is none.
+    std::vector<TooFarOut> too_far_out() const;
+
     // What has to go for an object to go: the springs that hold it, then the object.
     std::vector<Change> removal(Id id) const;
 
-    // Where everything is and how it moves, in 64 bits: two states that differ in one
+    // Where everything is and how it moves, in 64 bits, and not what was lost to rounding,
+    // which is no part of the state: two states that differ in one
     // bit of one position have different ones, but for a chance of about 1 in 2^64.
     std::uint64_t print() const;
 
@@ -138,6 +157,7 @@ private:
     std::vector<Id>& list(scenario::EntityKind kind);
 
     Id science_{no_id};
+    scenario::Units units_{scenario::Units::None};
     scenario::Scenario started_; // the science at the start, without its objects
 
     std::optional<nbody::NBody3DWorld> nbody_;
@@ -150,6 +170,8 @@ private:
     std::vector<Id> bodies_; // in the order of the world's lists
     std::vector<Id> joins_;
     std::vector<Id> planes_; // or the stretches of a road
+
+    scenario::Rounding rounding_; // for each of bodies_
 
     // What each body was made as. A world holds no kind, and one whose moments of inertia
     // were typed can come to have those of a ball.

@@ -44,9 +44,18 @@ Scene blank(ScenarioType type = ScenarioType::Rigid3D)
     return scene;
 }
 
+// The usual limits, with time for a Debug build on a busy computer: a list of a million
+// values takes one close to the five seconds.
+Limits patient()
+{
+    Limits limits;
+    limits.seconds = 60.0;
+    return limits;
+}
+
 // What a script is refused for, or "it ran".
 std::string refused(const std::string& source, const Scene& scene = blank(),
-                    const Limits& limits = {})
+                    const Limits& limits = patient())
 {
     const Result result = run_script(source, scene, {}, limits);
     return result.ok() ? "it ran" : describe(result.errors.front());

@@ -68,7 +68,7 @@ alternative to them. See
 16. `docs/14_SCENE_FILE.md`
 17. `docs/15_USER_GUIDE.md`
 18. `docs/16_SCRIPTS.md`
-19. `docs/decisions/` (ADRs 0001-0025; 0014 and 0015 are reserved by open issues #101 and #109 and have no file; what #109 proposes is in `docs/research/issue-109/`)
+19. `docs/decisions/` (ADRs 0001-0029; 0014 and 0015 are reserved by open issues #101 and #109 and have no file, and ADR 0029 settles #109; 0026 to 0028 are kept for water in pipes, nodes and models)
 
 `CHANGELOG.md` is the record of what each milestone actually shipped, and the
 open GitHub issues are the record of known defects and milestone candidates.

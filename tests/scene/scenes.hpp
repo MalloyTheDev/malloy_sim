@@ -40,8 +40,8 @@ inline const char* place_of(ScenarioType type)
     return type == ScenarioType::Cars ? "position" : "px";
 }
 
-// Every number of a state, bit for bit, with the Ids and what the contact solver
-// remembers. Two runs that agree here are the same run.
+// Every number of a state, bit for bit, with the Ids, what the contact solver
+// remembers, and what was lost to rounding. Two runs that agree here are the same run.
 inline std::vector<std::uint64_t> bits(const Worlds& worlds)
 {
     std::vector<std::uint64_t> out{worlds.tick_count(),
@@ -130,6 +130,15 @@ inline std::vector<std::uint64_t> bits(const Worlds& worlds)
             put(contact.a, contact.b, contact.ground ? 1 : 0, contact.key, contact.normal_impulse);
             put3(contact.local), put3(contact.tangent_impulse);
         }
+    }
+    for (const Id id : worlds.ids(EntityKind::Body))
+    {
+        put(worlds.inspect(id).back().components.at(0).value);
+    }
+    for (const Worlds::TooFarOut& far : worlds.too_far_out())
+    {
+        out.push_back(far.id);
+        out.push_back(far.tick);
     }
     return out;
 }

@@ -682,9 +682,27 @@ is computed from `velocity`, which the rounding never touches. Energy and
 momentum read as perfectly conserved throughout.
 
 **Budget: keep `|x|` below about 1e12 for metre-scale motion at millisecond
-steps.** Scale it with `v * dt` if either differs. This is a documented
-convention rather than a validated one, because the useful limit depends on how
-much precision a given simulation needs, not on what is representable.
+steps.** Scale it with `v * dt` if either differs. No world refuses to go beyond it, because
+the useful limit depends on how much precision a given simulation needs, not on what is
+representable.
+
+**A run says so when something in it is too far out** (issue #109, ADR 0029,
+`malloy/scenario/rounding.hpp`). For each thing that can move, scenes and the terminal app add
+up the most that rounding can have taken from its moves, in each step and along each axis
+`min(ulp(x) / 2, |v| dt)`, and for gravity and charges twice that with `dt / 2`. The thing is
+marked when the length of this sum is more than
+
+- a thousandth of its size (the radius, or the smallest half width of a box), or of the
+  distance to the middle of the nearest other thing. Alone and without a size: of the way
+  that it has gone since it was placed or last pushed, against what was lost since then, and
+  after a thousand steps.
+- and a billionth of the way it has gone since it was placed or last pushed.
+
+The sums are compared at every tenth step. How late a mark can be is in the ADR. One that is
+placed where `ulp(x)` is more than that thousandth is marked before its first
+step. Nothing in the run changes. What the sum does not count: the error of the integrator,
+what pull makes of an error afterward, turning, and position correction in contacts. A
+library that is used on its own does not warn.
 
 ### The one that is validated: about 1.34e154
 

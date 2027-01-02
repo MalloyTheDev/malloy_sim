@@ -661,6 +661,7 @@ magnitude is not built; the plots offer each vector's magnitude.
 | rigid3d | Linear momentum (world) | M L / T | kg m/s | `momentum` | Live |
 | rigid3d | Angular momentum (world, about origin) | M L^2 / T | kg m^2/s | `angular_momentum` | Live |
 | particles3d, rigid3d | Missed collisions | none | 3 (first: Sphere 1 and Sphere 2 in step 12) | `missed`, as text; the row is there only once a fast pair has passed through another (#90, `docs/04`) | Live |
+| every science | Too far out | none | 2 (first: Walker in step 20) | `Worlds::too_far_out()`, as text; the row is there only once something is too far from the middle to be calculated well (#109, ADR 0029) | Live |
 | springs3d | Total energy | M L^2 / T^2 | J | `energy` (kinetic plus elastic; damping removes energy) | Live |
 | springs3d | Kinetic energy | M L^2 / T^2 | J | `Spring3DReadout::kinetic` | Live |
 | springs3d | Elastic energy | M L^2 / T^2 | J | `elastic` | Live |
@@ -913,6 +914,7 @@ leaves out those that it has a field for; a box's half-extents are its field **H
 | Car | What acts on it, where it is and what it has done | as listed | N, J, m, 1 | `forces()`, the road and the car's tally, as `inspect()` lists them | Live |
 | Ground plane | Normal (world) | dimensionless | dimensionless | `Rigid3DSettings::ground[i].normal` | On load, and when changed |
 | Ground plane | Plane offset | L | m | `Rigid3DSettings::ground[i].offset`; the plane is dot(normal, p) = offset | On load, and when changed |
+| Everything that moves | Lost to rounding | L | m | `Worlds::inspect()`, and not `inspect()`: the most that rounding can have taken from its moves since it was put there (#109, ADR 0029) | Live |
 
 **Follow**, under the name of a body and in the Camera card, keeps the camera on it, from
 the same side and as near as it was. It turns off **Keep everything in view**, which

@@ -462,6 +462,303 @@ int test_missed_pairs()
     return 0;
 }
 
+double lost(const Worlds& w, Id id) { return w.inspect(id).back().components.at(0).value; }
+
+// Objects that are too far out (issue #109, ADR 0029): who is marked, when, and what each
+// change does to it. The rule itself is tested in tests/scenario/rounding_tests.cpp.
+int test_too_far_out()
+{
+    for (const ScenarioType type : sciences)
+    {
+        const bool car = type == ScenarioType::Cars;
+        const ObjectKind kind = type == ScenarioType::NBody3D       ? ObjectKind::Body3
+                                : type == ScenarioType::Particles3D ? ObjectKind::Particle3
+                                : type == ScenarioType::Rigid3D     ? ObjectKind::Sphere3
+                                : type == ScenarioType::Springs3D   ? ObjectKind::SpringNode3
+                                : type == ScenarioType::Charges3D   ? ObjectKind::Charge3
+                                                                    : ObjectKind::Car;
+        // Everything starts near the middle, where nothing is wrong. Nothing acts on
+        // anything, and what has a size is small against the distances.
+        Scene scene = blank_scene(type, Units::SI);
+        auto& settings = scene.science.settings;
+        settings.simulation.dt = 0.001;
+        settings.particle3d_settings.bounds.min = Vec3{-1e14, -1e14, -1e14};
+        settings.particle3d_settings.bounds.max = Vec3{1e14, 1e14, 1e14};
+        settings.particle3d_settings.gravity = settings.rigid3d_settings.gravity = Vec3{};
+        settings.nbody_settings.g = settings.charge3d_settings.k = 0;
+        const auto thing = [&](double along, double aside, double speed) {
+            return car ? made(kind, {{"position", {along}}, {"velocity", {speed}}})
+                       : made(kind, {{"mass", {1.0}},
+                                     {"radius", {0.1}},
+                                     {"px", {along, aside, 0}},
+                                     {"vx", {speed, 0, 0}}});
+        };
+        if (car)
+        {
+            add(scene, made(ObjectKind::Stretch, {{"length", {1e6}}, {"grade", {0}}}));
+        }
+        const Id still = add(scene, thing(500, 10, 0), "Station");
+        const Id walker = add(scene, thing(300, 0, 1), "Walker");
+        Worlds w = worlds_of(scene);
+        const auto go = [&](int steps) {
+            for (int i = 0; i < steps; ++i)
+            {
+                if (!w.step().ok())
+                {
+                    return false;
+                }
+            }
+            return true;
+        };
+        MALLOY_CHECK_TRUE(go(100));
+        MALLOY_CHECK_TRUE(w.too_far_out().empty());
+        MALLOY_CHECK_EQ(w.inspect(walker).back().label, "Lost to rounding");
+        MALLOY_CHECK_EQ(lost(w, still), 0.0);
+        MALLOY_CHECK_TRUE(lost(w, walker) > 0.0 && lost(w, walker) < 1e-10);
+        for (const malloy::scenario::Quantity& row : w.readouts())
+        {
+            MALLOY_CHECK_FALSE(row.label == "Too far out");
+        }
+        if (car)
+        {
+            // A road is at most 1e9 long here, where a place is 1e-7 wide.
+            continue;
+        }
+
+        // Put far out, one after the other. What was lost before is forgotten.
+        const double far = 4.5e12;
+        const std::uint64_t print = w.print();
+        MALLOY_CHECK_TRUE(w.apply(Set{still, "px", {far, 10, 0}}).empty());
+        MALLOY_CHECK_TRUE(w.print() != print);
+        MALLOY_CHECK_TRUE(w.apply(Set{walker, "px", {far, 0, 0}}).empty());
+        MALLOY_CHECK_EQ(lost(w, walker), 0.0);
+        const bool sized = type == ScenarioType::Rigid3D || type == ScenarioType::Particles3D;
+        if (sized)
+        {
+            // The positions there are 1 mm apart, and a thousandth of these is 0.1 mm.
+            const auto found = w.too_far_out();
+            MALLOY_CHECK_EQ(found.size(), 2U);
+            MALLOY_CHECK_EQ(found[0].id, still);
+            MALLOY_CHECK_EQ(found[0].tick, 100U);
+            MALLOY_CHECK_EQ(found[0].text, "is so far from 0, 0, 0 that it can only be at places "
+                                           "9.8e-04 m apart. Build it nearer.");
+            continue;
+        }
+        MALLOY_CHECK_TRUE(w.too_far_out().empty());
+        MALLOY_CHECK_TRUE(go(100));
+        auto found = w.too_far_out();
+        MALLOY_CHECK_EQ(found.size(), 1U);
+        MALLOY_CHECK_EQ(found[0].id, walker);
+        MALLOY_CHECK_TRUE(found[0].tick >= 110 && found[0].tick <= 130);
+        MALLOY_CHECK_TRUE(found[0].text.starts_with("has lost up to 0.0"));
+        MALLOY_CHECK_TRUE(found[0].text.find(" m to rounding. It is so far from 0, 0, 0 that ") !=
+                          std::string::npos);
+        const malloy::scenario::Quantity row = w.readouts({{walker, "Anna"}}).back();
+        MALLOY_CHECK_EQ(row.label, "Too far out");
+        MALLOY_CHECK_EQ(row.text,
+                        "1 (first: Anna in step " + std::to_string(found[0].tick) + ')');
+
+        // What does not put it anywhere keeps the mark and the sum, and what is refused
+        // does as well. A copy goes on by itself.
+        const double before = lost(w, walker);
+        MALLOY_CHECK_TRUE(w.apply(Set{walker, "mass", {2}}).empty());
+        MALLOY_CHECK_TRUE(w.apply(Set{walker, "vx", {1, 0, 0}}).empty());
+        MALLOY_CHECK_TRUE(w.apply(Push{walker, {0.5, 0, 0}, {}}).empty());
+        MALLOY_CHECK_FALSE(w.apply(Set{walker, "px", {std::nan(""), 0, 0}}).empty());
+        MALLOY_CHECK_EQ(lost(w, walker), before);
+        MALLOY_CHECK_EQ(w.too_far_out().size(), 1U);
+        const Worlds copy = w;
+        MALLOY_CHECK_TRUE(go(10));
+        MALLOY_CHECK_TRUE(lost(w, walker) > before);
+        MALLOY_CHECK_EQ(lost(copy, walker), before);
+
+        // The sums go with their objects when one before them is taken out, and a new one
+        // starts at 0. Brought back, the walker is as good as new.
+        const double later = lost(w, walker);
+        MALLOY_CHECK_TRUE(w.apply(Remove{still}).empty());
+        MALLOY_CHECK_EQ(lost(w, walker), later);
+        MALLOY_CHECK_EQ(w.too_far_out().at(0).id, walker);
+        MALLOY_CHECK_TRUE(w.apply(Add{Thing{90, {}, thing(3, 3, 0)}}).empty());
+        MALLOY_CHECK_EQ(lost(w, 90), 0.0);
+        MALLOY_CHECK_TRUE(w.apply(Set{walker, "px", {1, 0, 0}}).empty());
+        MALLOY_CHECK_EQ(lost(w, walker), 0.0);
+        MALLOY_CHECK_TRUE(w.too_far_out().empty());
+
+        // One that is added where the positions are 16 m apart is marked at once, and goes
+        // with its mark.
+        MALLOY_CHECK_TRUE(w.apply(Add{Thing{91, {}, thing(1e17, 7, 0)}}).empty());
+        MALLOY_CHECK_TRUE(w.too_far_out().empty()); // the nearest is far away
+        MALLOY_CHECK_TRUE(w.apply(Add{Thing{92, {}, thing(1e17, 0, 0)}}).empty());
+        MALLOY_CHECK_EQ(w.too_far_out().at(0).id, 92U);
+        MALLOY_CHECK_TRUE(w.apply(Remove{92}).empty());
+        MALLOY_CHECK_TRUE(w.too_far_out().empty());
+    }
+    return 0;
+}
+
+// What a mark and its words depend on besides the rule.
+int test_far_out_in_small()
+{
+    const auto point = [](double x, double y, double speed) {
+        return made(ObjectKind::Body3, {{"mass", {1.0}}, {"px", {x, y, 0}}, {"vx", {speed, 0, 0}}});
+    };
+    const auto go = [](Worlds& w, int steps) {
+        for (int i = 0; i < steps; ++i)
+        {
+            if (!w.step().ok())
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+    Scene scene = blank_scene(ScenarioType::NBody3D, Units::None);
+    scene.science.settings.simulation.dt = 0.001;
+    scene.science.settings.nbody_settings.g = 0;
+    Scene one = scene;
+
+    // Those seen first are in front, whatever their place in the list, and without units
+    // there is no m.
+    const Id late = add(scene, point(4.5e12, 0, 0));
+    const Id early = add(scene, point(4.5e12, 10, 1));
+    Worlds two = worlds_of(scene);
+    MALLOY_CHECK_TRUE(go(two, 30));
+    MALLOY_CHECK_TRUE(two.apply(Set{late, "vx", {1, 0, 0}}).empty());
+    MALLOY_CHECK_TRUE(go(two, 30));
+    const auto found = two.too_far_out();
+    MALLOY_CHECK_EQ(found.size(), 2U);
+    MALLOY_CHECK_EQ(found[0].id, early);
+    MALLOY_CHECK_TRUE(found[0].tick < found[1].tick);
+    MALLOY_CHECK_TRUE(found[0].text.find(" to rounding") != std::string::npos);
+    MALLOY_CHECK_TRUE(found[0].text.find(" m ") == std::string::npos);
+
+    // One alone that is stopped, by a set or a push, or slowed down, is not wrong for what
+    // it lost on the way there.
+    const Id alone = add(one, point(1, 0, 1));
+    for (const Change& stop : {Change{Set{alone, "vx", {0, 0, 0}}},
+                               Change{Push{alone, {-1, 0, 0}, {}}},
+                               Change{Push{alone, {-1 + 1e-9, 0, 0}, {}}}})
+    {
+        Worlds w = worlds_of(one);
+        MALLOY_CHECK_TRUE(go(w, 2000));
+        MALLOY_CHECK_TRUE(w.apply(stop).empty());
+        MALLOY_CHECK_TRUE(go(w, 1500));
+        MALLOY_CHECK_TRUE(w.too_far_out().empty());
+        MALLOY_CHECK_TRUE(lost(w, alone) > 0.0);
+    }
+    // Pushes that stop it all but for the last place of a number.
+    one.things[0].object = point(1, 0, 0);
+    Worlds nudged = worlds_of(one);
+    for (const double push : {0.1, 0.2, -0.3})
+    {
+        MALLOY_CHECK_TRUE(nudged.apply(Push{alone, {push, 0, 0}, {}}).empty());
+        MALLOY_CHECK_TRUE(go(nudged, 1100));
+    }
+    const double left = number(*nudged.object(alone), "vx");
+    MALLOY_CHECK_TRUE(left != 0.0 && std::abs(left) < 1e-16);
+    MALLOY_CHECK_TRUE(nudged.too_far_out().empty());
+    // And one that is pushed far out has its thousand steps from there.
+    Scene still = one;
+    still.things[0].object = point(1e17, 0, 0);
+    Worlds w = worlds_of(still);
+    MALLOY_CHECK_TRUE(go(w, 1500));
+    MALLOY_CHECK_TRUE(w.apply(Push{alone, {1, 0, 0}, {}}).empty());
+    MALLOY_CHECK_TRUE(go(w, 990));
+    MALLOY_CHECK_TRUE(w.too_far_out().empty());
+    MALLOY_CHECK_TRUE(go(w, 10));
+    MALLOY_CHECK_EQ(w.too_far_out().at(0).tick, 2500U);
+    // So has one that is put there late.
+    Worlds brought = worlds_of(still);
+    MALLOY_CHECK_TRUE(go(brought, 1500));
+    MALLOY_CHECK_TRUE(brought.apply(Set{alone, "vx", {1, 0, 0}}).empty());
+    MALLOY_CHECK_TRUE(go(brought, 500));
+    MALLOY_CHECK_TRUE(brought.apply(Set{alone, "px", {2e17, 0, 0}}).empty());
+    MALLOY_CHECK_TRUE(go(brought, 1000));
+    MALLOY_CHECK_EQ(brought.too_far_out().at(0).tick, 3000U);
+
+    // One that flew fast and is then set to creep has the way of the creeping behind it, as
+    // a body and as a car.
+    for (const bool car : {false, true})
+    {
+        Scene fast = blank_scene(car ? ScenarioType::Cars : ScenarioType::NBody3D, Units::SI);
+        fast.science.settings.simulation.dt = 0.001;
+        const Id flier = add(fast, car ? made(ObjectKind::Car, {{"drag_constant", {0}},
+                                                               {"drag_linear", {0}},
+                                                               {"drag_square", {0}},
+                                                               {"position", {1e13}},
+                                                               {"velocity", {1e6}}})
+                                      : point(1e13, 0, 1e6));
+        Worlds far = worlds_of(fast);
+        MALLOY_CHECK_TRUE(go(far, 1000));
+        MALLOY_CHECK_TRUE(far.too_far_out().empty());
+        const double before = lost(far, flier);
+        // What the world itself refuses leaves the sum alone as well.
+        if (!car)
+        {
+            MALLOY_CHECK_FALSE(far.apply(Set{flier, "px", {1e300, 0, 0}}).empty());
+        }
+        MALLOY_CHECK_EQ(lost(far, flier), before);
+        const Set creep =
+            car ? Set{flier, "velocity", {1e-3}} : Set{flier, "vx", {1e-3, 0, 0}};
+        MALLOY_CHECK_TRUE(far.apply(creep).empty());
+        MALLOY_CHECK_TRUE(go(far, 1000));
+        MALLOY_CHECK_EQ(far.too_far_out().size(), 1U);
+    }
+
+    // One that has lost much, and stands still when another is put beside it.
+    Scene wide = blank_scene(ScenarioType::NBody3D, Units::SI);
+    wide.science.settings.simulation.dt = 0.001;
+    wide.science.settings.nbody_settings.g = 0;
+    const Id walker = add(wide, point(4.5e12, 0, 1));
+    const Id other = add(wide, point(4.5e12, 1e6, 0));
+    Worlds meet = worlds_of(wide);
+    MALLOY_CHECK_TRUE(go(meet, 1000));
+    MALLOY_CHECK_TRUE(meet.apply(Set{walker, "vx", {0, 0, 0}}).empty());
+    MALLOY_CHECK_TRUE(go(meet, 1000));
+    MALLOY_CHECK_TRUE(meet.too_far_out().empty());
+    Worlds flown = meet;
+    MALLOY_CHECK_TRUE(meet.apply(Set{other, "px", {4.5e12, 11, 0}}).empty());
+    MALLOY_CHECK_TRUE(go(meet, 10));
+    MALLOY_CHECK_EQ(meet.too_far_out().at(0).id, walker);
+    // Or comes by itself, 1e6 m in 100 steps, and stays there.
+    MALLOY_CHECK_TRUE(flown.apply(Set{other, "vx", {0, -1e7, 0}}).empty());
+    MALLOY_CHECK_TRUE(go(flown, 99));
+    MALLOY_CHECK_TRUE(flown.apply(Set{other, "vx", {0, -9.99e6, 0}}).empty());
+    MALLOY_CHECK_TRUE(go(flown, 1));
+    MALLOY_CHECK_TRUE(flown.apply(Set{other, "vx", {0, 0, 0}}).empty());
+    MALLOY_CHECK_TRUE(go(flown, 850));
+    MALLOY_CHECK_TRUE(flown.too_far_out().empty());
+    MALLOY_CHECK_TRUE(go(flown, 50));
+    MALLOY_CHECK_EQ(flown.too_far_out().at(0).id, walker);
+    MALLOY_CHECK_EQ(flown.too_far_out().at(0).tick, 3000U);
+
+    // Cars, whose place and speed have other names, are far from the start of a road.
+    Scene road = blank_scene(ScenarioType::Cars, Units::SI);
+    road.science.settings.simulation.dt = 0.001;
+    const Id parked = add(road, made(ObjectKind::Car, {{"position", {5}}, {"velocity", {0}}}));
+    const Id car = add(road, made(ObjectKind::Car, {{"position", {0}}, {"velocity", {20}}}));
+    Worlds cars = worlds_of(road);
+    MALLOY_CHECK_TRUE(go(cars, 2000));
+    MALLOY_CHECK_TRUE(lost(cars, car) > 0.0);
+    MALLOY_CHECK_TRUE(cars.apply(Set{car, "position", {1}}).empty());
+    MALLOY_CHECK_EQ(lost(cars, car), 0.0);
+    MALLOY_CHECK_TRUE(go(cars, 2000));
+    MALLOY_CHECK_TRUE(cars.apply(Remove{parked}).empty());
+    MALLOY_CHECK_TRUE(cars.apply(Set{car, "velocity", {0}}).empty());
+    MALLOY_CHECK_TRUE(go(cars, 1100));
+    MALLOY_CHECK_TRUE(cars.too_far_out().empty());
+    MALLOY_CHECK_TRUE(cars.apply(Set{car, "position", {1e17}}).empty());
+    MALLOY_CHECK_TRUE(
+        cars.apply(Add{Thing{50, {}, made(ObjectKind::Car, {{"position", {1e17 + 32}}})}}).empty());
+    MALLOY_CHECK_TRUE(cars.too_far_out().at(0).text.starts_with(
+        "is so far from the start of its road that it can only be at places 16 m apart."));
+
+    // A copy takes the sums with it.
+    const std::size_t empty = worlds_of(blank_scene(ScenarioType::NBody3D)).bytes();
+    MALLOY_CHECK_TRUE(two.bytes() - empty > 2 * 2 * sizeof(malloy::nbody::Body3D) + 2 * 64);
+    return 0;
+}
+
 // The limits of a scenario file hold for a change as well: a thousand ground planes, and
 // two million points where things could touch.
 int test_limits()
@@ -674,6 +971,7 @@ int worlds_tests()
     return test_every_change() != 0 || test_settings() != 0 || test_changes_as_values() != 0 ||
                    test_turns_and_kinds() != 0 || test_bytes() != 0 ||
                    test_springs_planes_and_shapes() != 0 || test_missed_pairs() != 0 ||
+                   test_too_far_out() != 0 || test_far_out_in_small() != 0 ||
                    test_limits() != 0 || test_random_changes() != 0
                ? 1
                : 0;

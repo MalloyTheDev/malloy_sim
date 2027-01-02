@@ -244,6 +244,7 @@ bool run_checked(World& world, const std::string& name, int steps,
 int front_end_tests(); // front_end_tests.cpp
 int problem_tests();   // problem_tests.cpp
 int draft_tests();     // draft_tests.cpp
+int rounding_tests();  // rounding_tests.cpp
 
 int main()
 {
@@ -3825,7 +3826,8 @@ int main()
         }
     }
 
-    if (front_end_tests() != 0 || problem_tests() != 0 || draft_tests() != 0)
+    if (front_end_tests() != 0 || problem_tests() != 0 || draft_tests() != 0 ||
+        rounding_tests() != 0)
     {
         return 1;
     }

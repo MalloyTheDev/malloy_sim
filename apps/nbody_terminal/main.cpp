@@ -6,6 +6,7 @@
 #include <malloy/rigid/rigid.hpp>
 #include <malloy/springs/springs.hpp>
 #include <malloy/scenario/problems.hpp>
+#include <malloy/scenario/rounding.hpp>
 #include <malloy/scenario/run.hpp>
 #include <malloy/scenario/scenario.hpp>
 #include <malloy/scene/file.hpp>
@@ -136,7 +137,7 @@ void print_report(std::int64_t step_index, const World& world, Viewport& view,
 // saying why it mattered.
 template <typename World, typename Report>
 int drive(const char* title, World& world, const Report& report, int steps,
-          int output_every)
+          int output_every, malloy::scenario::Rounding& rounding)
 {
     report(0);
     for (std::int64_t step = 1; step <= steps; ++step)
@@ -146,6 +147,7 @@ int drive(const char* title, World& world, const Report& report, int steps,
             std::cerr << title << ": step " << step << " failed\n";
             return 1;
         }
+        rounding.add_step(world);
         if (output_every > 0 && step % output_every == 0)
         {
             report(step);
@@ -175,7 +177,17 @@ int validate_and_drive(const char* title, World& world, const Points& points_of,
         print_report(step_index, world, view, points_of);
     };
 
-    return drive(title, world, report, steps, output_every);
+    malloy::scenario::Rounding rounding(world);
+    const int exit_code = drive(title, world, report, steps, output_every, rounding);
+
+    // Says so when something is too far out to be calculated well (ADR 0029): on stderr,
+    // after the run, and with the exit code it had, as for the fast pairs below.
+    const std::string warning = malloy::scenario::rounding_warning(rounding, world);
+    if (!warning.empty())
+    {
+        std::cerr << title << ": " << warning << '\n';
+    }
+    return exit_code;
 }
 
 // Says so when pairs moved so fast that they passed through each other without
@@ -564,6 +576,15 @@ void warn_of_run(const char* path, const malloy::scene::Timeline& run)
         {
             warn("fast objects passed through each other without colliding: " + row.text);
         }
+    }
+    const auto far = run.worlds().too_far_out();
+    if (!far.empty())
+    {
+        warn(run.label(far.front().id) + ' ' + far.front().text + " First seen in step " +
+             std::to_string(far.front().tick) + '.' +
+             (far.size() == 1
+                  ? std::string{}
+                  : " The same goes for " + std::to_string(far.size() - 1) + " more."));
     }
     if (run.done() < run.changes().size())
     {

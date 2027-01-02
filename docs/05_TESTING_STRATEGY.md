@@ -166,6 +166,23 @@ checks, seventeen viewer checks and the package's.
 - **The front ends.** The warning's text, the readout row that appears only once
   a pair was missed, and the report line, which must not change.
 
+## What the warning for things too far out (#109) is tested against
+
+- **Scenes that are wrong** (`malloy_scenario_tests`), each with what really happens in it
+  measured beside the mark: two walkers at the distance of Neptune in six directions, by
+  themselves, carried by the planet and in a fast ship; people on a moving Earth; a box that
+  creeps and stands still; one thing alone; two that were made 7 m apart and stand on one
+  spot. Each of the eleven worlds is walked in along each of its axes, and with the same
+  scene at the middle nothing is said.
+- **Scenes that are right.** Every shipped template from start to end, and started again at
+  twenty of its moments, has no mark. So have the ordinary scenes that simpler rules were
+  wrong about: weights at rest in empty space, a planet off the middle, atoms, two things on
+  one spot, a slow thing beside a fast one, and a year of Sun, Earth and Moon.
+- **The search for the nearest** gives what comparing with everything gives, for clouds at the
+  edge of being marked.
+- **The changes of a run** (`malloy_scene_tests`). What each does to the sum and the mark. The
+  sums are among the bits that every test of undo, going back and replay compares.
+
 ## What the GUI (#81) is tested against
 
 Nothing here needs a window, and each expected answer comes from something

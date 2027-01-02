@@ -272,6 +272,7 @@ std::optional<Worlds> Worlds::make(const Scene& scene)
     }
     Worlds out;
     out.science_ = scene.science.id;
+    out.units_ = scene.units;
     out.started_ = settings_of(*s);
     for (const Object& body : made.draft.bodies)
     {
@@ -284,36 +285,37 @@ std::optional<Worlds> Worlds::make(const Scene& scene)
     {
     case ScenarioType::NBody3D:
         out.nbody_ = scenario::make_nbody3d_world(*s);
-        return out;
+        break;
     case ScenarioType::Particles3D:
         out.particles_ = scenario::make_particle3d_world(*s);
-        return out;
+        break;
     case ScenarioType::Rigid3D:
         out.rigid_ = scenario::make_rigid3d_world(*s);
-        return out;
+        break;
     case ScenarioType::Springs3D:
         out.springs_ = scenario::make_spring3d_world(*s);
-        return out;
+        break;
     case ScenarioType::Charges3D:
         out.charges_ = scenario::make_charge3d_world(*s);
-        return out;
+        break;
     case ScenarioType::Cars:
         out.cars_ = scenario::make_car_world(*s);
-        return out;
+        break;
     case ScenarioType::NBody:
     case ScenarioType::Particles:
     case ScenarioType::Rigid:
     case ScenarioType::Springs:
     case ScenarioType::Charges:
-        break; // to_draft() has refused it
+        return std::nullopt; // to_draft() has refused it
     }
-    return std::nullopt;
+    out.rounding_ = out.with([](const auto& world) { return scenario::Rounding(world); });
+    return out;
 }
 
 sim_core::StepResult Worlds::step()
 {
     const sim_core::StepResult result = with([](auto& world) { return world.step(); });
-    with([&]([[maybe_unused]] const auto& world) {
+    with([&](const auto& world) {
         if constexpr (requires { world.missed_pairs(); })
         {
             // The world names the pair by its places in the list, which hold for this
@@ -326,6 +328,10 @@ sim_core::StepResult Worlds::step()
                 };
                 first_missed_ = std::pair{at_place(missed.first_a), at_place(missed.first_b)};
             }
+        }
+        if (result.ok())
+        {
+            rounding_.add_step(world);
         }
     });
     return result;
@@ -488,7 +494,30 @@ std::vector<scenario::Quantity> Worlds::inspect(Id id, const Names& names) const
             }
         }
     }
+    if (where->kind == EntityKind::Body)
+    {
+        rows.push_back(scenario::scalar(
+            "Lost to rounding", scenario::dimension::length, rounding_.lost(where->index),
+            "The most that rounding can have taken from its moves since it was put here. "
+            "Positions are coarser the further out they are."));
+    }
     return rows;
+}
+
+std::vector<Worlds::TooFarOut> Worlds::too_far_out() const
+{
+    std::vector<TooFarOut> out;
+    for (const std::size_t i : rounding_.marked())
+    {
+        const scenario::Rounding::Mark& mark = *rounding_.mark(i);
+        out.push_back({bodies_[i], mark.tick,
+                       scenario::rounding_text(mark, rounding_.lost(i),
+                                               cars_ ? "the start of its road" : "0, 0, 0",
+                                               units_ == Units::SI ? "m" : "")});
+    }
+    std::stable_sort(out.begin(), out.end(), [](const TooFarOut& a, const TooFarOut& b)
+                     { return a.tick < b.tick; });
+    return out;
 }
 
 std::vector<scenario::Quantity> Worlds::readouts(const Names& names) const
@@ -511,6 +540,15 @@ std::vector<scenario::Quantity> Worlds::readouts(const Names& names) const
                        name(first_missed_->first) + " and " + name(first_missed_->second) +
                        row.text.substr(row.text.rfind(" in step "));
         }
+    }
+    if (const std::vector<TooFarOut> far = too_far_out(); !far.empty())
+    {
+        rows.push_back(scenario::text(
+            "Too far out", std::to_string(far.size()) + " (first: " +
+                               label(far.front().id, names) + " in step " +
+                               std::to_string(far.front().tick) + ')',
+            "So far from the middle that small moves do not come out right. What is wrong "
+            "with each is said on the object."));
     }
     return rows;
 }
@@ -582,7 +620,7 @@ std::uint64_t Worlds::print() const
 std::size_t Worlds::bytes() const
 {
     const std::size_t ids = (bodies_.size() + joins_.size() + planes_.size()) * sizeof(Id) +
-                            kinds_.size() * sizeof(kinds_.front());
+                            kinds_.size() * sizeof(kinds_.front()) + rounding_.bytes();
     return sizeof(Worlds) + ids + with([](const auto& world) {
                // A world keeps the bodies of the step before as well, to go back to.
                const auto& bodies = bodies_in(world);
@@ -730,6 +768,7 @@ std::vector<Problem> Worlds::make_change(const Add& change)
         if (kind == EntityKind::Body)
         {
             kinds_.push_back(object.kind);
+            with([&](const auto& world) { rounding_.placed(world, bodies_.size() - 1); });
         }
     }
     return found;
@@ -776,6 +815,7 @@ std::vector<Problem> Worlds::make_change(const Remove& change)
         if (where->kind == EntityKind::Body)
         {
             kinds_.erase(kinds_.begin() + static_cast<std::ptrdiff_t>(where->index));
+            rounding_.removed(where->index);
         }
     }
     return found;
@@ -890,6 +930,17 @@ std::vector<Problem> Worlds::make_change(const Set& change)
                 ? world.replace(where->index, bodies_of(next, world)[where->index])
             : where->kind == EntityKind::Spring ? set_network(world, next.spring_network3d)
                                                 : set_settings(world, next);
+        if (status == StepStatus::Ok && where->kind == EntityKind::Body)
+        {
+            if (change.field == "px" || change.field == "position")
+            {
+                rounding_.placed(world, where->index);
+            }
+            else if (change.field == "vx" || change.field == "velocity")
+            {
+                rounding_.pushed(where->index, tick_count());
+            }
+        }
         return at_the_field(refused(next, status));
     });
 }
@@ -968,11 +1019,12 @@ std::vector<Problem> Worlds::make_change(const Push& change)
         return refusal(change.id, label(change.id),
                        "can only be pushed along its road, which is the x of a push");
     }
-    return with([&](auto& world) {
-        return push(world, where->index, change)
-                   ? std::vector<Problem>{}
-                   : refusal(change.id, label(change.id),
-                             "cannot take that push: its speed would not be a usable number");
-    });
+    if (!with([&](auto& world) { return push(world, where->index, change); }))
+    {
+        return refusal(change.id, label(change.id),
+                       "cannot take that push: its speed would not be a usable number");
+    }
+    rounding_.pushed(where->index, tick_count());
+    return {};
 }
 } // namespace malloy::scene

@@ -319,6 +319,14 @@ close.
   viewer lists them in its readouts; a smaller `dt` is the cure. The count leaves
   out shallow hits and turning within a step, so 0 is not proof that none was
   missed ([docs/04](04_NUMERIC_AND_PHYSICS_CONVENTIONS.md#fast-pairs-and-the-timestep)).
+- **Things very far from the middle move wrong.** A position has about 16 digits, so
+  far out small moves are lost or come out too long: at 4.5e12, where Neptune is, somebody
+  who should walk 1 m walks 1.95 m. Since
+  [#109](https://github.com/MalloyTheDev/malloy_sim/issues/109) the terminal app warns
+  about it and the lab lists it. The inspector of the window shows for every object how much
+  rounding can have taken from its moves. The run goes on. Build such things nearer to
+  the middle
+  ([docs/04](04_NUMERIC_AND_PHYSICS_CONVENTIONS.md#coordinate-magnitude-budget)).
 - **3D rigid multi-point impacts can stop at the sweep cap.** The per-point
   solver stops after 100 sweeps even if the residual is still above tolerance.
   In the measured 3D drops that happened often for frictional multi-point

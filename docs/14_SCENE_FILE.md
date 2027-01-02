@@ -121,7 +121,9 @@ itself does not.
 
 The terminal app runs a file for the steps its science asks for. It prints every change
 and every check, and exits with 1 when a check fails, a change is not taken, or a step
-fails. It says how many changes the run did not come to.
+fails. It says how many changes the run did not come to, and when
+something was too far out to be calculated well (ADR 0029). That is a warning, and the
+number `lost_to_rounding` of an object can be checked as any other.
 
 A scene that ships with the project has at least one check, and a note that starts
 `# Expected` and says where its figures come from, as a template does (`CLAUDE.md`,
