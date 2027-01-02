@@ -66,10 +66,11 @@ them.
   (`malloy_scenario`) and the render model (`malloy_view3d`), per ADR 0012.
 - Rendering 2D scenarios in the first version. The viewer draws the five 3D
   types; 2D scenarios remain available in the terminal app.
-- Backward stepping, saving or restoring arbitrary states, looping past the
-  scenario's `steps`, and interpolated rendering between steps. A run's current
-  moment can be copied into a draft, which starts again at tick 0 (ADR 0018; the
-  library can, the window cannot yet).
+- Interpolated rendering between steps, and saving or restoring arbitrary states.
+- Going back, and running past the scenario's `steps`, for a single scenario.
+  They belong to the scene, which the owner approved on 2027-01-01 and which is
+  not built (`docs/07`, step 2). A run's current moment can be copied into a draft, which starts again at tick 0
+  (ADR 0018; the library can, the window cannot yet).
 - Converting values between unit systems.
 
 ### State ownership
@@ -86,7 +87,9 @@ when the user applies it, which builds a new world (section 4). If the proposed
 contact reporting of #101 is added, turning that read-only reporting on or off
 must not change any computed physical result.
 
-All stepping stays on one thread, between frames.
+All stepping stays on one thread, between frames. Once the scene is built, and a
+science needs more than a frame, that one thread may be a thread of its own
+(ADR 0012).
 
 ## 2. What exists now
 
@@ -137,9 +140,9 @@ All stepping stays on one thread, between frames.
 | 0008 | Springs connect body centers and have their own force computation. |
 | 0010 | Only particle worlds with thermal walls draw random numbers, from a seed. |
 | 0011 | Contacts are solved per point. Warm-start records are not a full contact report. |
-| 0013 (proposed) | The GUI needs its own authorization, given on 2027-01-01. |
+| 0013 | The GUI needed its own authorization, given on 2027-01-01. One scene will hold every science. It is approved and not built. |
 | 0017 | The toolkit is Dear ImGui through rlImGui, in `malloy_viewer` only. |
-| 0018 | Scenarios are made as drafts, which run only by being written and read back. A script only builds a draft. No running world is changed. |
+| 0018 | Scenarios are made as drafts, which run only by being written and read back. A script only builds a draft. No draft edits a running world. |
 | 0020 | A running world can be changed between steps through its own calls. The GUI does not use them yet. |
 
 ## 3. Information architecture and layout
@@ -458,9 +461,9 @@ still correct; only the wall-clock playback is slower.
 
 ### 6.1 Units (dependency: #107 and ADR 0016)
 
-Normalized units are the current default
-(`docs/04_NUMERIC_AND_PHYSICS_CONVENTIONS.md`; #96 is closed). A template may
-use SI-like magnitudes once it declares its units. That declaration is planned
+A `.scn` file has no units unless it says so, and a new scene will be in SI
+(`docs/04_NUMERIC_AND_PHYSICS_CONVENTIONS.md`; #96 is closed). Scenes are not
+built, and a file has no way to declare units yet. That declaration is planned
 under #107 and ADR 0016. Until it lands, eight existing templates use SI-like
 gravity and keep their current numbers; they will declare units once the
 mechanism lands (`docs/04`). Values are plain `double` numbers. Neither
@@ -1168,8 +1171,8 @@ starts a new run.
 ### 12.6 Units
 
 #107 and ADR 0016 plan a constants block plus a units declaration. Per
-`docs/04`, normalized units are the default, and a template may use SI-like
-magnitudes once it declares its units. No unit declaration exists yet.
+`docs/04`, a `.scn` file has no units unless it says so, and a new scene will be
+in SI. No unit declaration exists yet.
 Derive the form's unit labels with the same function as
 section 6.1, from the universe's L, M, T and Q. For example, G has dimension
 L^3 / (M T^2) (SI example: m^3 / (kg s^2)), c has dimension L / T (SI example:
@@ -1197,8 +1200,8 @@ defines conversion.
    write every scenario the format holds (`write_scenario()`, ADR 0018), so this
    waits for the constants block to be in the format.
 8. Which unit systems can a scenario declare under #107 and ADR 0016, and what
-   happens to a custom universe that omits the declaration? The current
-   default is normalized units per `docs/04`.
+   happens to a custom universe that omits the declaration? Per `docs/04`, a
+   `.scn` file that says nothing has no units.
 
 ## 13. GUI toolkit (decided: Dear ImGui through rlImGui)
 
