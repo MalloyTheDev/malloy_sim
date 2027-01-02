@@ -482,6 +482,39 @@ int pressed()
                 with, without);
     return 0;
 }
+
+// A tank runs empty through a hole at its foot, whatever its size, and stays so. Its level halves
+// again and again at the end, and the last digits of the smallest numbers used to stop the run or
+// to take a second for each step.
+int runs_empty()
+{
+    for (int k = 0; k < 12; ++k)
+    {
+        const Real area = 0.1 + 0.01 * k;
+        PipeWorld world{{1.0 / 60}, {}, {{VesselKind::Tank, 0, area, 1, 0.01, 0}},
+                        {hole({0, 0}, {kOutside, 0}, 0.012)}};
+        const Real water = 0.01 * area;
+        std::uint64_t most = 0;
+        for (int i = 0; i < 9000; ++i)
+        {
+            if (!world.step().ok())
+            {
+                std::printf("a tank of %g m2 stopped at step %d\n", area, i);
+                return 1;
+            }
+            most = std::max(most, world.last_work());
+        }
+        const Real left = world.vessels()[0].level;
+        const Real out = world.pipe_tallies()[0].air_volume;
+        if (left != 0 || std::abs(out - water) > 1e-15 || most > 5000)
+        {
+            std::printf("a tank of %g m2 has %g m left, gave %g m3 of %g, and a step took %llu\n",
+                        area, left, out, water, static_cast<unsigned long long>(most));
+            return 1;
+        }
+    }
+    return 0;
+}
 } // namespace
 
 // How many worlds of each kind, and where the seeds begin.
@@ -503,6 +536,7 @@ int pipe_books_tests(int worlds, std::uint64_t from)
         failed += a_row_shares();
         failed += at_rest();
         failed += pressed();
+        failed += runs_empty();
     }
     return failed;
 }

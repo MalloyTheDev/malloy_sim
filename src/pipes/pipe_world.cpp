@@ -85,6 +85,11 @@ PipeWorld::PipeWorld(sim_core::SimulationSettings simulation_settings, PipeSetti
     }
 }
 
+// A tank that runs empty halves what is left again and again, down to numbers that no longer
+// have all their digits, and no step can be solved with those. This part of its height is less
+// than the rounding of any water there ever was in it.
+constexpr Real kDry = 1e-30;
+
 bool PipeWorld::accepts(const Pipe& pipe, const std::vector<Vessel>& vessels) const
 {
     return pipe.is_valid() && fits(pipe.from, vessels) && fits(pipe.to, vessels) &&
@@ -190,6 +195,10 @@ detail::Outcome PipeWorld::run_once(State& state, const detail::Order& order, Re
             now.spill[n] = std::max(Real{0}, now.spill[n]); // rounding at the rim
             const Real rise = dt * (gain[n] + now.inflow[n] - now.spill[n]) / tank.area;
             tank.level = std::max(Real{0}, tank.level + rise);
+            if (rise < Real{0} && tank.level < kDry * tank.height)
+            {
+                tank.level = 0;
+            }
             now.rise[n] = now.vessel_weight[n] * rise;
             now.head[n] = state.vessels[n].surface() + now.rise[n];
             // What stood over the rim went over from the height that it stood at.

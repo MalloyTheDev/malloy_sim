@@ -99,6 +99,7 @@ public:
     // names() and has a label.
     const Names& names() const { return names_; }
     std::string label(Id id) const;
+    std::string plain_label(Id id) const; // without a name of its own, "Tank 3"
 
     std::vector<scenario::Quantity> inspect(Id id) const { return worlds_.inspect(id, names_); }
     std::vector<scenario::Quantity> readouts() const { return worlds_.readouts(names_); }
@@ -307,7 +308,6 @@ private:
     void load(std::uint64_t tick);
     std::vector<Problem> named(std::vector<Problem> problems,
                                const std::vector<Change>& group) const;
-    std::string plain_label(Id id) const;
 
     Scene start_;
     Worlds worlds_;

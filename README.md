@@ -193,7 +193,7 @@ The window can change things while a scene runs, with undo. **None of the follow
 in it yet.** The next pieces, roughly in order:
 
 1. Several sciences in one scene, with real materials.
-2. Graphs and scripts for water in tanks and pipes, then heat.
+2. Scripts for water in tanks and pipes, then heat.
 3. Things that change each other over time, such as a heartbeat, a crop or an outbreak.
 4. Building with nodes, and importing 3D models, and then shaping models by hand. The
    libraries for nodes and for hand-made models are there already, and nothing in the window

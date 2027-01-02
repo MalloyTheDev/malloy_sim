@@ -15,6 +15,8 @@
 // anything, and say nothing where no theory covers the scene.
 namespace malloy::scene
 {
+class Timeline;
+
 struct Answer
 {
     std::string label;   // "Angular momentum"
@@ -26,6 +28,7 @@ struct Answer
     Real chance{0.0};    // how far apart they may be when all is well; 0 when it is exact
     bool at_most{false}; // the known one is a limit: what is lost does not come back
     Real size{0.0};      // of the numbers that the two are made of, which may cancel out
+    Real whole{0.0};     // what a percentage is of, where the known one runs down to 0
 
     Real apart() const { return measured - known; }
     // Whether chance can still do as much as there is, so that nothing can be compared yet.
@@ -43,8 +46,19 @@ struct Moment
 // hold the same objects with the same settings.
 std::vector<Answer> known_answers(const Moment& from, const Moment& to);
 
+// What there is to record of single things beside the readouts: how deep the water in each tank
+// is and what flows in each pipe, of the first `most_lines` tanks and as many pipes. None of it
+// costs a step, and there is nothing of the other sciences.
+inline constexpr std::size_t most_lines = 60;
+std::vector<scenario::Quantity> of_things(const Worlds& worlds);
+// Such a row goes by the Id of its thing, "#2: Water depth", since a name can change on the way.
+// This is what a person reads, "Barrel: Water depth", also of a known or an apart channel. Where
+// another thing is called the same it is "Barrel (Tank 2): Water depth". Any other channel is as
+// it was.
+std::string channel_name(const std::string& channel, const Timeline& run);
+
 // How far apart the two are, in words: "0", "rounding", "too early", "within chance", "below it",
-// "+0.0012 %" of the known one, or the difference itself where that is next to nothing.
+// "+0.0012 %" of the known one (or of its whole), or the difference itself where that is next to nothing.
 std::string apart_text(const Answer& answer);
 
 // How far apart two recorded channels ever were, by the one of how far apart they are. 0 when

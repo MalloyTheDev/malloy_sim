@@ -177,7 +177,7 @@ and adds them.
 design on 2027-01-02 (ADR 0026, `docs/research/everyday-pressure/SCOPE.md`). The library
 `malloy_pipes` is in, tested against formulas, published measurements and its own books of
 water and energy. So are tanks and pipes in a scene, with changes, undo and six scene files, and
-the viewer draws and changes them. The lab and scripts for water come next.
+the viewer draws and changes them. Scripts for water come next.
 
 **Nodes that make things for a scene are under way** (step 7). The owner approved them on
 2027-01-02 (ADR 0027, `docs/research/nodes/SCOPE.md`). The library part is in: typed formulas

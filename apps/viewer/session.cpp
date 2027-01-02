@@ -183,7 +183,11 @@ void Session::save(const SaveTo& where, Interface& gui)
     {
         gui.take_saved(where, run_layer::save_text(
                                   where.path,
-                                  run_layer::table_text(run_.history(), run_.scene().start().units),
+                                  run_layer::table_text(run_.history(), run_.scene().start().units,
+                                                        [this](const std::string& channel) {
+                                                            return malloy::scene::channel_name(
+                                                                channel, run_.scene());
+                                                        }),
                                   where.replace));
         return;
     }

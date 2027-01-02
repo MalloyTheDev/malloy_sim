@@ -576,7 +576,10 @@ int test_gallery()
         }
         if (opened.run->start().science.settings.type == ScenarioType::Pipes)
         {
-            MALLOY_CHECK_TRUE(all.size() == 2 && same(all[0]) && same(all[1]));
+            // The two books, and before them the depth of a tank that empties through a hole.
+            const bool barrel = file.path().filename() == "water_rain_barrel.mscene";
+            MALLOY_CHECK_EQ(all.size(), barrel ? std::size_t{3} : std::size_t{2});
+            MALLOY_CHECK_TRUE(same(all[all.size() - 2]) && same(all.back()));
         }
     }
     for (const Beginning& beginning : beginnings())
@@ -584,6 +587,130 @@ int test_gallery()
         const std::optional<Scene> scene = begin_with(beginning.id);
         MALLOY_CHECK_TRUE(scene && agrees(std::string{beginning.id}, after(*scene, 500)));
     }
+    return 0;
+}
+
+// A tank with a hole, beside the numbers that were worked out by hand for the barrel.
+std::optional<Answer> depth_of(const Worlds& from, const Worlds& to)
+{
+    const auto all = known_answers({from, from.readouts()}, {to, to.readouts()});
+    return all.size() == 3 ? std::optional{all.front()} : std::nullopt;
+}
+
+int test_emptying()
+{
+    OpenedScene opened = open_scene_file(std::string{MALLOY_SCENE_DIR} + "/water_rain_barrel.mscene");
+    MALLOY_CHECK_TRUE(opened.run.has_value());
+    Timeline& run = *opened.run;
+    const Worlds start = run.worlds();
+    run.go_to(52679);
+    const std::optional<Answer> late = depth_of(start, run.worlds());
+    MALLOY_CHECK_TRUE(late.has_value());
+    MALLOY_CHECK_NEAR(late->known, 0.2249687, 1e-6);
+    MALLOY_CHECK_TRUE(late->apart() != 0.0 && std::abs(late->apart()) < 2e-6);
+    // Empty, with the 50 liters that were poured in, and the run goes on.
+    run.go_to(52680);
+    const Worlds poured = run.worlds();
+    MALLOY_CHECK_TRUE(run.go_to(140000) == malloy::sim_core::StepStatus::Ok);
+    const std::optional<Answer> empty = depth_of(poured, run.worlds());
+    MALLOY_CHECK_TRUE(empty && empty->known == 0.0 && empty->measured == 0.0);
+
+    // The same for other holes, each in a narrow tank until it is well down.
+    using Values = std::vector<std::pair<const char*, double>>;
+    const auto tank = [](double floor, double level, const Values& hole, double inflow = 0.0) {
+        Scene scene = blank_scene(ScenarioType::Pipes, Units::SI);
+        scene.science.settings.simulation.dt = 1.0 / 60.0;
+        add(scene, made(ObjectKind::Tank, {{"area", {0.05}}, {"height", {1.0}}, {"level", {level}},
+                                           {"elevation", {floor}}, {"inflow", {inflow}}}));
+        Object pipe = made(ObjectKind::Pipe, {{"from", {2}}, {"to", {0}}, {"wall_friction", {0}}});
+        for (const auto& [field, value] : hole)
+        {
+            malloy::scenario::values_of(pipe, field)[0] = value;
+        }
+        add(scene, std::move(pipe));
+        return scene;
+    };
+    const Values plain{{"length", 0.01}, {"diameter", 0.012}};
+    for (const Scene& scene : {
+             tank(0, 0.9, plain),
+             tank(0, 0.9, {{"length", 0.01}, {"diameter", 0.012}, {"loss", 1.7}}),
+             tank(0, 0.9, {{"length", 0.01}, {"diameter", 0.014}, {"loss", 3.0},
+                           {"jet_diameter", 0.012}}),
+             tank(0, 0.9, {{"length", 0.01}, {"diameter", 0.012}, {"to_height", -0.4}}),
+             tank(5, 0.9, {{"length", 0.01}, {"diameter", 0.012}, {"from_height", 0.3},
+                           {"to_height", 5.3}}),
+             tank(0, 1.05, plain), // over its rim, which runs over in the first step
+         })
+    {
+        Timeline other = begun(scene);
+        const Worlds first = other.worlds();
+        other.go_to(3000);
+        const std::optional<Answer> half = depth_of(first, other.worlds());
+        MALLOY_CHECK_TRUE(half && half->known < 0.85 && half->known > 0.3);
+        MALLOY_CHECK_TRUE(std::abs(half->apart()) < 3e-4);
+        MALLOY_CHECK_EQ(apart_text(*half).back(), '%');
+    }
+
+    // Nothing is known of a valve, a wall that holds the water back, a hole that is long or wide
+    // beside its tank, a pump, water that comes, a shallow tank or a second way out.
+    const auto known = [](const Scene& scene, bool second = false) {
+        Timeline other = begun(scene);
+        if (second)
+        {
+            Object pipe = *other.worlds().object(3);
+            other.change(Add{{other.new_id(), {}, std::move(pipe)}});
+        }
+        const Worlds first = other.worlds();
+        other.go_to(60);
+        return depth_of(first, other.worlds()).has_value();
+    };
+    MALLOY_CHECK_TRUE(known(tank(0, 0.9, plain)));
+    MALLOY_CHECK_FALSE(known(tank(0, 0.9, plain), true));
+    MALLOY_CHECK_FALSE(known(tank(0, 0.9, plain, 1e-4)));
+    for (const Values& hole : {
+             Values{{"length", 0.01}, {"diameter", 0.012}, {"opening", 0.5}},
+             Values{{"length", 3.0}, {"diameter", 0.04}},
+             Values{{"length", 0.1}, {"diameter", 0.12}},
+             Values{{"length", 0.01}, {"diameter", 0.012}, {"pump_head", 1.0},
+                    {"pump_flow", 0.001}, {"pump_best_flow", 0.0005}},
+             Values{{"length", 0.01}, {"diameter", 0.012}, {"to_height", 0.95}},
+         })
+    {
+        MALLOY_CHECK_FALSE(known(tank(0, 0.9, hole)));
+    }
+    return 0;
+}
+
+// What a graph can show of each thing goes by its number, and a person reads its name.
+int test_lines_of_things()
+{
+    Scene scene = blank_scene(ScenarioType::Pipes, Units::SI);
+    const auto put = [&scene](ObjectKind kind, const char* name) { add(scene, made(kind, {}), name); };
+    put(ObjectKind::Tank, "");
+    put(ObjectKind::Tank, "Tank 2");
+    put(ObjectKind::Junction, "Meter");
+    for (int i = 0; i < 70; ++i)
+    {
+        put(ObjectKind::Tank, "Barrel");
+    }
+    add(scene, made(ObjectKind::Pipe, {{"from", {2}}, {"to", {3}}}), "Pipe, \"old\"");
+    Timeline run = begun(scene);
+    const auto lines = of_things(run.worlds());
+    MALLOY_CHECK_EQ(lines.size(), most_lines + 1);
+    MALLOY_CHECK_EQ(lines[0].label, "#2: Water depth");
+    MALLOY_CHECK_EQ(lines.back().label, "#75: Flow");
+    // Three things could be called Tank 2 or Barrel.
+    MALLOY_CHECK_EQ(channel_name(lines[1].label, run), "Tank 2 (Tank 3): Water depth");
+    MALLOY_CHECK_EQ(channel_name(lines[2].label, run), "Barrel (Tank 5): Water depth");
+    MALLOY_CHECK_EQ(channel_name(known_channel(lines.back().label), run),
+                    "Pipe, \"old\": Flow, known");
+    MALLOY_CHECK_TRUE(run.change(SetName{3, "Butt: 1"}).empty());
+    MALLOY_CHECK_EQ(channel_name(lines[1].label, run), "Butt: 1: Water depth");
+    for (const char* const other : {"Water in tanks", "", "#", "#x: y", "#2", "Speed: #2"})
+    {
+        MALLOY_CHECK_EQ(channel_name(other, run), other);
+    }
+    MALLOY_CHECK_TRUE(of_things(begun(busy(ScenarioType::Rigid3D)).worlds()).empty());
     return 0;
 }
 } // namespace
@@ -594,7 +721,8 @@ int answers_tests()
                    test_gas_formulas() != 0 || test_answers_for_paths() != 0 ||
                    test_answers_for_a_gas() != 0 || test_speed_record() != 0 ||
                    test_answers_for_solids_and_springs() != 0 || test_words_and_rows() != 0 ||
-                   test_gallery() != 0
+                   test_gallery() != 0 || test_emptying() != 0 ||
+                   test_lines_of_things() != 0
                ? 1
                : 0;
 }

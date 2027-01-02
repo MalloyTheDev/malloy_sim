@@ -203,7 +203,14 @@ All notable changes to MalloySim are recorded here. The format follows
   - **A bucket.** 10 L can be poured into a tank or taken out of it at any step, and the books of
     the run still add up. Where water is pushed in and cannot get out, the run stops and the
     window says where.
-  - **Not yet:** its graphs in the lab, and scripts.
+  - **The lab** can draw how deep each tank is and what flows in each pipe over time, and sets the
+    depth of a tank that empties through a hole beside what Torricelli's law says. `malloy_scene`
+    has `of_things()` and `channel_name()` for it, and an `Answer` its `whole`. Of more than 60
+    tanks, or 60 pipes, the first 60 have a line.
+  - **A tank that runs empty** no longer stops the run. In its last steps the level halved again
+    and again, down to numbers without all their digits, and no step could be solved with those, or
+    each took a second. Now less than 1e-30 of a tank's height is none.
+  - **Not yet:** the pressure along a pipe and the curve of a pump as graphs, and scripts.
 
 - **Tanks, pipes and pumps in a scene** (ADR 0026, ADR 0022, `docs/14`). This is the second part of
   step 5.

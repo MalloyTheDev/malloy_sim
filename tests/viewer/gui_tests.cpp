@@ -4185,6 +4185,27 @@ Script beginning_with_water()
     EXPECT(!shows("Pour a bucket in"));
 }
 
+// The lab beside water: the depth of a barrel with a hole, what theory says it is, and a line for
+// each tank and each pipe.
+Script lab_of_water()
+{
+    co_await settle();
+    key(ImGuiKey_Space);
+    co_await frames(120);
+    key(ImGuiKey_Space);
+    click("Lab");
+    co_await settle();
+    EXPECT(shows("Barrel: Water depth") && shows("Known: 0.89"));
+    EXPECT(shows("Water balance") && shows("Energy balance"));
+    const ImRect under = *find("graph"); // the choice of the quantity is right above it
+    click_at(under.Min.x + 150.0F, under.Min.y - 36.0F);
+    co_await settle();
+    EXPECT(shows("Hole: Flow") && shows("Water in tanks") && shows("Lost by the step"));
+    click("Hole: Flow");
+    co_await settle();
+    EXPECT(shows("{ Hole: Flow }") && shows(" m^3/s at step"));
+}
+
 // Water that is pushed in where it cannot get out again stops the run, and it says where.
 Script water_that_is_stuck()
 {
@@ -5222,6 +5243,8 @@ int main()
                "object 2 in 1 tank \"Tank\" 1 1 0.5 0 0 0 0\n"
                "object 3 in 1 junction \"Meter\" 1 0.001 3 0\n"
                "object 4 in 1 pipe \"Pipe\" 2 0.05 3 0 2 0 0 1 0 0 0 0 0 0 2 1 1 0 0\n";
+        water.path = std::string{MALLOY_SCENE_DIR} + "/water_rain_barrel.mscene";
+        check("lab_of_water", lab_of_water(), water);
         water.path = (folder / "stuck.mscene").string();
         check("water_that_is_stuck", water_that_is_stuck(), water);
         good = run("scene_files", scene_files(), {}, scenario_dir, nullptr, false,

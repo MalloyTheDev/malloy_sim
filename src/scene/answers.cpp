@@ -1,6 +1,7 @@
 #include <malloy/scene/answers.hpp>
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <limits>
 #include <numbers>
@@ -9,7 +10,9 @@
 #include <malloy/charges/charges.hpp>
 #include <malloy/nbody/nbody.hpp>
 #include <malloy/particles/particles.hpp>
+#include <malloy/pipes/pipes.hpp>
 #include <malloy/rigid/rigid.hpp>
+#include <malloy/scene/timeline.hpp>
 #include <malloy/springs/springs.hpp>
 
 namespace malloy::scene
@@ -18,6 +21,7 @@ namespace
 {
 using math::Vec3;
 namespace dimension = scenario::dimension;
+using scenario::EntityKind;
 
 using Rows = std::vector<scenario::Quantity>;
 
@@ -418,12 +422,69 @@ void driven(const Moment& from, const Moment& to, std::vector<Answer>& out)
                    number(from.readouts, label), Real{0}, false, size});
 }
 
-void plumbed(const Moment& from, const Moment& to, std::vector<Answer>& out)
+// "#2: Water depth", see channel_name().
+std::string line_of(Id id, const char* what)
+{
+    return '#' + std::to_string(id) + ": " + what;
+}
+constexpr const char* depth_name = "Water depth";
+
+// A tank that empties through one hole: v = sqrt(2 g h / (1 + K r^4)) at the jet, where r is how
+// much narrower than the bore it is, so the root of the depth over the outlet falls evenly
+// (Torricelli). The moment that the water in the hole needs to get going is left out, so there is
+// no answer where that counts: for a hole that is wide or long beside its tank.
+void emptying(const Moment& from, const Moment& to, Real time, std::vector<Answer>& out)
+{
+    const pipes::PipeWorld& start = *from.worlds.pipes();
+    if (start.vessels().size() != 1 || start.pipes().size() != 1)
+    {
+        return;
+    }
+    const pipes::Vessel& tank = start.vessels().front();
+    const pipes::Pipe& hole = start.pipes().front();
+    if (tank.kind != pipes::VesselKind::Tank || tank.inflow != Real{0} ||
+        hole.from.vessel != 0 || hole.to.vessel != pipes::kOutside ||
+        hole.wall_friction != Real{0} || hole.opening != Real{1} || hole.has_pump())
+    {
+        return;
+    }
+    const Real outlet = hole.to.height - tank.elevation; // over the floor
+    const Real level = std::min(tank.level, tank.height); // the rest runs over at once
+    const Real over = level - outlet;
+    if (!(over > Real{0}) || !(level > hole.from.height))
+    {
+        return;
+    }
+    const Real g = start.pipe_settings().gravity;
+    const Real jet = hole.jet_diameter > Real{0} ? hole.jet_diameter : hole.diameter;
+    const Real narrower = (jet / hole.diameter) * (jet / hole.diameter);
+    const Real speed = std::sqrt(2 * g / (1 + hole.loss * narrower * narrower)); // over 1 m
+    const Real fall = std::numbers::pi_v<Real> * jet * jet / (8 * tank.area) * speed;
+    const Real going = hole.length * narrower * speed / (g * std::sqrt(over)); // s
+    if (!(2 * fall * going < Real{1e-3} * std::sqrt(over)))
+    {
+        return;
+    }
+    const Real root = std::max(std::sqrt(over) - fall * time, Real{0});
+    const Real known = std::max(outlet + root * root, hole.from.height);
+    Answer answer{depth_name,
+                  "The speed of the water in a hole goes with the root of the depth over it "
+                  "(Torricelli), so the depth falls ever more slowly. The moment before the water "
+                  "gets going is left out. How far they are apart is a part of the depth at the "
+                  "start.",
+                  line_of(to.worlds.ids(EntityKind::Body).front(), depth_name), dimension::length,
+                  to.worlds.pipes()->vessels().front().level, known};
+    answer.whole = level;
+    out.push_back(std::move(answer));
+}
+
+void plumbed(const Moment& from, const Moment& to, Real time, std::vector<Answer>& out)
 {
     if (from.worlds.pipes()->vessels().empty())
     {
         return;
     }
+    emptying(from, to, time, out);
     const auto balance = [&](const char* label, const scenario::Dimension& of, const char* reason,
                              std::initializer_list<const char*> parts) {
         Real size = 0;
@@ -479,12 +540,61 @@ std::vector<Answer> known_answers(const Moment& from, const Moment& to)
     }
     else if (now.pipes() != nullptr)
     {
-        plumbed(from, to, out);
+        plumbed(from, to, time, out);
     }
     std::erase_if(out, [](const Answer& a) {
         return !std::isfinite(a.measured) || !std::isfinite(a.known) || !std::isfinite(a.chance);
     });
     return out;
+}
+
+std::vector<scenario::Quantity> of_things(const Worlds& worlds)
+{
+    std::vector<scenario::Quantity> out;
+    const pipes::PipeWorld* const water = worlds.pipes();
+    if (water == nullptr)
+    {
+        return out;
+    }
+    std::size_t tanks = 0;
+    for (std::size_t i = 0; i < water->vessels().size() && tanks < most_lines; ++i)
+    {
+        if (water->vessels()[i].kind == pipes::VesselKind::Tank)
+        {
+            out.push_back(scenario::scalar(line_of(worlds.ids(EntityKind::Body)[i], depth_name),
+                                           dimension::length, water->vessels()[i].level));
+            ++tanks;
+        }
+    }
+    for (std::size_t i = 0; i < std::min(water->pipes().size(), most_lines); ++i)
+    {
+        out.push_back(scenario::scalar(line_of(worlds.ids(EntityKind::Spring)[i], "Flow"),
+                                       dimension::volume_flow, water->pipes()[i].flow));
+    }
+    return out;
+}
+
+std::string channel_name(const std::string& channel, const Timeline& run)
+{
+    const std::size_t end = channel.find(':');
+    Id id = no_id;
+    if (channel.empty() || channel.front() != '#' || end == std::string::npos ||
+        std::from_chars(channel.data() + 1, channel.data() + end, id).ptr != channel.data() + end)
+    {
+        return channel;
+    }
+    std::string name = run.label(id);
+    for (const EntityKind kind : {EntityKind::Body, EntityKind::Spring})
+    {
+        const std::vector<Id>& all = run.worlds().ids(kind);
+        if (std::any_of(all.begin(), all.end(),
+                        [&](Id other) { return other != id && run.label(other) == name; }))
+        {
+            name += " (" + run.plain_label(id) + ')';
+            break;
+        }
+    }
+    return name + channel.substr(end);
 }
 
 std::string apart_text(const Answer& a)
@@ -513,9 +623,10 @@ std::string apart_text(const Answer& a)
     const std::string sign = apart > Real{0} ? "+" : "";
     // A percentage of next to nothing says nothing.
     constexpr Real small = 1e-6;
-    if (std::abs(a.known) > small * a.size)
+    const Real whole = a.whole > Real{0} ? a.whole : std::abs(a.known);
+    if (whole > small * a.size)
     {
-        return sign + scenario::format_number(apart / std::abs(a.known) * 100, 3) + " %";
+        return sign + scenario::format_number(apart / whole * 100, 3) + " %";
     }
     return sign + scenario::format_number(apart, 3);
 }

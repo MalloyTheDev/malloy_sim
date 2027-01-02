@@ -728,10 +728,13 @@ provide `total_angular_momentum3d()` in its domain library.
   focus on it, Left, Right, Home and End move from sample to sample. Offer the
   energy values, components and magnitudes of linear and angular momentum,
   and, for particles3d, gas temperature, wall pressure and wall heat.
-- It begins with what theory says most about: the distance of two bodies, the pressure of a
-  gas, and otherwise the energy. Where the quantity has a known value (section 6.8), a dashed green line shows
-  it, and under it, where there is height for it, a smaller graph shows how far apart the
-  two are, with the most it ever was in words.
+- With water each tank has its depth there too and each pipe its flow, of the first 60 tanks and
+  the first 60 pipes (`scene::of_things()`). They are kept by the number of the thing and shown by
+  its name, so a new name goes on with the same line (`channel_name()`).
+- It begins with what theory says most about: the distance of two bodies, the pressure of a gas, the
+  depth of a tank with a hole, and otherwise the energy. Where the quantity has a known value
+  (section 6.8), a dashed green line shows it, and under it, where there is height for it, a smaller
+  graph shows how far apart the two are, with the most it ever was in words.
 - The choice of the quantity names the vertical axis, with the unit under it; the
   time axis carries its name and unit.
 - The plot fills its part of the lab and is at least 70 logical pixels high.
@@ -778,6 +781,7 @@ today. `malloy_scene` works both out (`answers.hpp`), and the lab only shows the
 | Solids | The momentum with no floor or wall, as the pull on all of them changes it; the angular momentum where nothing but a torque acts; the energy of a single free one |
 | Springs | The momentum, and the energy without damping |
 | Cars | The energy balance: what they have and what became heat, less the work of the engines |
+| Water | Two balances: the water that is there and that left, less what came, and the same for the energy. Of a single tank that empties through a hole also how deep it is (Torricelli), without the moment that the water in the hole takes to get going, and not where that counts. How far apart they are is in percent of the depth at the start, since the depth runs down to 0 |
 
 - **From the last change on.** A person who pushes a thing changes what is known about
   it, so the answers begin again at each change that is more than a name, and the title
@@ -1663,7 +1667,7 @@ the window.
 | Making things larger and smaller with the mouse, and hiding them | Build | ADR 0020, 0022 | Closed: `scene/sizes.hpp`, `handles.hpp`, `hands.hpp`; `Interface::hidden()` |
 | Opening and saving scene files | Scenes | ADR 0022 | Closed: `scenes.hpp`, `save_scene()` |
 | Cars on their road | World | ADR 0024 | Closed: `view3d/road.hpp`, `land`, `road_look` |
-| Tanks, pipes and pumps | World | ADR 0026 | Closed: `view3d/water.hpp`, and bars of water and glass in `world_picture`. Open: graphs of it in the lab, and scripts that make it |
+| Tanks, pipes and pumps | World | ADR 0026 | Closed: `view3d/water.hpp`, and bars of water and glass in `world_picture`. Open: the graphs that have no time along their foot, which are the pressure along the way and what a pump gives beside what the pipes ask, and scripts that make it |
 | Adding things to the running scene | World | ADR 0020, 0022 | Closed: `scene/ready.hpp`, `shelf` |
 | Template discovery, names and descriptions | Scenes | #81 | Closed: `list_templates()`, `title()`, `describe()`, `matches()` |
 | Shipping templates with the viewer | Scenes | #81 | Closed for a build: copied beside the executable. The package of #82 holds the libraries only |

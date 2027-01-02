@@ -728,7 +728,10 @@ void Playback::sample(bool always)
     const std::vector<std::uint64_t>& known = history_.ticks();
     if ((due || always) && (known.empty() || tick() > known.back()))
     {
-        history_.record(tick(), time(), scene::with_answers(readouts(), answers()));
+        std::vector<run_layer::Quantity> rows = readouts();
+        const std::vector<run_layer::Quantity> single = scene::of_things(worlds());
+        rows.insert(rows.end(), single.begin(), single.end());
+        history_.record(tick(), time(), scene::with_answers(std::move(rows), answers()));
     }
     if (const auto here = since_.find(touches()); (due || always) && here != since_.end())
     {

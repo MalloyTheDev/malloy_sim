@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -48,7 +49,7 @@ public:
     void record(std::uint64_t tick, math::Real time, const std::vector<Quantity>& rows);
 
     // Drops the samples after a tick: the run was changed there, and what came later
-    // will be different.
+    // will be different. A channel that is left without a value goes too.
     void forget_after(std::uint64_t tick);
 
     std::size_t size() const { return ticks_.size(); }
@@ -69,5 +70,7 @@ private:
 // All of it as a table for another program, in CSV (RFC 4180): a line for each sample, with
 // the step, the time and every channel. The first line has their names and units. A number
 // reads back as the same double, and a cell is empty where there was no value.
-std::string table_text(const History& history, Units units);
+// `name_of` can give a channel another name than its label.
+std::string table_text(const History& history, Units units,
+                       const std::function<std::string(const std::string&)>& name_of = {});
 } // namespace malloy::scenario

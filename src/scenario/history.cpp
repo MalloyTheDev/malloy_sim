@@ -58,6 +58,10 @@ void History::forget_after(std::uint64_t tick)
     {
         channel.values.resize(kept);
     }
+    std::erase_if(channels_, [](const Channel& channel) {
+        return std::none_of(channel.values.begin(), channel.values.end(),
+                            [](math::Real v) { return std::isfinite(v); });
+    });
 }
 
 void History::record(std::uint64_t tick, math::Real time, const std::vector<Quantity>& rows)
@@ -113,7 +117,8 @@ void History::record(std::uint64_t tick, math::Real time, const std::vector<Quan
     }
 }
 
-std::string table_text(const History& history, Units units)
+std::string table_text(const History& history, Units units,
+                       const std::function<std::string(const std::string&)>& name_of)
 {
     // Every name is in quotes, since some hold a comma, and a quote in one is written twice.
     const auto name = [units](const std::string& label, const Dimension& dimension) {
@@ -128,7 +133,7 @@ std::string table_text(const History& history, Units units)
     std::string out = "\"Step\"," + name("Time", dimension::time);
     for (const History::Channel& channel : history.channels())
     {
-        out += ',' + name(channel.label, channel.dimension);
+        out += ',' + name(name_of ? name_of(channel.label) : channel.label, channel.dimension);
     }
     out += "\r\n";
     for (std::size_t i = 0; i < history.size(); ++i)

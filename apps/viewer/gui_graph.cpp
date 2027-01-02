@@ -204,12 +204,15 @@ void Interface::graph_of(const RunView& run, const run_layer::History& history)
     const Channel* const known = named(channels, scene::known_channel(shown->label));
     const Channel* apart = named(channels, scene::apart_channel(shown->label));
     ImGui::SetNextItemWidth(std::min(px(360.0F), ImGui::GetContentRegionAvail().x));
-    if (ImGui::BeginCombo("##quantity", shown->label.c_str(), ImGuiComboFlags_HeightLarge))
+    if (ImGui::BeginCombo("##quantity", scene::channel_name(shown->label, now.scene()).c_str(),
+                           ImGuiComboFlags_HeightLarge))
     {
         for (const Channel& c : channels)
         {
             if (!scene::beside_another(c.label) &&
-                ImGui::Selectable(c.label.c_str(), &c == shown))
+                ImGui::Selectable(
+                    (scene::channel_name(c.label, now.scene()) + "###" + c.label).c_str(),
+                    &c == shown))
             {
                 plotted_ = c.label;
             }
