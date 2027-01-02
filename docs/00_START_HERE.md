@@ -16,7 +16,7 @@ spring networks and charged particles are the finished domains, and all five of
 them run in three dimensions as well as two. A sixth, a car on a straight road, has its
 library (`malloy_cars`, ADR 0024) and is not finished: nothing runs it from a file yet.
 Thirty-three templates in `scenarios/`
-cover all ten types. See `README.md` and `CHANGELOG.md`.
+cover all ten types. See `README.md`, `docs/15_USER_GUIDE.md` and `CHANGELOG.md`.
 
 ## Where this is going
 
@@ -66,7 +66,8 @@ alternative to them. See
 14. `docs/12_GUI_DESIGN_RULES.md`
 15. `docs/13_USING_THE_LIBRARIES.md`
 16. `docs/14_SCENE_FILE.md`
-17. `docs/decisions/` (ADRs 0001-0024; 0014 and 0015 are reserved by open issues #101 and #109 and have no file; what #109 proposes is in `docs/research/issue-109/`)
+17. `docs/15_USER_GUIDE.md`
+18. `docs/decisions/` (ADRs 0001-0024; 0014 and 0015 are reserved by open issues #101 and #109 and have no file; what #109 proposes is in `docs/research/issue-109/`)
 
 `CHANGELOG.md` is the record of what each milestone actually shipped, and the
 open GitHub issues are the record of known defects and milestone candidates.

@@ -409,7 +409,7 @@ nothing stays prose, so `# checked against the closed form` and a typo such as
 `# chekc` are still comments.
 
 The same test executable guards the documents that state counts: the template,
-domain and test-executable counts in `README.md`, the test-executable count in
+scenario-type and test-executable counts in `README.md`, the test-executable count in
 `docs/00_START_HERE.md`, the `M1-M<n>` milestone range in `CLAUDE.md`,
 `README.md`, `docs/00`, `docs/07` and `docs/08` (checked against the newest
 `CHANGELOG.md` entry), and the ADR range in `docs/00` and `docs/08` (checked

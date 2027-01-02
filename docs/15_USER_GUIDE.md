@@ -1,0 +1,270 @@
+# 15 - User Guide
+
+How to use the two programs, the files they read, and what they cannot do yet. To install
+and build, see the [README](../README.md#try-it).
+
+On Linux the programs are `out/linux/malloy_viewer` and `out/linux/malloy_nbody_terminal`.
+On Windows, with the release preset, they are in
+`out\build\windows-msvc-release\Release\` and end in `.exe`. The examples use the Linux
+names and are run from the top folder of the repository.
+
+## The window
+
+`malloy_viewer` runs the five 3D types. Started without a file, it opens on a list of the
+template scenes, which the build copies beside it. With a file it plays at once:
+
+```bash
+./out/linux/malloy_viewer
+./out/linux/malloy_viewer scenarios/box_stack.scn
+./out/linux/malloy_viewer scenarios/box_stack.scn --paused
+```
+
+Double-click a scene in the list, or choose **Open this scene**. It then waits for Play.
+You can also drop a file on the window.
+
+- **World** fills the window. The timeline runs along the bottom. Press or drag on it to go
+  back to any step, or ahead. Click a thing to see its numbers.
+- **Lab** shows the same run beside a graph and its totals. A `.scn` file has no units of
+  its own, so L, M, T and Q stand for its length, mass, time and charge.
+- **Follow** is in the panel of the thing you clicked, and under **Camera**. The view then
+  moves with that thing.
+- **Scene settings,** in the menu, changes the whole scene: the step size, the steps,
+  gravity, restitution (how much things bounce) and the like. **Start again with these**
+  starts the same bodies again with them. **Put back** fills in the file's values again,
+  and the run changes when you start again. The file itself is never changed. To change a
+  body, edit the file and choose **Open the file again**.
+- **What is shown** has the full look, with a sky, light and shadows, and a simple one. On
+  Automatic the window picks what the computer keeps up with.
+
+| Key or mouse | What it does |
+|---|---|
+| Space | Play or pause |
+| N | One step, while paused |
+| R | Back to step 0, paused |
+| `]` and `[` | Faster and slower |
+| Left drag | Turn the view |
+| Right drag, or Shift and left drag | Move the view |
+| Wheel | Come closer or go back |
+| F | Show everything |
+| 1, 2, 3, 4 | Look from the top, the front, the side or a corner |
+| A | Keep everything in view, on or off |
+| T | Trails on or off, for gravity and charges |
+| Ctrl+O, Ctrl+T | Open a file, or the list of scenes |
+| Esc | Close one thing at a time, then clear the selection |
+| F1, Ctrl+Q | Help with every key, and quit |
+
+The letters, numbers, brackets and Space can be switched off in the menu.
+[docs/11](11_GUI_SPEC.md), section 9, is the full list, with moving the view by keyboard.
+
+A run stops at the `steps` of its scene, and Play goes on from there. A 2D scene is
+refused with a pointer to the terminal app. Adding and changing things while a scene runs,
+and saving, are planned and not built yet (ADR 0020, ADR 0022).
+
+The window has been tried by hand on Linux only so far, with software OpenGL. Display
+scaling and the open dialog have not been checked on Windows.
+
+## The terminal app
+
+`malloy_nbody_terminal` runs all ten types and scene files. It takes one file and has no
+flags:
+
+```bash
+./out/linux/malloy_nbody_terminal scenarios/heat_conduction.scn
+```
+
+At each report it prints the totals of the run on one line, and a picture in text. With no
+file it runs two built-in examples, two bodies and then three. This is the start and end of
+each, without the pictures:
+
+```text
+MalloySim nbody_terminal
+
+== two-body orbit (normalized units) ==  bodies=2  dt=0.00100000  steps=10000
+step      0   sep  1.00000000   E_total  -5.00000000e-07   L_total   1.00000000e-06
+...
+step  10000   sep  0.99999839   E_total  -5.00000000e-07   L_total   1.00000000e-06
+
+== equilateral three-body (Lagrange) ==  bodies=3  dt=0.00100000  steps=10000
+step      0   sep  1.73205081   E_total  -8.66015288e-01   L_total   2.27951999e+00
+...
+step  10000   sep  1.73206678   E_total  -8.66015288e-01   L_total   2.27951999e+00
+```
+
+The three bodies keep their triangle, with sides of about the square root of 3, while
+energy and angular momentum stay the same to every digit printed. They are printed in
+scientific notation so that a small drift shows at any size. On a stretched orbit
+`E_total` swings a little each time round and comes back, by an amount that falls with the
+square of the step size. If it kept walking one way, the method would be broken.
+
+This is the picture at step 1000 of the two-body orbit, with the sun on the left and the
+planet a sixth of the way round:
+
+```text
++-------------------------------------------------------------+
+|                                                             |
+|                                                             |
+|                                                             |
+|                                                             |
+|                                *                            |
+|                                                             |
+|                                                             |
+|                                                             |
+|                                                             |
+|                                                             |
+|                                                             |
+|                                                             |
+|     *                                                       |
+|                                                             |
+|                                                             |
+|                                                             |
+|                                                             |
+|                                                             |
+|                                                             |
+|                                                             |
+|                                                             |
+|                                                             |
+|                                                             |
+|                                                             |
+|                                                             |
++-------------------------------------------------------------+
+  view x [-0.10000000, 1.10000000]  y [-1.20000000, 1.20000000]
+```
+
+The picture is fitted to the bodies at the start of a run and afterwards only grows. So
+all pictures of a run share a scale, a body that hardly moves keeps its place, and none is
+ever cut off without notice. The printed range shows when it has grown. A 3D run is drawn
+flat, as seen along z. Motion along z does not show, and bodies at different depths can
+overlap.
+
+## Scenario files
+
+A scenario file, `.scn`, is the start of one science as plain text. `#` starts a comment.
+This is `scenarios/two_body.scn` without its comments:
+
+```text
+g 1.0
+softening 0.000001
+dt 0.001
+steps 10000
+output_every 1000
+
+body 1.0       0.0  0.0   0.0  0.0
+body 0.000001  1.0  0.0   0.0  1.0
+```
+
+The `type` line says which science it is. Without one it is `nbody`. The keys of each type,
+and the limits on what a file may ask for, are in
+`include/malloy/scenario/scenario.hpp`.
+
+A file that cannot be read, that has nothing to simulate, or whose values cannot work is
+refused. In the terminal app the message goes to the error stream and the exit code is 1.
+For a bad object it names the line, the object and the reason, for the first ten problems:
+
+```text
+mine.scn: invalid configuration
+  line 13: Body 1: mass must be above 0
+```
+
+For a bad setting, such as `dt`, it gives the reason only. The window says only that the
+file is invalid, so use the terminal app to find out why.
+
+The terminal app counts objects from 0, each kind in the order of the file. The window
+counts everything in the file together, from 1, and can use another word: Body 1 in the
+terminal app can be Box 2 in the window.
+
+**Springs.** The step size has to be small enough for the stiffness and damping of the
+whole network. If the springs are too stiff for it, the file is refused. Try a smaller
+`dt`, and see the
+[network timestep bounds](04_NUMERIC_AND_PHYSICS_CONVENTIONS.md#spring-network-timesteps).
+Compare results at the same simulated time when you check accuracy.
+
+**Solid bodies in 3D.** A `rigid_body3d` line needs three moments of inertia about the
+center of mass, above 0 and finite. The largest cannot be more than the other two together,
+apart from a [rounding
+allowance](04_NUMERIC_AND_PHYSICS_CONVENTIONS.md#physical-principal-moments). Equal is
+right for a flat plate. If a file is refused for this, work the moments out again from the
+shape. With `rigid_box3d` you give the mass and the half sizes instead, and the moments are
+worked out for you.
+
+## Scene files
+
+A scene file, `.mscene`, keeps more: units, the names of things, and every change made
+during a run. The terminal app runs it, prints each change and each check, and exits with 1
+when a check fails. The window does not open these yet.
+
+```bash
+./out/linux/malloy_nbody_terminal scenes/orbit_transfer.mscene
+```
+
+[docs/14](14_SCENE_FILE.md) describes the whole file.
+
+## The templates
+
+Templates are in `scenarios/`. Each says what it shows and what to expect, and has at
+least one `# check` line that the tests compare with a real run.
+
+| `type` | Templates (`scenarios/<name>.scn`) |
+|---|---|
+| `nbody` (the default) | `two_body`, `three_body_triangle` |
+| `nbody3d` | `inclined_orbits` |
+| `particles` | `bouncing_particles`, `projectile_arc`, `sliding_friction`, `hard_disk_gas`, `thermal_relaxation`, `heat_conduction` |
+| `particles3d` | `particle_collision3d`, `hard_sphere_gas` |
+| `rigid` | `spinning_bodies`, `tumbling_impact`, `dropped_bodies`, `flat_ground`, `rolling_and_slipping`, `box_collision2d`, `box_drop2d`, `box_stack2d` |
+| `rigid3d` | `intermediate_axis`, `gyroscope`, `bouncing_sphere`, `rolling_sphere`, `sphere_collision`, `box_drop`, `box_collision`, `box_sphere_collision`, `applied_force`, `box_stack` |
+| `springs` | `spring_chain` |
+| `springs3d` | `spring_tetrahedron` |
+| `charges` | `cyclotron` |
+| `charges3d` | `magnetic_helix` |
+
+## Known limits
+
+Open defects that a run can hit. Each is tracked on GitHub, and this list shrinks as they
+close.
+
+- **Large rigid scenes run few steps.** The work budget must charge every
+  rigid pair as a worst-case contact, because a crafted file can make every
+  pair overlap at once, so 1000 spheres at restitution above 0 get about 74
+  steps ([#85](https://github.com/MalloyTheDev/malloy_sim/issues/85)).
+- **2D box against disc is not implemented.** A `rigid` scenario that declares
+  both a box (`rigid_box`) and a disc that collides (`rigid_body` or
+  `rigid_static` with a radius above 0) is refused when it is loaded, until the
+  pair exists ([#48](https://github.com/MalloyTheDev/malloy_sim/issues/48)).
+- **Small header values print as zero.** Run headers and view extents use eight
+  fixed decimals, so a value below 5e-9 (for example `dt 1e-9`) prints as 0
+  ([#61](https://github.com/MalloyTheDev/malloy_sim/issues/61)).
+- **Long paths do not open.** A scenario file whose full path is over 260
+  characters (MAX_PATH) cannot be opened, even with long paths enabled in
+  Windows
+  ([#62](https://github.com/MalloyTheDev/malloy_sim/issues/62)).
+- **Fast pairs can pass through each other.** Contacts are detected from
+  positions at step boundaries, so a pair that moves too far in one step can
+  miss its collision, and the step still reports Ok. Two round bodies with
+  combined radius R whose paths pass at distance b are sure to collide while
+  their relative movement per step is at most sqrt(R^2 - b^2). Since
+  [#90](https://github.com/MalloyTheDev/malloy_sim/issues/90) the particle and
+  rigid worlds count such passes, the terminal app warns about them and the
+  viewer lists them in its readouts; a smaller `dt` is the cure. The count leaves
+  out shallow hits and turning within a step, so 0 is not proof that none was
+  missed ([docs/04](04_NUMERIC_AND_PHYSICS_CONVENTIONS.md#fast-pairs-and-the-timestep)).
+- **3D rigid multi-point impacts can stop at the sweep cap.** The per-point
+  solver stops after 100 sweeps even if the residual is still above tolerance.
+  In the measured 3D drops that happened often for frictional multi-point
+  impacts; the leftover residuals were small, and no capped impact raised the
+  kinetic energy. The 2D cap rate is not measured. This is open
+  ([#92](https://github.com/MalloyTheDev/malloy_sim/issues/92)).
+
+Smaller defects, such as some malformed files that load instead of being refused, are on
+the [issue tracker](https://github.com/MalloyTheDev/malloy_sim/issues).
+
+## Software by others
+
+The window contains work by others. The configure step fetches the code, and its notices are
+in the archives it downloads. The font is in `apps/viewer/fonts` with its license,
+`Inter-LICENSE.txt`. Ship all of them with any copy of the program.
+
+| Software | Version | License |
+|---|---|---|
+| [raylib](https://github.com/raysan5/raylib), with GLFW inside it | 6.0 | zlib |
+| [Dear ImGui](https://github.com/ocornut/imgui) | 1.92.7 | MIT |
+| [rlImGui](https://github.com/raylib-extras/rlImGui) | commit `3bc5731c` | zlib |
+| [Inter](https://github.com/rsms/inter), three weights with fewer letters | 4.1 | SIL OFL 1.1 |

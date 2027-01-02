@@ -640,7 +640,18 @@ All notable changes to MalloySim are recorded here. The format follows
   refuses a position that is too far out for its motion to be held exactly. It has the two
   probes, their results, and what main has changed since they were run. The proposal
   waits for the owner's decision, and no behavior changes.
-
+- The README is new: what MalloySim is, pictures of the real viewer, steps to run it on
+  Windows and Linux, what each science is checked against, and what is planned, kept apart
+  from what runs.
+  - **Moved.** Running the two programs, scenario files, the templates, the known limits
+    and the software by others are in `docs/15_USER_GUIDE.md`. The list of milestones is
+    in docs/02 and docs/07, the list of modules in docs/03 and the definition of a
+    finished domain in docs/07, where they already were.
+  - **Corrected.** A constant force has a `force` key and is not only in the library. The
+    terminal app runs scene files too. The window counts objects from 1, the terminal app
+    from 0. **Put back** fills in the form and does not change the run.
+  - **Checked.** `malloy_scenario_tests` reads the number of scenario types, which the
+    README had to call domains before.
 - ADR 0021: the aim is every science, not only physics, by the owner's decisions of
   2027-01-01. Documents only. Nothing in it is built.
   - **Packs.** A science whose math is already here is a folder of text files, with no

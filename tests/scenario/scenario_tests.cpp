@@ -643,7 +643,7 @@ int main()
                     std::stoul(text.substr(first, at - first)));
             };
 
-            // How many DOMAINS the templates cover, counted from the
+            // How many scenario types the templates cover, counted from the
             // templates themselves rather than from memory. The README's
             // figure for this went stale once already, silently, because only
             // the template count was derived and this one was prose.
@@ -667,7 +667,7 @@ int main()
             };
             const std::vector<Claim> claims = {
                 {root + "/README.md", " templates ship across", templates.size()},
-                {root + "/README.md", " domains, and", domains.size()},
+                {root + "/README.md", " scenario types", domains.size()},
 #ifdef MALLOY_TEST_EXECUTABLE_COUNT
                 {root + "/README.md", " test executables",
                  static_cast<std::size_t>(MALLOY_TEST_EXECUTABLE_COUNT)},
