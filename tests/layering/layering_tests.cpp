@@ -344,7 +344,7 @@ int main()
     for (const std::string& module : domains)
     {
         MALLOY_CHECK_TRUE(declared.count(module) == 1);
-        std::vector<std::string> forbidden = {"scenario", "view3d", "scene"};
+        std::vector<std::string> forbidden = {"scenario", "view3d", "scene", "script"};
         for (const std::string& other : domains)
         {
             if (other != module)
@@ -406,7 +406,8 @@ int main()
     //     0: the vocabulary. 1: the support libraries. 2: the six domains.
     //     3: the layers that know every domain, the scenario loader with its
     //     run layer and the 3D render model, which do not know each other.
-    //     4: the scene, which is what a person makes and runs (ADR 0022). ---
+    //     4: the scene, which is what a person makes and runs (ADR 0022).
+    //     5: the scripts that fill one (ADR 0025). ---
     const std::map<std::string, int> layer = {
         {"math", 0},
         {"time", 1},     {"sim_core", 1},  {"collide", 1}, {"ascii", 1},
@@ -414,6 +415,7 @@ int main()
         {"cars", 2},
         {"scenario", 3}, {"view3d", 3},
         {"scene", 4},
+        {"script", 5},
     };
     for (const auto& entry : declared)
     {
@@ -465,6 +467,17 @@ int main()
                               << "; a library includes <malloy/...> and standard "
                                  "headers only" << '\n';
                     return 1;
+                }
+                // Lua is in one library alone, and not in its header (ADR 0025). Its files
+                // all start with an l, and need the C headers under their own names.
+                static const std::set<std::string> in_c = {
+                    "assert.h", "ctype.h",  "errno.h",  "float.h",  "math.h",
+                    "setjmp.h", "signal.h", "stdarg.h", "stddef.h", "stdio.h",
+                    "stdlib.h", "string.h", "time.h"};
+                if (name.rfind("src/script/", 0) == 0 &&
+                    (header[0] == 'l' || in_c.count(header) != 0))
+                {
+                    continue;
                 }
                 if (header.rfind("malloy/", 0) != 0 &&
                     header.find_first_of("./") != std::string::npos)

@@ -52,7 +52,8 @@ documents ruled out an editor and scripting. ADR 0018 records the decision.
 draft pauses the run and keeps it loaded. Running a draft starts a new run at
 tick 0. Saving writes a `.scn` file, never over a shipped template.
 
-**Part three: scripts.** A Lua script builds a draft and nothing else. It is
+**Part three: scripts.** (Amended by ADR 0025: a script makes objects for a scene.) A Lua
+script builds a draft and nothing else. It is
 saved as its own `.lua` file, and the scenario it makes can be saved as a `.scn`.
 It can offer some of its values as fields, for people who do not read scripts. Lua
 goes into a library of its own.
@@ -88,8 +89,11 @@ goes into a library of its own.
 | Lua 5.4.6: the order of `pairs` and the random numbers differ between runs | trial | run |
 | Lua is C under the MIT license, and 5.4 gets no more releases | lua.org | reported |
 
-**Still unknown:** everything about Lua 5.5.1 itself. The trials used 5.4.6 and
-have to be repeated, with MSVC as well, before part three relies on them.
+The trials were repeated with Lua 5.5.1 on GCC before part three was built, 42 scripts that
+try to get past a limit. With all of its standard library 5.5.1 is no safer: `pcall`,
+`xpcall`, a finalizer, pattern searches and `table.move` each got past. With what
+`malloy_script` leaves in, all 42 end, the longest at its limit of 5 s. A review then found
+four more ways, which ADR 0025 and the tests have.
 
 ## 4. How it is built
 
@@ -218,7 +222,7 @@ accepted when the limits of section 6 hold on Lua 5.5.1 with MSVC, GCC and clang
 |---|---|
 | 1. Writer, drafts, undo, named errors, warnings | In the repository. No screen uses it. |
 | 2. The draft screen | Approved, not built. |
-| 3. Scripts | Approved, not built. Lua is not in the build. |
+| 3. Scripts | In the library `malloy_script`, for a scene and not a draft (ADR 0025). No screen runs them. |
 | Changing a running simulation | Approved after this report: `docs/research/live-changes/SCOPE.md`. |
 
 Until part two lands, a body is changed by editing the file and choosing

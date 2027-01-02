@@ -47,7 +47,7 @@ should, holds determinism, and ships tested templates.
 - a general-purpose editor (the app makes and changes scenes, and only what a
   scene file can hold)
 - a plugin framework
-- a scripting framework (a script builds a starting scenario and never computes
+- a scripting framework (a script makes objects for a scene and never computes
   physics)
 - a source for making, improving, aiming or spreading a weapon, a germ or a poison, or
   a judge of whether a real person is ill, guilty or dangerous, or how they
@@ -94,12 +94,13 @@ decisions of 2027-01-01. It writes no file
 (`docs/11_GUI_SPEC.md`, `docs/research/issue-81/SCOPE.md`).
 
 **Scenarios will be made in it.** The owner approved this on 2027-01-01 (ADR
-0018): a draft in editable fields, with Save, and then Lua scripts that only build
-a starting scenario. A draft is the values of a scenario file and runs only by
+0018): a draft in editable fields, with Save, and then Lua scripts, which only make
+objects for a scene (ADR 0025). A draft is the values of a scenario file and runs only by
 being written and read back, so the parser and `validate()` stay the only judges.
 The library part is in `malloy_scenario`: the writer, drafts, named errors and
-warnings. The draft screen and the scripts are NOT built
-(`docs/research/scenario-making/SCOPE.md`).
+warnings. The scripts are in `malloy_script`, the only library that has Lua
+(`docs/16_SCRIPTS.md`, `docs/research/scenario-making/SCOPE.md`). The screens are NOT
+built.
 **A running world can be changed between steps** (ADR 0020, approved 2027-01-01).
 Every world has its own calls to add, remove and replace an object, to replace its
 settings and to push an object. A refused call changes nothing, and the same
@@ -361,7 +362,9 @@ tolerance, stated beside it, never one fitted to the run
 
 `scenes/` holds scene files (`docs/14_SCENE_FILE.md`), under the same four rules. What a
 scene demonstrates and what is expected stand in its notes, the latter from a line that
-starts `# Expected`, and its checks are `check` statements.
+starts `# Expected`, and its checks are `check` statements. `scripts/` holds scripts. Each
+says in its first comment what it makes and for which science, and
+`malloy_script_tests` runs it at both ends of every parameter.
 
 ## Testing policy
 

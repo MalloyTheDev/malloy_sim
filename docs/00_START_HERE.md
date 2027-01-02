@@ -67,7 +67,8 @@ alternative to them. See
 15. `docs/13_USING_THE_LIBRARIES.md`
 16. `docs/14_SCENE_FILE.md`
 17. `docs/15_USER_GUIDE.md`
-18. `docs/decisions/` (ADRs 0001-0024; 0014 and 0015 are reserved by open issues #101 and #109 and have no file; what #109 proposes is in `docs/research/issue-109/`)
+18. `docs/16_SCRIPTS.md`
+19. `docs/decisions/` (ADRs 0001-0025; 0014 and 0015 are reserved by open issues #101 and #109 and have no file; what #109 proposes is in `docs/research/issue-109/`)
 
 `CHANGELOG.md` is the record of what each milestone actually shipped, and the
 open GitHub issues are the record of known defects and milestone candidates.
@@ -80,10 +81,10 @@ cmake --build --preset windows-msvc-debug
 ctest --preset windows-msvc-debug
 ```
 
-All 18 test executables should pass, and the 19th that comes with the viewer
-(`malloy_viewer_gui_tests`), and
+All 18 test executables should pass, and the two that come with the viewer
+(`malloy_viewer_gui_tests` and `malloy_script_tests`), and
 `out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe` should run to
-completion. CTest runs 60 tests in all: the executables, twenty-four checks that
+completion. CTest runs 61 tests in all: the executables, twenty-four checks that
 run the terminal app, sixteen of the viewer and one of the installed libraries. CI runs the Debug and
 Release builds with every test, a Linux clang build with every test and the
 viewer's pixel self-test, a Linux GCC build in Debug and Release, every test of
@@ -138,7 +139,8 @@ Making scenarios in the app is under way beside it. The owner approved the desig
 on 2027-01-01 (ADR 0018): fields to edit, with Save, and then scripts that build a
 starting scenario. The library part is in the repository: it writes scenario
 files, holds a draft, and names the object and the reason when a
-scenario is refused. The screen and the scripts are not built yet. The scope
+scenario is refused. The scripts are a library too: one makes objects for a scene
+(ADR 0025, `docs/16_SCRIPTS.md`). The screens are not built yet. The scope
 report is `docs/research/scenario-making/SCOPE.md`.
 
 The libraries can be used in other projects since the same day: they install as one

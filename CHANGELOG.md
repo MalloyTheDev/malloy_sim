@@ -199,6 +199,28 @@ All notable changes to MalloySim are recorded here. The format follows
     package test and the layering test know the library. What it is compared with is in
     docs/05.
   - No physics, report line, template result or file format changes.
+- **Scripts** (`docs/16_SCRIPTS.md`, ADR 0025). A new library, `malloy_script`, runs a script
+  in the language Lua that makes objects for a scene.
+  - **What a script does.** It makes the objects of the scene's science, by themselves or in
+    loops, and may offer some of its numbers to be changed in boxes. What it made is added
+    to the run as one change, which one undo takes back. It sets nothing of the scene and
+    computes no physics.
+  - **Errors** have the line and plain words, with the word that was probably meant. What
+    the world refuses about an object is said with its line, and then nothing is added.
+  - **Limits.** A script is stopped after 50 million instructions, 5 seconds or 64 MB. The
+    functions of Lua that could get round that, or give another result each time, are left
+    out or written anew.
+  - **Four scripts** in `scripts/`: a ring of dominoes, planets on circular orbits, a chain of
+    beads and a gas.
+  - **Lua 5.5.1** (MIT) is fetched at configure time, with the viewer or with
+    `-DMALLOY_BUILD_SCRIPT=ON`, and checked against a pinned SHA-256. Nothing else in the
+    repository has it, and a plain build does not fetch it.
+  - **Tests.** `malloy_script_tests` is new, the 20th executable, and CTest runs 61 tests with
+    the viewer. They try to get past each limit, in the ways that a review found as well:
+    a call that handed Lua a number for a table, an address in formatted text, a list
+    with holes that one call would have gone through for years, and a script that took a
+    minute to read.
+  - No screen runs scripts yet.
 - **The scene file** (`docs/14_SCENE_FILE.md`, ADR 0022). This is the second part of step 2
   in the order of work.
   - **What it holds.** A scene with its names, notes and units, every change of its run

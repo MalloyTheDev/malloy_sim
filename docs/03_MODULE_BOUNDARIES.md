@@ -19,6 +19,8 @@ malloy_nbody_terminal (app)
   -> malloy_scene, malloy_scenario, malloy_ascii, malloy_nbody, malloy_charges
 malloy_viewer (app, built only with MALLOY_BUILD_VIEWER)
   -> malloy_scenario, malloy_view3d, raylib, Dear ImGui and rlImGui (#81)
+malloy_script (built only with MALLOY_BUILD_SCRIPT or the viewer)
+  -> malloy_scene, malloy_scenario, malloy_math, and Lua, compiled in
 malloy_scene
   -> malloy_scenario, every domain, malloy_sim_core, malloy_math
 malloy_scenario
@@ -36,9 +38,9 @@ malloy_collide, malloy_ascii, malloy_time, malloy_sim_core
 For `malloy_scenario` and `malloy_scene` "every domain" is all six. For `malloy_view3d` it is the
 five with a scenario type of their own: it does not draw cars.
 
-`malloy_scene` is the top layer (ADR 0022). It may link every library under it, and no
-library may link it. A library for Lua scripts will be the only one that links Lua (ADR
-0018). Solver libraries such as rates will sit with the domains, under the same rules (ADR
+`malloy_scene` is over every domain (ADR 0022). It may link every library under it, and
+only `malloy_script` may link it, which is the one library that has Lua (ADR 0025). Solver
+libraries such as rates will sit with the domains, under the same rules (ADR
 0021). `malloy_layering_tests` gets each layer in the commit that adds the library.
 
 Ten of these libraries are also the CMake package `malloy`, for use in other
@@ -236,6 +238,12 @@ Its public headers:
 - `real_cars.hpp`: eight real cars with the numbers that the US EPA prints, and `make_car()`. What the list does not say is a guess, and each guess is a named constant.
 
 Not responsible for steering, bends, tires that slip, weight on each wheel or a suspension (step 9 in `docs/07`); gears, an engine, fuel or a battery; anything that a car could hit, since cars pass through each other and through everything else; wind; where a road lies in space; or scene files. A scene runs it, and no scenario file names it. Like every domain it knows no other domain exists (ADR 0006).
+
+## `malloy_script`
+
+Responsible for scripts in Lua that make objects for a scene (ADR 0025): the words a script has, its parameters and its output, the limits that end it, and handing what it made to a run as one change, with the line of what is refused. `docs/16_SCRIPTS.md` is the guide.
+
+Not responsible for the settings of a scene, physics, files (it gets text and gives text), or keeping a script with what it made. Lua shows in no header, and `malloy_layering_tests` allows its headers in `src/script/` alone.
 
 ## `malloy_nbody_terminal`
 

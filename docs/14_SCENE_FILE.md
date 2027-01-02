@@ -169,4 +169,5 @@ newer file, drops what it does not understand, and saves it without.
 - **Which version of the program wrote the file.** The number of the format says what a
   program must know to read it, and the prints say whether the run is the same. A version
   number would invite guessing from it.
-- **Where an object came from.** It comes with the scripts.
+- **Where an object came from.** What a script made is in the file as changes, in one
+  group. Which script it was, so that it can be run again, comes with the nodes (step 7).

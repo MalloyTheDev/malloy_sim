@@ -59,7 +59,7 @@ cmake --build out/linux
 ./out/linux/malloy_viewer
 ```
 
-On both systems the first configure downloads raylib, Dear ImGui and rlImGui and checks
+On both systems the first configure downloads raylib, Dear ImGui, rlImGui and Lua and checks
 each against a fixed SHA-256.
 
 The examples below use the Linux names. On Windows the programs are in

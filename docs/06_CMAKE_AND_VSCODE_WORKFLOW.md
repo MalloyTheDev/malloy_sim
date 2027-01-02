@@ -37,13 +37,15 @@ What the build uses, all in force at M41:
 - on MSVC, `/W4 /WX /permissive- /fp:precise` on `malloy_project_warnings`;
 - on GCC and Clang, `-Wall -Wextra -Wpedantic -Werror -ffp-contract=off`
   (warnings are errors there too since issue #66);
-- four options: `MALLOY_BUILD_APPS` and `MALLOY_BUILD_TESTS` (both ON),
-  `MALLOY_BUILD_FUZZERS` (OFF; see Fuzzing below), and `MALLOY_BUILD_VIEWER`
-  (OFF in `CMakeLists.txt`, ON in both presets; M41). The viewer and the fuzzers
-  cannot be on in the same build directory.
+- five options: `MALLOY_BUILD_APPS` and `MALLOY_BUILD_TESTS` (both ON),
+  `MALLOY_BUILD_FUZZERS` (OFF; see Fuzzing below), `MALLOY_BUILD_VIEWER`
+  (OFF in `CMakeLists.txt`, ON in both presets; M41), and `MALLOY_BUILD_SCRIPT` (OFF;
+  the script library, which the viewer's build has in any case; ADR 0025). The viewer and
+  the fuzzers cannot be on in the same build directory.
 
-With `MALLOY_BUILD_VIEWER` on, the configure step fetches three archives with
-`FetchContent`, each checked against a pinned SHA-256:
+With `MALLOY_BUILD_VIEWER` on, the configure step fetches four archives with
+`FetchContent`, each checked against a pinned SHA-256, and with `MALLOY_BUILD_SCRIPT` alone
+the last of them:
 
 - **raylib 6.0,** from its release archive, declared SYSTEM and
   EXCLUDE_FROM_ALL, so its warnings never reach `/W4 /WX`, and built static,
@@ -51,15 +53,17 @@ With `MALLOY_BUILD_VIEWER` on, the configure step fetches three archives with
 - **Dear ImGui 1.92.7 and rlImGui,** at one commit (#81, ADR 0017). Neither has
   a `CMakeLists.txt`, so this project's own lists their sources in one target,
   `viewer_toolkit`, with SYSTEM headers, none of the project's warning flags,
-  and Control Flow Guard on MSVC. The two are upgraded together.
+  and Control Flow Guard on MSVC. The two are upgraded together;
+- **Lua 5.5.1,** from the archive of its tag. `src/script/lua_unit.cpp` includes the parts
+  that are used and is compiled as C++, without the project's warning flags.
 
 The interface's font is not fetched. Inter, in three weights, is in `apps/viewer/fonts`
 with its license, and `embed_fonts.cmake` writes it into a source file when the viewer is
 built (ADR 0023). The viewer opens no font file when it runs.
 
 To build offline, point `FETCHCONTENT_SOURCE_DIR_RAYLIB`,
-`FETCHCONTENT_SOURCE_DIR_IMGUI` and `FETCHCONTENT_SOURCE_DIR_RLIMGUI` at verified
-copies.
+`FETCHCONTENT_SOURCE_DIR_IMGUI`, `FETCHCONTENT_SOURCE_DIR_RLIMGUI` and
+`FETCHCONTENT_SOURCE_DIR_LUA` at verified copies.
 
 Every build with the viewer also copies `scenarios/` to a `scenarios` folder
 beside `malloy_viewer`, which its **Scenes** drawer lists. Edit the templates in the
@@ -105,7 +109,7 @@ ctest --preset windows-msvc-debug
 ```
 
 The same three commands with `windows-msvc-release` give the optimized build.
-CTest runs 60 tests: the 19 test executables (18 without the viewer), sixteen
+CTest runs 61 tests: the 20 test executables (18 without the viewer), sixteen
 checks of the viewer (refusals, flags, the templates beside it, and the headless
 report lines against the terminal app's at three frame rates), plus twenty-four
 checks that run the

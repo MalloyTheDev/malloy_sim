@@ -211,6 +211,52 @@ target_link_libraries(malloy_scene
         malloy::project_warnings
 )
 
+# malloy_script (ADR 0025): scripts in Lua that fill a scene. Lua 5.5.1 is fetched at
+# configure time from the archive of its tag, commit
+# 7579fc9d7ed90240487251dfb69168f8e64e9294, and checked against the archive's SHA-256.
+# The option is OFF here, so that a plain configure fetches nothing, and the viewer,
+# whose option is further down, builds it too. Nothing but this library has Lua, and no
+# header shows it.
+option(MALLOY_BUILD_SCRIPT "Build the script library (fetches Lua 5.5.1 at configure time)" OFF)
+
+if(MALLOY_BUILD_SCRIPT OR (MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER))
+    include(FetchContent)
+    FetchContent_Declare(lua
+        URL https://github.com/lua/lua/archive/refs/tags/v5.5.1.tar.gz
+        URL_HASH SHA256=ffed0b0e2987e66b0142491b26c63170ffd2d86e425ff3703799f4933fd91810
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_MakeAvailable(lua) # it has no CMakeLists.txt, so this only unpacks it
+
+    # Other people's code, so none of the project's warnings. Control Flow Guard and the
+    # sanitizers come with project_options, as for the code that calls it.
+    add_library(script_lua OBJECT src/script/lua_unit.cpp)
+    target_include_directories(script_lua SYSTEM PRIVATE "${lua_SOURCE_DIR}")
+    target_link_libraries(script_lua PRIVATE malloy::project_options)
+    if(MSVC)
+        target_compile_options(script_lua PRIVATE /w /fp:precise)
+    else()
+        target_compile_options(script_lua PRIVATE -w -ffp-contract=off) # as above
+    endif()
+
+    add_library(malloy_script STATIC
+        src/script/script.cpp
+        $<TARGET_OBJECTS:script_lua>
+    )
+    add_library(malloy::script ALIAS malloy_script)
+    target_include_directories(malloy_script PUBLIC include)
+    target_include_directories(malloy_script SYSTEM PRIVATE "${lua_SOURCE_DIR}")
+    target_link_libraries(malloy_script
+        PUBLIC
+            malloy::scene
+            malloy::scenario
+            malloy::math
+            malloy::project_options
+        PRIVATE
+            malloy::project_warnings
+    )
+endif()
+
 # malloy_view3d (M41): the 3D render model, the sibling of malloy_ascii. It
 # turns a 3D world's state into final world-space primitives and triangle
 # meshes, and frames them with a camera, so the viewer computes no geometry of
@@ -763,6 +809,24 @@ if(MALLOY_BUILD_TESTS)
         PRIVATE
             MALLOY_TEST_EXECUTABLE_COUNT=${malloy_test_count}
     )
+endif()
+
+# The script library's tests, which are there only when it is, so they come after the
+# count as the viewer's do.
+if(MALLOY_BUILD_TESTS AND TARGET malloy_script)
+    add_executable(malloy_script_tests tests/script/script_tests.cpp)
+    target_include_directories(malloy_script_tests PRIVATE tests)
+    target_link_libraries(malloy_script_tests
+        PRIVATE
+            malloy::script
+            malloy::project_options
+            malloy::project_warnings
+    )
+    target_compile_definitions(malloy_script_tests
+        PRIVATE
+            MALLOY_SCRIPT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scripts"
+    )
+    add_test(NAME malloy_script_tests COMMAND malloy_script_tests)
 endif()
 
 # ----------------------------------------------------------------------------

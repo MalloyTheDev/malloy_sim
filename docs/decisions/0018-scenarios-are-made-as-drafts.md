@@ -6,7 +6,7 @@ Accepted. The owner approved this design on 2027-01-01: editable fields with
 Save first, then Lua scripts, the `.scn` format unchanged, and new wording in
 the documents that had ruled out an editor and scripting.
 
-The library part is in the build: the writer, drafts, named errors and warnings. The draft screen and the scripts are not built yet. The scope report is
+The library part is in the build: the writer, drafts, named errors and warnings. The scripts are in the library `malloy_script` (ADR 0025). The draft screen is not built. The scope report is
 `docs/research/scenario-making/SCOPE.md`.
 
 **Changing a simulation while it runs is not part of this decision.** It was
@@ -67,7 +67,8 @@ limits: it asks the domain's own `is_valid()` about one value at a time.
 `warnings()` lists starts that a 3D world accepts but that are probably mistakes,
 such as overlapping boxes, and never stops a run.
 
-**Scripts only build a draft.** A script sets values and places objects. It is
+**Scripts only build a draft.** (Amended by ADR 0025: a script makes objects for a scene,
+and leaves its settings alone.) A script sets values and places objects. It is
 never called during a step, defines no force or law, and does not control the
 interface. Its result is checked as any draft is.
 

@@ -33,7 +33,8 @@ Not built:
   0020, 0022);
 - making scenarios in the window, with fields or with a script. The owner approved
   both on 2027-01-01. ADR 0018 and `docs/research/scenario-making/SCOPE.md` say
-  what they are; the library part is in, the screens are not;
+  what they are, and ADR 0025 what a script does; the libraries are in, the screens are
+  not;
 - declaring units in a scenario, planned under #107 (section 6.1);
 - the optional details in sections 6.4 and 6.5, each marked there.
 
@@ -72,7 +73,7 @@ them.
   keeps its own copy of the scene or an undo of its own. A field keeps what was typed until
   it is left, or while it is refused. Things are added in the file, in a text editor, until
   the screen for that is built.
-- A game engine or plugin framework. A script builds a scenario and does not
+- A game engine or plugin framework. A script makes objects for a scene and does not
   control the interface or compute physics.
 - Physics computed in UI code. The GUI is a client of the run layer
   (`malloy_scenario`) and the render model (`malloy_view3d`), per ADR 0012.
@@ -1339,7 +1340,7 @@ the window.
 | Shared `# check` evaluator | Checks tab | #64 | Open: there is no tab until then |
 | Detailed validation errors | Error messages | #71 | In the run layer: `LoadResult::reasons` has the line, the object and the reason. Open in the window: it shows "Invalid settings" or "Invalid state" |
 | Detailed step errors | Error messages | #71 | Open: a failed step is "Invalid settings" or "Invalid state" |
-| Making scenarios: the draft screen, and scripts | Making scenarios in the app | ADR 0018 | Open: the library part is in, and no screen uses it |
+| Making scenarios: the draft screen, and scripts | Making scenarios in the app | ADR 0018, 0025 | Open: the libraries are in, and no screen uses them |
 | A scenario file cannot declare units | Unit labels | #107 | Open: every label is in normalized base units. A scene has units (ADR 0016), and no screen shows one |
 | Contact geometry and solver statistics | Contacts tab | #101, proposed ADR 0014 | Open |
 | Validation of edited settings against the parser's limits | Settings | #81 | Closed: `limit_error()` and `with_settings()` |

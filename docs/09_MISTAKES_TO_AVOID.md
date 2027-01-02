@@ -34,8 +34,8 @@ asset manager. Scenes were approved on 2027-01-01 (ADR 0013).
 it has no graphics dependency, ADR 0012.)
 
 Plugins are permanently rejected, as are scripts that compute physics and a
-general-purpose game or level editor. Scripts that build a starting scenario are
-allowed. The rejected ones are not on the list above, because that list means
+general-purpose game or level editor. Scripts that make objects for a
+scene are allowed (ADR 0025). The rejected ones are not on the list above, because that list means
 "not before its milestone". A data-driven custom-universe builder, with
 user-defined constants and laws that still run as a deterministic simulation,
 is planned as a future milestone candidate
@@ -49,7 +49,7 @@ was authorized and is in, within its scope report; its checks on a Windows
 display are still to do
 ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)). Making scenarios
 in the app was approved on 2027-01-01, within its own scope report (ADR 0018): its
-library part is in, its screen and its scripts are not. Install and export rules
+libraries are in, its screens are not. Install and export rules
 had theirs when the libraries became a package, approved the same day
 ([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82), ADR 0019). The
 mistake is adding any of them early, not adding them.

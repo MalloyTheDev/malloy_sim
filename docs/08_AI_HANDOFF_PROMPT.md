@@ -25,7 +25,7 @@ Before doing anything, read:
 - docs/06_CMAKE_AND_VSCODE_WORKFLOW.md
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
-- docs/decisions/ (ADRs 0001-0024; 0014 and 0015 are reserved by open issues
+- docs/decisions/ (ADRs 0001-0025; 0014 and 0015 are reserved by open issues
   #101 and #109 and have no file; what #109 proposes is in
   docs/research/issue-109/)
 
@@ -78,8 +78,8 @@ Making scenarios in the app was approved on 2027-01-01 (ADR 0018,
 docs/research/scenario-making/SCOPE.md). A draft is the values of a scenario file
 and runs only by being written and read back. The library part is in
 malloy_scenario: the writer, drafts, errors that name the object and the
-reason, and warnings. The draft screen and the Lua scripts are approved and not
-built.
+reason, and warnings. Lua scripts make objects for a scene, in the library
+malloy_script (ADR 0025). The screens are approved and not built.
 
 Changing a simulation while it runs was approved later that day (ADR 0020,
 docs/research/live-changes/SCOPE.md). Every world has calls to add, remove, replace

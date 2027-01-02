@@ -28,20 +28,21 @@ header without linking it) still compiles. Since issue #13,
 a module it does not link, if any physics domain links or includes another
 (ADR 0006), or if `malloy_sim_core` depends on anything but `malloy_math`.
 Since M41 it also places every library on a layer (math 0; time, sim_core,
-collide and ascii 1; the six domains 2; scenario and view3d 3; scene 4) and fails if one
+collide and ascii 1; the six domains 2; scenario and view3d 3; scene 4; script 5) and fails if one
 links a library on its own layer or above, links anything but `malloy::`
-targets, includes a graphics or other third-party header, or if a domain links
-or includes the run layer, the render model or the scene. It does not check the test
-executables themselves.
+targets, includes a graphics or other third-party header (Lua's in `malloy_script` are the
+exception), or if a domain links or includes the run layer, the render model, the scene or
+the scripts. It does not check the test executables themselves.
 
 ## Test executable layout
 
-All nineteen exist and pass (one per module, the render model's
+All twenty exist and pass (one per module, the render model's
 `malloy_view3d_tests` among them, plus `malloy_quat_tests` for the quaternion
 half of `malloy_math`, `malloy_viewer_tests` and `malloy_viewer_gui_tests` for
 the viewer's own code, and `malloy_layering_tests`, which checks the build graph
 against the module boundaries). Eighteen are in every build;
-`malloy_viewer_gui_tests` is built only with the viewer:
+`malloy_viewer_gui_tests` is built only with the viewer, and `malloy_script_tests` with the
+viewer or with `MALLOY_BUILD_SCRIPT`:
 
 ```text
 malloy_view3d_tests
@@ -53,6 +54,7 @@ malloy_sim_core_tests
 malloy_nbody_tests
 malloy_scenario_tests
 malloy_scene_tests
+malloy_script_tests
 malloy_ascii_tests
 malloy_collide_tests
 malloy_particles_tests
@@ -144,7 +146,7 @@ installed file may name a folder of the build, and nothing of the apps may be
 installed. A sanitizer build refuses to install, and there the test
 `malloy_package_refuses_instrumented` takes this one's place.
 
-That makes 60 CTest tests with the viewer built: 19 executables, twenty-four app
+That makes 61 CTest tests with the viewer built: 20 executables, twenty-four app
 checks, sixteen viewer checks and the package's.
 
 ## What the fast-pair count (#90) is tested against
@@ -309,6 +311,20 @@ are compared bit for bit.
   with sums done by hand, and a scene of cars gives the bits of the library run alone.
 - **Cost.** How many copies are kept is counted by going back from copy to copy, and
   the newest changes must be undone without a step.
+
+### The scripts
+
+`malloy_script_tests` (`tests/script/script_tests.cpp`) compares what each word of a script
+gives with values written by hand, and more than 60 mistakes with the words of their
+errors. It tries to get past every limit: loops that never end, memory, long text, lists
+with holes, deep brackets, functions that call themselves, and scripts that are slow to
+read. It changes the country of the C library, where the system has others, and compares what
+a script writes. A script is run with each of some 560 limits of memory, one a little higher
+than the last, so that the refusal comes at every kind of place, and the sanitizer build
+watches for leaks. 2,000 damaged scripts give an error or objects. Each script in `scripts/` is run at both ends of every parameter
+and stepped with no overlap at its start, or says itself that its numbers do not go
+together, and its planet must be back where it was after the time of one orbit. The
+guide's examples are run from the guide.
 
 ## What a car on a road (ADR 0024) is tested against
 

@@ -294,3 +294,6 @@ in the archives it downloads. The font is in `apps/viewer/fonts` with its licens
 | [Dear ImGui](https://github.com/ocornut/imgui) | 1.92.7 | MIT |
 | [rlImGui](https://github.com/raylib-extras/rlImGui) | commit `3bc5731c` | zlib |
 | [Inter](https://github.com/rsms/inter), three weights with fewer letters | 4.1 | SIL OFL 1.1 |
+
+The library for scripts, which the window does not use yet ([scripts](16_SCRIPTS.md)),
+contains [Lua](https://www.lua.org) 5.5.1, under the MIT license.

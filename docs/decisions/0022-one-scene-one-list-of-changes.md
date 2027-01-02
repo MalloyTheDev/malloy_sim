@@ -6,8 +6,8 @@ Accepted. The owner approved one scene for every science on 2027-01-01 (ADR 0013
 section 3), with the design this record writes down.
 
 What is built is a scene that holds **one** science, one of the five 3D types, and its
-file (`docs/14_SCENE_FILE.md`). Several sciences at once, links between them, materials
-and scripts are not built. The scope report is `docs/research/scene/SCOPE.md`.
+file (`docs/14_SCENE_FILE.md`). Several sciences at once, links between them and
+materials are not built. Scripts are in `malloy_script` (ADR 0025). The scope report is `docs/research/scene/SCOPE.md`.
 
 ## Context
 

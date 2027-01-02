@@ -38,7 +38,7 @@ opened again. The terminal app runs such a file, with its checks.
 |---|---|
 | Several sciences in one scene, and links | The second science is the car (step 4). What a file and a change need for it is settled in ADR 0022. |
 | Materials | `docs/07` names them in step 2. A material sets the friction and bounce of one object, and `malloy_rigid` has one of each for the whole world. They need that first, with its own scope report. |
-| Where an object came from: a script, a recipe or an import | There is none yet. It comes with the scripts, as a part of a change that they fill in. |
+| Where an object came from: a script, a recipe or an import | It comes with the nodes, as a part of a change that they fill in (ADR 0025). |
 | 2D scenes | The app shows 3D (ADR 0009, ADR 0012). The 2D types stay `.scn` files. |
 | Several places in one scene, each with its own origin | One place and one clock for now (ADR 0013). An Id does not say which world an object is in, so nothing here stands in the way. |
 | Screens | They are built over this library. |
