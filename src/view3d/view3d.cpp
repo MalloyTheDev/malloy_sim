@@ -350,6 +350,7 @@ Frame build_frame(const springs::SpringWorld3D& world, const Bounds& /*view*/)
             continue;
         }
         frame.segments.push_back(segment);
+        frame.most_extended = std::max(frame.most_extended, std::abs(segment.weight));
     }
     return frame;
 }

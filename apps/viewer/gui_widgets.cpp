@@ -1349,6 +1349,11 @@ float scroll_asked(float page, float all)
            pressed(ImGuiKey_End, ImGuiKey_Home) * all;
 }
 
+namespace
+{
+constexpr float eye_width = 30.0F; // of a row, for a press
+} // namespace
+
 ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
                     std::optional<std::size_t> current,
                     const std::function<ListItem(std::size_t)>& row_at, ListState& state,
@@ -1381,9 +1386,6 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
     const bool focused = focused_item_owns({ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_Home,
                                             ImGuiKey_End, ImGuiKey_PageUp, ImGuiKey_PageDown,
                                             ImGuiKey_Enter, ImGuiKey_KeypadEnter});
-    ImGui::SetCursorPosY(all);
-    ImGui::Dummy(ImVec2(0.0F, 0.0F));
-
     const auto row_under = [&](float y) {
         return static_cast<std::size_t>(std::clamp(
             std::floor((y - corner.y + scroll) / row), 0.0F, static_cast<float>(rows - 1)));
@@ -1392,9 +1394,20 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
     if (hovered && ImGui::GetMousePos().y < corner.y + height)
     {
         under = row_under(ImGui::GetMousePos().y);
-        if (row_at(*under).heading)
+        const ListItem item = row_at(*under);
+        const bool on_eye =
+            item.eye && ImGui::GetMousePos().x >= corner.x + inside.x - px(eye_width);
+        if (item.heading)
         {
             under.reset();
+        }
+        else if (on_eye)
+        {
+            tip(*item.eye ? "Hide it. It goes on as before" : "Show it again");
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            {
+                result.eye = under;
+            }
         }
         else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         {
@@ -1402,6 +1415,8 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
             result.activated = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
         }
     }
+    ImGui::SetCursorPosY(all); // which tells the list how long it is
+    ImGui::Dummy(ImVec2(0.0F, 0.0F));
     if (focused)
     {
         // The nearest row that is not a heading, from `start` in direction
@@ -1513,6 +1528,15 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
             x = at.x + px(scene_picture_width) + px(10.0F);
         }
         float end = to.x - px(10.0F);
+        if (item.eye)
+        {
+            const float side = px(16.0F);
+            const ImVec2 at(to.x - px(eye_width) + (px(eye_width) - side) * 0.5F,
+                            y + (row - side) * 0.5F);
+            draw_icon(list, *item.eye ? Icon::Shown : Icon::Hidden, at, side,
+                      color(*item.eye ? palette::secondary : palette::warning));
+            end = to.x - px(eye_width);
+        }
         if (!item.right.empty())
         {
             const Sized sized(small_size);
@@ -1527,7 +1551,9 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
                                             : Weight::Regular;
             const std::string name = elided(item.text, end - x, text_size, weight);
             const Sized sized(text_size, weight);
-            list.AddText(ImVec2(x, y + baseline), color(palette::text), begin_of(name),
+            const bool dim = item.eye && !*item.eye;
+            list.AddText(ImVec2(x, y + baseline),
+                         color(dim ? palette::secondary : palette::text), begin_of(name),
                          end_of(name));
             x += high ? 0.0F : width_of(name) + px(12.0F);
         }

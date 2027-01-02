@@ -198,7 +198,18 @@ All notable changes to MalloySim are recorded here. The format follows
     readouts have a row "Too far out" once there is a mark.
   - **Tests.** No shipped template gets a mark, from its start or from twenty moments of it.
     Scenes that go wrong do, in all eleven worlds.
-
+- **Sizing and hiding things** (#81, `docs/11`, sections 7.1 and 7.3), both from the approved
+  drawing of the Build tab.
+  - **Size,** a fifth tool, pulls one side of a box or a ball while the opposite side stays
+    where it is, or makes all of it larger with its lowest point as high as before. The mass
+    stays. What is pulled is one step of Undo.
+  - **Hiding.** The eye beside a thing in the list, Hide among its numbers, or H takes it out of
+    the picture, so that what is behind it can be seen and clicked. The run goes on with it,
+    and What is shown brings everything back.
+  - **In the libraries:** `scene/sizes.hpp` (`size_of()`, `with_side()`, `scaled()`, `foot()`), and in
+    `view3d/handles.hpp` `size_handles()`, `seen_farthest()` and `moved_along()`. A `Frame` says
+    how far its most stretched spring is (`most_extended`). No world steps differently, and no
+    report line or file format changes.
 - **The Script tab** (#81, ADR 0025, `docs/11`, section 7.7, `docs/16`). A Lua script is
   written and run beside the world that it adds things to.
   - **The text** has the numbers of its lines, and begins with a short script that fits the

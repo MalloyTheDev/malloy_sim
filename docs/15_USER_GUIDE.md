@@ -36,10 +36,14 @@ choose **Open this scene**. You can also drop a file on the window.
   click the number and type. Hold Shift to drag finer. **Undo** and **Redo**, at the top,
   take a change back and make it again. **Delete** takes the thing out. An amber flag on the
   timeline marks where you changed something.
-- **Move, Turn and Throw** are in the middle of the bar. Click a thing, choose one, and drag
+- **Move, Turn, Throw and Size** are in the middle of the bar. Click a thing, choose one, and drag
   its handles. Time holds until you let go. Throw draws an arrow out of the thing, and while
-  you aim a dashed line shows the way it will take. Shift goes in steps, and Esc puts the
-  thing back.
+  you aim a dashed line shows the way it will take. Size has a square on
+  each side that you can pull, and a ring for the whole thing. The mass stays as it is. Shift
+  goes in steps, and Esc puts the thing back.
+- **Hide** what is in your way with the eye beside its name in the list of things, or with H.
+  It is only out of the picture: everything still stands on it and hits it. **What is shown**
+  brings back all that you have hidden.
 - **Add,** the blue button in the bar, opens a shelf of things for this kind of scene: boxes
   and balls, planets and moons, balls on springs, charges, or real cars and pieces of road.
   Click one to put it near the middle of the view, or drag it where you want it. A planet
@@ -97,7 +101,8 @@ choose **Open this scene**. You can also drop a file on the window.
 | 1, 2, 3, 4 | Look from the top, the front, the side or a corner |
 | A | Keep everything in view, on or off |
 | T | Trails on or off, for gravity and charges |
-| 5, 6, 7, 8 | Select, Move, Turn and Throw |
+| 5, 6, 7, 8, 9 | Select, Move, Turn, Throw and Size |
+| H | Hide the thing you clicked, or show it again |
 | Shift+A | Open or close the shelf of things to add |
 | Drag a number, or click it | Change it, or type it |
 | Ctrl+Z, Ctrl+Y | Undo and redo |

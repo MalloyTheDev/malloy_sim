@@ -88,13 +88,44 @@ Real& value_of(scene::Change& change)
     return std::get<scene::Set>(change).values.front();
 }
 
+// Where the ring for all of it goes: the corner that is seen farthest from the foot, which is
+// one of the outline. Of a ball its outline at the upper right.
+Vec3 outermost(const scene::Size& size, const view3d::PickView& view)
+{
+    if (size.round)
+    {
+        return view3d::toward_upper_right(view, size.center);
+    }
+    std::array<Vec3, 8> parts{};
+    std::array<Vec3, 8> corners{};
+    for (std::size_t i = 0; i < parts.size(); ++i)
+    {
+        parts[i] = Vec3{(i & 1U) != 0 ? 1.0 : -1.0, (i & 2U) != 0 ? 1.0 : -1.0,
+                        (i & 4U) != 0 ? 1.0 : -1.0};
+        corners[i] = scene::place_on(size, parts[i]);
+    }
+    return parts[view3d::seen_farthest(view, scene::foot(size), corners)];
+}
+
+std::vector<view3d::HandleShape> handles_of(const scene::Size& size,
+                                            const std::array<Real, 3>& outward,
+                                            const Vec3& corner, const view3d::PickView& view)
+{
+    std::array<Vec3, 3> sides{};
+    sides[0] = scene::place_on(size, {outward[0], 0.0, 0.0});
+    sides[1] = scene::place_on(size, {0.0, outward[1], 0.0});
+    sides[2] = scene::place_on(size, {0.0, 0.0, outward[2]});
+    return view3d::size_handles(view, size.center, sides, scene::foot(size),
+                                scene::place_on(size, corner));
+}
+
 bool same(const Vec2& a, const Vec2& b)
 {
     return a.x == b.x && a.y == b.y;
 }
 } // namespace
 
-std::optional<scene::Change> Hands::take(const Grip& grip, Tool tool, const Playback& run,
+std::vector<scene::Change> Hands::take(const Grip& grip, Tool tool, const Playback& run,
                                          scene::Id id, const view3d::PickView& view)
 {
     if (grip.act == Grip::Act::Take)
@@ -102,10 +133,11 @@ std::optional<scene::Change> Hands::take(const Grip& grip, Tool tool, const Play
         held_.reset();
         const std::optional<scene::Motion> now = scene::motion_of(run.worlds(), id);
         const std::optional<run_layer::AxisAngle> turn = turn_of(run.worlds(), id);
+        const std::optional<scene::Size> size = scene::size_of(run.worlds(), id);
         if (!now || tool == Tool::Select || grip.part == Handle::None ||
-            (tool == Tool::Turn && !turn))
+            (tool == Tool::Turn && !turn) || (tool == Tool::Size && !size))
         {
-            return std::nullopt;
+            return {};
         }
         Held held;
         held.tool = tool;
@@ -123,17 +155,23 @@ std::optional<scene::Change> Hands::take(const Grip& grip, Tool tool, const Play
             tool == Tool::Throw ? scene::straight_on(*now, held.arrow_time) : now->position;
         held.amount =
             tool == Tool::Throw ? scene::throw_at(run.worlds(), id, *now, now->velocity).speed : Real{0};
+        if (tool == Tool::Size)
+        {
+            held.size = *size;
+            held.outward = scene::facing(*size, view.camera.position);
+            held.corner = outermost(*size, view);
+        }
         held_ = std::move(held);
-        return std::nullopt;
+        return {};
     }
     if (!held_)
     {
-        return std::nullopt;
+        return {};
     }
     if (grip.act == Grip::Act::Cancel)
     {
         held_.reset();
-        return std::nullopt;
+        return {};
     }
     if (run.version() != held_->version || run.tick() != held_->tick)
     {
@@ -142,12 +180,12 @@ std::optional<scene::Change> Hands::take(const Grip& grip, Tool tool, const Play
         if (grip.act == Grip::Act::LetGo)
         {
             held_.reset();
-            return std::nullopt;
+            return {};
         }
         const Grip again{Grip::Act::Take, held_->part, grip.at, grip.in_steps};
         const view3d::PickView view_then = held_->view;
         take(again, held_->tool, run, id, view_then);
-        return std::nullopt;
+        return {};
     }
     if (!same(grip.at, held_->last) || grip.act == Grip::Act::Hold)
     {
@@ -155,20 +193,87 @@ std::optional<scene::Change> Hands::take(const Grip& grip, Tool tool, const Play
     }
     if (grip.act == Grip::Act::LetGo)
     {
-        std::optional<scene::Change> change = std::move(held_->change);
+        std::vector<scene::Change> changes = std::move(held_->changes);
         held_.reset();
-        return change;
+        return changes;
     }
-    return std::nullopt;
+    return {};
+}
+
+std::optional<std::vector<scene::Change>> Hands::resize(const Grip& grip, scene::Id id,
+                                                        Real& amount) const
+{
+    const Held& held = *held_;
+    const scene::Size& size = held.size;
+    const Real fine = view3d::handy_step(held.view, size.center) * finer;
+    const auto side = static_cast<std::size_t>(held.part) - static_cast<std::size_t>(Handle::X);
+    const bool all = held.part == Handle::Free;
+    // What is made round is how far it is across: along that side, or the longest one.
+    const Real before =
+        all ? *std::max_element(size.across.begin(), size.across.end()) : size.across[side];
+    if (same(grip.at, held.from))
+    {
+        amount = before;
+        return std::vector<scene::Change>{};
+    }
+    Real across{0};
+    if (all)
+    {
+        // Everything grows away from the foot, and so does the corner that the ring is at.
+        const Vec3 foot = scene::foot(size);
+        const Vec3 arm = scene::place_on(size, held.corner) - foot;
+        const Real length = malloy::math::length(arm);
+        const std::optional<Real> by = view3d::moved_along(held.view, arm * (Real{1} / length),
+                                                           foot, held.from, grip.at);
+        if (!by)
+        {
+            return std::nullopt;
+        }
+        across = before * (Real{1} + *by / length);
+    }
+    else
+    {
+        const std::optional<Real> by =
+            view3d::moved_along(held.view, size.sides[side] * held.outward[side], size.center,
+                                held.from, grip.at);
+        if (!by)
+        {
+            return std::nullopt;
+        }
+        across = before + *by;
+    }
+    const Real step = grip.in_steps ? view3d::handy_step(held.view, size.center) : fine;
+    across = rounded(across - before, step, across, step, before);
+    if (!(across > Real{0})) // pushed through the other side: as thin as a step
+    {
+        across = std::min(before, step);
+    }
+    amount = across;
+    if (across == before)
+    {
+        return std::vector<scene::Change>{};
+    }
+    return all ? scene::scaled(size, id, across / before)
+               : scene::with_side(size, id, side, held.outward[side], across);
 }
 
 void Hands::move(const Grip& grip, const Playback& run, scene::Id id)
 {
     Held& held = *held_;
-    std::optional<scene::Change> change;
+    std::vector<scene::Change> changes;
     Real amount = held.amount;
     Vec3 place = held.place;
-    if (held.tool == Tool::Turn)
+    if (held.tool == Tool::Size)
+    {
+        held.last = grip.at;
+        std::optional<std::vector<scene::Change>> wanted = resize(grip, id, amount);
+        if (!wanted)
+        {
+            return;
+        }
+        changes = std::move(*wanted);
+    }
+    else if (held.tool == Tool::Turn)
     {
         const std::optional<Real> by =
             view3d::turned(held.view, held.part, held.start.position, held.last, grip.at);
@@ -183,7 +288,7 @@ void Hands::move(const Grip& grip, const Playback& run, scene::Id id)
         {
             const run_layer::AxisAngle to =
                 run_layer::turned_further(held.turn, view3d::handle_axis(held.part), amount);
-            change = scene::Set{id, "turn", {to.axis.x, to.axis.y, to.axis.z, to.angle}};
+            changes.push_back(scene::Set{id, "turn", {to.axis.x, to.axis.y, to.axis.z, to.angle}});
         }
     }
     else
@@ -229,7 +334,7 @@ void Hands::move(const Grip& grip, const Playback& run, scene::Id id)
                                        (value * held.arrow_time)
                              : view3d::road_place(road->road(), value).at;
             amount = throwing ? std::abs(value) : value;
-            change = std::move(wanted);
+            changes.push_back(std::move(wanted));
         }
         else if (throwing)
         {
@@ -244,7 +349,7 @@ void Hands::move(const Grip& grip, const Playback& run, scene::Id id)
             place = scene::straight_on({held.start.position, velocity, held.start.mass},
                                        held.arrow_time);
             amount = thrown.speed;
-            change = thrown.change;
+            changes.push_back(thrown.change);
         }
         else
         {
@@ -252,7 +357,7 @@ void Hands::move(const Grip& grip, const Playback& run, scene::Id id)
             {
                 place.*part = rounded((*by).*part, step, place.*part, step, began.*part);
             }
-            change = scene::put_at(run.worlds(), id, place);
+            changes.push_back(scene::put_at(run.worlds(), id, place));
         }
         // Where it could not be seen it cannot be aimed at: toward the horizon a few pixels
         // are a very long way.
@@ -265,14 +370,14 @@ void Hands::move(const Grip& grip, const Playback& run, scene::Id id)
     }
 
     // Tried in a copy first. One that is refused leaves the thing where it was last all right.
-    if (change == held.change && held.refusal.empty())
+    if (changes == held.changes && held.refusal.empty())
     {
         return;
     }
     scene::Worlds worlds = run.worlds();
-    if (change)
+    for (const scene::Change& change : changes)
     {
-        const std::vector<scene::Problem> problems = worlds.apply(*change);
+        const std::vector<scene::Problem> problems = worlds.apply(change);
         if (!problems.empty())
         {
             held.refusal = sentence(problems.front().reason);
@@ -280,7 +385,7 @@ void Hands::move(const Grip& grip, const Playback& run, scene::Id id)
         }
     }
     held.refusal.clear();
-    held.change = std::move(change);
+    held.changes = std::move(changes);
     held.worlds = std::move(worlds);
     held.place = place;
     held.amount = amount;
@@ -312,6 +417,16 @@ ToolMarks Hands::marks(Tool tool, const Playback& run, scene::Id id,
     else if (tool == Tool::Turn)
     {
         marks.handles = view3d::turn_handles(view, at);
+    }
+    else if (tool == Tool::Size)
+    {
+        if (const std::optional<scene::Size> size = scene::size_of(shown(run), id))
+        {
+            marks.handles =
+                held_ ? handles_of(*size, held_->outward, held_->corner, view)
+                      : handles_of(*size, scene::facing(*size, view.camera.position),
+                                   outermost(*size, view), view);
+        }
     }
     else
     {
@@ -362,6 +477,16 @@ ToolMarks Hands::marks(Tool tool, const Playback& run, scene::Id id,
         marks.words = run_layer::format_number(held_->amount) + ' ' +
                       run.unit(run_layer::dimension::velocity);
         break;
+    case Tool::Size:
+        if (const std::optional<scene::Size> size = scene::size_of(shown(run), id))
+        {
+            const std::array<Real, 3>& a = size->across;
+            marks.words = size->round || held_->part != Handle::Free
+                              ? length(held_->amount) + " across"
+                              : run_layer::format_number(a[0]) + " by " +
+                                    run_layer::format_number(a[1]) + " by " + length(a[2]);
+        }
+        break;
     case Tool::Select:
         break;
     }
@@ -376,19 +501,21 @@ void Hands::look_ahead(Tool tool, const Playback& run, scene::Id id, std::option
         return;
     }
     Basis basis{run.version(), run.tick(), id, run.speed_exponent(),
-                held_ ? held_->change : std::nullopt};
+                held_ ? held_->changes : std::vector<scene::Change>{}};
     if (!ahead_ || basis != basis_)
     {
         auto steps = static_cast<std::uint64_t>(
             std::clamp(watching * run.speed() / run.dt(), 1.0,
                        static_cast<double>(most_steps)));
         const scene::Timeline& now = run.scene();
-        if (!basis.change && now.done() < now.changes().size())
+        if (basis.changes.empty() && now.done() < now.changes().size())
         {
             // After going back the later changes are still to come, and the path ends there.
             steps = std::min(steps, now.changes()[now.done()].tick - run.tick());
         }
-        ahead_.emplace(run.worlds(), basis.change, id, steps);
+        ahead_.emplace(run.worlds(),
+                       basis.changes.empty() ? std::nullopt : std::optional{basis.changes.front()},
+                       id, steps);
         basis_ = std::move(basis);
     }
     const auto start = std::chrono::steady_clock::now();

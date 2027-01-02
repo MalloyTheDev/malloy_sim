@@ -27,9 +27,9 @@ void Interface::rail(const RunView& run)
     begin_region("Tools", r, Ground{});
     const float side = px(widgets::bar_button);
     const float pad = std::round((r.w - side) * 0.5F);
-    const float step = std::floor((r.h - 2.0F * pad - side) / 3.0F);
+    const float step = std::floor((r.h - 2.0F * pad - side) / 4.0F);
     float y = r.y + pad;
-    for (const Tool tool : {Tool::Select, Tool::Move, Tool::Turn, Tool::Throw})
+    for (const Tool tool : {Tool::Select, Tool::Move, Tool::Turn, Tool::Throw, Tool::Size})
     {
         widgets::place(r.x + pad, y);
         if (tool == Tool::Select)

@@ -393,12 +393,14 @@ void Interface::help_dialog()
         Key{"1  2  3  4", "Look from the top, front, side or a corner"},
         Key{"A", "Keep everything in view, on or off"},
         Key{"T", "Trails on or off (bodies under gravity and charges)"},
+        Key{"H", "Hide the selected thing, or show it again"},
     };
     constexpr std::array tool_keys{
         Key{"5", "Select"},
         Key{"6", "Move"},
         Key{"7", "Turn (solid bodies)"},
         Key{"8", "Throw"},
+        Key{"9", "Size (solid bodies and the balls of a gas)"},
         Key{"Shift+A", "Add"},
     };
     constexpr std::array mouse{
@@ -406,7 +408,7 @@ void Interface::help_dialog()
         Key{"Left drag", "Turn the view"},
         Key{"Right drag", "Move the view (also Shift and left drag)"},
         Key{"Wheel", "Come closer or go back"},
-        Key{"Drag a handle", "Move, turn or throw the selected thing. Time holds until you let "
+        Key{"Drag a handle", "Move, turn, throw or size the selected thing. Time holds until you let "
                              "go. With Shift in steps, and Esc puts it back"},
         Key{"Drag a number", "Change it while it runs (with Shift, ten times finer)"},
         Key{"Click a number", "Type it"},

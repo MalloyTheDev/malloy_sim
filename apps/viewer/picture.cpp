@@ -284,20 +284,12 @@ void Painter::paint(const view3d::Frame& frame, const Look& look, const TrailLis
 
     // Lines: axis triads, springs coloured by how far each is from its rest
     // length (red stretched, blue compressed), and the context.
-    Real largest_extension = 0;
-    for (const view3d::Segment& s : frame.segments)
-    {
-        if (s.role == Role::Spring)
-        {
-            largest_extension = std::max(largest_extension, std::abs(s.weight));
-        }
-    }
     for (const view3d::Segment& s : frame.segments)
     {
         Rgb color = line_color(s.role);
-        if (s.role == Role::Spring && largest_extension > 0)
+        if (s.role == Role::Spring && frame.most_extended > 0)
         {
-            const Real t = std::abs(s.weight) / largest_extension;
+            const Real t = std::abs(s.weight) / frame.most_extended;
             color = mix(kSpringRest, s.weight > 0 ? kPositive : kNegative, t);
         }
         sink.line(s.a, s.b, color);

@@ -910,12 +910,13 @@ int test_hands()
 
     // Up by about 0.5: on a round number, the other two as they were to the last bit.
     Hands hands;
-    MALLOY_CHECK_FALSE(hands.take({Grip::Act::Take, Handle::Z, seen(began), false}, Tool::Move, r,
-                                  box, view));
+    MALLOY_CHECK_TRUE(hands.take({Grip::Act::Take, Handle::Z, seen(began), false}, Tool::Move, r,
+                                 box, view).empty());
     MALLOY_CHECK_TRUE(hands.holding());
     const Vec3 up = began + Vec3{0.0, 0.0, 0.5};
-    MALLOY_CHECK_FALSE(
-        hands.take({Grip::Act::Hold, Handle::None, seen(up), false}, Tool::Move, r, box, view));
+    MALLOY_CHECK_TRUE(
+        hands.take({Grip::Act::Hold, Handle::None, seen(up), false}, Tool::Move, r, box, view)
+            .empty());
     MALLOY_CHECK_NEAR(place(hands).z, up.z, 0.002);
     MALLOY_CHECK_TRUE(place(hands).x == began.x && place(hands).y == began.y);
     MALLOY_CHECK_TRUE(state_of(r) == before);
@@ -926,8 +927,8 @@ int test_hands()
     const double z = place(hands).z;
     const auto change = hands.take({Grip::Act::LetGo, Handle::None, seen(up), false}, Tool::Move,
                                    r, box, view);
-    MALLOY_CHECK_TRUE(change.has_value() && !hands.holding());
-    MALLOY_CHECK_TRUE(r.change({*change}, {}).empty());
+    MALLOY_CHECK_TRUE(change.size() == 1 && !hands.holding());
+    MALLOY_CHECK_TRUE(r.change(change, {}).empty());
     MALLOY_CHECK_EQ(r.edits(), std::size_t{1});
     MALLOY_CHECK_TRUE(scene::motion_of(r.worlds(), box)->position.z == z);
     r.undo(0.0);
@@ -942,15 +943,16 @@ int test_hands()
     MALLOY_CHECK_NEAR(place(hands).x, began.x + 0.83, step);
     hands.take({Grip::Act::Hold, Handle::None, seen(began), true}, Tool::Move, r, box, view);
     MALLOY_CHECK_TRUE(place(hands).x == began.x);
-    MALLOY_CHECK_FALSE(hands.take({Grip::Act::LetGo, Handle::None, seen(began), true}, Tool::Move,
-                                  r, box, view));
+    MALLOY_CHECK_TRUE(hands.take({Grip::Act::LetGo, Handle::None, seen(began), true}, Tool::Move,
+                                 r, box, view).empty());
 
     // Esc.
     hands.take({Grip::Act::Take, Handle::Free, seen(began), false}, Tool::Move, r, box, view);
     hands.take({Grip::Act::Hold, Handle::None, seen(up), false}, Tool::Move, r, box, view);
     MALLOY_CHECK_TRUE(place(hands).z != began.z);
-    MALLOY_CHECK_FALSE(
-        hands.take({Grip::Act::Cancel, Handle::None, {}, false}, Tool::Move, r, box, view));
+    MALLOY_CHECK_TRUE(
+        hands.take({Grip::Act::Cancel, Handle::None, {}, false}, Tool::Move, r, box, view)
+            .empty());
     MALLOY_CHECK_TRUE(!hands.holding() && place(hands).z == began.z);
 
     // Turned twice, about two axes: each is made after what was there.
@@ -968,7 +970,7 @@ int test_hands()
         }
         const auto made = hands.take({Grip::Act::LetGo, Handle::None, at(angle), true}, Tool::Turn,
                                      r, box, view);
-        return made && r.change({*made}, {}).empty();
+        return !made.empty() && r.change(made, {}).empty();
     };
     constexpr double quarter = 1.5707963267948966;
     MALLOY_CHECK_TRUE(turn(Handle::Z, 3.0 * quarter));
@@ -998,8 +1000,85 @@ int test_hands()
     MALLOY_CHECK_TRUE(!marks.path.empty());
     const auto push = hands.take({Grip::Act::LetGo, Handle::None, seen(tip), false}, Tool::Throw,
                                  r, box, view);
-    MALLOY_CHECK_TRUE(push && std::holds_alternative<scene::Push>(*push));
-    MALLOY_CHECK_TRUE(r.change({*push}, {}).empty());
+    MALLOY_CHECK_TRUE(push.size() == 1 && std::holds_alternative<scene::Push>(push[0]));
+    MALLOY_CHECK_TRUE(r.change(push, {}).empty());
+
+    // Larger: the side that the eye sees is pulled, and the one behind it stays.
+    while (r.edits() > 0)
+    {
+        r.undo(0.0);
+    }
+    const auto size = [&] { return scene::size_of(hands.shown(r), box).value(); };
+    const scene::Size small = size();
+    MALLOY_CHECK_EQ(hands.marks(Tool::Size, r, box, view).handles.size(), std::size_t{4});
+    const Vec3 front = began - Vec3{0.0, small.across[1] * 0.5, 0.0}; // the eye is at y = -6
+    const Vec3 pulled = front - Vec3{0.0, 0.5, 0.0};
+    hands.take({Grip::Act::Take, Handle::Y, seen(front), false}, Tool::Size, r, box, view);
+    hands.take({Grip::Act::Hold, Handle::None, seen(pulled), false}, Tool::Size, r, box, view);
+    MALLOY_CHECK_NEAR(size().across[1], small.across[1] + 0.5, 0.003);
+    MALLOY_CHECK_NEAR(size().center.y + size().across[1] * 0.5,
+                      began.y + small.across[1] * 0.5, 1e-12);
+    MALLOY_CHECK_TRUE(size().across[0] == small.across[0] && size().center.x == began.x);
+    marks = hands.marks(Tool::Size, r, box, view);
+    MALLOY_CHECK_EQ(marks.words, run::format_number(size().across[1]) + " L across");
+    // In steps, and no thinner than one of them however far it is pushed in.
+    hands.take({Grip::Act::Hold, Handle::None, seen(pulled), true}, Tool::Size, r, box, view);
+    MALLOY_CHECK_NEAR(std::remainder(size().across[1], step), 0.0, 1e-12);
+    hands.take({Grip::Act::Hold, Handle::None, seen(began + Vec3{0.0, 2.0, 0.0}), true},
+               Tool::Size, r, box, view);
+    MALLOY_CHECK_NEAR(size().across[1], step, 1e-12);
+    hands.take({Grip::Act::Hold, Handle::None, seen(front), false}, Tool::Size, r, box, view);
+    MALLOY_CHECK_TRUE(hands.take({Grip::Act::LetGo, Handle::None, seen(front), false}, Tool::Size,
+                                 r, box, view).empty()); // as it was
+    // The ring is outside of the box, and stays under the hand that takes the corner twice as
+    // far from the foot: then all of it is twice as large, in one step to undo.
+    const auto ring_at = [&] {
+        const std::vector<Vec2> points =
+            hands.marks(Tool::Size, r, box, view).handles.back().points;
+        Vec2 middle{};
+        for (const Vec2& p : points)
+        {
+            middle = middle + p * (1.0 / static_cast<double>(points.size()));
+        }
+        return middle;
+    };
+    const auto pixels = [&](const Vec2& a, const Vec2& b) {
+        return std::hypot((a.x - b.x) * view.aspect, a.y - b.y) * 350.0;
+    };
+    const Vec2 ring = ring_at();
+    const Vec3 foot = scene::foot(small);
+    const Vec3 half{small.across[0] * 0.5, small.across[1] * 0.5, small.across[2] * 0.5};
+    std::optional<Vec3> corner; // that it is at
+    for (int i = 0; i < 8; ++i)
+    {
+        const Vec3 at = began + Vec3{(i & 1) != 0 ? half.x : -half.x,
+                                     (i & 2) != 0 ? half.y : -half.y,
+                                     (i & 4) != 0 ? half.z : -half.z};
+        MALLOY_CHECK_TRUE(pixels(seen(at), seen(foot)) < pixels(ring, seen(foot)));
+        corner = std::abs(pixels(seen(at), ring) - 20.0) < 1e-6 ? std::optional{at} : corner;
+    }
+    MALLOY_CHECK_TRUE(corner.has_value());
+    const Vec2 out = seen(foot + (*corner - foot) * 2.0);
+    hands.take({Grip::Act::Take, Handle::Free, seen(*corner), false}, Tool::Size, r, box, view);
+    // Through the foot and beyond: as small as a step, and not larger again.
+    hands.take({Grip::Act::Hold, Handle::None, seen(foot - (*corner - foot)), true}, Tool::Size, r,
+               box, view);
+    MALLOY_CHECK_NEAR(size().across[0], step, 1e-12);
+    hands.take({Grip::Act::Hold, Handle::None, out, false}, Tool::Size, r, box, view);
+    MALLOY_CHECK_NEAR(pixels(ring_at(), out), 20.0, 1.5);
+    MALLOY_CHECK_TRUE(hands.marks(Tool::Size, r, box, view).words.ends_with(" L"));
+    const auto larger =
+        hands.take({Grip::Act::LetGo, Handle::None, out, false}, Tool::Size, r, box, view);
+    MALLOY_CHECK_EQ(larger.size(), std::size_t{2});
+    MALLOY_CHECK_TRUE(r.change(larger, {}).empty());
+    for (std::size_t i = 0; i < 3; ++i)
+    {
+        MALLOY_CHECK_NEAR(size().across[i], small.across[i] * 2.0, 0.005);
+    }
+    MALLOY_CHECK_NEAR(size().center.z - size().across[2] * 0.5, began.z - small.across[2] * 0.5,
+                      1e-12);
+    r.undo(0.0);
+    MALLOY_CHECK_TRUE(state_of(r) == before);
 
     // A number that is handed in under a hand is not taken back by it.
     hands.take({Grip::Act::Take, Handle::Z, seen(began), false}, Tool::Move, r, box, view);
@@ -1012,8 +1091,9 @@ int test_hands()
     // lets go.
     hands.take({Grip::Act::Take, Handle::Z, seen(began), false}, Tool::Move, r, box, view);
     MALLOY_CHECK_TRUE(r.change({scene::Set{box, "px", {began.x, began.y, began.z}}}, "").empty());
-    MALLOY_CHECK_FALSE(
-        hands.take({Grip::Act::LetGo, Handle::None, seen(up), false}, Tool::Move, r, box, view));
+    MALLOY_CHECK_TRUE(
+        hands.take({Grip::Act::LetGo, Handle::None, seen(up), false}, Tool::Move, r, box, view)
+            .empty());
     MALLOY_CHECK_FALSE(hands.holding());
     // And so a step: what is held is of the step that it is at now.
     hands.take({Grip::Act::Take, Handle::Free, seen(began), false}, Tool::Throw, r, box, view);
@@ -1069,6 +1149,9 @@ int test_hands()
     hands.take({Grip::Act::Take, Handle::Z, {}, false}, Tool::Turn, orbits, planet, view);
     MALLOY_CHECK_FALSE(hands.holding());
     MALLOY_CHECK_TRUE(hands.marks(Tool::Turn, orbits, planet, view).handles.empty());
+    hands.take({Grip::Act::Take, Handle::Z, {}, false}, Tool::Size, orbits, planet, view);
+    MALLOY_CHECK_FALSE(hands.holding());
+    MALLOY_CHECK_TRUE(hands.marks(Tool::Size, orbits, planet, view).handles.empty());
 
     // Of a thing that moves, only what the hand changes: seen along y, a little to the side.
     for (int i = 0; i < 300; ++i)

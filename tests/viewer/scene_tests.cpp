@@ -184,7 +184,7 @@ int test_a_hand_on_a_car()
     const auto change = hands.take({Grip::Act::LetGo, Handle::None,
                                     seen(middle + Vec3{3.0, 0.0, 0.0}), false},
                                    Tool::Move, run, car, view);
-    MALLOY_CHECK_TRUE(change && run.change({*change}, {}).empty());
+    MALLOY_CHECK_TRUE(!change.empty() && run.change(change, {}).empty());
     MALLOY_CHECK_EQ(number(run.worlds(), "position"), moved);
 
     // How fast: the arrow goes along the slope, and only its length counts.

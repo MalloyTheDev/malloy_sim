@@ -34,7 +34,7 @@ struct ToolName
     const char* meaning;
     const char* cue; // with a thing to use it on
 };
-constexpr std::array<ToolName, 4> all_tools{
+constexpr std::array<ToolName, 5> all_tools{
     ToolName{Tool::Select, "Select", Icon::Select, "5", "Click a thing to see its numbers", ""},
     ToolName{Tool::Move, "Move", Icon::Move, "6", "Put the selected thing somewhere else",
              "Drag an arrow, or the ring in the middle"},
@@ -42,8 +42,12 @@ constexpr std::array<ToolName, 4> all_tools{
              "Drag a ring to turn it"},
     ToolName{Tool::Throw, "Throw", Icon::Throw, "8", "Give the selected thing a speed",
              "Drag the end of the arrow"},
+    ToolName{Tool::Size, "Size", Icon::Resize, "9",
+             "Make the selected thing larger or smaller. Its mass stays",
+             "Drag a square to pull that side, or the ring for all of it. Its mass stays"},
 };
 constexpr const char* cannot_turn = "Only solid bodies can be turned";
+constexpr const char* no_size = "Only solid bodies and the balls of a gas have a size";
 
 const ToolName& about(Tool tool)
 {
@@ -142,8 +146,36 @@ void head(ImDrawList& list, const ImVec2& from, const ImVec2& tip, float size, I
 
 bool Interface::can_use(Tool tool, const RunView* run) const
 {
-    return run != nullptr &&
-           (tool != Tool::Turn || run->run->type() == run_layer::ScenarioType::Rigid3D);
+    if (run == nullptr)
+    {
+        return false;
+    }
+    const bool solid = run->run->type() == run_layer::ScenarioType::Rigid3D;
+    return tool == Tool::Turn   ? solid
+           : tool == Tool::Size ? solid || run->run->type() == run_layer::ScenarioType::Particles3D
+                                : true;
+}
+
+// A piece of road is part of the land, which is drawn in one.
+bool Interface::can_hide(const Playback& now, Id id) const
+{
+    const auto seat = now.worlds().seat(id);
+    return seat && (now.worlds().cars() == nullptr || seat->kind == run_layer::EntityKind::Body);
+}
+
+void Interface::hide(Id id)
+{
+    if (hidden_.erase(id) == 0)
+    {
+        hidden_.insert(id);
+    }
+}
+
+// One that was deleted comes back hidden with Undo, and does not count until then.
+std::size_t Interface::hidden_here(const malloy::scene::Worlds& worlds) const
+{
+    return static_cast<std::size_t>(std::count_if(
+        hidden_.begin(), hidden_.end(), [&worlds](Id id) { return worlds.has(id); }));
 }
 
 // The button went down in the world. On a handle it takes hold of the thing.
@@ -186,11 +218,17 @@ void Interface::cue(const RunView& run)
         const auto seat = run.run->worlds().seat(selection_);
         std::string verb = about(tool_).name;
         verb[0] = static_cast<char>(verb[0] - 'A' + 'a');
-        words = !seat ? "Click a thing to " + verb + " it"
+        words = !seat && tool_ == Tool::Size ? std::string{"Click a thing to change its size"}
+                : !seat ? "Click a thing to " + verb + " it"
+                : hidden_.contains(selection_)
+                    ? std::string{single_keys_ ? "That is hidden. Show it first (H)"
+                                               : "That is hidden. Show it first"}
                 : seat->kind == run_layer::EntityKind::Spring
                     ? std::string{"A spring goes where its ends go. Click one of those"}
                 : seat->kind == run_layer::EntityKind::Plane
                     ? std::string{"That stays where it is. Click something else"}
+                : tool_ == Tool::Size && !malloy::scene::size_of(run.run->worlds(), selection_)
+                    ? std::string{"That has no size of its own. Click something else"}
                 : run.run->worlds().cars() != nullptr && tool_ == Tool::Move
                     ? std::string{"Drag the arrow to move it along the road"}
                 : run.run->worlds().cars() != nullptr
@@ -274,6 +312,7 @@ void Interface::draw_tool(const ToolMarks& marks)
             const float part = std::max(1.0F - size * 0.8F / length, 0.0F);
             shaft.back() = ImVec2(from.x + (tip.x - from.x) * part, from.y + (tip.y - from.y) * part);
         }
+        const float block = px(strong ? 6.5F : 5.5F); // half a side of the square
         const auto stroke = [&](const Rgb& c, float wide, float more) {
             list.AddPolyline(shaft.data(), static_cast<int>(shaft.size()), widgets::color(c),
                              shape.closed ? ImDrawFlags_Closed : ImDrawFlags_None, px(wide));
@@ -281,20 +320,28 @@ void Interface::draw_tool(const ToolMarks& marks)
             {
                 head(list, points.front(), points.back(), size + more, widgets::color(c));
             }
+            if (shape.square)
+            {
+                const ImVec2& tip = points.back();
+                const float half = block + more;
+                list.AddRectFilled(ImVec2(tip.x - half, tip.y - half),
+                                   ImVec2(tip.x + half, tip.y + half), widgets::color(c), px(1.5F));
+            }
         };
         stroke(palette::outline_dark, width + 2.5F, px(2.0F));
         stroke(ink, width, 0.0F);
         if (const char* letter = letter_of(shape.part); *letter != '\0')
         {
             // Past the head of an arrow, and where a ring is nearest to the eye.
-            const ImVec2& end = shape.arrow ? points.back() : points[points.size() / 2];
+            const bool ends = shape.arrow || shape.square;
+            const ImVec2& end = ends ? points.back() : points[points.size() / 2];
             const ImVec2& before = points.front();
             ImVec2 on(end.x + px(8.0F), end.y + px(2.0F));
-            if (shape.arrow)
+            if (ends)
             {
                 const float length = std::max(std::hypot(end.x - before.x, end.y - before.y), 1e-3F);
-                on = ImVec2(end.x + (end.x - before.x) / length * px(12.0F) - px(4.0F),
-                            end.y + (end.y - before.y) / length * px(12.0F) -
+                on = ImVec2(end.x + (end.x - before.x) / length * px(14.0F) - px(4.0F),
+                            end.y + (end.y - before.y) / length * px(14.0F) -
                                 widgets::line_height(widgets::small_size) * 0.5F);
             }
             widgets::world_text(list, on, letter, ink, widgets::small_size, Weight::SemiBold);
@@ -363,7 +410,9 @@ void Interface::tool_button(Tool which, const RunView* run)
     const ToolName& tool = about(which);
     const bool can = can_use(which, run);
     if (widgets::icon_button({tool.name, tool.icon, single_keys_ ? tool.key : nullptr,
-                              can ? tool.meaning : cannot_turn, widgets::bar_button, can,
+                              can                   ? tool.meaning
+                              : which == Tool::Size ? no_size
+                                                    : cannot_turn, widgets::bar_button, can,
                               tool_ == which}))
     {
         tool_ = which;

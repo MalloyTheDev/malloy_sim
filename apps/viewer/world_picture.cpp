@@ -521,23 +521,17 @@ WorldPicture world_picture(const view3d::Frame& frame, const Look& look,
         picture.balls.push_back(ball);
     }
 
-    Real most_extended = 0;
-    std::size_t springs = 0;
-    for (const view3d::Segment& s : frame.segments)
-    {
-        if (s.role == Role::Spring)
-        {
-            most_extended = std::max(most_extended, std::abs(s.weight));
-            ++springs;
-        }
-    }
+    const auto springs = static_cast<std::size_t>(
+        std::count_if(frame.segments.begin(), frame.segments.end(),
+                      [](const view3d::Segment& s) { return s.role == Role::Spring; }));
     for (const view3d::Segment& s : frame.segments)
     {
         switch (s.role)
         {
         case Role::Spring:
         {
-            const Real part = most_extended > 0 ? std::abs(s.weight) / most_extended : Real{0};
+            const Real part =
+                frame.most_extended > 0 ? std::abs(s.weight) / frame.most_extended : Real{0};
             const Rgb color = mix(at_rest, s.weight > 0 ? positive : negative, part);
             const Real radius = std::min(Real{0.45} * smallest_node,
                                          Real{0.08} * math::distance(s.a, s.b));

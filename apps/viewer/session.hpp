@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -55,6 +56,9 @@ private:
     void put(const Actions::Put& wanted, Interface& gui, const ViewSize& size);
     void finish_frame(Program& program, std::vector<std::uint8_t>* pixels = nullptr);
     void build_frame();
+    // Takes things out of a picture, and the planes among them only where asked.
+    void leave_out(const std::set<malloy::scene::Id>& hidden, malloy::view3d::Frame& frame,
+                   bool planes_too = true) const;
     void keep_axes_of(malloy::scene::Id chosen);
     void fit_to_road();
     std::optional<malloy::view3d::Outline> outline_of(const malloy::scenario::Entity& seat,
@@ -91,6 +95,7 @@ private:
     Painter painter_;
     DrawList list_;
     malloy::view3d::Frame frame_; // the last picture, which a click is aimed at
+    bool has_points_{false}; // in it, those that are hidden included
     Look look_;
     std::optional<malloy::view3d::Outline> outline_;
     Detail drawn_{Detail::Simple}; // how the last picture was drawn

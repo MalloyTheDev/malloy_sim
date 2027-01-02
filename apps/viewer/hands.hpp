@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -8,13 +9,14 @@
 #include <malloy/math/vec2.hpp>
 #include <malloy/math/vec3.hpp>
 #include <malloy/scene/forecast.hpp>
+#include <malloy/scene/sizes.hpp>
 #include <malloy/scene/timeline.hpp>
 #include <malloy/view3d/handles.hpp>
 #include <malloy/view3d/pick.hpp>
 
 #include "playback.hpp"
 
-// Moving, turning and throwing a thing with the mouse (docs/11, section 7.3). Time stands
+// Moving, turning, throwing and sizing a thing with the mouse (docs/11, section 7.3). Time stands
 // still while a hand is on a handle, and the thing is shown where it would be, in a copy of
 // the worlds. Letting go makes one change of the run, and Esc none. No window and no toolkit.
 namespace viewer
@@ -25,6 +27,7 @@ enum class Tool
     Move,
     Turn,
     Throw,
+    Size,
 };
 
 // What a hand does on a handle in one frame.
@@ -57,8 +60,9 @@ struct ToolMarks
 class Hands
 {
 public:
-    // The scene, seen as it was last drawn. Returns the change to make when the hand let go.
-    std::optional<malloy::scene::Change> take(const Grip& grip, Tool tool, const Playback& run,
+    // The scene, seen as it was last drawn. Returns what to change, as one group, when the hand
+    // let go, or nothing.
+    std::vector<malloy::scene::Change> take(const Grip& grip, Tool tool, const Playback& run,
                                               malloy::scene::Id id,
                                               const malloy::view3d::PickView& view);
     bool holding() const { return held_.has_value(); }
@@ -91,11 +95,18 @@ private:
         malloy::math::Real turned{0.0};
         malloy::math::Vec3 place{};    // it has been moved to, or the tip of the arrow
         malloy::math::Real amount{0.0}; // turned or thrown, for a person to read
-        std::optional<malloy::scene::Change> change; // what letting go makes
+        malloy::scene::Size size{};         // at the start, with the sides that were shown
+        std::array<malloy::math::Real, 3> outward{}; // of each side, 1 or -1
+        malloy::math::Vec3 corner{}; // where the ring is, as parts of the way to each side
+        std::vector<malloy::scene::Change> changes; // what letting go makes
         std::optional<malloy::scene::Worlds> worlds;
         std::string refusal;
     };
     void move(const Grip& grip, const Playback& run, malloy::scene::Id id);
+    // What a hand on a side or on the ring comes to, or nothing when that is no size.
+    std::optional<std::vector<malloy::scene::Change>> resize(const Grip& grip,
+                                                             malloy::scene::Id id,
+                                                             malloy::math::Real& amount) const;
 
     // What a path was worked out from. With another one it begins again.
     struct Basis
@@ -104,7 +115,7 @@ private:
         std::uint64_t tick{0};
         malloy::scene::Id id{malloy::scene::no_id};
         int speed{0};
-        std::optional<malloy::scene::Change> change;
+        std::vector<malloy::scene::Change> changes;
         bool operator==(const Basis&) const = default;
     };
     std::optional<Held> held_;

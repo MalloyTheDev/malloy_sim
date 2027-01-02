@@ -113,6 +113,7 @@ struct FakeWindow
     std::vector<std::string> dropped;
     viewer::CameraSetup camera;
     std::array<float, 3> drawn{}; // a corner of the scene, from what the camera looks at
+    std::size_t corners{0}; // of everything that was drawn in the simple look
     viewer::Viewport viewport;
     viewer::FileDialogResult dialog{viewer::FileDialogResult::Unavailable};
     std::string dialog_path;
@@ -492,6 +493,7 @@ double present(const Shot& shot, const Viewport& viewport, Rgb, bool, std::vecto
     fake.camera = shot.camera;
     fake.world = shot.world != nullptr ? std::optional<WorldPicture>{*shot.world} : std::nullopt;
     fake.resolution = shot.resolution;
+    fake.corners = shot.list.triangles.size();
     if (shot.list.triangles.size() >= 3)
     {
         std::copy_n(shot.list.triangles.begin(), 3, fake.drawn.begin());
@@ -2809,7 +2811,7 @@ ImVec2 handle(malloy::view3d::Handle part, std::size_t point)
     return ImVec2(0.0F, 0.0F);
 }
 
-// Move, turn and throw with the mouse: the tools, what a drag does and shows, that time
+// Move, turn, throw and size with the mouse: the tools, what a drag does and shows, that time
 // holds meanwhile, and the ways out of it.
 Script tools_of_the_world()
 {
@@ -3006,6 +3008,54 @@ Script tools_of_the_world()
     EXPECT(shown_step() > 0);
     EXPECT(ui().tool_marks().path.empty());
 
+    // Larger: a square pulls its side, and its size and its place are one step to undo.
+    key(ImGuiKey_R);
+    click("Size");
+    co_await settle();
+    EXPECT(ui().tool() == Tool::Size);
+    EXPECT(ui().tool_marks().handles.size() == 4);
+    EXPECT(shows("Drag a square to pull that side, or the ring for all of it. Its mass stays"));
+    const std::string as_it_is = "0.4 0.3 0.15"; // half-widths
+    EXPECT(shows(as_it_is));
+    at = handle(Handle::Z, 1);
+    mouse_to(at.x, at.y);
+    mouse(ImGuiMouseButton_Left, true);
+    mouse_to(at.x, at.y - 40.0F);
+    co_await frames(4);
+    EXPECT(ui().tool_marks().held == Handle::Z);
+    EXPECT(shows(" L across"));
+    EXPECT(shows("Time holds while you have it"));
+    mouse(ImGuiMouseButton_Left, false);
+    co_await settle();
+    EXPECT(!shows(as_it_is) && shows("0.4 0.3 0."));
+    EXPECT(!shows("0.16 0.08 1.05")); // its middle went up with it
+    key(ImGuiMod_Ctrl | ImGuiKey_Z);
+    co_await settle();
+    EXPECT(shows(as_it_is) && shows("0.16 0.08 1.05"));
+    at = handle(Handle::Free, 0); // and the ring all of it
+    mouse_to(at.x - 9.0F, at.y);
+    mouse(ImGuiMouseButton_Left, true);
+    mouse_to(at.x + 30.0F, at.y - 30.0F);
+    co_await frames(4);
+    EXPECT(ui().tool_marks().held == Handle::Free);
+    EXPECT(shows(" by "));
+    EXPECT(!shows(as_it_is));
+    key(ImGuiKey_Escape);
+    mouse(ImGuiMouseButton_Left, false);
+    co_await settle();
+    EXPECT(shows(as_it_is) && shows("0.16 0.08 1.05"));
+    key(ImGuiKey_5);
+    co_await settle();
+    EXPECT(ui().tool() == Tool::Select);
+    key(ImGuiKey_9);
+    co_await settle();
+    EXPECT(ui().tool() == Tool::Size);
+    ui().select(thing("box_stack.scn", EntityKind::Plane, 0));
+    co_await settle();
+    EXPECT(ui().tool_marks().handles.empty());
+    ui().select(box);
+    co_await settle();
+
     // Esc: the drawer's own first, then the tool, then the selection.
     key(ImGuiKey_Escape);
     co_await settle();
@@ -3027,6 +3077,260 @@ Script tools_of_the_world()
     EXPECT(ui().tool() == Tool::Throw);
 }
 
+// A thing that is hidden is not drawn and cannot be clicked, and the run goes on with it.
+Script hiding()
+{
+    const Id box = thing("box_stack.scn", EntityKind::Body, 1);
+    co_await settle();
+    const viewer::Rect whole = ui().view();
+    const ImVec2 middle(whole.x + whole.w * 0.5F, whole.y + whole.h * 0.58F);
+    const std::size_t all = fake.corners;
+    click("Things in this scene");
+    co_await settle();
+    EXPECT(!shows("hidden"));
+    const ImRect rows = *find("rows");
+    const float row = 26.0F; // a heading, and then the boxes
+    const float eyes = rows.Max.x - 14.0F;
+    click_at(eyes, rows.Min.y + row * 2.5F);
+    co_await settle();
+    EXPECT(ui().hidden() == std::set<Id>{box});
+    EXPECT(ui().selection() == no_id); // the eye is not the row
+    EXPECT(fake.corners < all && fake.corners > 0);
+    EXPECT(shows("1 thing is hidden"));
+    EXPECT(!shows("Not saved")); // no change of the scene
+    key(ImGuiKey_Escape);
+    co_await settle();
+    click_at(middle.x, middle.y);
+    co_await settle();
+    EXPECT(ui().selection() != box);
+
+    // From the list it can still be picked, and its button and key draw it again.
+    ui().select(box);
+    co_await settle();
+    click("Move");
+    co_await settle();
+    EXPECT(ui().tool_marks().handles.empty());
+    EXPECT(shows("That is hidden. Show it first (H)"));
+    click("Show");
+    co_await settle();
+    EXPECT(ui().hidden().empty());
+    EXPECT(ui().tool_marks().handles.size() == 4);
+    EXPECT(fake.corners >= all); // and its outline
+    EXPECT(!shows("hidden"));
+    key(ImGuiKey_H);
+    co_await settle();
+    EXPECT(ui().hidden().contains(box));
+    EXPECT(find("Show").has_value() && !find("Hide").has_value());
+
+    // All of them, and the scene runs as it would.
+    ui().select(thing("box_stack.scn", EntityKind::Plane, 0));
+    key(ImGuiKey_H);
+    co_await settle();
+    EXPECT(shows("2 things are hidden"));
+    key(ImGuiKey_Space);
+    co_await frames(30);
+    key(ImGuiKey_Space);
+    co_await settle();
+    EXPECT(shown_step() > 0);
+    EXPECT(ui().hidden().size() == 2);
+    click("What is shown");
+    co_await settle();
+    click("Show the 2 hidden things");
+    co_await settle();
+    EXPECT(ui().hidden().empty());
+    key(ImGuiKey_Escape);
+
+    // One that is deleted is not counted, and comes back as it was.
+    ui().select(box);
+    key(ImGuiKey_H);
+    co_await settle();
+    key(ImGuiKey_Delete);
+    co_await settle();
+    EXPECT(!shows("hidden"));
+    key(ImGuiMod_Ctrl | ImGuiKey_Z);
+    co_await settle();
+    EXPECT(shows("1 thing is hidden"));
+
+    // Another scene has things of its own.
+    fake.dropped.push_back(scenario_dir + "/box_drop.scn");
+    co_await settle();
+    EXPECT(shows("Open Box drop and leave"));
+    click("Open it");
+    co_await frames(6);
+    EXPECT(ui().hidden().empty());
+}
+
+// The lines and balls of the others stay as they were when one of them is hidden, and what
+// can be switched stays too.
+Script hiding_in_space()
+{
+    using viewer::Ribbon;
+    fake.full_look = true;
+    co_await settle();
+    key(ImGuiKey_Space);
+    co_await frames(200);
+    key(ImGuiKey_Space);
+    key(ImGuiKey_A); // the view stays
+    co_await settle();
+    const auto same = [](const Ribbon& a, const Ribbon& b) {
+        return std::equal(a.parts.begin(), a.parts.end(), b.parts.begin(), b.parts.end(),
+                          [](const Ribbon::Part& p, const Ribbon::Part& q) {
+                              return std::abs(p.at.x - q.at.x) < 1e-4F &&
+                                     std::abs(p.at.y - q.at.y) < 1e-4F &&
+                                     std::abs(p.at.z - q.at.z) < 1e-4F;
+                          });
+    };
+    const std::vector<Ribbon> all = fake.world.value().ribbons;
+    EXPECT(all.size() == 3 && fake.world->balls.size() == 3);
+    for (std::size_t i = 0; i < 3; ++i)
+    {
+        ui().select(thing("inclined_orbits.scn", EntityKind::Body, i));
+        key(ImGuiKey_H);
+        co_await settle();
+        EXPECT(fake.world->balls.size() == 2);
+        const std::vector<Ribbon>& left = fake.world->ribbons;
+        EXPECT(left.size() == 2);
+        EXPECT(same(left[0], all[i == 0 ? 1 : 0]) && same(left[1], all[i == 2 ? 1 : 2]));
+        key(ImGuiKey_H);
+        co_await settle();
+        EXPECT(fake.world->ribbons.size() == 3);
+    }
+    for (std::size_t i = 0; i < 3; ++i)
+    {
+        ui().select(thing("inclined_orbits.scn", EntityKind::Body, i));
+        key(ImGuiKey_H);
+        co_await settle();
+    }
+    EXPECT(fake.world->balls.empty() && fake.world->ribbons.empty());
+    EXPECT(shows("3 things are hidden"));
+    click("What is shown");
+    co_await settle();
+    EXPECT(find("True size").has_value());
+    key(ImGuiKey_Escape);
+
+    // Said in every layout that has room for a line, with the rest of the legend or without.
+    for (const viewer::Tab tab : {viewer::Tab::World, viewer::Tab::Build, viewer::Tab::Lab,
+                                  viewer::Tab::Script})
+    {
+        for (const float w : {1280.0F, 1000.0F, 700.0F})
+        {
+            fake.width = w;
+            ui().show(tab);
+            co_await frames(4);
+            EXPECT(ui().view().w < 200.0F || ui().view().h < 200.0F ||
+                   shows("3 things are hidden"));
+        }
+    }
+}
+
+// A thing of a kept copy is not hidden because another one had its number.
+Script hiding_in_two_runs()
+{
+    co_await settle();
+    const Id first = thing("box_stack.scn", EntityKind::Body, 0);
+    ui().select(first);
+    key(ImGuiKey_H);
+    click("Add");
+    co_await frames(12);
+    click("Ball");
+    co_await settle();
+    key(ImGuiKey_N);
+    co_await settle();
+    click("Ball"); // the later change, which goes into the copy
+    co_await settle();
+    click("Start");
+    co_await settle();
+    click("Small box");
+    co_await settle();
+    click("Small box");
+    co_await settle();
+    const Id second = ui().selection();
+    key(ImGuiKey_H);
+    co_await settle();
+    EXPECT(ui().hidden() == std::set<Id>({first, second}));
+    click("Menu");
+    co_await settle();
+    click("Kept copies");
+    co_await settle();
+    click("Go back to it");
+    co_await settle();
+    EXPECT(ui().hidden() == std::set<Id>{first}); // the same thing in both
+    click("Ball");
+    co_await settle();
+    EXPECT(ui().selection() != no_id && !ui().hidden().contains(ui().selection()));
+}
+
+// Springs keep their colors, and a thing that is dropped lands on a floor that is hidden.
+Script hiding_a_spring()
+{
+    fake.full_look = true;
+    co_await settle();
+    ui().select(thing("spring_tetrahedron.scn", EntityKind::Body, 0));
+    co_await settle();
+    set_number("##mass 0", "4");
+    const auto colors = [] {
+        std::vector<int> out;
+        for (const viewer::Ribbon& r : fake.world.value().ribbons)
+        {
+            out.push_back((r.color.r << 16) | (r.color.g << 8) | r.color.b);
+        }
+        return out;
+    };
+    co_await settle();
+    click("Play");
+    co_await frames(30);
+    click("Pause");
+    co_await settle();
+    const std::vector<int> all = colors();
+    EXPECT(all.size() > 2);
+    const std::set<int> kinds(all.begin(), all.end());
+    EXPECT(kinds.size() > 1); // they are not all as far stretched
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        ui().select(thing("spring_tetrahedron.scn", EntityKind::Spring, i));
+        key(ImGuiKey_H);
+        co_await settle();
+        std::vector<int> rest = all;
+        rest.erase(rest.begin() + static_cast<std::ptrdiff_t>(i));
+        EXPECT(colors() == rest);
+        key(ImGuiKey_H);
+        co_await settle();
+    }
+}
+
+Script hiding_the_floor()
+{
+    co_await settle();
+    ui().select(no_id);
+    for (std::size_t i = 0; i < 3; ++i) // where the boxes are, the floor behind them is seen
+    {
+        ui().select(thing("box_stack.scn", EntityKind::Body, i));
+        key(ImGuiKey_H);
+        co_await settle();
+    }
+    click("Add");
+    co_await frames(12);
+    for (int i = 0; i < 2; ++i)
+    {
+        ui().select(no_id);
+        co_await settle();
+        const ImVec2 ball = find("Ball")->GetCenter();
+        mouse_to(ball.x, ball.y);
+        mouse(ImGuiMouseButton_Left, true);
+        mouse_to(ball.x + 10, ball.y - 10);
+        const viewer::Rect& r = ui().view();
+        mouse_to(r.x + r.w * 0.5F, r.y + r.h * 0.42F);
+        co_await settle();
+        mouse(ImGuiMouseButton_Left, false);
+        co_await settle();
+        EXPECT(shows(" 0.45\nTurned about (world)")); // its middle as high as its radius
+        click("Undo");
+        ui().select(thing("box_stack.scn", EntityKind::Plane, 0));
+        key(ImGuiKey_H);
+        co_await settle();
+    }
+}
+
 // Where nothing is solid, nothing can be turned.
 Script tools_in_space()
 {
@@ -3034,6 +3338,10 @@ Script tools_in_space()
     co_await settle();
     click("Turn");
     key(ImGuiKey_7);
+    co_await settle();
+    EXPECT(ui().tool() == Tool::Select);
+    click("Size");
+    key(ImGuiKey_9);
     co_await settle();
     EXPECT(ui().tool() == Tool::Select);
     key(ImGuiKey_8);
@@ -4532,6 +4840,11 @@ int main()
     check("changing_things", changing_things(), with_file("box_stack.scn"));
     check("typing_numbers", typing_numbers(), with_file("box_stack.scn"));
     check("tools_of_the_world", tools_of_the_world(), with_file("box_stack.scn"));
+    check("hiding", hiding(), with_file("box_stack.scn"));
+    check("hiding_in_space", hiding_in_space(), with_file("inclined_orbits.scn"));
+    check("hiding_in_two_runs", hiding_in_two_runs(), with_file("box_stack.scn"));
+    check("hiding_a_spring", hiding_a_spring(), with_file("spring_tetrahedron.scn"));
+    check("hiding_the_floor", hiding_the_floor(), with_file("box_stack.scn"));
     check("tools_in_space", tools_in_space(), with_file("inclined_orbits.scn"));
     check("adding", adding(), with_file("box_stack.scn"));
     check("adding_in_a_small_window", adding_in_a_small_window(), with_file("box_stack.scn"));

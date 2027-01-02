@@ -282,6 +282,7 @@ struct ListItem
     bool heading{false};
     std::string right; // at the end of the row, quieter
     std::uint64_t picture{0}; // in a list of rows that have one
+    std::optional<bool> eye;  // with an eye at its end, open while the thing is drawn
 };
 inline constexpr float row_height = 26.0F;
 inline constexpr float high_row = 50.0F; // with the detail on a line of its own
@@ -294,6 +295,7 @@ struct ListResult
 {
     std::optional<std::size_t> chosen; // by a click or an arrow key
     bool activated{false};             // Enter, or a double click
+    std::optional<std::size_t> eye;    // whose eye was clicked, and the row was not
 };
 // Only the visible rows are asked for and drawn, so a list may have 100,000.
 ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,

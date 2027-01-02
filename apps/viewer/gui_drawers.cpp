@@ -572,12 +572,21 @@ void Interface::things(const RunView& run, bool column)
             {
                 auto group = std::find_if(groups.begin(), groups.end(),
                                           [row](const Group& g) { return g.first == row; });
-                return widgets::ListItem{group->heading, {}, true, {}};
+                return widgets::ListItem{group->heading, {}, true, {}, 0, {}};
             }
-            return widgets::ListItem{now.scene().label(id), {}, false, {}};
+            widgets::ListItem item{now.scene().label(id), {}, false, {}, 0, {}};
+            if (can_hide(now, id))
+            {
+                item.eye = !hidden_.contains(id);
+            }
+            return item;
         },
         state);
     reveal_selection_ = false;
+    if (picked.eye)
+    {
+        hide(id_of(*picked.eye));
+    }
     if (picked.chosen)
     {
         selection_ = id_of(*picked.chosen);
@@ -632,6 +641,18 @@ void Interface::thing(const RunView& run, Actions& actions)
                                     .c_str());
     }
     widgets::tip("Copy these numbers in full");
+    if (can_hide(now, selection_))
+    {
+        widgets::same_line_if_fits(widgets::button_width("Hide"));
+        const bool gone = hidden_.contains(selection_);
+        if (widgets::button(gone ? "Show" : "Hide"))
+        {
+            hide(selection_);
+        }
+        widgets::tip(((gone ? "Draw it again" : "Do not draw it. It goes on as before") +
+                      std::string(single_keys_ ? " (H)" : ""))
+                         .c_str());
+    }
     widgets::same_line_if_fits(widgets::button_width("Delete"));
     if (widgets::button("Delete"))
     {
@@ -1104,6 +1125,15 @@ void Interface::shown_card(const RunView& run)
                         "A point has no size. With this it is only a dot, and without it a "
                         "ball, larger for more mass.");
     }
+    if (const std::size_t gone = hidden_here(run.run->worlds()); gone > 0)
+    {
+        ImGui::Spacing();
+        if (widgets::button(gone == 1 ? "Show the hidden thing"
+                                      : ("Show the " + grouped(gone) + " hidden things").c_str()))
+        {
+            hidden_.clear();
+        }
+    }
     widgets::group_gap();
     widgets::small("How it is drawn");
     struct Choice
@@ -1289,6 +1319,11 @@ void Interface::copies_card(const RunView& run, Actions& actions)
         if (widgets::button("Go back to it"))
         {
             actions.open_copy = i;
+            // Only what was there from the start is the same thing in both: a copy can have
+            // given the other numbers to things of its own.
+            std::erase_if(hidden_, [&run](Id id) {
+                return malloy::scene::find(run.run->scene().start(), id) == nullptr;
+            });
             card_ = Card::None;
             form_.clear(); // it may have been started with other settings
             form_errors_.clear();

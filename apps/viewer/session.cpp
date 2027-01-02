@@ -296,7 +296,7 @@ RunView Session::run_view() const
     view.description = description_;
     view.behind = behind_;
     view.dropped = frame_.dropped;
-    view.has_points = !frame_.points.empty();
+    view.has_points = has_points_;
     view.shown = &shown_;
     view.reach = stage_.bounds().radius;
     view.auto_fit = stage_.auto_fit();
@@ -382,11 +382,11 @@ void Session::apply(Actions actions, Interface& gui, const ViewSize& size, doubl
     }
     if (actions.grip)
     {
-        if (std::optional<malloy::scene::Change> change =
-                hands_.take(*actions.grip, gui.tool(), run_, gui.selection(),
-                            pick_view(look_, size)))
+        std::vector<malloy::scene::Change> changes = hands_.take(
+            *actions.grip, gui.tool(), run_, gui.selection(), pick_view(look_, size));
+        if (!changes.empty())
         {
-            gui.take_answer(run_.change({std::move(*change)}, {}));
+            gui.take_answer(run_.change(std::move(changes), {}));
         }
     }
     if (actions.undo)
@@ -490,10 +490,11 @@ void Session::put(const Actions::Put& wanted, Interface& gui, const ViewSize& si
         std::optional<view3d::Vec3> place;
         if (worlds.rigid() != nullptr)
         {
+            // On what can be seen there, and on a floor that is hidden.
+            view3d::Frame all = viewer::build_frame(worlds, stage_.bounds());
+            leave_out(gui.hidden(), all, false);
             place = view3d::place_on_thing(
-                drawn_ == Detail::Simple
-                    ? frame_
-                    : without_unseen_planes(frame_, look_.camera.position),
+                drawn_ == Detail::Simple ? all : without_unseen_planes(all, look_.camera.position),
                 view, *wanted.at);
         }
         place = place ? place : view3d::place_on_level(view, *wanted.at, through, up);
@@ -542,6 +543,7 @@ void Session::finish_frame(Program& program, std::vector<std::uint8_t>* pixels)
         look_ = stage_.look_at(frame_, size, along_with);
         fit_to_road();
     }
+    leave_out(gui.hidden(), frame_); // after the view was chosen, which would move otherwise
     program.gallery.draw_next([&program](Place place) { return program.still_detail(place); });
     if (const int side = gui.shelf_picture_side(); side > 0)
     {
@@ -621,7 +623,10 @@ Overlay Session::overlay_of(const Interface& gui, const ViewSize& size) const
 {
     Overlay overlay;
     overlay.axes = view3d::view_axes(look_.camera);
-    overlay.tool = hands_.marks(gui.tool(), run_, gui.selection(), pick_view(look_, size));
+    if (!gui.hidden().contains(gui.selection()))
+    {
+        overlay.tool = hands_.marks(gui.tool(), run_, gui.selection(), pick_view(look_, size));
+    }
     if (const std::optional<run_layer::Entity> seat = run_.worlds().seat(gui.selection()))
     {
         overlay.outline = outline_of(*seat, size);
@@ -655,6 +660,39 @@ void Session::build_frame()
         looks_.update(frame_, run_.worlds().ids(EntityKind::Body));
     }
     stage_.size_points(frame_);
+    has_points_ = !frame_.points.empty();
+}
+
+// What a person has hidden is not in the picture, and so it cannot be clicked there either.
+void Session::leave_out(const std::set<Id>& hidden, view3d::Frame& frame, bool planes_too) const
+{
+    std::array<std::set<std::size_t>, 3> gone; // of each kind, by its place in the world
+    bool any = false;
+    for (const Id id : hidden)
+    {
+        const std::optional<run_layer::Entity> seat = run_.worlds().seat(id);
+        if (seat && (planes_too || seat->kind != EntityKind::Plane))
+        {
+            gone[static_cast<std::size_t>(seat->kind)].insert(seat->index);
+            any = true;
+        }
+    }
+    if (!any)
+    {
+        return;
+    }
+    const auto left_out = [&gone](const auto& drawn) {
+        const EntityKind kind = drawn.role == view3d::Role::Spring   ? EntityKind::Spring
+                                : drawn.role == view3d::Role::Ground ? EntityKind::Plane
+                                                                     : EntityKind::Body;
+        return (view3d::is_subject(drawn.role) || drawn.role == view3d::Role::Ground) &&
+               gone[static_cast<std::size_t>(kind)].contains(drawn.source);
+    };
+    std::erase_if(frame.spheres, left_out);
+    std::erase_if(frame.boxes, left_out);
+    std::erase_if(frame.patches, left_out);
+    std::erase_if(frame.segments, left_out);
+    std::erase_if(frame.points, left_out);
 }
 
 // The full look shows how a body is turned by its surface, and draws the axes of the

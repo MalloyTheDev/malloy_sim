@@ -197,6 +197,7 @@ add_library(malloy_scene STATIC
     src/scene/file.cpp
     src/scene/forecast.cpp
     src/scene/ready.cpp
+    src/scene/sizes.cpp
     src/scene/answers.cpp
     src/scene/starts.cpp
 )
@@ -625,6 +626,7 @@ if(MALLOY_BUILD_TESTS)
         tests/scene/ready_tests.cpp
         tests/scene/starts_tests.cpp
         tests/scene/answers_tests.cpp
+        tests/scene/sizes_tests.cpp
     )
     target_include_directories(malloy_scene_tests
         PRIVATE

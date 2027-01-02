@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -203,6 +204,8 @@ public:
 
     Id selection() const { return selection_; }
     void select(Id id); // and shows its numbers
+    // Things that are not drawn. The run knows nothing of it.
+    const std::set<Id>& hidden() const { return hidden_; }
     bool names() const { return names_; }
     bool trails() const { return trails_; }
     bool true_size() const { return true_size_; }
@@ -325,6 +328,9 @@ private:
     void bar_tools(const RunView* run, float x, float y);
     void tool_rows(const RunView& run);
     void tool_button(Tool tool, const RunView* run);
+    bool can_hide(const Playback& now, Id id) const;
+    void hide(Id id); // or shows it again
+    std::size_t hidden_here(const malloy::scene::Worlds& worlds) const;
     void bar_end(const RunView* run);
     void timeline(const RunView* run, Actions& actions);
     // Where something was changed. Changes that are undone together have one mark, where the
@@ -488,6 +494,8 @@ private:
     float scale_{0.0F}; // what the style was last built for
 
     Id selection_{malloy::scene::no_id};
+    std::set<Id> hidden_;
+    std::string hidden_words_; // how many there are
     bool reveal_selection_{false};
     std::string filter_; // of the list of things
     // The things that match it, made again when one of these has changed. The labels

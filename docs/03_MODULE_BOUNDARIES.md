@@ -111,7 +111,7 @@ Not responsible for layout, colour, input, or which object is selected.
 
 ## `malloy_scene`
 
-Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types, or cars on a road), objects with lasting numbers and names, and units (ADR 0016); the six changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In eight files:
+Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types, or cars on a road), objects with lasting numbers and names, and units (ADR 0016); the six changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In these files:
 
 - `scene.hpp`: `Scene`, `Science`, `Thing`, the lasting number (`Id`), where a scene starts (blank, or from a draft), why it cannot run (`problems()`) and what is probably a mistake (`warnings()`), and the constants of nature. `to_draft()` is how a scene is checked and how it is saved as a `.scn` file.
 - `change.hpp`: add, remove, set a field, set a name, set a setting, push. Plain values that can be listed, compared and saved.
@@ -120,6 +120,7 @@ Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` a
 - `ready.hpp`: ready-made things, each as the changes that put it into a run: what there is for a science, how large and heavy it is, and where it goes. A new body in space gets the speed of a round path.
 - `starts.hpp`: what a new scene can begin with, in SI: the Sun with its real planets, a tower and a ball, a gas, a car on a road, or next to nothing. Each is an ordinary scene.
 - `answers.hpp`: what theory says about a run that was left alone, beside what it has: energies and momenta that stay, the exact path of two bodies, the pressure and the speeds of a gas. It uses the formulas of the domains.
+- `sizes.hpp`: how large a box or a ball is, and the changes that pull one side of it, or make all of it larger, while the rest stays where it was.
 - `file.hpp`: the scene file (`docs/14_SCENE_FILE.md`), read with limits and written so that every number comes back, and the checks a file can hold.
 
 A front end keeps an `Id` and asks for the rest. It never holds an index, and never changes what `Timeline::worlds()` shows it.
@@ -128,7 +129,7 @@ Not responsible for physics, a second set of limits (the parser and the worlds j
 
 ## `malloy_view3d`
 
-The 3D render model (M41), the sibling of `malloy_ascii`. Responsible for turning a 3D world's state into final world-space primitives (spheres, oriented boxes with their corners, plane patches, segments, points, arrows) and triangle meshes, and cars on their road into a box for each and a strip for each stretch (`road.hpp`, which also says which lane a car is drawn in), fitting a camera to a frame (grow-only, with context such as walls and ground never enlarging the fit), projecting points for tests, and pacing fixed steps against a wall clock. Since #81 it also answers which object of a frame is under the pointer (`pick()`), gives the outline that marks a selected one (`outline()`) and the directions of a corner axis marker (`view_axes()`), all in `pick.hpp`. `handles.hpp` has the handles a thing is moved, turned and thrown with: where they are on screen, which one is under the pointer, and how far a drag goes in the world. Not responsible for any graphics library, window, input or drawing, and it never changes a world (a lock-step test pins that).
+The 3D render model (M41), the sibling of `malloy_ascii`. Responsible for turning a 3D world's state into final world-space primitives (spheres, oriented boxes with their corners, plane patches, segments, points, arrows) and triangle meshes, and cars on their road into a box for each and a strip for each stretch (`road.hpp`, which also says which lane a car is drawn in), fitting a camera to a frame (grow-only, with context such as walls and ground never enlarging the fit), projecting points for tests, and pacing fixed steps against a wall clock. Since #81 it also answers which object of a frame is under the pointer (`pick()`), gives the outline that marks a selected one (`outline()`) and the directions of a corner axis marker (`view_axes()`), all in `pick.hpp`. `handles.hpp` has the handles a thing is moved, turned, thrown and sized with: where they are on screen, which one is under the pointer, and how far a drag goes in the world. Not responsible for any graphics library, window, input or drawing, and it never changes a world (a lock-step test pins that).
 
 ## `malloy_viewer`
 
@@ -137,7 +138,7 @@ The real-time 3D viewer (M41, ADR 0012), an executable and the only target that 
 Since #81 it has a GUI, in parts that each know as little as they can:
 
 - **The run** (`playback.hpp`). `viewer::Playback` owns one `scene::Timeline`, the pacer, the trails and the plot samples, and offers play, pause, one step, going to a step, speed, changing the run, undo and redo. It keeps the runs whose later changes were dropped. It reads the worlds and changes them only through the timeline.
-- **Hands** (`hands.hpp`). What a drag on a handle comes to: shown in a copy of the worlds while it is held, and one change when it is let go. The way ahead is `scene::Forecast`, which steps a copy.
+- **Hands** (`hands.hpp`). What a drag on a handle comes to: shown in a copy of the worlds while it is held, and one group of changes, undone together, when it is let go. The way ahead is `scene::Forecast`, which steps a copy.
 - **The shelf** (`shelf.hpp`, `stills.hpp`). What can be added to the open scene, from `scene/ready.hpp`, and a picture of each, drawn by the window before a frame (`make_still()`).
 - **Pictures of scenes** (`gallery.hpp`, `stills.hpp`). How a file, or a new scene, looks as it begins, made one in a frame when it is first asked for.
 - **Sessions** (`session.hpp`, `program.cpp`). A `Session` runs one scene in the window. The interface keeps the selection, as an Id and never an index.

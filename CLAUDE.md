@@ -91,7 +91,7 @@ with graphs, the readouts and what theory says (`scene/answers.hpp`). It runs on
 index into a world. Its checks on a Windows
 display are still to do, and the milestone is not complete until they are. The
 settings and the things of a running scene can be changed in it, with Undo, and things can
-be added, moved, turned and thrown with the mouse, by the owner's decisions of 2027-01-01. It
+be added, moved, turned, thrown and sized with the mouse, by the owner's decisions of 2027-01-01. It
 opens scene files and saves into them, and writes no scenario file
 (`docs/11_GUI_SPEC.md`, `docs/research/issue-81/SCOPE.md`).
 

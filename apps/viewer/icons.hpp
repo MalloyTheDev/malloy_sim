@@ -44,8 +44,10 @@ enum class Icon
     Car,
     Plant,
     Waves,
+    Resize,
+    Hidden,
 };
-inline constexpr int icon_count = static_cast<int>(Icon::Waves) + 1;
+inline constexpr int icon_count = static_cast<int>(Icon::Hidden) + 1;
 
 // With its upper left corner at `at`, its square `size` window pixels wide.
 void draw_icon(ImDrawList& list, Icon icon, const ImVec2& at, float size, ImU32 ink);

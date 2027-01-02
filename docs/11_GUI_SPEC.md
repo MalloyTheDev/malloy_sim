@@ -18,8 +18,8 @@ what is in:
 - **Part three:** the new screens, which the owner approved on 2027-01-01. The world
   fills the window, and the rest lies over it. They are built one piece at a time. In so
   far: the full look of the world, the frame of section 3, whose run can go back to any
-  step, changing things while the scene runs, with Undo, moving, turning and throwing
-  them with the mouse, opening and saving scene files, cars on their road, adding
+  step, changing things while the scene runs, with Undo, moving, turning, throwing and sizing
+  them with the mouse, hiding them, opening and saving scene files, cars on their road, adding
   ready-made things to the running scene, the start screen, and the Build tab.
 
 **The milestone is not complete.** The interface has been run by hand only on
@@ -854,6 +854,17 @@ The messages about a file count each kind from 0, as the terminal app does.
 with at most 12 bodies, and can be switched on for up to 60 bodies. One that would stand
 on another is left out until there is room.
 
+**Hiding.** A thing that is hidden is not drawn, has no name, trail or handles over the world,
+and cannot be clicked there, so what stands behind it can. It stays in the scene, and the run
+goes on with it as before: what rests on it still does, and what is in view does not move. The
+eye at the end of its row in the list hides it and shows it again, and so do **Hide** and
+**Show** among its numbers and the H key. The legend says how many are hidden, where there is
+room for a line, and **What is shown** brings all of them back. A piece of road has no eye,
+because the land is drawn in one. A thing that is dropped from the shelf lands on what is seen
+there, and on a floor that is hidden too. What is hidden belongs to the window: it is no
+change, no Undo takes it back, and no file keeps it. In a kept copy only what the scene began
+with is still hidden.
+
 ### 7.2 Fields
 
 The drawer of a thing has two groups. The first is what a person can change, as fields: the
@@ -932,13 +943,14 @@ N-body and charge worlds have `compute_accelerations()` and
 `compute_electric_accelerations()`, but calling these pairwise computations on
 every refresh is not required for this design.
 
-### 7.3 Moving, turning and throwing with the mouse
+### 7.3 Moving, turning, throwing and sizing with the mouse
 
-Four tools stand in the middle of the bar: **Select**, **Move**, **Turn** and **Throw**. The
-last three put handles on the selected thing. Without one, a line over the bar says to click
-a thing. Only bodies have handles: a plane stays where it is, and a spring goes where its
-ends go. Turn is for solid bodies, and is disabled in a scene without them. A car keeps to
-its road: Move has one arrow, along x, and Throw sets how fast it goes along the slope.
+Five tools stand in the middle of the bar: **Select**, **Move**, **Turn**, **Throw** and
+**Size**. All but the first put handles on the selected thing. Without one, a line over the bar
+says to click a thing. Only bodies have handles: a plane stays where it is, and a spring goes
+where its ends go. Turn is for solid bodies and Size for solid bodies and the balls of a gas.
+Each is disabled in a scene without them. A car keeps to its road: Move has one arrow, along x,
+and Throw sets how fast it goes along the slope.
 
 - **Move** has an arrow along each axis of the world, with its letter, and a ring in the
   middle, which goes where the pointer goes, in the plane that faces the eye. An axis that
@@ -950,6 +962,15 @@ its road: Move has one arrow, along x, and Throw sets how fast it goes along the
   so fast that the end would be out of sight it stands for half a second, a quarter, and so on.
   A thing at rest has a ring, and the arrow is drawn out of that. Letting go is a push, at the
   center of the thing (`scene::Push`), so a body at rest on others keeps its contacts.
+- **Size** has a square at each of the three sides that face the eye, and a ring beyond its
+  outline. A square pulls its side, and the opposite side stays where it is. The ring makes all
+  of it larger or smaller, and the point under its middle, as low as it goes, stays. Pushed in
+  too far it ends as a very thin one, and not inside out. A ball is as large in every
+  direction, so there the squares say which point of it stays. The mass stays too, so a larger
+  thing is a lighter kind of stuff, and how hard it is to turn follows from its new size. Only
+  a ball that was given moments of inertia of its own keeps those. Its size and its place are
+  changed together, in one step of Undo. What has no size of its own has no handles: a point
+  mass, a charge and the ball of a spring are points, and the size of a car is for show.
 - **The dashed line** is the way the thing will take in the next 20 seconds of watching, or up
   to 200,000 steps. It is no formula: a copy of the scene is stepped ahead
   (`scene::Forecast`), and the run then does the same to the last bit. It is drawn while time
@@ -957,7 +978,7 @@ its road: Move has one arrow, along x, and Throw sets how fast it goes along the
   the next change that the run still has to make.
 - **Time holds** while a handle is held, and so does the view. The thing, its fields and its
   rows are shown where the hand has it, in a copy of the scene, and a label at the pointer
-  says the place, the degrees or the speed.
+  says the place, the degrees, the speed or the size.
 - **Letting go** makes one change, which one Undo takes back. Esc puts the thing back, and so
   does a window that loses the mouse, a question that comes up, or the Tab key. Then nothing
   was changed.
@@ -968,8 +989,9 @@ its road: Move has one arrow, along x, and Throw sets how fast it goes along the
 - A thing cannot be taken where it could not be seen, behind the eye or past the far end of
   the view.
 
-`handles.hpp` in `malloy_view3d` has the handles and what a drag means, and `hands.hpp` in
-the viewer what it does to the run.
+`handles.hpp` in `malloy_view3d` has the handles and what a drag means, `sizes.hpp` in
+`malloy_scene` how large a thing is and the changes that make it larger, and `hands.hpp` in
+the viewer what a hand does to the run.
 
 ### 7.4 Scenario settings
 
@@ -1048,8 +1070,8 @@ nothing by itself: each part is the one of the world, in a place of its own.
   press anywhere, a drag, and the keys of section 9. In a scene whose time is told in words
   the marks count years, days, hours or minutes (`clock_unit()`).
 
-Not built, and shown in the approved drawing: a handle for the size of a thing, hiding
-things, and the outline of where a thing would be without a change.
+Not built, and shown in the approved drawing: the outline of where a thing would be without a
+change.
 
 ### 7.7 Script
 
@@ -1250,7 +1272,8 @@ The **Help** dialog lists these keys.
 | F | Fit everything | |
 | 1, 2, 3, 4 | Look from the top, the front, the side, or a corner | The Camera card. Keep everything in view and Follow stay as they are. |
 | A | Keep everything in view, on or off | |
-| 5, 6, 7, 8 | Select, Move, Turn, Throw | Section 7.3. |
+| 5, 6, 7, 8, 9 | Select, Move, Turn, Throw, Size | Section 7.3. |
+| H | Hide the selected thing, or show it again | Section 7.1. |
 | Shift+A | Add: open or close the shelf | Section 7.5. In it the arrow keys choose and Enter adds. |
 | T | Trails, on or off | Enabled for nbody3d and charges3d only, the types that leave trails. |
 | Ctrl+Z | Undo | Also while the run plays. |
@@ -1276,7 +1299,7 @@ The **Help** dialog lists these keys.
 | Wheel over the world | Come closer or go back; ends Keep everything in view | Wheel over a drawer scrolls that drawer only. |
 | Left click on a thing of the shelf | Add it | Near the middle of the view. |
 | Left drag from the shelf into the world | Put it there | Esc takes it back. |
-| Left drag on a handle | Move, turn or throw the selected thing | With Shift in steps. Esc puts it back. |
+| Left drag on a handle | Move, turn, throw or size the selected thing | With Shift in steps. Esc puts it back. |
 | Press or drag on the timeline | Go to that step | |
 | Left drag on a number of a thing or a setting | Change it | With Shift ten times finer. |
 | Left click on such a number | Type it | Enter hands it in, Esc leaves it as it was. |
@@ -1607,6 +1630,7 @@ the window.
 | Going back to an earlier step | Timeline | ADR 0022 | Closed: `scene::Timeline`, driven by the timeline over the bar |
 | Changing the things and the settings of the running scene, Undo and Redo | World | ADR 0020, 0022 | Closed: every change goes through `scene::Timeline` |
 | Moving, turning and throwing things with the mouse, and where a thrown one goes | World | ADR 0020, 0022 | Closed: `handles.hpp`, `scene::Forecast`, `hands.hpp` |
+| Making things larger and smaller with the mouse, and hiding them | Build | ADR 0020, 0022 | Closed: `scene/sizes.hpp`, `handles.hpp`, `hands.hpp`; `Interface::hidden()` |
 | Opening and saving scene files | Scenes | ADR 0022 | Closed: `scenes.hpp`, `save_scene()` |
 | Cars on their road | World | ADR 0024 | Closed: `view3d/road.hpp`, `land`, `road_look` |
 | Adding things to the running scene | World | ADR 0020, 0022 | Closed: `scene/ready.hpp`, `shelf` |

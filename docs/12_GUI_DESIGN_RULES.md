@@ -53,7 +53,7 @@ see correct science. Someone who writes scripts uses the same screens.
 | Strip at the top in Build, in the lab and over a script | 52 high |
 | Bar / line of the timeline over it | 52 / 6 high; the line takes presses over 14 |
 | Tall timeline in Build | 64 high; all of its line, from top to bottom, takes presses |
-| Tools in Build | 48 x 176, 8 from the edges |
+| Tools in Build | 48 x 218, 8 from the edges |
 | Icon button in the bar, and a tool | 40 x 40 |
 | Icon button everywhere else | 36 x 36 |
 | Button, field | 32 high |
@@ -143,19 +143,19 @@ message and in `docs/11`. A new control is added here first.
 | Where | Icon alone | With its word |
 |---|---|---|
 | Top | Menu, Undo, Redo, Save (in the menu of a narrow window, with their words) | World, Build, Lab, Script (in the menu of a narrow window: Show the world, Show Build, Show the lab, Show the script) |
-| Bar | Start, Play, Pause, One step, Slower, Faster, Things in this scene, What is shown, Camera, Help, Select, Move, Turn, Throw | Add |
+| Bar | Start, Play, Pause, One step, Slower, Faster, Things in this scene, What is shown, Camera, Help, Select, Move, Turn, Throw, Size | Add |
 | Shelf | Find a thing to add, Close the shelf | All and the names of the groups, and of each thing: `docs/11`, section 7.5 |
 | Bar, no buttons | | Timeline, Speed |
 | Drawers, by title | Close | Scenes, Things in this scene; the selected thing has its own name as the title |
 | Start screen | | The kinds of world, and what each begins with; Start with (the world), Back to (the scene), All scenes, Open a file, Help; the scenes to try, by name |
 | Scenes | | Show all; All, Space, Solids, Springs, Charges, Gas, Road, 2D; Open this scene, Open a file; after an error Copy error, Try again, Dismiss |
-| Things in this scene | | Open its numbers |
+| Things in this scene | The eye of a row: Hide it, or Show it again | Open its numbers |
 | Build | The tools, as in the bar | In this scene, The whole scene, What you changed; on the timeline What you changed, Worked out |
-| The selected thing | | Follow (Following while it does), Copy, Delete; Name, beside its field |
+| The selected thing | | Follow (Following while it does), Copy, Hide (Show while it is hidden), Delete; Name, beside its field |
 | Menu | | New scene, Scenes, Open a file, Save, Save as a new file, Scene settings, Kept copies, Size of everything, Single-key shortcuts, Help, Quit |
 | Scene settings | | Start again with these, Put back, Open the file again |
 | Kept copies | | Go back to it |
-| What is shown | | Names, Trails, True size; Automatic, Full, Simple |
+| What is shown | | Names, Trails, True size; Show the hidden things; Automatic, Full, Simple |
 | Camera | | Fit everything, Follow, Top, Front, Side, Corner, Keep everything in view |
 | Lab | | Save numbers, Copy numbers, Copy run details |
 | Script | | Examples, Open, Save script, Show it, Add to the scene, Make it again, Add more, Numbers of the script; in Examples A short one for this scene, and the examples by name |

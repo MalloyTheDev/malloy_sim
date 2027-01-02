@@ -9,9 +9,10 @@
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <span>
 #include <vector>
 
-// The handles a thing is moved, turned and thrown with (issue #81). The pointer's places
+// The handles a thing is moved, turned, thrown and sized with (issue #81). The pointer's places
 // come from project(), which has its own tests, of points that are where the drag is to go:
 // whoever takes hold of a point of the world and brings it somewhere gets it there.
 
@@ -239,6 +240,75 @@ int test_where_they_are()
     return 0;
 }
 
+// The squares and the ring that make a thing larger: where they are, and what a pull is.
+int test_sizing()
+{
+    const PickView view = a_view();
+    const Vec3 center{0.3, 0.4, -0.2};
+    const Vec3 to_eye = view.camera.position - center;
+    const std::array<Vec3, 3> sides{center + Vec3{0.7, 0.0, 0.0}, center + Vec3{0.0, -0.5, 0.0},
+                                    center + Vec3{0.0, 0.0, 0.3}};
+    const Vec3 foot = center - Vec3{0.0, 0.0, 0.3};
+    const Vec3 corner = center + Vec3{0.7, 0.5, 0.3};
+    const std::vector<HandleShape> shapes = size_handles(view, center, sides, foot, corner);
+    MALLOY_CHECK_EQ(shapes.size(), std::size_t{4});
+    for (std::size_t i = 0; i < 3; ++i)
+    {
+        MALLOY_CHECK_TRUE(shapes[i].part == axes[i] && shapes[i].square && !shapes[i].arrow);
+        MALLOY_CHECK_TRUE(pixels(view, shapes[i].points.front(), seen(view, sides[i])) < 1e-9);
+        // Outward, by at most what a line across the view would be.
+        const Real line = pixels(view, shapes[i].points.front(), shapes[i].points.back());
+        MALLOY_CHECK_TRUE(line > 9.0 && line < 34.0);
+        MALLOY_CHECK_TRUE(pixels(view, shapes[i].points.back(), seen(view, center)) >
+                          pixels(view, shapes[i].points.front(), seen(view, center)));
+        MALLOY_CHECK_TRUE(handle_at(shapes, view, shapes[i].points.back()) == axes[i]);
+    }
+    // The ring is beyond the corner, on the line from the foot.
+    Vec2 middle{};
+    for (const Vec2& p : shapes[3].points)
+    {
+        middle.x += p.x / static_cast<Real>(shapes[3].points.size());
+        middle.y += p.y / static_cast<Real>(shapes[3].points.size());
+    }
+    MALLOY_CHECK_TRUE(shapes[3].part == Handle::Free && shapes[3].closed);
+    MALLOY_CHECK_NEAR(pixels(view, middle, seen(view, corner)), 20.0, 1e-6);
+    MALLOY_CHECK_NEAR(pixels(view, middle, seen(view, foot)),
+                      pixels(view, seen(view, corner), seen(view, foot)) + 20.0, 1e-6);
+    MALLOY_CHECK_TRUE(handle_at(shapes, view, middle) == Handle::Free);
+
+    // Where the ring goes: the farthest place, one inside the view before one that is not.
+    const std::array<Vec3, 4> places{center, corner, center + Vec3{0.0, 0.0, 50.0},
+                                     center + to_eye * 1.5};
+    MALLOY_CHECK_EQ(seen_farthest(view, foot, places), std::size_t{1});
+    MALLOY_CHECK_EQ(seen_farthest(view, foot, std::span{places}.subspan(2)), std::size_t{0});
+    MALLOY_CHECK_EQ(seen_farthest(view, foot, std::span{places}.subspan(3)), std::size_t{0});
+    const Vec3 up_right = toward_upper_right(view, center);
+    MALLOY_CHECK_NEAR(malloy::math::length(up_right), 1.0, 1e-12);
+    MALLOY_CHECK_NEAR(malloy::math::dot(up_right, to_eye), 0.0, 1e-12);
+    MALLOY_CHECK_TRUE(seen(view, center + up_right).x > seen(view, center).x);
+    MALLOY_CHECK_TRUE(seen(view, center + up_right).y > seen(view, center).y);
+
+    // A side that points at the eye has no square, and one without a length none either.
+    const Vec3 at_eye = center + to_eye * (0.5 / malloy::math::length(to_eye));
+    MALLOY_CHECK_EQ(size_handles(view, center, {at_eye, center, sides[2]}, foot, corner).size(),
+                    std::size_t{2});
+    // Behind the eye there is nothing at all.
+    const Vec3 behind = center + to_eye * 1.5;
+    MALLOY_CHECK_TRUE(size_handles(view, behind, sides, foot, corner).empty());
+
+    // A pull along a slanted direction gets there.
+    const Vec3 slanted = malloy::math::normalize(Vec3{1.0, 2.0, -0.5});
+    for (const Real by : {-0.4, 0.0, 1.3})
+    {
+        const std::optional<Real> pulled =
+            moved_along(view, slanted, center, seen(view, center + slanted * 0.5),
+                        seen(view, center + slanted * (0.5 + by)));
+        MALLOY_CHECK_TRUE(pulled.has_value());
+        MALLOY_CHECK_NEAR(*pulled, by, 1e-9);
+    }
+    return 0;
+}
+
 int test_steps_and_paths()
 {
     MALLOY_CHECK_TRUE(in_steps(0.31, 0.1) == 0.3);
@@ -286,7 +356,7 @@ int test_steps_and_paths()
 int test_handles()
 {
     return test_moving() != 0 || test_turning() != 0 || test_where_they_are() != 0 ||
-                   test_steps_and_paths() != 0
+                   test_sizing() != 0 || test_steps_and_paths() != 0
                ? 1
                : 0;
 }

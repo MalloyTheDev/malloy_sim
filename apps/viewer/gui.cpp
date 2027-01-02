@@ -330,6 +330,7 @@ void Interface::run_replaced(const run_layer::Scenario& scenario, bool to_fill)
 {
     start_open_ = false;
     selection_ = malloy::scene::no_id;
+    hidden_.clear();
     reveal_selection_ = false;
     filter_.clear();
     plot_tick_.reset();
@@ -724,6 +725,10 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
         (run->run->moving() ? actions.pause : actions.play) = true;
     }
     actions.step = key(ImGuiKey_N, true);
+    if (key(ImGuiKey_H) && can_hide(*run->run, selection_))
+    {
+        hide(selection_);
+    }
     if (key(ImGuiKey_R))
     {
         actions.go_to = 0;
@@ -748,7 +753,8 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
         }
     }
     for (const auto& [tool, digit] : {std::pair{Tool::Select, 5}, std::pair{Tool::Move, 6},
-                                      std::pair{Tool::Turn, 7}, std::pair{Tool::Throw, 8}})
+                                      std::pair{Tool::Turn, 7}, std::pair{Tool::Throw, 8},
+                                      std::pair{Tool::Size, 9}})
     {
         if ((key(static_cast<ImGuiKey>(ImGuiKey_0 + digit)) ||
              key(static_cast<ImGuiKey>(ImGuiKey_Keypad0 + digit))) &&
@@ -1446,6 +1452,12 @@ std::vector<const char*> Interface::legend(const RunView& run)
 {
     const malloy::scene::Worlds& worlds = run.run->worlds();
     std::vector<const char*> lines;
+    if (const auto gone = hidden_here(worlds); gone > 0)
+    {
+        hidden_words_ = gone == 1 ? "1 thing is hidden"
+                                  : grouped(gone) + " things are hidden";
+        lines.push_back(hidden_words_.c_str());
+    }
     switch (run.run->type())
     {
     case run_layer::ScenarioType::NBody3D:
@@ -1599,22 +1611,36 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
     }
 
     // In the lower left corner, and only all of it: a part would leave the rest
-    // unexplained.
-    const std::vector<const char*> lines = legend(run);
+    // unexplained. That something is hidden is said alone where the rest has no room.
+    std::vector<const char*> lines = legend(run);
     const float row = widgets::line_height(widgets::small_size) + px(1.0F);
-    const float high = row * static_cast<float>(lines.size());
-    bool fits = high <= (floor - r.y) * 0.3F;
-    float y = floor - high - px(12.0F);
-    const bool by_tools = !layout_.rail.empty() && y < layout_.rail.y + layout_.rail.h + px(4.0F);
-    const float from = by_tools ? layout_.rail.x + layout_.rail.w : r.x;
-    for (const char* entry : lines)
+    const auto takes = [&] {
+        const float high = row * static_cast<float>(lines.size());
+        const float top = floor - high - px(12.0F);
+        const bool by_tools =
+            !layout_.rail.empty() && top < layout_.rail.y + layout_.rail.h + px(4.0F);
+        return Rect{by_tools ? layout_.rail.x + layout_.rail.w : r.x, top, 0.0F, high};
+    };
+    const auto fits = [&] {
+        legend_ = takes();
+        return legend_.h <= (floor - r.y) * 0.3F &&
+               std::all_of(lines.begin(), lines.end(), [&](const char* entry) {
+                   return legend_.x - r.x + widgets::text_width(entry, widgets::small_size) +
+                              (room_for_axes ? 2.0F * reach : 0.0F) + px(28.0F) <=
+                          r.w;
+               });
+    };
+    if (!fits())
     {
-        fits = fits && from - r.x + widgets::text_width(entry, widgets::small_size) +
-                               (room_for_axes ? 2.0F * reach : 0.0F) + px(28.0F) <=
-                           r.w;
+        lines.resize(hidden_here(run.run->worlds()) > 0 ? 1 : 0);
+        if (!fits())
+        {
+            lines.clear();
+        }
     }
-    legend_ = Rect{from, y, 0.0F, high};
-    for (const char* entry : fits ? lines : std::vector<const char*>{})
+    const float from = legend_.x;
+    float y = legend_.y;
+    for (const char* entry : lines)
     {
         legend_.w = std::max(legend_.w, px(14.0F) +
                                             widgets::text_width(entry, widgets::small_size));

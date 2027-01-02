@@ -77,8 +77,8 @@ layout, the drawers and the lab in apps/viewer. Left are the next pieces of the 
 screens (docs/11, section 1) and the list of
 manual checks on a Windows display in docs/research/issue-81/SCOPE.md, section
 9; the milestone has no number until they are done. The settings and the
-things of a running scene can be changed in the window, with Undo, and moved, turned and
-thrown with the mouse (owner's decisions, 2027-01-01). The GUI opens and saves scene files,
+things of a running scene can be changed in the window, with Undo, and moved, turned,
+thrown and sized with the mouse (owner's decisions, 2027-01-01). The GUI opens and saves scene files,
 and writes no scenario file.
 
 Making scenarios in the app was approved on 2027-01-01 (ADR 0018,

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -35,6 +36,7 @@ struct HandleShape
     std::vector<math::Vec2> points;
     bool closed{false};
     bool arrow{false}; // with a head at its last point
+    bool square{false}; // or with a square there
 };
 
 // Three arrows and a ring in the middle. An axis that points at the eye, or away from it,
@@ -44,6 +46,19 @@ std::vector<HandleShape> move_handles(const PickView& view, const Vec3& center);
 std::vector<HandleShape> turn_handles(const PickView& view, const Vec3& center);
 // An arrow from a place to another, and a ring to take hold of at its tip.
 std::vector<HandleShape> throw_handles(const PickView& view, const Vec3& from, const Vec3& to);
+
+// To make a thing larger and smaller: from the middle of each of three sides a short line
+// outward with a square at its end, and for all of it together a ring beyond `corner`, on the
+// line there from `foot`, the place that stays. A side that points at the eye has no square.
+std::vector<HandleShape> size_handles(const PickView& view, const Vec3& center,
+                                      const std::array<Vec3, 3>& sides, const Vec3& foot,
+                                      const Vec3& corner);
+
+// Which of some places is seen farthest from another one: of those inside the view, or of all
+// when none is. Of equals the first, and 0 when none can be seen.
+std::size_t seen_farthest(const PickView& view, const Vec3& from, std::span<const Vec3> places);
+// The direction that is to the upper right on screen at a place, one long.
+Vec3 toward_upper_right(const PickView& view, const Vec3& place);
 
 // The handle under the pointer: the ring in the middle first, then the nearest line within
 // 8 pixels.
@@ -55,6 +70,9 @@ Handle handle_at(const std::vector<HandleShape>& shapes, const PickView& view,
 // that runs away from the eye.
 std::optional<Vec3> moved(const PickView& view, Handle part, const Vec3& center,
                           const math::Vec2& from, const math::Vec2& to);
+// The same along any direction that is one long, as how far.
+std::optional<Real> moved_along(const PickView& view, const Vec3& direction, const Vec3& center,
+                                const math::Vec2& from, const math::Vec2& to);
 // The angle about the axis of a turn handle, in radians, right-handed: never more than half
 // a turn, so it is asked for every small piece of a drag.
 std::optional<Real> turned(const PickView& view, Handle part, const Vec3& center,

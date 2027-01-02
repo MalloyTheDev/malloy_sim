@@ -142,6 +142,9 @@ struct Frame
     std::vector<Arrow> arrows;
     std::uint64_t tick{0};
     Real time{0.0};
+    // How far the spring that is farthest from its rest length is from it. The color of a
+    // spring is told from this, also where a viewer leaves that one out.
+    Real most_extended{0.0};
     // Entries left out because their input was not finite (or made a
     // non-finite shape). A valid world never produces one; the count is there
     // so a drop is visible rather than silent.
