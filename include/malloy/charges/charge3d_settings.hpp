@@ -36,8 +36,8 @@ struct Charge3DSettings
     math::Real softening{0.0};
 
     // Valid when k is finite, the electric and magnetic fields are SQUARABLE
-    // (the magnetic length squares its components, and the electric field's
-    // square enters the free-flight energy drift), the softening is
+    // (the magnetic length squares its components, and the electric field is held
+    // to the same bound as every other vector), the softening is
     // non-negative and finite, and the SQUARE of the softening is finite.
     //
     // The squared tests are not redundant with finiteness. A finite value above

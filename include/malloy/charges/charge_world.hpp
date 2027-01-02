@@ -32,20 +32,21 @@ public:
 
     // Advance by exactly one fixed step:
     //
-    //   1. add HALF the ELECTRIC acceleration times dt to every velocity, which
+    //   1. move every particle by half a step with the velocity it has;
+    //   2. add HALF the ELECTRIC acceleration times dt to every velocity, which
     //      is the pairwise Coulomb term plus the uniform field, evaluated once
-    //      from the positions at the start of the step;
-    //   2. ROTATE every velocity by the magnetic angle -(q*b/m)*dt;
-    //   3. add the other half of the same electric kick;
-    //   4. move every particle by the updated velocity * dt.
+    //      from the positions at the middle of the step;
+    //   3. ROTATE every velocity by the magnetic angle -(q*b/m)*dt;
+    //   4. add the other half of the same electric kick;
+    //   5. move every particle by the other half with the new velocity.
     //
     // A particle that nothing turns (b == 0, or no charge) gets the whole kick
     // at once instead of two halves: the same thing in exact arithmetic, and
-    // it keeps such a run bit-identical to plain semi-implicit Euler.
-    // Velocities before positions, so this is the same semi-implicit Euler as
-    // every other domain (docs/04), with the turn sandwiched in the kick.
+    // then this is the step that gravity takes (docs/04, "How gravity and charges
+    // step"). It is its own reverse and second order in dt, particles() is the
+    // position and velocity of the same moment, and nothing else is remembered.
     //
-    // Step 2 is a rotation rather than another kick, and that is a physical
+    // Step 3 is a rotation rather than another kick, and that is a physical
     // statement rather than an optimisation. A magnetic force is always
     // perpendicular to the velocity, so it does no work and cannot change a
     // particle's speed. Applying it as `v += (q/m)(v x B) dt` breaks that: the
@@ -159,18 +160,14 @@ math::Real total_potential_energy(const std::vector<ChargedParticle2D>& particle
 // Conserved to rounding when the magnetic field is the only thing acting,
 // because the rotation is exact and changes no speed at all.
 //
-// In a uniform electric field across the magnetic one it is not conserved
-// but it is BOUNDED, for the whole run: for a charge released from rest the
-// error is exactly -m |a|^2 (dt/2)^2 cot(theta/2) sin(n theta) after n steps,
-// with a = qE/m and theta = -q b dt/m, an oscillation at the cyclotron
-// frequency of amplitude about |q| |E|^2 dt / (2 b) and no secular term
-// (issue #42; the order before it gained energy without bound).
+// Conserved to rounding in uniform electric and magnetic fields too, crossed or
+// not and for any dt, while no two particles act on each other: a step changes
+// the kinetic energy by q E . (v0 + v1) dt / 2, which is exactly the work of the
+// field over the distance the step moved (issue #19). With no magnetic field
+// either, the path is the exact parabola.
 //
-// With a uniform electric field and nothing turning the particle it drifts,
-// as a projectile under gravity does in every other domain: semi-implicit
-// Euler under a constant force loses m |a|^2 dt^2 / 2 a step. With pairwise
-// forces it is not conserved either, for the same reason and by the same
-// mechanism as every other domain here.
+// With pairwise forces it is not conserved exactly. The error is second order in
+// dt, and for motion that stays bounded it swings rather than grows.
 math::Real total_energy(const std::vector<ChargedParticle2D>& particles,
                         const ChargeSettings& settings);
 } // namespace malloy::charges

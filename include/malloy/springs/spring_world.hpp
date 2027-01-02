@@ -115,8 +115,8 @@ public:
     // is not associative, so traversing either list differently changes the
     // result (docs/04).
     //
-    // Integration is semi-implicit (symplectic) Euler, matching every other
-    // world here: acceleration from the accumulated force, then velocity, then
+    // Integration is semi-implicit (symplectic) Euler, as in the particle and
+    // rigid worlds: acceleration from the accumulated force, then velocity, then
     // position from the updated velocity.
     //
     // On validation failure, before or after the update, the state is left

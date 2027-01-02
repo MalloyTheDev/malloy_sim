@@ -451,9 +451,9 @@ sim_core::StepResult ParticleWorld::step()
     const std::size_t count = particles_.size();
 
     // (1) gravity first, then (2) move by the UPDATED velocity. Velocities
-    //     before positions is what makes this semi-implicit (symplectic) Euler,
-    //     matching NBodyWorld. With zero gravity step (1) is a no-op and the
-    //     result is bit-identical to before gravity existed.
+    //     before positions is what makes this semi-implicit (symplectic) Euler.
+    //     With zero gravity step (1) is a no-op and the result is
+    //     bit-identical to before gravity existed.
     const math::Vec2 gravity = particle_settings_.gravity;
     for (std::size_t i = 0; i < count; ++i)
     {

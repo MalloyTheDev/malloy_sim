@@ -4,8 +4,8 @@
 #
 # This is what M19 adds, gravity in three dimensions, and it is the project's
 # first step off the plane. The physics is the same Newtonian gravity that
-# shipped in M4, one component wider, and the integrator is the same
-# semi-implicit Euler. What changes is what can be said about it.
+# shipped in M4, one component wider, and the integrator is the same too. What
+# changes is what can be said about it.
 #
 # In two dimensions angular momentum is a scalar, and "the orbit stays in its
 # plane" is not a statement you can make, because there is only one plane. In
@@ -51,9 +51,9 @@ body3 0.001  0.0 3.0 0.0   0.4  0.0  0.3
 # Expected, from a real run of the shipped binary:
 #
 #   step      0   E  -4.58610683e-04   |L|  1.36014705e-03   |p|  1.02469508e-03
-#   step   4000   E  -4.58617687e-04   |L|  1.36014705e-03   |p|  1.02469508e-03
-#   step   8000   E  -4.58628266e-04   |L|  1.36014705e-03   |p|  1.02469508e-03
-#   step  12000   E  -4.58606082e-04   |L|  1.36014705e-03   |p|  1.02469508e-03
+#   step   4000   E  -4.58610684e-04   |L|  1.36014705e-03   |p|  1.02469508e-03
+#   step   8000   E  -4.58610685e-04   |L|  1.36014705e-03   |p|  1.02469508e-03
+#   step  12000   E  -4.58610686e-04   |L|  1.36014705e-03   |p|  1.02469508e-03
 #
 # Three things there are exact, and one is deliberately not.
 #
@@ -79,11 +79,10 @@ body3 0.001  0.0 3.0 0.0   0.4  0.0  0.3
 #    by construction. It is 1.024695e-03, the magnitude of
 #    0.001*(0.4, 0.5, 0.8).
 #
-# 4. E DOES move, in the ninth digit, and it is supposed to. Semi-implicit
-#    Euler does not conserve energy; it oscillates about a nearby quantity with
-#    bounded amplitude and no secular drift, which is what a symplectic method
-#    gives. Watch it wander and come back: -4.58611, -4.58618, -4.58628,
-#    -4.58626, -4.58606.
+# 4. E DOES move, in the last digit printed, and it is supposed to. The step keeps
+#    a quantity very near the energy, so E swings about it by an amount that falls
+#    with the square of dt, and comes back. Here the swing is 2.4e-12. Until issue
+#    #19 it was 1.8e-8 and showed in the fifth digit.
 #
 # The physical claim behind all of this is the one two dimensions cannot make.
 # L is a vector and it is fixed, so its direction is fixed, so each orbit is
@@ -103,4 +102,9 @@ body3 0.001  0.0 3.0 0.0   0.4  0.0  0.3
 # check step 12000 angular_y   -1.00000000e-03   tol 1e-15
 # check step 12000 angular_z   -2.00000000e-04   tol 1e-15
 # check step 12000 momentum_z   8.00000000e-04   tol 1e-15
-# check step 12000 energy      -4.58606082e-04   tol 1e-11
+# The last two lines guard the force law and dt. The exact motion, from a separate
+# calculation in higher precision, ends with a kinetic energy of 5.98376939e-04,
+# 2.3e-11 from the figure here. The step before issue #19 ended 9.3e-8 away. One per
+# cent on dt moves it by about 1e-6.
+# check step 12000 energy      -4.58610686e-04   tol 1e-12
+# check step 12000 kinetic      5.98376916e-04   tol 1e-12

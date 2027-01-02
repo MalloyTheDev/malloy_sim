@@ -262,7 +262,7 @@ sim_core::StepResult SpringWorld::step()
 
     // (4) integrate in stable index order. Semi-implicit (symplectic) Euler:
     //     acceleration, then velocity, then position from the UPDATED velocity,
-    //     matching every other world here.
+    //     as in the particle and rigid worlds.
     //
     //     These few lines duplicate ParticleWorld deliberately (ADR 0008). If a
     //     third domain needs the same path, extract a shared integrator.

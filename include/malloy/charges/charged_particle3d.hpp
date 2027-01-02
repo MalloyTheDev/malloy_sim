@@ -26,8 +26,8 @@ struct ChargedParticle3D
 
     // Valid when mass is strictly positive and finite, the charge is finite
     // (not necessarily positive or nonzero, the whole difference from gravity),
-    // and position and velocity are SQUARABLE (docs/04): a magnetic turn takes
-    // |v|, and the free-flight energy drift squares the electric acceleration.
+    // and position and velocity are SQUARABLE (docs/04): a separation squares
+    // the one and the kinetic energy the other.
     bool is_valid() const;
 };
 } // namespace malloy::charges

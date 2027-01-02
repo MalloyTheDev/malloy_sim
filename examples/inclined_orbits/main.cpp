@@ -55,7 +55,7 @@ int main()
     std::printf("energy %.8e at the start, %.8e at the end\n", start, end);
 
     const bool matches = std::abs(start - -4.58610683e-04) <= 1e-12 &&
-                         std::abs(end - -4.58606082e-04) <= 1e-11;
+                         std::abs(end - -4.58610686e-04) <= 1e-12;
     std::puts(matches ? "matches the verified result" : "DOES NOT match the verified result");
     return matches ? 0 : 1;
 }

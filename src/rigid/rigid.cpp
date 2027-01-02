@@ -1421,7 +1421,7 @@ sim_core::StepResult RigidWorld::step()
     }
 
     // (1) gravity, before the position update, which keeps this semi-implicit
-    //     (symplectic) Euler and matches every other world here. It is an
+    //     (symplectic) Euler, as in the particle and spring worlds. It is an
     //     acceleration, so it does NOT scale with mass; a body of infinite
     //     mass is skipped explicitly, because otherwise an immovable wall would
     //     start falling. The test is on the MASS, not on is_static(): a body

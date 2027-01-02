@@ -15,7 +15,7 @@ namespace malloy::nbody
 {
 // A concrete 2D N-body gravity simulation.
 //
-// It owns its own fixed-step integration (semi-implicit Euler) and is
+// It owns its own fixed-step integration, second order in dt, and is
 // deliberately NOT built on any polymorphic simulation base or engine kernel
 // (docs/01_V3_ARCHITECTURE_DECISION.md, ADR 0004).
 class NBodyWorld
@@ -42,9 +42,21 @@ public:
     // to keep close encounters well behaved.
     std::vector<math::Vec2> compute_accelerations() const;
 
-    // Advance the simulation by exactly one fixed step. On validation failure
-    // the state is left unchanged and the failing status is returned; this
-    // never throws (docs/04).
+    // Advance the simulation by exactly one fixed step:
+    //
+    //   1. move every body by half a step with the velocity it has;
+    //   2. change every velocity by the pull there, at the middle of the step,
+    //      times dt;
+    //   3. move every body by the other half with the new velocity.
+    //
+    // The same move on both sides makes the step its own reverse, second order in
+    // dt and symplectic, for one evaluation of the pull (docs/04, "How gravity and
+    // charges step"). bodies() is the position and velocity of the same moment,
+    // and nothing else is remembered, so a world built from bodies() goes on
+    // exactly as this one does.
+    //
+    // On validation failure the state is left unchanged and the failing status is
+    // returned; this never throws (docs/04).
     //
     // The state is validated both before and after the update, so a step that
     // produces non-finite values (overflow from an extreme mass or dt, say)

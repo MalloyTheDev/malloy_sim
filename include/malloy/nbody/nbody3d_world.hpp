@@ -27,10 +27,10 @@ public:
     // Ok, or InvalidSettings (dt, G, softening) / InvalidState (a body).
     sim_core::StepStatus validate() const;
 
-    // Advance by exactly one fixed step: accelerations from the current
-    // positions, then velocities, then positions. Semi-implicit (symplectic)
-    // Euler, the same order and the same guarantees as every other world here
-    // (docs/04).
+    // Advance by exactly one fixed step: half the move, the pull at the middle
+    // of the step for the whole of it, and the other half of the move, as
+    // NBodyWorld does and with the same guarantees (docs/04, "How gravity and
+    // charges step").
     sim_core::StepResult step();
 
     // Pairwise gravitational accelerations for the current state, with

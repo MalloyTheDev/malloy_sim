@@ -182,8 +182,16 @@ sim_core::StepResult Charge3DWorld::step()
     previous_ = particles_;
 
     const math::Real dt = simulation_settings_.dt;
-    // Evaluated once, from the positions at the start of the step, and used
-    // for both half kicks below.
+    const math::Real half = dt * math::Real{0.5};
+
+    // (1) half the move, with the velocities as they are.
+    for (ChargedParticle3D& particle : particles_)
+    {
+        particle.position += particle.velocity * half;
+    }
+
+    // Evaluated once, from the positions at the middle of the step, and used for
+    // both half kicks below.
     const std::vector<math::Vec3> accelerations = compute_electric_accelerations();
 
     const math::Real field_magnitude = math::length(charge_settings_.magnetic);
@@ -201,13 +209,13 @@ sim_core::StepResult Charge3DWorld::step()
         // field itself is passed as the axis.
         if (field_magnitude > math::Real{0} && particle.charge != math::Real{0})
         {
-            // (1) half the electric kick, (2) the turn, (3) the other half:
+            // (2) half the electric kick, (3) the turn, (4) the other half:
             //     the symmetric order (issue #42), whose velocity fixed point
             //     in crossed fields is exactly perpendicular to E, so the
             //     guiding centre does not creep along the field as it did with
             //     kick-then-rotate. Along B the turn does nothing, so there the
             //     two halves add up to one kick.
-            const math::Vec3 half_kick = accelerations[i] * (dt * math::Real{0.5});
+            const math::Vec3 half_kick = accelerations[i] * half;
             const math::Real angle =
                 -(particle.charge / particle.mass) * field_magnitude * dt;
             const math::Quat turn = math::from_axis_angle(charge_settings_.magnetic, angle);
@@ -216,15 +224,15 @@ sim_core::StepResult Charge3DWorld::step()
         else
         {
             // Nothing turns this particle: one whole kick, so a run without a
-            // magnetic turn is bit-identical to plain semi-implicit Euler.
+            // magnetic turn is the same step as gravity's.
             particle.velocity += accelerations[i] * dt;
         }
     }
 
-    // (4) positions, from the updated velocities.
+    // (5) the other half of the move, with the new velocities.
     for (ChargedParticle3D& particle : particles_)
     {
-        particle.position += particle.velocity * dt;
+        particle.position += particle.velocity * half;
     }
 
     for (const ChargedParticle3D& particle : particles_)

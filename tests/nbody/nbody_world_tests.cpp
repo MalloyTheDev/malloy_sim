@@ -229,51 +229,123 @@ int main()
     // --- Near-circular orbit: the radius stays close to 1 over a short run. ---
     {
         NBodyWorld w = make_orbit_world();
-        // Issue #19: this deviation is not physics, and 0.02 was 47x looser
-        // than the thing it measures.
+        // Issue #19: what is left of the deviation has a closed form, and it is
+        // nearly all physics.
         //
-        // Eliminating the velocity from the two update lines gives the
-        // Stormer-Verlet position recurrence, so the STORED velocity is a
-        // backward difference: it approximates the true velocity half a step
-        // earlier than the time it is reported at. Supplying a tangential
-        // velocity, as this world does, is therefore short of the discrete
-        // circular orbit by a radial component of (dt/2)|a|, and that seeds an
-        // epicycle of eccentricity dt*Omega/2.
+        // The launch speed is 1 and the circular one is sqrt(G M / R), with
+        // M = 1.000001 for the pair, so the true orbit dips inward by
+        // 1e-6 (1 - cos t). The step adds its own part: half a move on each side
+        // of one full kick follows, to second order, the orbit of a nearby energy
         //
-        // Here Omega is sqrt(G M / R^3) = 1.0000005, so the epicycle's
-        // amplitude is R dt Omega / 2 = 5.000002e-04. The physical
-        // eccentricity of these initial conditions is about 1e-6, so the wobble
-        // is roughly 500 times the physics.
+        //     H - (dt^2/24) v.V''.v + (dt^2/12) |grad V|^2
         //
-        // The run does not reach that amplitude, and the shortfall is part of
-        // the derivation rather than slack. The deviation grows as
-        // R e sin(Omega t), and 1000 steps at dt = 1e-3 is Omega t = 1.0 rad,
-        // about a sixth of an orbit. So the maximum over this run is
-        // 5.000002e-04 * sin(1.0000005) = 4.207358e-04, against a measured
-        // 4.210280e-04: agreement to 0.07 per cent, the remainder being the
-        // O(dt^2) shape of the epicycle.
+        // (docs/04, How gravity and charges step). On this orbit that is an extra outward pull of dt^2/8,
+        // and so a rise of (dt^2/8)(1 - cos t). Together
         //
-        // Bounded from BOTH sides deliberately. Fixing the initial conditions
-        // with a half-step kick would drop this into the 1e-6 range, and that
-        // is a change to what an initial velocity MEANS across the whole
-        // domain, so it should fail here and be updated on purpose rather than
-        // pass unnoticed.
-        const Real tolerance = 4.25e-4;
-        const Real artefact_floor = 4.15e-4;
-        Real max_deviation = 0.0;
-        for (int i = 0; i < 1000; ++i)
+        //     r - 1 = -(1e-6 - dt^2/8)(1 - cos t) = -4.02e-7 at t = 1,
+        //
+        // of which the step's share is 5.7e-8. Before the half moves, the stored
+        // velocity was half a step behind the position and the same run wobbled by
+        // 4.2e-4. The next terms are about (1e-6)^2 and dt^4, 1e-12 and smaller,
+        // and the softening is 1.5e-12.
+        const Real dt = w.simulation_settings().dt;
+        for (int i = 1; i <= 1000; ++i)
         {
             MALLOY_CHECK_TRUE(w.step().ok());
             const auto& bodies = w.bodies();
             const Real radius = distance(bodies[1].position, bodies[0].position);
-            const Real deviation = std::abs(radius - 1.0);
-            if (deviation > max_deviation)
-            {
-                max_deviation = deviation;
-            }
+            const Real expected =
+                -(Real{1e-6} - dt * dt / 8.0) * (1.0 - std::cos(static_cast<Real>(i) * dt));
+            MALLOY_CHECK_NEAR(radius - 1.0, expected, 1e-11);
         }
-        MALLOY_CHECK_TRUE(max_deviation < tolerance);
-        MALLOY_CHECK_TRUE(max_deviation > artefact_floor);
+    }
+
+    // --- The step is SECOND order (issue #19): on an eccentric orbit, halving dt
+    //     divides the position error by four. The orbit is the exact Kepler one,
+    //     so this also says the answer is the right one. Started at the closest
+    //     point, where a lag between the stored velocity and position would do the
+    //     most harm: the step before this one was first order, which divides by
+    //     two, and its error at the coarsest dt here was 74 times larger. ---
+    {
+        const Real e = 0.5;
+        const Real t_end = 8.0; // about 1.3 turns; a turn is 2 pi
+        // Kepler's equation, M = E - e sin E, by Newton's method.
+        Real big_e = t_end;
+        for (int i = 0; i < 50; ++i)
+        {
+            big_e -= (big_e - e * std::sin(big_e) - t_end) / (1.0 - e * std::cos(big_e));
+        }
+        const Vec2 exact{std::cos(big_e) - e, std::sqrt(1.0 - e * e) * std::sin(big_e)};
+
+        bool every_step_ok = true;
+        const auto error_at = [&](int steps) {
+            // Two equal halves of a unit mass, so both of them move and the pull
+            // on each is checked. The separation follows the unit Kepler orbit.
+            const Vec2 r0{1.0 - e, 0.0};
+            const Vec2 v0{0.0, std::sqrt((1.0 + e) / (1.0 - e))};
+            NBodyWorld w{SimulationSettings{t_end / static_cast<Real>(steps)},
+                         NBodySettings{1.0, 0.0},
+                         {Body2D{r0 * -0.5, v0 * -0.5, 0.5}, Body2D{r0 * 0.5, v0 * 0.5, 0.5}}};
+            for (int i = 0; i < steps; ++i)
+            {
+                every_step_ok = w.step().ok() && every_step_ok;
+            }
+            return distance(w.bodies()[1].position - w.bodies()[0].position, exact);
+        };
+        const Real coarse = error_at(2000);
+        const Real fine = error_at(4000);
+        const Real finer = error_at(8000);
+        MALLOY_CHECK_TRUE(every_step_ok);
+        // A loose bound, which the first-order step's 1.4e-2 fails. The ratios
+        // carry the claim.
+        MALLOY_CHECK_TRUE(coarse < 1e-3);
+        MALLOY_CHECK_NEAR(coarse / fine, 4.0, 0.05);
+        MALLOY_CHECK_NEAR(fine / finer, 4.0, 0.05);
+    }
+
+    // --- The step is its own reverse: turn every velocity round and the same
+    //     number of steps leads back to the start, to rounding. This is what
+    //     keeps the energy from drifting, and it needs the two half moves to be
+    //     equal and the pull to be taken between them. ---
+    {
+        const std::vector<Body2D> start = {
+            Body2D{Vec2{1.0, -0.5}, Vec2{0.1, 0.4}, 1.5},
+            Body2D{Vec2{-1.25, 0.75}, Vec2{-0.3, -0.1}, 2.0},
+            Body2D{Vec2{0.25, 1.75}, Vec2{0.5, -0.2}, 0.75}};
+        NBodyWorld there{SimulationSettings{0.01}, NBodySettings{1.0, 0.1}, start};
+        for (int i = 0; i < 300; ++i)
+        {
+            MALLOY_CHECK_TRUE(there.step().ok());
+        }
+        std::vector<Body2D> turned = there.bodies();
+        for (Body2D& body : turned)
+        {
+            body.velocity = -body.velocity;
+        }
+        NBodyWorld back{SimulationSettings{0.01}, NBodySettings{1.0, 0.1}, turned};
+        for (int i = 0; i < 300; ++i)
+        {
+            MALLOY_CHECK_TRUE(back.step().ok());
+        }
+        for (std::size_t i = 0; i < start.size(); ++i)
+        {
+            MALLOY_CHECK_VEC2_NEAR(back.bodies()[i].position, start[i].position, 1e-11);
+            MALLOY_CHECK_VEC2_NEAR(back.bodies()[i].velocity, -start[i].velocity, 1e-11);
+        }
+
+        // And nothing is remembered outside the bodies: a world built from the
+        // bodies of a run goes on exactly as the run does.
+        NBodyWorld again{SimulationSettings{0.01}, NBodySettings{1.0, 0.1}, there.bodies()};
+        for (int i = 0; i < 100; ++i)
+        {
+            MALLOY_CHECK_TRUE(there.step().ok());
+            MALLOY_CHECK_TRUE(again.step().ok());
+        }
+        for (std::size_t i = 0; i < start.size(); ++i)
+        {
+            MALLOY_CHECK_VEC2_NEAR(again.bodies()[i].position, there.bodies()[i].position, 0.0);
+            MALLOY_CHECK_VEC2_NEAR(again.bodies()[i].velocity, there.bodies()[i].velocity, 0.0);
+        }
     }
 
     // --- Specific orbital energy: known value, then approximate conservation. ---
@@ -333,16 +405,18 @@ int main()
         // errors they are measuring and left them unable to fail.
         //
         // Energy is not conserved by this integrator, but it does not drift
-        // secularly either: it oscillates about the shadow Hamiltonian with a
-        // bounded amplitude. Measured here: 7.42e-08.
-        MALLOY_CHECK_NEAR(total_energy(world.bodies(), 1.0, 0.001), energy0, 1e-6);
+        // either: it swings about a nearby quantity that is kept, which differs
+        // from it by terms of about dt^2 / 10. Those are constant on a circle, so
+        // only the triangle's small wobble, 2.4e-5, shows: about 2.4e-12.
+        // Measured here: 4.1e-13.
+        MALLOY_CHECK_NEAR(total_energy(world.bodies(), 1.0, 0.001), energy0, 1e-11);
 
         // Angular momentum is EXACT for this integrator, to all orders in dt,
         // and not merely accurate. For pairwise central forces the (i,j) and
         // (j,i) torque contributions are x_i x x_j and x_j x x_i, which cancel
         // identically; softening does not break that because it changes only
         // the magnitude. So the only error possible is floating-point rounding,
-        // and the measured value is 1.8e-15 on a quantity of order 2.3, about
+        // and the measured value is 1.3e-15 on a quantity of order 2.3, about
         // 8 ulp. At the old 0.02 the integrator could have been replaced with
         // one that is not symplectic at all and this would still have passed.
         MALLOY_CHECK_NEAR(total_angular_momentum(world.bodies()), angular0, 1e-12);
@@ -391,11 +465,14 @@ int main()
     //     exact coincidence. Below about 1.8e-103, 1/r^3 overflows to +inf, and
     //     a zero coupling times inf is NaN, so two bodies 1e-110 apart failed
     //     the step with g == 0. A pair is now skipped when its coupling g m_j
-    //     is exactly zero, before 1/r^3 is formed. ---
+    //     is exactly zero, before 1/r^3 is formed.
+    //
+    //     The two move side by side, so they are still that close at the middle
+    //     of the step, where the pull is taken. ---
     {
         const Real gap = 1e-110; // r^3 underflows, so 1/r^3 is +inf
-        const std::vector<Body2D> b = {Body2D{Vec2{0.0, 0.0}, Vec2{1.0, 0.0}, 1.0},
-                                       Body2D{Vec2{gap, 0.0}, Vec2{-1.0, 0.0}, 1.0}};
+        const std::vector<Body2D> b = {Body2D{Vec2{0.0, 0.0}, Vec2{0.0, 1.0}, 1.0},
+                                       Body2D{Vec2{gap, 0.0}, Vec2{0.0, 1.0}, 1.0}};
 
         NBodyWorld off{SimulationSettings{0.01}, NBodySettings{0.0, 0.0}, b};
         const auto acc = off.compute_accelerations();
@@ -403,9 +480,9 @@ int main()
         MALLOY_CHECK_VEC2_NEAR(acc[1], Vec2(0.0, 0.0), 0.0);
         MALLOY_CHECK_TRUE(off.step().ok());
         // Free flight: the velocities are untouched, the positions move by v dt.
-        MALLOY_CHECK_VEC2_NEAR(off.bodies()[0].velocity, Vec2(1.0, 0.0), 0.0);
-        MALLOY_CHECK_VEC2_NEAR(off.bodies()[1].velocity, Vec2(-1.0, 0.0), 0.0);
-        MALLOY_CHECK_VEC2_NEAR(off.bodies()[0].position, Vec2(0.01, 0.0), 0.0);
+        MALLOY_CHECK_VEC2_NEAR(off.bodies()[0].velocity, Vec2(0.0, 1.0), 0.0);
+        MALLOY_CHECK_VEC2_NEAR(off.bodies()[1].velocity, Vec2(0.0, 1.0), 0.0);
+        MALLOY_CHECK_VEC2_NEAR(off.bodies()[0].position, Vec2(0.0, 0.01), 0.0);
 
         // The skip is for a ZERO coupling only. Real gravity at this range is
         // a force too large to represent, and the step still fails and rolls
@@ -416,20 +493,34 @@ int main()
         MALLOY_CHECK_EQ(on.tick_count(), std::uint64_t{0});
     }
 
-    // --- Issue #8: the integrator is semi-implicit (symplectic) Euler, not
-    //     explicit Euler. One hand-computable step pins the order exactly:
-    //     two unit masses 1 apart with G=1 and no softening give a = (+-1, 0),
-    //     so with dt = 0.5 the velocities become (+-0.5, 0) and the positions
-    //     move by velocity*dt AFTER that update. Explicit Euler would use the
-    //     old zero velocities and leave both positions unchanged. ---
+    // --- Issues #8 and #19: two hand-computable steps pin the order of the step,
+    //     with no tolerance. Every number here is exact in binary.
+    //
+    //     From rest: two unit masses 1 apart with G = 1 pull with a = (+-1, 0), so
+    //     with dt = 0.5 the velocities become (+-0.5, 0) and the positions move by
+    //     a dt^2 / 2 = 0.125, which is the true answer for a steady pull. Moving by
+    //     the whole new velocity would give 0.25, and by the old one 0.
+    //
+    //     Moving toward each other at 1 from 3 apart, with dt = 1: half a step
+    //     leaves them 2 apart, so the pull is 1/4 and not the 1/9 of the start,
+    //     the velocities become (+-1.25, 0), and the second half adds 0.625. ---
     {
         NBodyWorld w{SimulationSettings{0.5}, NBodySettings{1.0, 0.0}, two_unit_bodies()};
         MALLOY_CHECK_TRUE(w.step().ok());
-        MALLOY_CHECK_VEC2_NEAR(w.bodies()[0].velocity, Vec2(0.5, 0.0), eps);
-        MALLOY_CHECK_VEC2_NEAR(w.bodies()[1].velocity, Vec2(-0.5, 0.0), eps);
-        MALLOY_CHECK_VEC2_NEAR(w.bodies()[0].position, Vec2(0.25, 0.0), eps);
-        MALLOY_CHECK_VEC2_NEAR(w.bodies()[1].position, Vec2(0.75, 0.0), eps);
+        MALLOY_CHECK_VEC2_NEAR(w.bodies()[0].velocity, Vec2(0.5, 0.0), 0.0);
+        MALLOY_CHECK_VEC2_NEAR(w.bodies()[1].velocity, Vec2(-0.5, 0.0), 0.0);
+        MALLOY_CHECK_VEC2_NEAR(w.bodies()[0].position, Vec2(0.125, 0.0), 0.0);
+        MALLOY_CHECK_VEC2_NEAR(w.bodies()[1].position, Vec2(0.875, 0.0), 0.0);
         MALLOY_CHECK_EQ(w.tick_count(), std::uint64_t{1});
+
+        NBodyWorld m{SimulationSettings{1.0}, NBodySettings{1.0, 0.0},
+                     {Body2D{Vec2{0.0, 0.0}, Vec2{1.0, 0.0}, 1.0},
+                      Body2D{Vec2{3.0, 0.0}, Vec2{-1.0, 0.0}, 1.0}}};
+        MALLOY_CHECK_TRUE(m.step().ok());
+        MALLOY_CHECK_VEC2_NEAR(m.bodies()[0].velocity, Vec2(1.25, 0.0), 0.0);
+        MALLOY_CHECK_VEC2_NEAR(m.bodies()[1].velocity, Vec2(-1.25, 0.0), 0.0);
+        MALLOY_CHECK_VEC2_NEAR(m.bodies()[0].position, Vec2(1.125, 0.0), 0.0);
+        MALLOY_CHECK_VEC2_NEAR(m.bodies()[1].position, Vec2(1.875, 0.0), 0.0);
     }
 
     // --- Issue #8: pin the acceleration MAGNITUDE, not just its symmetry.
@@ -571,7 +662,7 @@ int main()
         NBodyWorld w{SimulationSettings{0.5}, NBodySettings{1.0, 0.0}, two_unit_bodies()};
         MALLOY_CHECK_TRUE(w.step().ok());
         MALLOY_CHECK_EQ(w.tick_count(), std::uint64_t{1});
-        MALLOY_CHECK_VEC2_NEAR(w.bodies()[0].position, Vec2(0.25, 0.0), eps);
+        MALLOY_CHECK_VEC2_NEAR(w.bodies()[0].position, Vec2(0.125, 0.0), eps);
     }
 
     // --- Elapsed simulation time comes from malloy_time, so it is ticks * dt
@@ -703,8 +794,13 @@ int main()
                 {
                     return false;
                 }
-                // The reference takes the same semi-implicit Euler step, with
-                // the accelerations of the ordered-pair loop.
+                // The reference takes the same step, half the move on each side of
+                // the kick, with the accelerations of the ordered-pair loop.
+                const Real half = dt * Real{0.5};
+                for (std::size_t k = 0; k < reference.size(); ++k)
+                {
+                    reference[k].position += reference[k].velocity * half;
+                }
                 const std::vector<Vec2> a = ordered_pair_accelerations(reference, settings);
                 for (std::size_t k = 0; k < reference.size(); ++k)
                 {
@@ -712,7 +808,7 @@ int main()
                 }
                 for (std::size_t k = 0; k < reference.size(); ++k)
                 {
-                    reference[k].position += reference[k].velocity * dt;
+                    reference[k].position += reference[k].velocity * half;
                 }
                 for (std::size_t k = 0; k < reference.size(); ++k)
                 {
@@ -979,13 +1075,14 @@ int main()
 
         // --- Issue #49 in 3D: g == 0 contributes nothing at a separation of
         //     1e-110, where 1/r^3 is +inf, and real gravity there still fails
-        //     the step and rolls back. Off the axes, so no component is
-        //     exactly zero by construction. ---
+        //     the step and rolls back. The two move side by side, across the
+        //     gap, so they are still that close where the pull is taken and the
+        //     rollback has a half move to undo. ---
         {
             const Real gap = 1e-110;
             const std::vector<Body3D> b = {
-                Body3D{Vec3{0.0, 0.0, 0.0}, Vec3{1.0, 2.0, -0.5}, 1.0},
-                Body3D{Vec3{gap, gap, gap}, Vec3{-1.0, 0.5, 0.25}, 2.0}};
+                Body3D{Vec3{0.0, 0.0, 0.0}, Vec3{0.0, 0.0, -0.5}, 1.0},
+                Body3D{Vec3{gap, gap, 0.0}, Vec3{0.0, 0.0, -0.5}, 2.0}};
 
             NBody3DWorld off{SimulationSettings{0.01}, NBodySettings{0.0, 0.0}, b};
             const auto acc = off.compute_accelerations();
@@ -993,14 +1090,14 @@ int main()
             MALLOY_CHECK_TRUE(malloy::math::approx_equal(acc[1], Vec3{}, 0.0));
             MALLOY_CHECK_TRUE(off.step().ok());
             MALLOY_CHECK_TRUE(malloy::math::approx_equal(off.bodies()[0].velocity,
-                                                        Vec3{1.0, 2.0, -0.5}, 0.0));
+                                                        Vec3{0.0, 0.0, -0.5}, 0.0));
             MALLOY_CHECK_TRUE(malloy::math::approx_equal(off.bodies()[1].velocity,
-                                                        Vec3{-1.0, 0.5, 0.25}, 0.0));
+                                                        Vec3{0.0, 0.0, -0.5}, 0.0));
 
             NBody3DWorld on{SimulationSettings{0.01}, NBodySettings{1.0, 0.0}, b};
             MALLOY_CHECK_TRUE(on.step().status == StepStatus::InvalidState);
             MALLOY_CHECK_TRUE(malloy::math::approx_equal(on.bodies()[1].position,
-                                                        Vec3{gap, gap, gap}, 0.0));
+                                                        Vec3{gap, gap, 0.0}, 0.0));
             MALLOY_CHECK_EQ(on.tick_count(), std::uint64_t{0});
         }
 

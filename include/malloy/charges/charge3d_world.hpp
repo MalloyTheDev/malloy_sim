@@ -30,21 +30,20 @@ public:
 
     // Advance by exactly one fixed step:
     //
-    //   1. add HALF the ELECTRIC acceleration times dt to every velocity, which
+    //   1. move every particle by half a step with the velocity it has;
+    //   2. add HALF the ELECTRIC acceleration times dt to every velocity, which
     //      is the pairwise Coulomb term plus the uniform field, evaluated once
-    //      from the positions at the start of the step;
-    //   2. ROTATE every velocity about the magnetic-field direction by the
+    //      from the positions at the middle of the step;
+    //   3. ROTATE every velocity about the magnetic-field direction by the
     //      angle -(q |B| / m) dt;
-    //   3. add the other half of the same electric kick;
-    //   4. move every particle by the updated velocity * dt.
+    //   4. add the other half of the same electric kick;
+    //   5. move every particle by the other half with the new velocity.
     //
     // A particle that nothing turns (B == 0, or no charge) gets the whole kick
-    // at once, which keeps such a run bit-identical to plain semi-implicit
-    // Euler. Velocities before positions, so this is the same semi-implicit
-    // Euler as every other domain (docs/04), with the turn sandwiched in the
-    // kick.
+    // at once, and then this is the step that gravity takes (docs/04, "How gravity
+    // and charges step").
     //
-    // Step 2 is the 3D form of the exact magnetic turn. A magnetic force is
+    // Step 3 is the 3D form of the exact magnetic turn. A magnetic force is
     // always perpendicular to the velocity, so it does no work and cannot
     // change speed; applying it as `v += (q/m)(v x B) dt` would inflate the
     // speed by sqrt(1 + (q |B| dt / m)^2) every step. In three dimensions a
@@ -138,15 +137,9 @@ math::Real total_potential_energy3d(const std::vector<ChargedParticle3D>& partic
 
 // Kinetic plus potential. Conserved to rounding when the magnetic field is the
 // only thing acting, because the rotation is exact and changes no speed at all.
-// With a uniform electric field PERPENDICULAR to B it is bounded for the whole
-// run, an oscillation of amplitude about |q| |E|^2 dt / (2 |B|) for a charge
-// released from rest, with no secular term (issue #42; see the 2D
-// total_energy for the closed form). A component of E along B, or an electric
-// field with nothing turning the particle, is the projectile case of every
-// other domain: semi-implicit Euler under a constant force, which loses
-// m |a|^2 dt^2 / 2 a step, with a the part of the acceleration that is not
-// turned. Pairwise forces make it drift at the same order as every other
-// domain here.
+// Conserved to rounding in uniform electric and magnetic fields too, at any angle
+// to each other and for any dt, while no two particles act on each other (see
+// the 2D total_energy). With pairwise forces the error is second order in dt.
 math::Real total_energy3d(const std::vector<ChargedParticle3D>& particles,
                           const Charge3DSettings& settings);
 } // namespace malloy::charges

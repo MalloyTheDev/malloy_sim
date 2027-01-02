@@ -88,16 +88,18 @@ no unit system and no SI conversion.
 
 ## Integration and contacts
 
-Every world advances with semi-implicit (symplectic) Euler: velocities first,
-then positions from the updated velocities. The specializations:
+The particle, rigid and spring worlds advance with semi-implicit (symplectic)
+Euler: velocities first, then positions from the updated velocities. Gravity and
+charges move half a step on each side of the kick instead ("How gravity and
+charges step", below). The specializations:
 
-- **Charges** (2D and 3D): half the electric kick, an EXACT rotation of the
-  velocity by the magnetic field, the other half of the kick, then the move
-  (the Boris order, issue #42). A magnetic field alone preserves every speed to
-  rounding error, with no error of any order in dt. In crossed E and B fields
-  the drift is exactly perpendicular to E, and the energy error is a bounded
-  oscillation with no secular growth. A particle the field does not turn gets
-  one whole kick, as plain semi-implicit Euler.
+- **Charges** (2D and 3D): half the move, half the electric kick, an EXACT
+  rotation of the velocity by the magnetic field, the other half of the kick,
+  then the other half of the move (the Boris order, issues #42 and #19). A
+  magnetic field alone preserves every speed to rounding error, with no error of
+  any order in dt. In uniform E and B fields, crossed or not, the energy is kept
+  to rounding for any dt, and across B the drift is exactly perpendicular to E. A
+  particle the field does not turn gets one whole kick.
 - **3D rigid bodies**: the applied torque is one KICK to the angular velocity
   before the contact solve, and after it each body rotates freely by a
   symmetric splitting of its energy about the median principal moment, every
@@ -447,39 +449,85 @@ inv_r3 = inv_r * inv_r * inv_r
 acceleration += G * other.mass * delta * inv_r3
 ```
 
-## The stored velocity is half a step behind
+## How gravity and charges step
 
-Worth knowing before reading any orbit result.
+One step of `NBodyWorld`, `NBody3DWorld`, `ChargeWorld` and `Charge3DWorld`:
 
-Eliminating the velocity from the two update lines of semi-implicit Euler gives
+```text
+x  = x + v dt / 2        half the move, with the velocity as it is
+v  = v + a(x) dt         the whole kick, from the middle of the step
+x  = x + v dt / 2        the other half, with the new velocity
+```
+
+With a magnetic field the kick is split in two around the exact turn. This is the
+leapfrog, also called position Verlet. Hairer, Lubich and Wanner cover it in
+"Geometric numerical integration" (section I.1 for the scheme, VI.3 for why it is
+symplectic, chapter IX for the nearby energy it keeps). The code and the formulas
+below are worked out from the equations, and the tests hold them to it.
+
+What it gives, for one evaluation of the forces a step:
+
+- **Second order.** Halving dt divides the error by four. On an orbit of
+  eccentricity 0.5, started at its closest point with about 1600 steps a turn, the
+  position after 1.3 turns is off by 1.9e-4 of the orbit's half-length. The step
+  used before (issue #19) was off by 1.4e-2, and halving dt only halved that.
+- **Its own reverse.** Turn every velocity round and the same number of steps leads
+  back to the start, to rounding. Together with being symplectic, this is why the
+  energy of a bounded orbit swings and does not drift.
+- **Exact under a steady force.** The path is the parabola at any dt, and the energy
+  is exact in uniform E and B fields.
+- **One moment.** The position and velocity that a world shows belong to the same
+  moment, and it keeps nothing else. So a run can be stopped, saved, changed and
+  continued without a new start-up error.
+
+What is left is an error of order dt^2, and it has a known form: to that order a run
+follows exactly the orbit of a nearby energy, H - (dt^2/24) v.V''.v + (dt^2/12)
+|grad V|^2, written here for one unit mass in a fixed potential V. On a circular
+orbit of radius R that adds (R/8)(Omega dt)^2 (1 - cos Omega t) to the radius, 2.5e-7
+at most in `scenarios/two_body.scn`. In a magnetic field alone the circle comes out smaller by
+(Omega dt)^2 / 12 of its radius, 3.3e-6 for the first one in
+`scenarios/cyclotron.scn`. The old step drew it larger by half that share, so a very
+coarse run has the size of a circle a little worse than before: at 10 steps a turn it
+is 3.3 per cent small, where it was 1.7 per cent large. The particle itself is still
+about ten times closer to where it should be there, because the old circle was also in
+the wrong place.
+
+Two other ways to fix the start were measured on the same orbit, and both had about
+twice this error there. From the far point of the orbit all three are about level.
+Starting the old step with half a kick makes the positions second order, but it
+leaves the stored velocity half a step away from the position beside it, so every
+energy, save and change needs a correction. Kicking at both ends of the
+move has to store the last pull in the world to keep to one evaluation a step.
+
+A close pass still needs a small enough dt. A fixed step has no way to slow down for
+it, and softening stays the way to keep a close encounter well behaved.
+
+## The stored velocity is half a step behind, in the other worlds
+
+Worth knowing before reading the energy of a thrown or falling body.
+
+The particle, rigid and spring worlds use semi-implicit Euler. Eliminating the
+velocity from its two update lines gives
 
 ```text
 x[n+1] - 2 x[n] + x[n-1] = dt^2 a(x[n])
 ```
 
 which is exactly the Stormer-Verlet position recurrence. The trajectory is
-therefore second-order accurate, but the STORED velocity,
+therefore second-order accurate once started right, but the STORED velocity,
 `v[n+1] = (x[n+1] - x[n]) / dt`, is a backward difference: it approximates the
 true velocity at `t[n+1] - dt/2`, not at `t[n+1]`.
 
 Two consequences, both first order in dt.
 
 Supplying a physically self-consistent `(x, v)` pair at t=0 is a half-step
-inconsistency. A tangential velocity on a circular orbit is short of the
-discrete circle by a radial component of `(dt/2)|a|`, which seeds an epicycle of
-eccentricity `dt * Omega / 2`. In `scenarios/two_body.scn` that is 5e-4 against
-a physical eccentricity of about 1e-6, so the radial wobble in that template is
-roughly 500 times the physics and is entirely a startup artefact. It halves when
-dt halves.
+inconsistency: a body let go under gravity is `g t dt / 2` ahead of the parabola
+after a time t. And every reported energy carries an offset of `(dt/2) dV/dt`, so
+the energy of a spring swings about a mean, and the energy of a falling body drops by
+`m g^2 dt^2 / 2` a step.
 
-And every reported energy carries an offset of `(dt/2) dV/dt`, which is why
-energy oscillates about a mean rather than sitting on it. The oscillation is
-bounded and shows no secular drift, as a symplectic method should.
-
-Neither is a defect to fix in passing. Correcting the initial conditions with a
-half-step kick would change what an initial velocity MEANS across the whole
-N-body domain and every template figure with it, so it belongs to a milestone
-rather than a patch (issue #19).
+Gravity and charges had the same lag until issue #19. In `scenarios/two_body.scn`
+it made the separation wobble by 5e-4, about 500 times the physical 1e-6.
 
 ## Coordinate magnitude budget
 
@@ -488,9 +536,9 @@ worth remembering.
 
 ### The one you can actually reach: about 1e12
 
-`position += velocity * dt` stops advancing once `|v * dt|` falls below half an
-ulp of the coordinate, and rounds to a FULL ulp when it sits just above half
-one. The threshold is `|x| > 2 v dt / eps`, which is `9.0e15 * (v dt)`.
+In the particle, rigid and spring worlds `position += velocity * dt` stops advancing
+once `|v * dt|` falls below half an ulp of the coordinate, and rounds to a FULL ulp
+when it sits just above half one. The threshold is `|x| > 2 v dt / eps`, which is `9.0e15 * (v dt)`.
 
 Measured, one body drifting at 1 m/s with `dt = 1e-3` for 5000 steps, so it
 should travel exactly 5.0:
@@ -501,7 +549,11 @@ should travel exactly 5.0:
 | 1e13 | 9.765625 | 1.95x too far |
 | 1e14 | 0.0 | frozen |
 
-The middle row is the one to fear: the body moves at almost exactly twice its
+Gravity and charges move twice a step by `velocity * dt / 2`, so for them the
+threshold is half of that, `4.5e15 * (v dt)`: the same body travels 4.8828125 at 1e12,
+9.765625 at 5e12 and is frozen at 1e13.
+
+The row that goes too far is the one to fear: the body moves at almost exactly twice its
 stated speed. And nothing in the output can show it, because every diagnostic
 is computed from `velocity`, which the rounding never touches. Energy and
 momentum read as perfectly conserved throughout.

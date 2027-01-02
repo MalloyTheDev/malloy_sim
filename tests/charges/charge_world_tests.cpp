@@ -176,15 +176,13 @@ int main()
     //     by pi, which is -I. The separation is therefore exactly 2|u|, the
     //     diameter, wherever the centre happens to be.
     //
-    //     |u| is the polygon's circumradius, |v| dt / (2 sin(|theta|/2)), which
-    //     exceeds the true cyclotron radius by (theta/2)/sin(theta/2), about
-    //     1 + theta^2/24. Both are derived below rather than written down.
-    //
-    //     Note the continuum guiding centre, position + (m/qb)(v.y, -v.x), is
-    //     NOT the polygon's centre: it is off by about |v| dt / 2, which is
-    //     0.0094 here. Measuring the radius from it gives 2.99994 rather than
-    //     3.0000049, and looks like a failing radius rather than a wrong
-    //     centre. ---
+    //     Each step moves by (v_n + v_(n+1)) dt / 2, half with the velocity from
+    //     before the turn and half with the one after, so
+    //     |u| = (|v| dt / 2) cot(|theta|/2): the true radius times
+    //     (theta/2) cot(theta/2), about 1 - theta^2/12. And u is exactly across
+    //     v, so the centre lies exactly where the continuum guiding centre does,
+    //     position + (m/qb)(v.y, -v.x), up to that same factor. Before the half
+    //     moves (issue #19) it was off by |v| dt / 2, 0.0094 here. ---
     {
         ChargeSettings s;
         s.k = 0.0;
@@ -217,13 +215,16 @@ int main()
             }
 
             const Real diameter = malloy::math::distance(w.particles()[0].position, start);
-            const Real circumradius = speed * turn_dt / (2.0 * std::sin(theta / 2.0));
-            MALLOY_CHECK_NEAR(diameter, 2.0 * circumradius, 1e-9);
+            const Real factor = (theta / 2.0) / std::tan(theta / 2.0);
+            MALLOY_CHECK_NEAR(diameter, 2.0 * c.radius * factor, 1e-9);
+            // The factor is the step's only error: theta^2/12 of the radius, which
+            // is 1.3e-5 for the third case, the fastest to turn.
+            MALLOY_CHECK_NEAR(factor, 1.0, 1.4e-5);
 
-            // And that circumradius really is the cyclotron radius, inflated by
-            // the polygon factor and by nothing else.
-            MALLOY_CHECK_NEAR(circumradius,
-                              c.radius * (theta / 2.0) / std::sin(theta / 2.0), 1e-12);
+            // Half a turn away from a start moving along +x, a positive charge is
+            // straight below it: the centre is on the line across the velocity.
+            MALLOY_CHECK_VEC2_NEAR(w.particles()[0].position,
+                                   Vec2(start.x, start.y - 2.0 * c.radius * factor), 1e-9);
         }
     }
 
@@ -344,23 +345,20 @@ int main()
         MALLOY_CHECK_NEAR(w.particles()[1].position.x / elapsed, continuum.x, 1e-6);
     }
 
-    // --- Issue #42: in crossed fields the energy stays BOUNDED, for as long as
-    //     the run lasts. In the continuum a charge released in uniform E and b
-    //     gyrates about a centre that drifts perpendicular to E, so its
-    //     potential -q E.r is bounded and its energy is conserved.
-    //     Kick-then-rotate gained (qE)^2 dt / (2m) per unit time, without
-    //     bound: here that is 0.0133 per unit time, 13 by the end.
+    // --- Issues #42 and #19: in uniform fields the energy is conserved EXACTLY,
+    //     crossed or not, for as long as the run lasts.
     //
-    //     The half-kick order's error has a closed form. From rest,
-    //     v_n = (I - R^n) v_d, with v_d . a = 0 (above); summing the positions
-    //     and using (1 + e^(i theta)) / (1 - e^(i theta)) = i cot(theta/2) once
-    //     more, the energy error after n steps is exactly
+    //     With k = (qE/m) dt / 2, the step is v- = v0 + k, v+ = R v-,
+    //     v1 = v+ + k, and R changes no length, so the kinetic energy changes by
     //
-    //         E_n - E_0 = -m |a|^2 (dt/2)^2 cot(theta/2) sin(n theta)
+    //         m (|v+ + k|^2 - |v- - k|^2) / 2 = m k . (v+ + v-) = m k . (v0 + v1)
+    //                                        = qE . (v0 + v1) dt / 2,
     //
-    //     with a = qE/m and theta = -q b dt / m: a pure oscillation at the
-    //     cyclotron frequency, of amplitude m |a|^2 (dt/2)^2 |cot(theta/2)|,
-    //     about |q| |E|^2 dt / (2 b), and no secular term at all.
+    //     and (v0 + v1) dt / 2 is exactly how far the step moved. That is the work
+    //     the field did, so kinetic plus potential does not change at all. Moving
+    //     by v1 dt instead, as before issue #19, left an oscillation of amplitude
+    //     |q| |E|^2 dt / (2 b), 0.008 here, and kick-then-rotate, before issue #42,
+    //     gained 0.0133 per unit time without end.
     //
     //     Asserted at every one of 100000 steps (265 gyrations), with q, m, E
     //     and b all off unity, the charge negative and E off the axes, so
@@ -379,34 +377,20 @@ int main()
             charge_at(Vec2{3.0, -2.0}, Vec2{}, mass, charge)};
         const Real e0 = total_energy(start, s);
 
-        const Real a2 = (charge / mass) * (charge / mass) * malloy::math::dot(s.electric, s.electric);
-        const Real theta = -charge * s.magnetic * dt / mass;
-        const Real cot_half = 1.0 / std::tan(theta / 2.0);
-        const Real amplitude = mass * a2 * (dt / 2.0) * (dt / 2.0) * std::abs(cot_half);
-        // The amplitude, from the small-angle form: |q| |E|^2 dt / (2 b) = 0.008.
-        MALLOY_CHECK_NEAR(amplitude, 0.008, 1e-6);
-
         ChargeWorld w{SimulationSettings{dt}, s, start};
         Real worst = 0.0;
-        Real worst_vs_closed = 0.0;
         for (int n = 1; n <= steps; ++n)
         {
             MALLOY_CHECK_TRUE(w.step().ok());
-            const Real error = total_energy(w.particles(), s) - e0;
-            const Real closed = -mass * a2 * (dt / 2.0) * (dt / 2.0) * cot_half *
-                                std::sin(static_cast<Real>(n) * theta);
-            worst = std::fmax(worst, std::abs(error));
-            worst_vs_closed = std::fmax(worst_vs_closed, std::abs(error - closed));
+            worst = std::fmax(worst, std::abs(total_energy(w.particles(), s) - e0));
         }
-        // The closed form holds to rounding. The particle drifts about 800
-        // along E x B by the end, where a position carries an ulp of 1.1e-13,
-        // and 100000 position updates can accumulate at most N times half
-        // that, 5.7e-9, which q |E| = 2 turns into 1.1e-8 of energy. Velocity
-        // rounding does not accumulate the same way: the turn carries each
-        // error round a gyration instead. Measured: 1.2e-11.
-        MALLOY_CHECK_TRUE(worst_vs_closed < 2e-8);
-        // So the error never leaves the amplitude: bounded, not drifting.
-        MALLOY_CHECK_TRUE(worst < amplitude + 2e-8);
+        // Rounding only. The particle drifts about 800 along E x B by the end,
+        // where a position carries an ulp of 1.1e-13, and 200000 half moves can
+        // accumulate at most N times half that, 1.1e-8, which q |E| = 2 turns
+        // into 2.2e-8 of energy. Velocity rounding does not accumulate the same
+        // way: the turn carries each error round a gyration instead.
+        // Measured: 1.6e-11.
+        MALLOY_CHECK_TRUE(worst < 2.5e-8);
     }
 
     // --- Coulomb is SIGNED, which is the whole difference from gravity. Like
@@ -440,6 +424,58 @@ int main()
         const auto c = neutral.compute_electric_accelerations();
         MALLOY_CHECK_VEC2_NEAR(c[0], Vec2(0.0, 0.0), 0.0);
         MALLOY_CHECK_VEC2_NEAR(c[1], Vec2(0.0, 0.0), 0.0);
+    }
+
+    // --- Issue #19: the pair force is taken at the MIDDLE of the step, pinned by a
+    //     step that is exact in binary. Two unit charges of one sign move toward
+    //     each other at 1 from 3 apart, with dt = 1: half a step leaves them 2
+    //     apart, so the push is 1/4 and not the 1/9 of the start, the speeds fall
+    //     to 0.75, and the second half adds 0.375.
+    //
+    //     And the whole step, pair force, uniform field and turn together, is its
+    //     own reverse: with every velocity and the magnetic field turned round, the
+    //     same number of steps leads back to the start. ---
+    {
+        ChargeSettings s;
+        s.k = 1.0;
+        ChargeWorld w{SimulationSettings{1.0}, s,
+                      {charge_at(Vec2{0.0, 0.0}, Vec2{1.0, 0.0}, 1.0, 1.0),
+                       charge_at(Vec2{3.0, 0.0}, Vec2{-1.0, 0.0}, 1.0, 1.0)}};
+        MALLOY_CHECK_TRUE(w.step().ok());
+        MALLOY_CHECK_VEC2_NEAR(w.particles()[0].velocity, Vec2(0.75, 0.0), 0.0);
+        MALLOY_CHECK_VEC2_NEAR(w.particles()[1].velocity, Vec2(-0.75, 0.0), 0.0);
+        MALLOY_CHECK_VEC2_NEAR(w.particles()[0].position, Vec2(0.875, 0.0), 0.0);
+        MALLOY_CHECK_VEC2_NEAR(w.particles()[1].position, Vec2(2.125, 0.0), 0.0);
+
+        s.softening = 0.1;
+        s.electric = Vec2{0.3, -0.2};
+        s.magnetic = 1.5;
+        const std::vector<ChargedParticle2D> start = {
+            charge_at(Vec2{-0.5, 0.25}, Vec2{0.4, 0.1}, 1.0, 1.0),
+            charge_at(Vec2{0.75, -0.5}, Vec2{-0.3, 0.2}, 1.5, -2.0),
+            charge_at(Vec2{0.5, 1.0}, Vec2{0.1, -0.6}, 0.75, 1.25)};
+        ChargeWorld there{SimulationSettings{0.01}, s, start};
+        for (int i = 0; i < 200; ++i)
+        {
+            MALLOY_CHECK_TRUE(there.step().ok());
+        }
+        std::vector<ChargedParticle2D> turned = there.particles();
+        for (ChargedParticle2D& particle : turned)
+        {
+            particle.velocity = -particle.velocity;
+        }
+        ChargeSettings against = s;
+        against.magnetic = -s.magnetic;
+        ChargeWorld back{SimulationSettings{0.01}, against, turned};
+        for (int i = 0; i < 200; ++i)
+        {
+            MALLOY_CHECK_TRUE(back.step().ok());
+        }
+        for (std::size_t i = 0; i < start.size(); ++i)
+        {
+            MALLOY_CHECK_VEC2_NEAR(back.particles()[i].position, start[i].position, 1e-11);
+            MALLOY_CHECK_VEC2_NEAR(back.particles()[i].velocity, -start[i].velocity, 1e-11);
+        }
     }
 
     // --- A uniform ELECTRIC field is not gravity. Gravity is an acceleration
@@ -593,18 +629,21 @@ int main()
         s.k = 1.0;
         ChargeWorld w{SimulationSettings{0.01}, s,
                       {charge_at(Vec2{-1.0, 0.0}, Vec2{0.3, 0.7}, 1.0, 1.0),
-                       charge_at(Vec2{1.0, 0.0}, Vec2{-0.3, 0.2}, 1.0, 1.0)}};
+                       charge_at(Vec2{1.0, 0.0}, Vec2{-0.3, 0.7}, 1.0, 1.0)}};
         MALLOY_CHECK_TRUE(w.step().ok());
-        // 0.7 came only from the initial velocity: nothing acts along y here.
+        // 0.7 came only from the initial velocity: the two rise together, so
+        // nothing acts along y here.
         MALLOY_CHECK_NEAR(w.particles()[0].velocity.y, 0.7, 0.0);
     }
 
     // --- With no magnetic turn the electric kick is ONE full kick, bit for
-    //     bit, not the two half kicks that sandwich a turn (issue #42). So a run
-    //     with b = 0, or a neutral particle, is still exactly the plain
-    //     semi-implicit Euler of every other domain. The numbers are chosen so
-    //     the two halves round differently from the whole, and that is asserted
-    //     first, so this cannot pass vacuously. ---
+    //     bit, not the two half kicks that sandwich a turn (issue #42), with half
+    //     the move on each side of it (issue #19): the same step as gravity's.
+    //     The numbers are chosen so the two halves round differently from the
+    //     whole, and that is asserted first, so this cannot pass vacuously.
+    //
+    //     Under a steady force that step is the exact answer, a parabola: x0 +
+    //     v0 t + a t^2 / 2, at every step and for any dt. ---
     {
         ChargeSettings s;
         s.k = 0.0;
@@ -623,7 +662,17 @@ int main()
         ChargeWorld w{SimulationSettings{dt}, s, {charge_at(x0, v0, mass, charge)}};
         MALLOY_CHECK_TRUE(w.step().ok());
         MALLOY_CHECK_VEC2_NEAR(w.particles()[0].velocity, whole, 0.0);
-        MALLOY_CHECK_VEC2_NEAR(w.particles()[0].position, x0 + whole * dt, 0.0);
+        const Real half = dt * 0.5;
+        MALLOY_CHECK_VEC2_NEAR(w.particles()[0].position, (x0 + v0 * half) + whole * half, 0.0);
+
+        for (int n = 2; n <= 200; ++n)
+        {
+            MALLOY_CHECK_TRUE(w.step().ok());
+        }
+        // 200 steps of 0.1: the position reaches about 200, an ulp there is
+        // 2.8e-14, and 400 half moves can gather at most 200 of them, 5.7e-12.
+        const Real t = 20.0;
+        MALLOY_CHECK_VEC2_NEAR(w.particles()[0].position, x0 + v0 * t + a * (t * t / 2.0), 1e-11);
     }
 
     // --- Issue #49: a switched-off pair interaction contributes nothing at ANY
@@ -631,15 +680,18 @@ int main()
     //     coupling times inf is NaN, so k = 0, or a neutral particle, still
     //     failed the step for two particles 1e-110 apart, against the settings'
     //     own promise that k = 0 switches the interaction off. A pair is now
-    //     skipped when k q_i q_j is exactly zero, before 1/r^3 is formed. ---
+    //     skipped when k q_i q_j is exactly zero, before 1/r^3 is formed.
+    //
+    //     The two move side by side, so they are still that close at the middle
+    //     of the step, where the force is taken. ---
     {
         const Real gap = 1e-110; // r^3 underflows, so 1/r^3 is +inf
         const std::vector<ChargedParticle2D> both_charged = {
-            charge_at(Vec2{0.0, 0.0}, Vec2{1.0, 0.0}, 1.0, 1.0),
-            charge_at(Vec2{gap, 0.0}, Vec2{-1.0, 0.0}, 1.0, 1.0)};
+            charge_at(Vec2{0.0, 0.0}, Vec2{0.0, 1.0}, 1.0, 1.0),
+            charge_at(Vec2{gap, 0.0}, Vec2{0.0, 1.0}, 1.0, 1.0)};
         const std::vector<ChargedParticle2D> one_neutral = {
-            charge_at(Vec2{0.0, 0.0}, Vec2{1.0, 0.0}, 1.0, 0.0),
-            charge_at(Vec2{gap, 0.0}, Vec2{-1.0, 0.0}, 1.0, 1.0)};
+            charge_at(Vec2{0.0, 0.0}, Vec2{0.0, 1.0}, 1.0, 0.0),
+            charge_at(Vec2{gap, 0.0}, Vec2{0.0, 1.0}, 1.0, 1.0)};
 
         ChargeSettings off;
         off.k = 0.0;
@@ -654,8 +706,8 @@ int main()
             MALLOY_CHECK_VEC2_NEAR(a[1], Vec2(0.0, 0.0), 0.0);
             MALLOY_CHECK_TRUE(w.step().ok());
             // Free flight: nothing acted, so the velocities are untouched.
-            MALLOY_CHECK_VEC2_NEAR(w.particles()[0].velocity, Vec2(1.0, 0.0), 0.0);
-            MALLOY_CHECK_VEC2_NEAR(w.particles()[1].velocity, Vec2(-1.0, 0.0), 0.0);
+            MALLOY_CHECK_VEC2_NEAR(w.particles()[0].velocity, Vec2(0.0, 1.0), 0.0);
+            MALLOY_CHECK_VEC2_NEAR(w.particles()[1].velocity, Vec2(0.0, 1.0), 0.0);
         }
 
         // The skip is for a ZERO coupling only. A real one at this range is a
@@ -990,6 +1042,53 @@ int main()
             MALLOY_CHECK_TRUE(approx_equal(p[0].position, p[1].position * -1.0, 1e-12));
         }
 
+        // --- Issue #19 in 3D: the pair force is taken at the middle of the step
+        //     (the same exact numbers as in 2D, along z), and the whole step is
+        //     its own reverse with the velocities and B turned round. ---
+        {
+            Charge3DSettings s; // k = 1, no field
+            Charge3DWorld w{SimulationSettings{1.0}, s,
+                            {charge3(Vec3{}, Vec3{0.0, 0.0, 1.0}, 1.0, 1.0),
+                             charge3(Vec3{0.0, 0.0, 3.0}, Vec3{0.0, 0.0, -1.0}, 1.0, 1.0)}};
+            MALLOY_CHECK_TRUE(w.step().ok());
+            MALLOY_CHECK_TRUE(approx_equal(w.particles()[0].velocity, Vec3{0.0, 0.0, 0.75}, 0.0));
+            MALLOY_CHECK_TRUE(approx_equal(w.particles()[1].velocity, Vec3{0.0, 0.0, -0.75}, 0.0));
+            MALLOY_CHECK_TRUE(approx_equal(w.particles()[0].position, Vec3{0.0, 0.0, 0.875}, 0.0));
+            MALLOY_CHECK_TRUE(approx_equal(w.particles()[1].position, Vec3{0.0, 0.0, 2.125}, 0.0));
+
+            s.softening = 0.1;
+            s.electric = Vec3{0.3, -0.2, 0.4};
+            s.magnetic = Vec3{0.5, -1.0, 1.5};
+            const std::vector<ChargedParticle3D> start = {
+                charge3(Vec3{-0.5, 0.25, 0.1}, Vec3{0.4, 0.1, -0.2}, 1.0, 1.0),
+                charge3(Vec3{0.75, -0.5, -0.3}, Vec3{-0.3, 0.2, 0.5}, 1.5, -2.0),
+                charge3(Vec3{0.5, 1.0, 0.6}, Vec3{0.1, -0.6, 0.3}, 0.75, 1.25)};
+            Charge3DWorld there{SimulationSettings{0.01}, s, start};
+            for (int i = 0; i < 200; ++i)
+            {
+                MALLOY_CHECK_TRUE(there.step().ok());
+            }
+            std::vector<ChargedParticle3D> turned = there.particles();
+            for (ChargedParticle3D& particle : turned)
+            {
+                particle.velocity = particle.velocity * -1.0;
+            }
+            Charge3DSettings against = s;
+            against.magnetic = s.magnetic * -1.0;
+            Charge3DWorld back{SimulationSettings{0.01}, against, turned};
+            for (int i = 0; i < 200; ++i)
+            {
+                MALLOY_CHECK_TRUE(back.step().ok());
+            }
+            for (std::size_t i = 0; i < start.size(); ++i)
+            {
+                MALLOY_CHECK_TRUE(
+                    approx_equal(back.particles()[i].position, start[i].position, 1e-11));
+                MALLOY_CHECK_TRUE(approx_equal(back.particles()[i].velocity,
+                                               start[i].velocity * -1.0, 1e-11));
+            }
+        }
+
         // --- The diagnostics pin their own factors, before any step. Kinetic
         //     energy is 0.5 m |v|^2, momentum is the mass-weighted velocity sum,
         //     and the potential is the pair term k q_i q_j / r plus the field
@@ -1021,15 +1120,13 @@ int main()
         //
         //       - the drift is the continuum E x B / |B|^2 scaled by
         //         (theta/2) cot(theta/2), with nothing along E;
-        //       - the energy error is exactly
-        //         -m |a|^2 (dt/2)^2 cot(theta/2) sin(n theta), and
-        //         cot(theta/2) sin(n theta) is even in theta, so the sense of
-        //         rotation about B does not matter.
+        //       - the energy is conserved exactly, by the same line of algebra,
+        //         which never used the directions.
         //
         //     dt divides the period (q |B| / m = 6, so a turn is 2 pi / 6), and
         //     100 whole turns are run, so the final position is the drift alone.
-        //     Kick-then-rotate gained (qE)^2 dt / (2m) = 0.0079 per unit time,
-        //     0.82 over this run, against an amplitude of 0.0013. ---
+        //     Moving by v1 dt, as before issue #19, left an oscillation of 0.0013,
+        //     and kick-then-rotate gained 0.82 over this run. ---
         {
             Charge3DSettings settings;
             settings.k = 0.0;
@@ -1045,41 +1142,30 @@ int main()
             const std::vector<ChargedParticle3D> start = {charge3(x0, Vec3{}, mass, charge)};
             const Real e0 = total_energy3d(start, settings);
 
-            const Real a2 = (charge / mass) * (charge / mass) *
-                            malloy::math::dot(settings.electric, settings.electric);
             const Real theta = -(charge * b / mass) * dt;
-            const Real cot_half = 1.0 / std::tan(theta / 2.0);
-            const Real amplitude = mass * a2 * (dt / 2.0) * (dt / 2.0) * std::abs(cot_half);
-            // Small-angle form: |q| |E|^2 dt / (2 |B|) = 1.5 * 5 * dt / 6.
-            MALLOY_CHECK_NEAR(amplitude, 1.5 * 5.0 * dt / 6.0, 1e-8);
 
             Charge3DWorld world{SimulationSettings{dt}, settings, start};
             Real worst = 0.0;
-            Real worst_vs_closed = 0.0;
             for (int n = 1; n <= steps; ++n)
             {
                 MALLOY_CHECK_TRUE(world.step().ok());
-                const Real error = total_energy3d(world.particles(), settings) - e0;
-                const Real closed = -mass * a2 * (dt / 2.0) * (dt / 2.0) * cot_half *
-                                    std::sin(static_cast<Real>(n) * theta);
-                worst = std::fmax(worst, std::abs(error));
-                worst_vs_closed = std::fmax(worst_vs_closed, std::abs(error - closed));
+                worst = std::fmax(worst,
+                                  std::abs(total_energy3d(world.particles(), settings) - e0));
             }
             // Rounding only: the particle ends about 78 from its start, where an
-            // ulp is 1.4e-14, and 100000 updates can accumulate at most N times
-            // half that, 7.1e-10, which q |E| = 3.4 turns into 2.4e-9 of energy.
-            // Measured: 2.2e-12.
-            MALLOY_CHECK_TRUE(worst_vs_closed < 1e-8);
-            MALLOY_CHECK_TRUE(worst < amplitude + 1e-8);
+            // ulp is 1.4e-14, and 200000 half moves can accumulate at most N times
+            // half that, 1.4e-9, which q |E| = 3.4 turns into 4.8e-9 of energy.
+            // Measured: 8.7e-12.
+            MALLOY_CHECK_TRUE(worst < 1e-8);
 
             // Whole turns, so the displacement is the drift alone, and it is
             // exactly perpendicular to E.
             //
-            // Across B the rounding is bounded as in 2D, by the 7.1e-10 above.
+            // Across B the rounding is bounded as in 2D, by the 1.4e-9 above.
             // ALONG B it is not: the turn leaves that component of a velocity
             // error alone, so a few ulp a step (about 4 * 1.1e-16 * 1.5) can
             // build up linearly and its integral quadratically, at most about
-            // N^2 dt / 2 times that, 3.5e-9. Measured: 1.8e-10, all of it along
+            // N^2 dt / 2 times that, 3.5e-9. Measured: 1.9e-10, all of it along
             // B. Along E, therefore, the bound is the tight one.
             const Real elapsed = static_cast<Real>(steps) * dt;
             const Vec3 continuum =
@@ -1089,12 +1175,27 @@ int main()
             const Vec3 moved = world.particles().front().position - x0;
             MALLOY_CHECK_TRUE(approx_equal(moved, drift * elapsed, 1e-8));
             const Vec3 along_e = settings.electric / malloy::math::length(settings.electric);
-            MALLOY_CHECK_NEAR(malloy::math::dot(moved, along_e), 0.0, 1e-9);
+            MALLOY_CHECK_NEAR(malloy::math::dot(moved, along_e), 0.0, 1.5e-9);
+
+            // With a part of E ALONG B the particle also speeds up along B, where
+            // the energy used to fall by m |a|^2 dt^2 / 2 a step. The algebra above
+            // covers that too. The terms stay below 8, where an ulp is 8.9e-16, and
+            // 2000 steps of a few roundings each can gather at most about 4e-12.
+            // Measured: 1.1e-13.
+            Charge3DSettings tilted = settings;
+            tilted.electric = Vec3{2.0, -1.0, 0.5}; // E . B = 1
+            Charge3DWorld along{SimulationSettings{dt}, tilted, start};
+            const Real along0 = total_energy3d(start, tilted);
+            for (int n = 1; n <= 2000; ++n)
+            {
+                MALLOY_CHECK_TRUE(along.step().ok());
+                MALLOY_CHECK_NEAR(total_energy3d(along.particles(), tilted), along0, 1e-11);
+            }
         }
 
         // --- With no magnetic turn the electric kick is one full kick, bit for
-        //     bit, as in 2D: a 3D run with B = 0 is unchanged by issue #42. The
-        //     numbers make the two halves round differently from the whole. ---
+        //     bit, as in 2D, with half the move on each side of it. The numbers
+        //     make the two halves round differently from the whole. ---
         {
             Charge3DSettings settings;
             settings.k = 0.0;
@@ -1113,7 +1214,9 @@ int main()
             Charge3DWorld world{SimulationSettings{dt}, settings, {charge3(x0, v0, mass, charge)}};
             MALLOY_CHECK_TRUE(world.step().ok());
             MALLOY_CHECK_TRUE(approx_equal(world.particles().front().velocity, whole, 0.0));
-            MALLOY_CHECK_TRUE(approx_equal(world.particles().front().position, x0 + whole * dt, 0.0));
+            const Real half = dt * 0.5;
+            MALLOY_CHECK_TRUE(approx_equal(world.particles().front().position,
+                                           (x0 + v0 * half) + whole * half, 0.0));
         }
 
         // --- Issue #49 in 3D: k = 0, or a neutral particle, contributes nothing
@@ -1123,10 +1226,10 @@ int main()
             const Real gap = 1e-110;
             const std::vector<ChargedParticle3D> both_charged = {
                 charge3(Vec3{0.0, 0.0, 0.0}, Vec3{1.0, 0.0, 0.0}, 1.0, 1.0),
-                charge3(Vec3{0.0, gap, 0.0}, Vec3{-1.0, 0.0, 0.0}, 1.0, 1.0)};
+                charge3(Vec3{0.0, gap, 0.0}, Vec3{1.0, 0.0, 0.0}, 1.0, 1.0)};
             const std::vector<ChargedParticle3D> one_neutral = {
                 charge3(Vec3{0.0, 0.0, 0.0}, Vec3{1.0, 0.0, 0.0}, 1.0, 1.0),
-                charge3(Vec3{0.0, gap, 0.0}, Vec3{-1.0, 0.0, 0.0}, 1.0, 0.0)};
+                charge3(Vec3{0.0, gap, 0.0}, Vec3{1.0, 0.0, 0.0}, 1.0, 0.0)};
 
             Charge3DSettings off;
             off.k = 0.0;
@@ -1142,7 +1245,7 @@ int main()
                 MALLOY_CHECK_TRUE(approx_equal(a[1], Vec3{}, 0.0));
                 MALLOY_CHECK_TRUE(w.step().ok());
                 MALLOY_CHECK_TRUE(approx_equal(w.particles()[0].velocity, Vec3{1.0, 0.0, 0.0}, 0.0));
-                MALLOY_CHECK_TRUE(approx_equal(w.particles()[1].velocity, Vec3{-1.0, 0.0, 0.0}, 0.0));
+                MALLOY_CHECK_TRUE(approx_equal(w.particles()[1].velocity, Vec3{1.0, 0.0, 0.0}, 0.0));
             }
 
             Charge3DWorld real{SimulationSettings{0.01}, on, both_charged};

@@ -196,21 +196,28 @@ sim_core::StepResult NBodyWorld::step()
     // not allocate once per step; measured at roughly 20% of step time.
     previous_ = bodies_;
 
-    const std::vector<math::Vec2> accelerations = compute_accelerations();
     const math::Real dt = simulation_settings_.dt;
-    const std::size_t count = bodies_.size();
+    const math::Real half = dt * math::Real{0.5};
 
-    // (3) update every velocity using acceleration * dt.
-    for (std::size_t i = 0; i < count; ++i)
+    // (2) half the move, with the velocities as they are. The positions are then
+    //     those of the middle of the step.
+    for (Body2D& body : bodies_)
+    {
+        body.position += body.velocity * half;
+    }
+
+    // (3) every velocity by the pull there, for the whole step. The same move on
+    //     either side of it is what makes the step second order (docs/04).
+    const std::vector<math::Vec2> accelerations = compute_accelerations();
+    for (std::size_t i = 0; i < bodies_.size(); ++i)
     {
         bodies_[i].velocity += accelerations[i] * dt;
     }
 
-    // (4) update every position using the now-updated velocity * dt.
-    //     Doing velocities first makes this semi-implicit (symplectic) Euler.
-    for (std::size_t i = 0; i < count; ++i)
+    // (4) the other half of the move, with the new velocities.
+    for (Body2D& body : bodies_)
     {
-        bodies_[i].position += bodies_[i].velocity * dt;
+        body.position += body.velocity * half;
     }
 
     // (5) validating only the pre-step state would report a step that produced

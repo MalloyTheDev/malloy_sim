@@ -74,7 +74,7 @@ public:
     //
     //   1. add gravity * dt to every velocity;
     //   2. move every particle by the UPDATED velocity * dt, which makes this
-    //      semi-implicit (symplectic) Euler, the same order NBodyWorld uses;
+    //      semi-implicit (symplectic) Euler;
     //      then count the pairs that this move carried through each other
     //      (`missed_pairs`), which changes no particle;
     //   3. resolve particle/particle contacts in ascending pair order;

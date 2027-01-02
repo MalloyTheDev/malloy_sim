@@ -196,8 +196,16 @@ sim_core::StepResult ChargeWorld::step()
     previous_ = particles_;
 
     const math::Real dt = simulation_settings_.dt;
-    // Evaluated once, from the positions at the start of the step, and used
-    // for both half kicks below.
+    const math::Real half = dt * math::Real{0.5};
+
+    // (1) half the move, with the velocities as they are.
+    for (ChargedParticle2D& particle : particles_)
+    {
+        particle.position += particle.velocity * half;
+    }
+
+    // Evaluated once, from the positions at the middle of the step, and used for
+    // both half kicks below.
     const std::vector<math::Vec2> accelerations = compute_electric_accelerations();
 
     for (std::size_t i = 0; i < particles_.size(); ++i)
@@ -215,13 +223,13 @@ sim_core::StepResult ChargeWorld::step()
         if (charge_settings_.magnetic != math::Real{0} &&
             particle.charge != math::Real{0})
         {
-            // (1) half the electric kick, (2) the turn, (3) the other half:
+            // (2) half the electric kick, (3) the turn, (4) the other half:
             //     the symmetric order (issue #42). Kick-then-rotate has a
             //     velocity fixed point turned by half a step's angle away from
             //     the E x B drift, so in crossed fields the guiding centre crept
             //     against qE and the energy grew without bound. Sandwiching the
             //     turn puts the fixed point exactly perpendicular to E.
-            const math::Vec2 half_kick = accelerations[i] * (dt * math::Real{0.5});
+            const math::Vec2 half_kick = accelerations[i] * half;
             const math::Real angle =
                 -(particle.charge * charge_settings_.magnetic / particle.mass) * dt;
             particle.velocity = rotate(particle.velocity + half_kick, angle) + half_kick;
@@ -230,15 +238,15 @@ sim_core::StepResult ChargeWorld::step()
         {
             // Nothing turns this particle, so the two halves would add up to
             // one kick. Applied as one, so a run without a magnetic turn is
-            // bit-identical to plain semi-implicit Euler.
+            // the same step as gravity's, to the last bit.
             particle.velocity += accelerations[i] * dt;
         }
     }
 
-    // (4) positions, from the updated velocities.
+    // (5) the other half of the move, with the new velocities.
     for (ChargedParticle2D& particle : particles_)
     {
-        particle.position += particle.velocity * dt;
+        particle.position += particle.velocity * half;
     }
 
     for (const ChargedParticle2D& particle : particles_)

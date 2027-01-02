@@ -72,7 +72,7 @@ Not responsible for polymorphic simulation interfaces, generic world base classe
 
 ## `malloy_nbody`
 
-Responsible for `Body2D`, `NBodySettings`, `NBodyWorld`, pairwise gravity, softening, semi-implicit Euler integration, deterministic update order, N-body-specific validation, and the system diagnostics (energy, momentum, angular momentum). Since M19 it also owns `Body3D` and `NBody3DWorld`, the same physics in three dimensions with the same `NBodySettings`: the dimension is not a domain (ADR 0009).
+Responsible for `Body2D`, `NBodySettings`, `NBodyWorld`, pairwise gravity, softening, a second-order symmetric step (docs/04), deterministic update order, N-body-specific validation, and the system diagnostics (energy, momentum, angular momentum). Since M19 it also owns `Body3D` and `NBody3DWorld`, the same physics in three dimensions with the same `NBodySettings`: the dimension is not a domain (ADR 0009).
 
 Not responsible for printing, rendering, app loop policy, config files, input, or GUI.
 
@@ -195,7 +195,7 @@ Not responsible for rigid-body attachment points or torque, collision, gravity (
 
 Responsible for `ChargedParticle2D`, `ChargeSettings` and `ChargeWorld` (M18): charged particles under the pairwise Coulomb interaction (signed charges, with the same squared softening as gravity), a uniform electric field, and a uniform magnetic field, out of plane and so a scalar in 2D. Since M29 it also has `ChargedParticle3D`, `Charge3DSettings` and `Charge3DWorld`, where the magnetic field is a vector and a charge spirals along it. It owns its validation and diagnostics: momentum, kinetic energy, and the Coulomb and field potential energy (a magnetic field does no work, so it has none).
 
-The step is half the electric kick, an exact rotation of each velocity by the magnetic field, the other half of the kick, then the move (`docs/04`, issue #42): in crossed fields the drift is exactly perpendicular to E and the energy error is a bounded oscillation.
+The step is half the move, half the electric kick, an exact rotation of each velocity by the magnetic field, the other half of the kick, then the other half of the move (`docs/04`, issues #42 and #19): in uniform fields the energy is kept to rounding, and in crossed fields the drift is exactly perpendicular to E.
 
 Not responsible for collisions, induced or time-varying fields, radiation, or scenario loading. Like every domain it knows no other domain exists (ADR 0006).
 

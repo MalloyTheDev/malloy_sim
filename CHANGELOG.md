@@ -104,6 +104,50 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Changed
 
+- Issue #19: gravity and charges take a second-order step, so orbits are far more
+  accurate. The owner approved the change on 2027-01-01, before 0.1.0 is public.
+  - **The fault.** Both moved with the new velocity for the whole step. That leaves
+    the stored velocity half a step behind the position, so a given position and
+    velocity never started the run they describe. On an orbit of eccentricity 0.5
+    with 2000 steps a turn, the position after 1.3 turns was off by 1.2 per cent of
+    the orbit's half-length, and halving the timestep only halved that.
+  - **The new step.** Half the move, the whole kick from the middle of the step, and
+    the other half of the move. The same orbit is off by 0.012 per cent, and halving
+    the timestep divides that by four. It costs one evaluation of the forces a step,
+    as before. The roadmap said a half-step start. That reaches 0.026 per cent, but
+    leaves the stored velocity lagging, so energies and saved states stay wrong by
+    half a step (docs/04, How gravity and charges step).
+  - **Exact now.** The path under a steady force, and the energy of a charge in
+    uniform electric and magnetic fields.
+  - **Templates.** Five of the 33 move, and 28 print what they printed before, byte
+    for byte. The largest distance of any body from its exact position, in the
+    template's units, against a separate calculation in higher precision:
+
+    | template | before | now |
+    |---|---|---|
+    | `two_body.scn` | 2.0e-3 | 3.5e-6 |
+    | `three_body_triangle.scn` | 1.5e-3 | 1.3e-6 |
+    | `inclined_orbits.scn` | 1.4e-3 | 4.1e-7 |
+    | `cyclotron.scn` | 1.9e-2 | 3.9e-5 |
+    | `magnetic_helix.scn` | 1.9e-2 | 2.0e-5 |
+
+  - **Checks.** Three end energies are updated, and each is closer to the exact
+    value: -4.99999540e-07 to -5.00000000e-07 (exact -5.00000000e-07),
+    -8.66015093e-01 to -8.66015288e-01 (exact -8.66015288e-01), and -4.58606082e-04
+    to -4.58610686e-04 (exact -4.58610683e-04). The energies now hold so well that
+    they no longer notice a wrong timestep, so the three templates also check their
+    kinetic energy at the end, which does.
+  - **Tests.** The order of the step by hand, its second order against Kepler's
+    exact orbit, that it is its own reverse, that a world built from a run's bodies
+    goes on bit for bit, the closed form of a near-circular orbit to 1e-11, and the
+    energy in crossed fields to rounding over 100000 steps. All 42 deliberate defects
+    tried against the new step fail a test.
+  - **Two limits.** In a magnetic field at a very coarse timestep the circle's size is
+    a little further off than before (3.3 per cent at 10 steps a turn, was 1.7), while
+    the particle on it is about ten times closer to its true place. And a body very far
+    from the origin stops moving at half the distance it did (docs/04, Coordinate
+    magnitude budget, whose advice of 1e12 still holds).
+  - This is a deliberate integrator change.
 - Commit 9522e23. Issue #72: 2D N-body now evaluates each pair once, with
   results bit-identical to before. Issue #46: the 2D N-body work budget now
   charges N(N-1)/2 pairs like 3D, so the over-budget limits for 2D N-body

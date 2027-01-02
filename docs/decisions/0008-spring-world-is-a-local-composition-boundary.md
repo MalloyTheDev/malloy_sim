@@ -104,7 +104,8 @@ because a magnetic force turns a velocity rather than adding to it.
 What is genuinely common across all five is one line, `x += v * dt`. Extracting
 one line would remove no meaningful duplication and would create a coupling
 point that four domains would use slightly differently and the fifth would not
-fit at all.
+fit at all. (Since issue #19, `nbody` and `charges` move in two halves, one on each
+side of the kick, so even that line is no longer common to all five.)
 
 M18 is therefore evidence AGAINST extraction rather than for it. The trigger
 fired, the question was asked, and the duplication stays.

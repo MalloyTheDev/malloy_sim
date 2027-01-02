@@ -305,9 +305,9 @@ The owner approved one order of 18 steps. `docs/07_POST_M5_ROADMAP.md`, "The ord
 of work", is its only copy. The gates above still hold, every step needs a scope
 report before code, and a milestone still gets its number only when it starts.
 
-The correctness gate is still open: the limit and the warning for fast pairs (#90)
-are not in yet. The owner's order starts the scene beside that work. The first
-release waits for the gate and for the owner.
+The correctness gate was still open on that day, for two pieces of work: the limit
+and the warning for fast pairs (#90), and the start of gravity and charges (#19).
+Both are in since (`CHANGELOG.md`). The first release waits for the owner.
 
 ## Rejected alternatives
 

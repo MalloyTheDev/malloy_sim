@@ -157,17 +157,21 @@ sim_core::StepResult NBody3DWorld::step()
 
     previous_ = bodies_;
 
+    // Half the move, the pull at the middle of the step, the other half.
     const math::Real dt = simulation_settings_.dt;
+    const math::Real half = dt * math::Real{0.5};
+    for (Body3D& body : bodies_)
+    {
+        body.position += body.velocity * half;
+    }
     const std::vector<math::Vec3> accelerations = compute_accelerations();
-
-    // Velocities before positions: semi-implicit (symplectic) Euler.
     for (std::size_t i = 0; i < bodies_.size(); ++i)
     {
         bodies_[i].velocity += accelerations[i] * dt;
     }
     for (Body3D& body : bodies_)
     {
-        body.position += body.velocity * dt;
+        body.position += body.velocity * half;
     }
 
     for (const Body3D& body : bodies_)

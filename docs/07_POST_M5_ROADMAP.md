@@ -112,9 +112,10 @@ time.
 
 Decided with it:
 
-- **Gravity and charges get a half-step start,** before version 0.1.0 is public. The
-  results of existing scenarios move a little, so the checks in their templates are
-  updated in the same commit, each with its reason.
+- **Gravity and charges get a half-step start,** before version 0.1.0 is public.
+  **Done** (issue #19), as half the move on each side of the kick, which is more
+  accurate again than a start-up kick alone. Five templates move, each closer to the
+  exact answer (`CHANGELOG.md`, [Unreleased]).
 - **Water is several small libraries,** one for each kind of water, so that each can
   be proven. Water made of particles comes last.
 - **Results that are the same on every computer** are not promised in 0.1.0
@@ -193,6 +194,8 @@ Three gates, in order:
      decision: the limit is stated in docs/04, the particle and rigid worlds
      count the passes, and the app warns (#90). No result changed. Continuous
      collision would be its own milestone.
+   - Gravity and charges take a second-order step, so an orbit's error falls with
+     the square of the timestep (#19).
 3. **Library.** [#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)
    meets the acceptance criteria in ADR 0013, including a minimal external
    consumer: a separate project that installs the packages, links only

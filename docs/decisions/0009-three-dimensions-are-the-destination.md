@@ -52,7 +52,8 @@ Recorded so that a 2D decision can be checked against it rather than guessed at.
 **Carries over essentially unchanged.** The fixed timestep and `malloy_time`.
 The `sim_core` vocabulary: `SimulationSettings`, `StepStatus`, `StepResult`,
 and the rule that a world validates and returns status rather than throwing.
-Semi-implicit Euler and the velocities-before-positions ordering. The
+Semi-implicit Euler and the velocities-before-positions ordering (gravity and
+charges left it in issue #19, in both dimensions at once). The
 multi-domain dispatch of ADR 0006, since a `type` key selects a concrete world
 whatever its dimension. The determinism policy in `docs/04`. The testing
 approach, including mutation testing and asymmetric configurations.
