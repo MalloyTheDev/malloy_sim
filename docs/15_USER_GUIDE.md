@@ -208,6 +208,22 @@ when a check fails. The window does not open these yet.
 
 [docs/14](14_SCENE_FILE.md) describes the whole file.
 
+**Cars on a road** run only from scene files. Six are ready in `scenes/`:
+
+| File | What happens |
+|---|---|
+| `car_coast_down.mscene` | A 2007 Ford Focus rolls free from 60 mph for two minutes. |
+| `car_braking.mscene` | Two cars brake from 80 km/h, one twice as heavy, and stop at the same place. |
+| `car_over_a_hill.mscene` | A car rolls over a hill and gets its speed back. |
+| `car_full_throttle.mscene` | The Focus goes from 0 past 60 mph. |
+| `car_hill_hold.mscene` | One car rolls up a hill and back, and another is held by its brakes. |
+| `car_eight_real_cars.mscene` | Eight cars that the US EPA has tested coast from 55 mph side by side. |
+
+Open one in a text editor to change the slope, the weight or the moment a pedal is pressed.
+Its checks are for the run as it ships, so they fail after such a change.
+Cars pass through each other, and the weight and drag of a real car are published while its
+grip, its push, its power at the road and the mass its turning parts add are guesses.
+
 ## The templates
 
 Templates are in `scenarios/`. Each says what it shows and what to expect, and has at

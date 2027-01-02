@@ -13,10 +13,10 @@ M1-M41 are complete: the math, time, sim-core, N-body, scenario, ASCII, view3d,
 collide, particles, rigid, springs and charges libraries are built, the terminal
 app runs all ten scenario types, and the viewer draws the five 3D ones. Gravity, colliding particles, rigid bodies,
 spring networks and charged particles are the finished domains, and all five of
-them run in three dimensions as well as two. A sixth, a car on a straight road, has its
-library (`malloy_cars`, ADR 0024) and is not finished: nothing runs it from a file yet.
-Thirty-three templates in `scenarios/`
-cover all ten types. See `README.md`, `docs/15_USER_GUIDE.md` and `CHANGELOG.md`.
+them run in three dimensions as well as two. Cars on a straight road are the sixth
+(`malloy_cars`, ADR 0024). They move along a line, run from scene files in the terminal app,
+and are not drawn yet. Thirty-three templates in `scenarios/` cover all ten types, and six
+scenes in `scenes/` cover the cars. See `README.md`, `docs/15_USER_GUIDE.md` and `CHANGELOG.md`.
 
 ## Where this is going
 
@@ -83,7 +83,7 @@ ctest --preset windows-msvc-debug
 All 18 test executables should pass, and the 19th that comes with the viewer
 (`malloy_viewer_gui_tests`), and
 `out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe` should run to
-completion. CTest runs 59 tests in all: the executables, twenty-three checks that
+completion. CTest runs 60 tests in all: the executables, twenty-four checks that
 run the terminal app, sixteen of the viewer and one of the installed libraries. CI runs the Debug and
 Release builds with every test, a Linux clang build with every test and the
 viewer's pixel self-test, a Linux GCC build in Debug and Release, every test of
@@ -162,7 +162,7 @@ report is `docs/research/scene/SCOPE.md`.
 **The first new science is a car on a straight road** (step 4). The owner approved its design
 on 2027-01-01 (ADR 0024, `docs/research/car/SCOPE.md`). The library `malloy_cars` is in: hills,
 pedals, road load and grip, tested against formulas and the US EPA's printed coasting times.
-Cars in a scene, with their scene files and then their screens, come next.
+So are cars in a scene, with changes, undo and six scene files. Their screens come next.
 
 The aim is every science, not only physics (ADR 0021, the same day). Sciences that
 share one kind of math will share one solver library, and each is then a pack of text

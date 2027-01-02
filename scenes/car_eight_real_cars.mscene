@@ -1,0 +1,44 @@
+malloy_scene 1
+name "Eight real cars rolling free"
+note "Eight cars and vans that EPA has tested, let go together at 55 mph. The Jeep"
+note "slows down first and the Caravan last."
+note ""
+note "# Expected"
+note "EPA's list says how long each takes from 55 to 45 mph on its test machine:"
+note "  2007 Ford Focus 2.0         16.32 s"
+note "  2007 Ford Fusion 2.3        17.61 s"
+note "  2007 Ford Explorer 4WD      16.29 s"
+note "  2005 Ford F150 pickup       16.38 s"
+note "  2005 Dodge Caravan minivan  18.71 s"
+note "  2005 Ford Expedition        17.68 s"
+note "  2005 Jeep Wrangler          10.17 s"
+note "  2005 Ford E150 van          14.63 s"
+note "That machine turns one axle, which counts as 1.5 % of the car's mass. On a road all four"
+note "wheels turn, and 3 % for them is a guess. So each time here is 1.03 / 1.015 of the listed"
+note "one, and then each car is at 45 mph, which is 20.1168 m/s."
+units SI
+last_id 9
+
+science 1 cars "Cars on a road"
+setting 1 dt 0.01
+setting 1 steps 3000
+setting 1 output_every 500
+setting 1 gravity 9.80665
+
+object 2 in 1 car "2007 Ford Focus 2.0" 1360.77711 40.823313299999995 123.03780987810542 2.8776523155273277 0.38351197107854745 5772.902012285075 70990.62777463211 0 0.9 0 0 0 24.5872
+object 3 in 1 car "2007 Ford Fusion 2.3" 1644.2723412500002 49.328170237500004 127.84188922258676 5.043851862865845 0.3679311016789547 6975.589931511134 83518.38561721427 0 0.9 0 0 -10 24.5872
+object 4 in 1 car "2007 Ford Explorer 4WD" 2267.96185 68.0388555 139.8965697999427 8.988185811258074 0.585618105576122 9621.50335380846 109617.88112259372 0 0.9 0 0 -20 24.5872
+object 5 in 1 car "2005 Ford F150 pickup" 2267.96185 68.0388555 120.99162793508559 8.995151083114468 0.616557260526742 9621.50335380846 107007.93157205578 0 0.9 0 0 -30 24.5872
+object 6 in 1 car "2005 Dodge Caravan minivan" 2041.165665 61.23496995 153.28571686187684 3.847815181239341 0.5150590255808235 8659.353018427613 93958.18381936604 0 0.9 0 0 -40 24.5872
+object 7 in 1 car "2005 Ford Expedition" 2721.55422 81.64662659999999 147.85888649125903 12.01807906878944 0.5675888138423075 11545.80402457015 156596.97303227676 0 0.9 0 0 -50 24.5872
+object 8 in 1 car "2005 Jeep Wrangler" 1644.2723412500002 49.328170237500004 168.09829484069428 5.603063689050616 0.8874418042310904 6975.589931511134 78298.48651613838 0 0.9 0 0 -60 24.5872
+object 9 in 1 car "2005 Ford E150 van" 2381.3599425 71.440798275 144.74513136057666 10.81607215414317 0.7089295576814706 10102.578521498883 133107.42707743525 0 0.9 0 0 -70 24.5872
+
+check 1032 8 velocity 20.1168 tol 0.015
+check 1485 9 velocity 20.1168 tol 0.015
+check 1653 4 velocity 20.1168 tol 0.015
+check 1656 2 velocity 20.1168 tol 0.015
+check 1662 5 velocity 20.1168 tol 0.015
+check 1787 3 velocity 20.1168 tol 0.015
+check 1794 7 velocity 20.1168 tol 0.015
+check 1899 6 velocity 20.1168 tol 0.015

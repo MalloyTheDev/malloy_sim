@@ -40,7 +40,7 @@ struct Setting
 };
 
 // The settings of a scenario in the order of docs/11 section 7.3. Empty for a
-// 2D scenario.
+// type that does not fit a scene.
 std::vector<Setting> settings(const Scenario& scenario);
 
 // Why one setting was refused.

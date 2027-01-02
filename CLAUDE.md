@@ -128,8 +128,10 @@ rates, step 6b of the order of work. NONE of this is built.
 **A car on a straight road is the first new science.** The owner approved it on 2027-01-01
 (ADR 0024, `docs/research/car/SCOPE.md`). Its library, `malloy_cars`, is in. A car's place and
 speed are one number each, and `CarWorld` alone moves it. Cars touch nothing, and every
-number of a real car is published or is a named guess. It is NOT finished by rule 16: it
-has no place in a scene, no scene file and no screen yet.
+number of a real car is published or is a named guess. Cars run in a scene, with changes and
+undo, from six scene files (`scenes/car_*.mscene`), which are its templates for rule 16. No
+scenario file can name them (`ScenarioType::Cars` is for the scene alone), and the viewer does
+not draw them yet.
 
 **Its libraries are foundations.** The domain libraries are meant to be reused
 as the base of other science projects, linked on their own. That is one more
@@ -231,7 +233,8 @@ correctness and library gates, in that order, and a classification of every
 capability (foundation, scientific domain, pack, application) before it is scheduled.
 The order of work has 24 numbered steps and a 6b, the last six as a direction only,
 listed in `docs/07_POST_M5_ROADMAP.md`. Step 1 is in (ADR 0020). Step 2, the
-scene, is under way. Step 4, the car on a straight road, has its library (ADR 0024).
+scene, is under way. Step 4, the car on a straight road, has its library and its scene files
+(ADR 0024), and no screen yet.
 The order is not authorization: each milestone or numerical fix still needs its own
 scope report. Milestones are planned by the project lead without per-milestone owner
 approval. These still escalate to the owner, unchanged: spending or paid compute,

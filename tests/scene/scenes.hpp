@@ -29,6 +29,16 @@ using malloy::scenario::ScenarioType;
 inline constexpr std::initializer_list<ScenarioType> types_3d = {
     ScenarioType::NBody3D, ScenarioType::Particles3D, ScenarioType::Rigid3D,
     ScenarioType::Springs3D, ScenarioType::Charges3D};
+// Every science that a scene can hold.
+inline constexpr std::initializer_list<ScenarioType> sciences = {
+    ScenarioType::NBody3D,   ScenarioType::Particles3D, ScenarioType::Rigid3D,
+    ScenarioType::Springs3D, ScenarioType::Charges3D,   ScenarioType::Cars};
+
+// The first name of the field that holds where an object is.
+inline const char* place_of(ScenarioType type)
+{
+    return type == ScenarioType::Cars ? "position" : "px";
+}
 
 // Every number of a state, bit for bit, with the Ids and what the contact solver
 // remembers. Two runs that agree here are the same run.
@@ -89,6 +99,23 @@ inline std::vector<std::uint64_t> bits(const Worlds& worlds)
     put3(s.particle3d_settings.gravity);
     put3(s.particle3d_settings.bounds.min), put3(s.particle3d_settings.bounds.max);
     out.push_back(s.particle3d_settings.seed);
+    for (const auto& c : s.car_list)
+    {
+        put(c.position, c.velocity, c.mass, c.turning_mass, c.drag_constant, c.drag_linear,
+            c.drag_square, c.drive_force, c.power, c.speed_limit, c.grip, c.throttle, c.brake);
+    }
+    put(s.road_settings.gravity);
+    for (const auto& stretch : s.road_settings.stretches)
+    {
+        put(stretch.length, stretch.grade);
+    }
+    if (worlds.cars() != nullptr)
+    {
+        for (const auto& tally : worlds.cars()->tallies())
+        {
+            put(tally.distance, tally.drive_work, tally.road_heat, tally.brake_heat);
+        }
+    }
     if (worlds.particles() != nullptr)
     {
         const auto& heat = worlds.particles()->wall_heat();
@@ -241,6 +268,18 @@ inline Scene busy(ScenarioType type)
         add(scene, joined(b, c), "Link");
         break;
     }
+    case ScenarioType::Cars:
+        add(scene, made(ObjectKind::Stretch, {{"length", {40}}, {"grade", {0.08}}}), "Climb");
+        add(scene,
+            made(
+                ObjectKind::Car,
+                {{"throttle", {1}}, {"position", {20}}, {"velocity", {10}}, {"speed_limit", {12}}}),
+            "Van");
+        add(scene, made(ObjectKind::Car, {{"brake", {0.2}}, {"position", {38}}, {"velocity", {9}}}),
+            "Coupe");
+        add(scene, made(ObjectKind::Car, {{"position", {55}}, {"velocity", {-3}}}));
+        add(scene, made(ObjectKind::Stretch, {{"length", {60}}, {"grade", {-0.05}}}));
+        break;
     default:
         scene.science.settings.charge3d_settings.magnetic = Vec3{0, 0, 1};
         scene.science.settings.charge3d_settings.softening = 0.01;
@@ -285,6 +324,7 @@ inline const char* setting_of(ScenarioType type)
 {
     return type == ScenarioType::NBody3D     ? "g"
            : type == ScenarioType::Charges3D ? "coulomb"
+           : type == ScenarioType::Cars      ? "gravity"
                                              : "friction";
 }
 
@@ -295,11 +335,12 @@ inline Timeline changed_run(ScenarioType type, Keep keep = {})
     const Object third = *run.worlds().object(3);
     run.go_to(20);
     run.change(Set{2, "mass", {3.0}});
-    run.change(Push{3, {0.4, -0.2, 0.3}, {}});
+    run.change(type == ScenarioType::Cars ? Push{3, {400, 0, 0}, {}}
+                                          : Push{3, {0.4, -0.2, 0.3}, {}});
     run.go_to(45);
     Id id = no_id;
     Object again = third;
-    for (double& x : malloy::scenario::values_of(again, "px"))
+    for (double& x : malloy::scenario::values_of(again, place_of(type)))
     {
         x = -x - 0.35;
     }
@@ -313,7 +354,8 @@ inline Timeline changed_run(ScenarioType type, Keep keep = {})
         run.change(setting(run.worlds(), setting_of(type), {0.6}));
     }
     run.go_to(95);
-    run.change(Set{id, "vx", {0.5, 0.5, 0.5}});
+    run.change(type == ScenarioType::Cars ? Set{id, "velocity", {0.5}}
+                                          : Set{id, "vx", {0.5, 0.5, 0.5}});
     run.go_to(120);
     return run;
 }

@@ -31,6 +31,8 @@ const char* type_name(ScenarioType type)
         return "springs3d";
     case ScenarioType::Particles3D:
         return "particles3d";
+    case ScenarioType::Cars:
+        return "cars";
     }
     return "unknown";
 }
@@ -50,10 +52,13 @@ bool is_3d(ScenarioType type)
     case ScenarioType::Rigid:
     case ScenarioType::Springs:
     case ScenarioType::Charges:
+    case ScenarioType::Cars:
         return false;
     }
     return false;
 }
+
+bool fits_a_scene(ScenarioType type) { return is_3d(type) || type == ScenarioType::Cars; }
 
 Domain domain_of(ScenarioType type)
 {
@@ -74,6 +79,8 @@ Domain domain_of(ScenarioType type)
     case ScenarioType::Charges:
     case ScenarioType::Charges3D:
         return Domain::Charges;
+    case ScenarioType::Cars:
+        return Domain::Cars;
     }
     return Domain::Gravity;
 }
@@ -92,6 +99,8 @@ const char* domain_name(Domain domain)
         return "Springs";
     case Domain::Charges:
         return "Charges";
+    case Domain::Cars:
+        return "Cars on a road";
     }
     return "Unknown";
 }
@@ -120,6 +129,8 @@ sim_core::StepStatus validate(const Scenario& s)
         return make_spring3d_world(s).validate();
     case ScenarioType::Particles3D:
         return make_particle3d_world(s).validate();
+    case ScenarioType::Cars:
+        return make_car_world(s).validate();
     }
     return sim_core::StepStatus::InvalidSettings;
 }

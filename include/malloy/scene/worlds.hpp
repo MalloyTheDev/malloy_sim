@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include <malloy/cars/cars.hpp>
 #include <malloy/charges/charges.hpp>
 #include <malloy/nbody/nbody.hpp>
 #include <malloy/particles/particles.hpp>
@@ -22,7 +23,7 @@ namespace malloy::scene
 {
 // The state of a run: the world of the scene's science, and which object sits where
 // in it. A plain struct of concrete worlds with a hand-written step: no base class,
-// no registry and nothing that registers itself (ADR 0006, ADR 0022). One of the five
+// no registry and nothing that registers itself (ADR 0006, ADR 0022). One of the six
 // is there for now, since a scene holds one science.
 //
 // A copy is a whole state and steps on by itself, to the same bits. So a screen or a
@@ -49,6 +50,7 @@ public:
     const rigid::Rigid3DWorld* rigid() const { return get(rigid_); }
     const springs::SpringWorld3D* springs() const { return get(springs_); }
     const charges::Charge3DWorld* charges() const { return get(charges_); }
+    const cars::CarWorld* cars() const { return get(cars_); }
 
     // --- Who sits where ---
 
@@ -143,10 +145,11 @@ private:
     std::optional<rigid::Rigid3DWorld> rigid_;
     std::optional<springs::SpringWorld3D> springs_;
     std::optional<charges::Charge3DWorld> charges_;
+    std::optional<cars::CarWorld> cars_;
 
     std::vector<Id> bodies_; // in the order of the world's lists
     std::vector<Id> joins_;
-    std::vector<Id> planes_;
+    std::vector<Id> planes_; // or the stretches of a road
 
     // What each body was made as. A world holds no kind, and one whose moments of inertia
     // were typed can come to have those of a ball.

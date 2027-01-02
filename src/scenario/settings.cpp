@@ -66,7 +66,7 @@ void visit_softening(Field& softening, Visit& visit)
 template <typename S, typename Visit>
 void for_each_setting(S& s, Visit&& visit)
 {
-    if (!is_3d(s.type))
+    if (!fits_a_scene(s.type))
     {
         return;
     }
@@ -74,6 +74,8 @@ void for_each_setting(S& s, Visit&& visit)
     visit(About{"dt", "Fixed timestep", dimension::time,
                 domain == Domain::Springs
                     ? "more than 0, and short enough for these springs to stay stable"
+                : domain == Domain::Cars
+                    ? "more than 0, and short enough for the fastest of these cars"
                     : "more than 0",
                 "The simulated time of one step."},
           {Place{"", &s.simulation.dt}});
@@ -147,6 +149,11 @@ void for_each_setting(S& s, Visit&& visit)
         visit_softening(p.softening, visit);
         break;
     }
+    case Domain::Cars:
+        visit(About{"gravity", "Gravity", dimension::acceleration, "0 or more",
+                    "Straight down. The slope of the road says how much of it pulls a car along."},
+              {Place{"", &s.road_settings.gravity}});
+        break; // the road's stretches are objects
     }
 }
 

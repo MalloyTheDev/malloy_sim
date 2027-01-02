@@ -37,23 +37,25 @@ namespace malloy::scenario
 // mass and radius, a RigidBody3's are typed, as a gyroscope's are.
 enum class ObjectKind
 {
-    Body,         // body
-    Body3,        // body3
-    Particle,     // particle
-    Particle3,    // particle3
-    RigidBody,    // rigid_body
-    RigidStatic,  // rigid_static
-    RigidBox,     // rigid_box
-    Box3,         // rigid_box3d
-    Sphere3,      // rigid_body3d
-    RigidBody3,   // rigid_body3d
-    SpringNode,   // spring_body
-    SpringNode3,  // spring_body3
-    Spring,       // spring
-    Charge,       // charge
-    Charge3,      // charge3
-    Ground,       // ground
-    Plane3,       // plane3
+    Body,        // body
+    Body3,       // body3
+    Particle,    // particle
+    Particle3,   // particle3
+    RigidBody,   // rigid_body
+    RigidStatic, // rigid_static
+    RigidBox,    // rigid_box
+    Box3,        // rigid_box3d
+    Sphere3,     // rigid_body3d
+    RigidBody3,  // rigid_body3d
+    SpringNode,  // spring_body
+    SpringNode3, // spring_body3
+    Spring,      // spring
+    Charge,      // charge
+    Charge3,     // charge3
+    Ground,      // ground
+    Plane3,      // plane3
+    Car,         // car, in a scene file only (ADR 0022)
+    Stretch,     // stretch, the same
 };
 
 // One thing a person edits: a number, or the two or three numbers of a vector.
@@ -120,7 +122,8 @@ Object* find(Draft& draft, const Entity& entity);
 
 // A scenario of this type with nothing in it, at the file format's defaults,
 // but 10,000 steps long. A rigid3d one also has a floor at z = 0, gravity 9.8
-// downward, restitution 0 and friction 0.5, so a box put in it lands.
+// downward, restitution 0 and friction 0.5, so a box put in it lands. Cars have a level
+// road without an end, and the standard gravity of the Earth.
 Draft blank_draft(ScenarioType type);
 
 // A scenario as a draft. Of a turned 3D body it keeps an axis and an angle that
@@ -140,6 +143,7 @@ Scenario moment(const Scenario& started, const particles::ParticleWorld3D& world
 Scenario moment(const Scenario& started, const rigid::Rigid3DWorld& world);
 Scenario moment(const Scenario& started, const springs::SpringWorld3D& world);
 Scenario moment(const Scenario& started, const charges::Charge3DWorld& world);
+Scenario moment(const Scenario& started, const cars::CarWorld& world);
 
 // A file's opening comment: its first paragraph as describe() reads it, and the
 // lines after that, without the template library's `# check` lines, which a
@@ -186,7 +190,7 @@ std::string add_gas(Draft& draft, int nx, int ny, int nz, math::Real mass,
 // The scenario file. Every number is the shortest decimal that reads back as the
 // same double, in every locale. The text is plain ASCII except for the name and
 // the notes, which keep their UTF-8. `lines`, when given, receives the line each
-// object was written on.
+// object was written on. Empty for cars on a road, which no scenario file can hold.
 std::string write_draft(const Draft& draft, SourceLines* lines = nullptr);
 
 // make_draft() and write_draft() in one. A scenario that was parsed comes back
@@ -226,7 +230,7 @@ math::Real degrees_of(math::Real radians);
 
 struct DraftCheck
 {
-    std::string text;                  // what Save writes
+    std::string text;                  // what Save writes; empty for cars
     std::vector<Problem> problems;     // why it cannot run; empty when it can
     std::vector<Problem> warnings;     // why it may not be what was meant
     std::optional<Scenario> scenario;  // what a run starts from, when it can run
@@ -234,7 +238,8 @@ struct DraftCheck
     bool can_run() const { return scenario.has_value(); }
 };
 
-// Writes the draft, reads it back and asks its world, as loading a file does. A file
+// Writes the draft, reads it back and asks its world, as loading a file does. Cars, which
+// have no file, go to their world as they are. A file
 // with nothing in it to simulate is refused there; a caller that can start with an
 // empty world sets `may_be_empty`.
 DraftCheck check(const Draft& draft, bool may_be_empty = false);

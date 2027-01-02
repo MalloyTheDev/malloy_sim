@@ -68,7 +68,8 @@ struct SetSetting
 // A hit or a throw: an impulse, in the scene's directions. It is what Set on a
 // velocity is not: a resting object keeps what the solver remembers of its contacts.
 // A rigid body can be hit at a point `at` of the scene, which turns it as well, and
-// anything is hit at its center when there is none.
+// anything is hit at its center when there is none. A car is pushed along its road and
+// nowhere else, so its impulse is the x of this, and the other two are 0.
 struct Push
 {
     Id id{no_id};

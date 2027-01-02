@@ -207,11 +207,49 @@ void explain(Findings& found, const rigid::RigidBody3D& b)
     }
 }
 
+void explain(Findings& found, const cars::Car& c)
+{
+    using cars::Car;
+    const Car ok = valid<Car>();
+    bool bad = found.refuse(with(ok, &Car::mass, c.mass), "mass", "mass must be above 0");
+    const auto ask = [&](Real Car::*member, const char* field, const char* reason)
+    { bad |= found.refuse(with(ok, member, c.*member), field, reason); };
+    ask(&Car::turning_mass, "turning_mass", "turning mass must be 0 or more");
+    ask(&Car::drag_constant, "drag_constant", "constant drag must be 0 or more");
+    ask(&Car::drag_square, "drag_square", "drag with speed squared must be 0 or more");
+    ask(&Car::drive_force, "drive_force", "the most push must be 0 or more");
+    ask(&Car::power, "power", "power must be 0 or more");
+    ask(&Car::speed_limit, "speed_limit", "speed limit must be 0 or more");
+    ask(&Car::grip, "grip", "grip must be 0 or more");
+    ask(&Car::throttle, "throttle", "throttle must be from 0 to 1");
+    ask(&Car::brake, "brake", "brake must be from 0 to 1");
+    ask(&Car::position, "position", "position is too far out");
+    ask(&Car::velocity, "velocity", "velocity is too large");
+    if (bad)
+    {
+        return;
+    }
+    // How far below 0 the drag with speed may be depends on the other two.
+    Car drags = with(ok, &Car::drag_constant, c.drag_constant);
+    drags.drag_linear = c.drag_linear;
+    drags.drag_square = c.drag_square;
+    if (!found.refuse(drags, "drag_linear",
+                      c.drag_linear < Real{0}
+                          ? "the three drags together would push the car at some speed: drag "
+                            "with speed must be at least -2 sqrt(constant drag x drag with "
+                            "speed squared)"
+                          : "drag with speed must be a finite number"))
+    {
+        found.add("velocity", "at this speed the kinetic energy or the road load is too large for "
+                              "a number to hold");
+    }
+}
+
 // Every body the domain refuses. `fits`, when given, is asked about each body
-// that is valid by itself.
+// that is valid by itself, and `field` is the value to mend when it does not.
 template <typename Body, typename Fits>
-void explain_bodies(Findings& found, const std::vector<Body>& bodies, Fits fits,
-                    const char* misfit)
+void explain_bodies(Findings& found, const std::vector<Body>& bodies, Fits fits, const char* misfit,
+                    const char* field = "radius")
 {
     for (std::size_t i = 0; i < bodies.size() && !found.full(); ++i)
     {
@@ -222,7 +260,7 @@ void explain_bodies(Findings& found, const std::vector<Body>& bodies, Fits fits,
         }
         else if (!fits(bodies[i]))
         {
-            found.add("radius", misfit);
+            found.add(field, misfit);
         }
     }
 }
@@ -319,6 +357,48 @@ void explain_planes(Findings& found, const std::vector<Plane>& planes)
         {
             found.refuse(planes[i], "offset", "offset must be a finite number");
         }
+    }
+}
+
+void explain(Findings& found, const cars::RoadSettings& s)
+{
+    using cars::RoadSettings;
+    found.refuse(with(valid<RoadSettings>(), &RoadSettings::gravity, s.gravity), "gravity",
+                 "gravity must be 0 or more");
+}
+
+// The stretches one by one, and then the road they make: a stretch far along it can be too
+// short to move its end, and its length can leave the range of a number.
+void explain_road(Findings& found, const std::vector<cars::Stretch>& stretches)
+{
+    bool bad = false;
+    for (std::size_t i = 0; i < stretches.size() && !found.full(); ++i)
+    {
+        const cars::Stretch& stretch = stretches[i];
+        found.about(Entity{EntityKind::Plane, i});
+        bad |= found.refuse(cars::Stretch{stretch.length, Real{0}}, "length",
+                            "length must be above 0");
+        bad |= found.refuse(cars::Stretch{Real{1}, stretch.grade}, "grade",
+                            "grade is too steep for a number to hold");
+    }
+    const auto holds = [&](std::size_t count)
+    {
+        const auto end = stretches.begin() + static_cast<std::ptrdiff_t>(count);
+        return cars::RoadSettings{Real{0}, {stretches.begin(), end}}.is_valid();
+    };
+    if (!bad && !holds(stretches.size()))
+    {
+        // The first stretch that the road does not hold: what comes after mends nothing.
+        std::size_t good = 0;
+        std::size_t over = stretches.size();
+        while (over - good > 1)
+        {
+            const std::size_t middle = good + (over - good) / 2;
+            (holds(middle) ? good : over) = middle;
+        }
+        found.about(Entity{EntityKind::Plane, good});
+        found.add("length", "the road before it is so long that this length is lost in rounding, "
+                            "or the two together are too long");
     }
 }
 
@@ -692,6 +772,21 @@ std::vector<Problem> problems(const Scenario& s)
     case ScenarioType::Springs:
         explain_bodies(found, s.spring_bodies);
         break;
+    case ScenarioType::Cars:
+    {
+        explain(found, s.road_settings);
+        const auto fits = [&](const cars::Car& car)
+        {
+            return !s.simulation.is_valid() ||
+                   cars::CarWorld{s.simulation, {}, {car}}.validate() == sim_core::StepStatus::Ok;
+        };
+        explain_bodies(found, s.car_list, fits,
+                       "too fast for this timestep: its drag would change too much within one "
+                       "step. Lower dt or its speed",
+                       "velocity");
+        explain_road(found, s.road_settings.stretches);
+        break;
+    }
     case ScenarioType::Springs3D:
         explain_bodies(found, s.spring_bodies3d);
         break;
@@ -758,6 +853,7 @@ std::vector<Problem> warnings(const Scenario& s)
     case ScenarioType::Rigid:
     case ScenarioType::Springs:
     case ScenarioType::Charges:
+    case ScenarioType::Cars: // one passes through another
         break;
     }
     return found.take();

@@ -37,6 +37,7 @@ auto& bodies_of(Scenario& s, const particles::ParticleWorld3D&) { return s.parti
 auto& bodies_of(Scenario& s, const rigid::Rigid3DWorld&) { return s.rigid_bodies3d; }
 auto& bodies_of(Scenario& s, const springs::SpringWorld3D&) { return s.spring_bodies3d; }
 auto& bodies_of(Scenario& s, const charges::Charge3DWorld&) { return s.charge_list3d; }
+auto& bodies_of(Scenario& s, const cars::CarWorld&) { return s.car_list; }
 
 // What a world calls the things it moves.
 template <class World>
@@ -45,6 +46,10 @@ const auto& bodies_in(const World& world)
     if constexpr (requires { world.particles(); })
     {
         return world.particles();
+    }
+    else if constexpr (requires { world.cars(); })
+    {
+        return world.cars();
     }
     else
     {
@@ -73,6 +78,10 @@ StepStatus set_settings(springs::SpringWorld3D& world, const Scenario&)
 StepStatus set_settings(charges::Charge3DWorld& world, const Scenario& s)
 {
     return world.set_charge_settings(s.charge3d_settings);
+}
+StepStatus set_settings(cars::CarWorld& world, const Scenario& s)
+{
+    return world.set_road_settings(s.road_settings);
 }
 
 StepStatus set_network(springs::SpringWorld3D& world, const springs::SpringNetwork& network)
@@ -155,6 +164,18 @@ void take(collide::Plane3& p, const collide::Plane3& before, const collide::Plan
     take_changed(p, before, after, &collide::Plane3::normal, &collide::Plane3::offset);
 }
 
+void take(cars::Stretch& s, const cars::Stretch& before, const cars::Stretch& after)
+{
+    take_changed(s, before, after, &cars::Stretch::length, &cars::Stretch::grade);
+}
+void take(cars::Car& c, const cars::Car& before, const cars::Car& after)
+{
+    using cars::Car;
+    take_changed(c, before, after, &Car::position, &Car::velocity, &Car::mass, &Car::turning_mass,
+                 &Car::drag_constant, &Car::drag_linear, &Car::drag_square, &Car::drive_force,
+                 &Car::power, &Car::speed_limit, &Car::grip, &Car::throttle, &Car::brake);
+}
+
 // The network with one spring put in another's place.
 springs::SpringNetwork with_spring(const springs::SpringNetwork& network, std::size_t index,
                                    const springs::Spring& spring)
@@ -188,6 +209,17 @@ bool push(rigid::Rigid3DWorld& world, std::size_t index, const Push& p)
     return world.apply_impulse_at(index, p.impulse, p.at.value_or(world.bodies()[index].position));
 }
 
+bool push(cars::CarWorld& world, std::size_t index, const Push& p)
+{
+    return !p.at && world.apply_impulse(index, p.impulse.x);
+}
+
+std::size_t extra_bytes(const cars::CarWorld& world)
+{
+    return 2 * world.tallies().size() * sizeof(cars::CarTally) +
+           world.road_settings().stretches.size() * sizeof(cars::Stretch) +
+           world.road().pieces().size() * sizeof(cars::RoadProfile::Piece);
+}
 std::size_t extra_bytes(const rigid::Rigid3DWorld& world)
 {
     return 2 * world.warm_contacts().size() * sizeof(world.warm_contacts().front()) +
@@ -214,7 +246,8 @@ auto Worlds::with(F&& f)
            : particles_ ? f(*particles_)
            : rigid_     ? f(*rigid_)
            : springs_   ? f(*springs_)
-                        : f(*charges_); // make() has built one of the five
+           : cars_      ? f(*cars_)
+                        : f(*charges_); // make() has built one of the six
 }
 
 template <class F>
@@ -263,6 +296,9 @@ std::optional<Worlds> Worlds::make(const Scene& scene)
         return out;
     case ScenarioType::Charges3D:
         out.charges_ = scenario::make_charge3d_world(*s);
+        return out;
+    case ScenarioType::Cars:
+        out.cars_ = scenario::make_car_world(*s);
         return out;
     case ScenarioType::NBody:
     case ScenarioType::Particles:
@@ -361,7 +397,15 @@ std::optional<Object> Worlds::object(Id id) const
             alone.spring_network3d.add(springs_->network().springs()[where->index]);
             break;
         case EntityKind::Plane:
-            alone.rigid3d_settings.ground.push_back(rigid_->settings().ground[where->index]);
+            if (cars_)
+            {
+                alone.road_settings.stretches.push_back(
+                    cars_->road_settings().stretches[where->index]);
+            }
+            else
+            {
+                alone.rigid3d_settings.ground.push_back(rigid_->settings().ground[where->index]);
+            }
             break;
         }
     });
@@ -515,8 +559,15 @@ std::uint64_t Worlds::print() const
     with([&](const auto& world) {
         for (const auto& body : bodies_in(world))
         {
-            add_all({body.position.x, body.position.y, body.position.z, body.velocity.x,
-                     body.velocity.y, body.velocity.z});
+            if constexpr (requires { body.position.x; })
+            {
+                add_all({body.position.x, body.position.y, body.position.z, body.velocity.x,
+                         body.velocity.y, body.velocity.z});
+            }
+            else
+            {
+                add_all({body.position, body.velocity}); // along a road
+            }
             if constexpr (requires { body.orientation; })
             {
                 add_all({body.orientation.w, body.orientation.v.x, body.orientation.v.y,
@@ -648,7 +699,14 @@ std::vector<Problem> Worlds::make_change(const Add& change)
                 next.spring_network3d.add(read.spring_network3d.springs().front());
                 break;
             case EntityKind::Plane:
-                next.rigid3d_settings.ground.push_back(read.rigid3d_settings.ground.front());
+                if (cars_)
+                {
+                    next.road_settings.stretches.push_back(read.road_settings.stretches.front());
+                }
+                else
+                {
+                    next.rigid3d_settings.ground.push_back(read.rigid3d_settings.ground.front());
+                }
                 break;
             }
             if (std::string over = scenario::limit_error(next); !over.empty())
@@ -699,8 +757,16 @@ std::vector<Problem> Worlds::make_change(const Remove& change)
             next.spring_network3d.remove(where->index);
             return refused(next, set_network(world, next.spring_network3d));
         }
-        std::vector<collide::Plane3>& planes = next.rigid3d_settings.ground;
-        planes.erase(planes.begin() + static_cast<std::ptrdiff_t>(where->index));
+        const auto take_out = [&](auto& ground)
+        { ground.erase(ground.begin() + static_cast<std::ptrdiff_t>(where->index)); };
+        if (cars_)
+        {
+            take_out(next.road_settings.stretches);
+        }
+        else
+        {
+            take_out(next.rigid3d_settings.ground);
+        }
         return refused(next, set_settings(world, next));
     });
     if (found.empty())
@@ -800,9 +866,18 @@ std::vector<Problem> Worlds::make_change(const Set& change)
             break;
         }
         case EntityKind::Plane:
-            take(next.rigid3d_settings.ground[where->index],
-                 old_reading.rigid3d_settings.ground.front(),
-                 new_reading.rigid3d_settings.ground.front());
+            if (cars_)
+            {
+                take(next.road_settings.stretches[where->index],
+                     old_reading.road_settings.stretches.front(),
+                     new_reading.road_settings.stretches.front());
+            }
+            else
+            {
+                take(next.rigid3d_settings.ground[where->index],
+                     old_reading.rigid3d_settings.ground.front(),
+                     new_reading.rigid3d_settings.ground.front());
+            }
             break;
         }
         // A point that becomes a ball costs more to step.
@@ -887,6 +962,11 @@ std::vector<Problem> Worlds::make_change(const Push& change)
     {
         return refusal(change.id, label(change.id),
                        "is a point, so it can only be pushed at its center");
+    }
+    if (cars_ && (change.impulse.y != Real{0} || change.impulse.z != Real{0}))
+    {
+        return refusal(change.id, label(change.id),
+                       "can only be pushed along its road, which is the x of a push");
     }
     return with([&](auto& world) {
         return push(world, where->index, change)

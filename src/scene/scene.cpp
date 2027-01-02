@@ -203,9 +203,9 @@ SceneDraft to_draft(const Scene& scene)
         }
     };
     const Science& science = scene.science;
-    if (!scenario::is_3d(science.settings.type))
+    if (!scenario::fits_a_scene(science.settings.type))
     {
-        refuse({science.id, {}, {}, "a scene needs one of the 3D types"});
+        refuse({science.id, {}, {}, "a scene needs one of the 3D types, or cars"});
     }
     if (scene.last_id > max_id || science.id == no_id || science.id > scene.last_id)
     {
@@ -337,6 +337,7 @@ std::vector<Constant> constants(ScenarioType type)
     case ScenarioType::Rigid3D:
     case ScenarioType::Springs:
     case ScenarioType::Springs3D:
+    case ScenarioType::Cars: // gravity at a place is no constant of nature
         break;
     }
     return {};

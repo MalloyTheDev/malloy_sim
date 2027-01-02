@@ -15,8 +15,8 @@
 // built from a scene (worlds.hpp), and a Timeline runs, changes and rewinds them
 // (timeline.hpp).
 //
-// A scene holds one science for now, one of the five 3D types. It sits above the
-// scenario layer and every domain, and none of them knows it exists.
+// A scene holds one science for now: one of the five 3D types, or cars on a road. It sits
+// above the scenario layer and every domain, and none of them knows it exists.
 namespace malloy::scene
 {
 using math::Real;
@@ -111,7 +111,7 @@ Id add(Scene& scene, scenario::Object object, std::string name = {});
 
 // An empty scene, as blank_draft() makes one: a rigid scene has a floor and gravity.
 // In SI its constants are the measured ones (constants()), and without units they
-// are 1. The type must be a 3D one.
+// are 1. The type must be one that fits_a_scene().
 Scene blank_scene(scenario::ScenarioType type, Units units = Units::SI);
 
 // A draft or a scenario as a scene, with new Ids from 1 in the order of the file:
@@ -123,16 +123,17 @@ Scene open_draft(const scenario::Draft& draft, Units units = Units::None);
 // --- Back to a scenario ---
 
 // The draft a scene is checked and run as, with the Id of each of its objects. Also
-// how a scene is saved as a scenario file, which has no room for names or units.
+// how a scene is saved as a scenario file, which has no room for names or units, and none
+// for cars at all: write_draft() gives no text for them.
 struct SceneDraft
 {
     scenario::Draft draft;
     std::vector<Id> bodies; // in the order of draft.bodies
     std::vector<Id> springs;
     std::vector<Id> planes;
-    // What a draft cannot hold: a 2D type, an Id that is missing, too large or used
-    // twice, a name that is none, or a spring that joins something other than two
-    // objects of the scene.
+    // What a draft cannot hold: a type that does not fit a scene, an Id that is missing,
+    // too large or used twice, a name that is none, or a spring that joins something
+    // other than two objects of the scene.
     std::vector<Problem> problems;
 };
 SceneDraft to_draft(const Scene& scene);

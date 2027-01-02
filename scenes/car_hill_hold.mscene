@@ -1,0 +1,29 @@
+malloy_scene 1
+name "Rolling back down a hill"
+note "Two cars on a hill of 10 %. The brakes of one are on, and it stands still: a brake holds"
+note "no harder than it has to. The other rolls up the hill at 10 m/s, stops and rolls back."
+note ""
+note "# Expected"
+note "Going up, the slope and the road load slow the car together. Coming back, the road load"
+note "holds against the slope. Each way has its own formula:"
+note "  it turns after    9.484402 s"
+note "  after 20 s        -8.866346746 m/s, at 100.079581 m, just above where it started"
+note "It comes back slower than the 10 m/s it left with, and the difference is heat."
+units SI
+last_id 4
+
+science 1 cars "Cars on a road"
+setting 1 dt 0.01
+setting 1 steps 2000
+setting 1 output_every 200
+setting 1 gravity 9.80665
+
+object 2 in 1 stretch "Hill" 1000 0.1
+object 3 in 1 car "Rolls back" 1360.77711 40.823313299999995 123.03780987810542 2.8776523155273277 0.38351197107854745 5772.902012285075 70990.62777463211 0 0.9 0 0 100 10
+object 4 in 1 car "Held by its brakes" 1360.77711 40.823313299999995 123.03780987810542 2.8776523155273277 0.38351197107854745 5772.902012285075 70990.62777463211 0 0.9 0 0.3 100 0
+
+check 2000 3 velocity -8.866346746318495 tol 3e-07
+check 2000 3 position 100.07958121630892 tol 7e-06
+check 2000 4 position 100 tol 0
+check 2000 4 speed 0 tol 0
+check 2000 4 brake_heat 0 tol 0

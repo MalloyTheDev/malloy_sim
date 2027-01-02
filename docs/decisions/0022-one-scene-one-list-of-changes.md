@@ -112,4 +112,6 @@ them:
   ADR 0018: contacts are found anew, and time and tallies start at 0.
 - A scene costs nothing per step that could be measured beside the bare world.
 - A second science needs a second world in `Worlds`, a line in its step, and a list in
-  place of `Scene::science`. Changes and their records stay as they are.
+  place of `Scene::science`. Changes and their records stay as they are. (2027-01-02: cars
+  on a road are a sixth kind of science that a scene can hold, still one at a time. The list
+  is not built.)

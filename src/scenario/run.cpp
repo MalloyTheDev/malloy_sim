@@ -144,6 +144,11 @@ charges::Charge3DWorld make_charge3d_world(const Scenario& s)
     return charges::Charge3DWorld{s.simulation, s.charge3d_settings, s.charge_list3d};
 }
 
+cars::CarWorld make_car_world(const Scenario& scenario)
+{
+    return cars::CarWorld{scenario.simulation, scenario.road_settings, scenario.car_list};
+}
+
 bool has_thermal_wall(const particles::ParticleSettings& settings)
 {
     const auto& walls = settings.wall_temperature;
@@ -292,6 +297,29 @@ Charge3DReadout readout(const charges::Charge3DWorld& world)
     return r;
 }
 
+CarReadout readout(const cars::CarWorld& world)
+{
+    CarReadout r;
+    for (const cars::Car& car : world.cars())
+    {
+        r.kinetic += cars::kinetic_energy(car);
+        r.potential += cars::potential_energy(car, world.road(), world.road_settings().gravity);
+    }
+    r.energy = r.kinetic + r.potential;
+    for (const cars::CarTally& tally : world.tallies())
+    {
+        r.drive_work += tally.drive_work;
+        r.road_heat += tally.road_heat;
+        r.brake_heat += tally.brake_heat;
+    }
+    return r;
+}
+
+math::Vec3 place_on_road(const cars::RoadProfile& road, math::Real position)
+{
+    return math::Vec3{road.run(position), 0.0, road.height(position)};
+}
+
 // --- The report line ---
 
 std::string report_line(std::int64_t step, const NBodyReadout& r)
@@ -427,6 +455,17 @@ std::string report_line(std::int64_t step, const Charge3DReadout& r)
     out << "   E " << std::setw(16) << r.energy << "   |v| ";
     optional_column(out, r.first_speed);
     out << "   |p| " << std::setw(16) << math::length(r.momentum);
+    return out.str();
+}
+
+std::string report_line(std::int64_t step, const CarReadout& r)
+{
+    std::ostringstream out = line_stream();
+    step_column(out, step);
+    out << std::scientific;
+    out << "   E " << std::setw(16) << r.energy << "   drive " << std::setw(16) << r.drive_work
+        << "   road " << std::setw(16) << r.road_heat << "   brakes " << std::setw(16)
+        << r.brake_heat;
     return out.str();
 }
 

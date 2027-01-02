@@ -28,7 +28,7 @@ std::vector<Bits> all_of(const Record& record, std::uint64_t ticks)
 int test_a_record_is_the_run()
 {
     std::mt19937_64 random{11};
-    for (const ScenarioType type : types_3d)
+    for (const ScenarioType type : sciences)
     {
         Timeline run = changed_run(type);
         MALLOY_CHECK_EQ(run.tick(), std::uint64_t{120});
@@ -67,7 +67,7 @@ int test_a_record_is_the_run()
 
 int test_undo_and_redo()
 {
-    for (const ScenarioType type : types_3d)
+    for (const ScenarioType type : sciences)
     {
         for (const Keep keep : {Keep{}, Keep{2, 1}})
         {
@@ -707,7 +707,7 @@ int test_names_move_no_clock()
 
 int test_now()
 {
-    for (const ScenarioType type : types_3d)
+    for (const ScenarioType type : sciences)
     {
         Timeline run = changed_run(type);
         Scene now = run.now();

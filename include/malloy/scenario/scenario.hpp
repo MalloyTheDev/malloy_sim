@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include <malloy/cars/cars.hpp>
 #include <malloy/nbody/body2d.hpp>
 #include <malloy/nbody/body3d.hpp>
 #include <malloy/nbody/nbody_settings.hpp>
@@ -42,6 +43,12 @@ enum class ScenarioType
     Charges3D,
     Springs3D,
     Particles3D,
+
+    // Cars on a straight road of hills. No scenario file has this type: a science that came
+    // after the scene stands in a scene file (ADR 0022), so the parser does not know the
+    // word and write_draft() has nothing to write. All else here works for it as for
+    // the others.
+    Cars,
 };
 
 // A complete, runnable scenario for one domain.
@@ -96,6 +103,10 @@ struct Scenario
     // type == Springs3D
     std::vector<springs::SpringBody3D> spring_bodies3d;
     springs::SpringNetwork spring_network3d;
+
+    // type == Cars. The stretches of the road are in its settings.
+    std::vector<cars::Car> car_list;
+    cars::RoadSettings road_settings{};
 };
 
 // The line of the file, counted from 1, that made each object of a scenario. Every
@@ -511,7 +522,8 @@ std::size_t entity_count(const Scenario& scenario);
 // (about 10 ns of Release time each): N for its N bodies, N + springs for the
 // springs domains, plus its pair tests, weighted by kind in the rigid domains,
 // exactly as listed under `work`. The parser refuses a file whose steps plus
-// reports, times this, exceed 1e11. Exported so a caller that has to bound a
+// reports, times this, exceed 1e11. A car is charged for every stretch of its road, which a
+// fast one can cross in one step. Exported so a caller that has to bound a
 // run the way the parser does, such as the fuzzers, uses this one formula
 // rather than a copy of it that can drift (issue #84). Never negative; zero for
 // a scenario with nothing in it.

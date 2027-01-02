@@ -5,8 +5,8 @@ code. The owner approved it the same day, with ADR 0024. It was then brought up 
 `42d6fc4`, where the scene file is on `main` (`docs/14_SCENE_FILE.md`).
 
 **Where it stands.** The library of section 5 is in, with its tests and its place in the
-package. Cars in a scene, their scene files and the screens (sections 6, 7, 11 and 12) are
-not built. So this science is not finished (`CLAUDE.md` rule 16).
+package. Since 2027-01-02 so are cars in a scene and their scene files (sections 11 and 12),
+which meets `CLAUDE.md` rule 16. The screens (sections 6 and 7) are not built.
 
 Evidence is marked **run** (measured), **read** (in this repository or in a source that was
 opened), **worked out** (on paper), **guess**, or **inferred**.
@@ -398,15 +398,13 @@ times less certain.
 ## 11. In a file
 
 ADR 0022 settled it: a new science gets a place in the scene file and **no `.scn` type**. The
-file is on `main` (`docs/14_SCENE_FILE.md`). It refuses a science that it does not know, and it
-does not know this one yet. What the car needs from it (**proposed**; the names are settled in
-the change that brings them):
+file is on `main` (`docs/14_SCENE_FILE.md`), and cars are in it. What it holds of them:
 
 | Statement | Holds |
 |---|---|
-| `science`, "Cars on a road", with its own number and name, and its `setting` lines | `dt`, `steps`, `output_every`, `gravity` (9.80665), and the road's start and heading |
-| `object` of the kind road stretch | `length`, `grade`. The stretches follow one another in the order of the file |
-| `object` of the kind car | `mass`, `turning_mass`, `drag_constant`, `drag_linear`, `drag_square`, `drive_force`, `power`, `speed_limit`, `grip`, `throttle`, `brake`, `position`, `velocity` |
+| `science ID cars`, with its own number and name, and its `setting` lines | `dt`, `steps`, `output_every` and `gravity` (9.80665). A start and a heading of the road come with a scene of several sciences |
+| `object` of the kind `stretch` | `length`, `grade`. The stretches follow one another in the order of the file |
+| `object` of the kind `car` | `mass`, `turning_mass`, `drag_constant`, `drag_linear`, `drag_square`, `drive_force`, `power`, `speed_limit`, `grip`, `throttle`, `brake`, `position`, `velocity` |
 
 - **One road for each science.** A second road is a second science of the same kind. The lines
   of the file leave room for it, and this version runs one science in a scene. So no value
@@ -415,12 +413,15 @@ the change that brings them):
   says where the picture gets it.
 - **Units.** A new scene is in SI and says so (ADR 0016), so real cars need no exception.
 - **Rule 16** (a template for every domain) is met by scene files, which the terminal app
-  runs with their checks. The library does not count as finished before they run.
+  runs with their checks.
 - **Steps.** One step of the cars for each step of the scene is enough.
 - Today `.scn` files, `is_3d()` and the scenario parser stay as they are.
 
-**Templates,** as scene files. They are not written yet. dt 0.01. Numbers from the
-library (**run**), next to an independent answer.
+**Templates,** as scene files in `scenes/`. dt 0.01. Numbers from the library (**run**), next
+to an independent answer. Two things were added when they were written: the cars in
+`car_braking` roll on for a second before the pedal goes down, which is a change of the run,
+so that their places there are 22.222222 m further; and a sixth file, `car_eight_real_cars`,
+has every listed car at 45 mph, within 0.015 m/s, when its printed coasting time says so.
 
 | Template | Check | Library | Known | Tolerance |
 |---|---|---|---|---|
@@ -447,33 +448,32 @@ changes with speed, and t the time:
 Each excludes a wrong answer that somebody could make: the coast with the turning parts
 forgotten ends at 4.888 m/s, for one.
 
-The quantities are `energy`, `kinetic`, `potential`, `position`, `velocity`, `height`, `drive_work`,
+The quantities are `total_energy`, `kinetic_energy`, `potential_energy`, `position`, `velocity`, `height`, `drive_work`,
 `road_heat`, `brake_heat` and `energy_balance`. **There is no `momentum_x` or `momentum_y`**, which
 every other domain has: a road takes up momentum without limit.
 
 ## 12. In the scene
 
-Not built. This is what the next part has to do.
+Built for a scene whose one science is cars. What is marked (later) waits for a scene that
+holds several.
 
-- **What the scene needs for a second science** (ADR 0022): a second world in `Worlds`, a line
-  in its step, and a list in place of `Scene::science`. Changes and their records stay as
-  they are.
-- **One thing is not settled there.** An object is a `scenario::Object` today, whose kinds and
-  fields come from the `.scn` parser, and `Worlds::apply()` has that parser judge a change. A
-  car is in no `.scn` file, so its field names and limits need a home beside the parser's. The
-  limits themselves are `Car::is_valid()` and `CarWorld::validate()`, and must not be written
-  twice. To be settled before part 2 of section 15.
-- **How the calls map:** a pedal, a mass or a slope is `Set`. Gravity, the start and the heading
-  are `SetSetting`. A shove is `Push`, along the road only: one across it is refused. Cars and
+- **Several sciences at once** (later, ADR 0022): a list in place of `Scene::science`, and a line
+  for each world in the step. Changes and their records stay as they are.
+- **Where the fields live** (settled, ADR 0024): in the run layer of `malloy_scenario`, beside
+  those of the other sciences, under a `ScenarioType` that no scenario file can name. The
+  limits are `Car::is_valid()` and `CarWorld::validate()`, and are not written twice.
+- **How the calls map:** a pedal, a mass or a slope is `Set`. Gravity is `SetSetting`, and so
+  are the start and the heading (later). A shove is `Push`, along the road only: one across it is refused. Cars and
   stretches come and go with `Add` and `Remove`. Dragging a pedal is one undo.
 - **The road moves the car.** `CarWorld` owns its place and speed, one number each. That is a
   third kind of mover beside gravity and solid bodies, and an object has one at most.
-- **From a distance to a place.** A road has a start and a heading. The library gives
-  `run(s)`, `height(s)` and `grade(s)`, and the scene makes a pose of them in one tested
-  function.
+- **From a distance to a place.** The library gives `run(s)`, `height(s)` and `grade(s)`, and
+  `place_on_road()` in the run layer makes a place of them: from the origin, along x and up z.
+  A start and a heading are added to it (later).
 - **When a stretch changes or goes,** a car keeps its distance along the road, so its height can
-  jump. The scene books that as energy put in by the change (section 5). The road goes only
-  with its science, cars first, as one group and one undo.
+  jump, and the readout `energy_balance` jumps with it. Booking that as energy put in by the
+  change is (later). A new stretch goes to the end, any
+  stretch can be removed, and the cars keep their distance along the road.
 - **No link, no effect.** A car and a crate in one scene do not meet until step 9.
 - **Brake heat** can be handed to the heat science later as one number for each step. It is
   already counted once, at the mean speed.
@@ -492,8 +492,8 @@ Not built. This is what the next part has to do.
 - **Rules with new words:** docs/03 (`malloy_cars`), docs/04 (How a car steps), docs/05 (what a
   car is tested against), docs/07 (step 4), docs/13, and the sentences of `CLAUDE.md` about a
   momentum and two forms for every domain.
-- **Later, with the scene part:** the scene files, and the places of cars and roads in
-  `malloy_scene`.
+- **With the scene part:** `scenes/car_*.mscene`, `tests/scene/car_tests.cpp`, and the places of
+  cars and roads in `malloy_scenario` (the run layer) and `malloy_scene`.
 - **Dependencies:** none. **Licences:** the code is our own work from textbook equations. No
   code was copied or ported, and no GPL source was opened.
 
@@ -523,8 +523,8 @@ The scene with one science is on `main` (`fd5abba`), which docs/07 asks for firs
 its file (`42d6fc4`). The parts:
 
 1. The library, its tests and the package. They do not link the scene. **In.**
-2. The cars and the road in the scene: the second world, and the list of sciences.
-3. Their part of the scene file, with the five templates.
+2. The cars and the road in the scene, as its one science. **In.**
+3. Their part of the scene file, with six templates. **In.**
 4. The world view and the lab view, in the approved screens.
 
 Each part is reviewed by somebody who did not write it, before it is pushed. Done means:
@@ -535,8 +535,8 @@ deliberate defect is caught, and all CI jobs pass with Windows among them.
 
 - **The owner's:** whether the Leaf may ship before its terms are clear. The recommendation is
   no.
-- **Before part 2:** where the field names and limits of a science without a `.scn` type live
-  (section 12).
+- **A new stretch goes to the end of the road.** One between two others needs an order of
+  objects that the scene does not have. Until then it is made by changing those after it.
 - **Nobody has found yet:** a federal source for the steepest city streets. For roads there are
   design limits: 3 % for a highway at 70 mph, 5 to 6 % for a rural main road in the mountains at
   55 mph, and 17 % for a park road in the mountains at 15 mph.

@@ -142,7 +142,7 @@ int test_reading_by_hand()
 // What is written is read back as the same, to the last bit, and runs the same.
 int test_there_and_back()
 {
-    for (const ScenarioType type : types_3d)
+    for (const ScenarioType type : sciences)
     {
         Timeline run = changed_run(type);
         run.go_to(70);
@@ -462,7 +462,7 @@ int test_saving()
 // Prints tell a run that is computed differently from one that is not.
 int test_prints()
 {
-    for (const ScenarioType type : types_3d)
+    for (const ScenarioType type : sciences)
     {
         Timeline run = changed_run(type);
         run.go_to(3000);
@@ -478,7 +478,7 @@ int test_prints()
 
         // A nudge of one number is seen at the first print after it.
         Record nudged = run.record();
-        malloy::scenario::values_of(nudged.start.things[1].object, "px")[0] += 1e-12;
+        malloy::scenario::values_of(nudged.start.things[1].object, place_of(type))[0] += 1e-12;
         Timeline other = begun(nudged);
         other.expect(prints);
         other.go_to(prints[1].tick);
@@ -589,6 +589,16 @@ int test_checks()
                     "total_energy kinetic_energy elastic_energy" + momentum);
     MALLOY_CHECK_EQ(names_of(ScenarioType::Charges3D, no_id),
                     "total_energy" + momentum + " speed_of_proton");
+    MALLOY_CHECK_EQ(names_of(ScenarioType::Cars, no_id),
+                    std::string{"total_energy kinetic_energy potential_energy drive_work road_heat "
+                                "brake_heat energy_balance"});
+    MALLOY_CHECK_EQ(names_of(ScenarioType::Cars, 1),
+                    std::string{"length grade start height_at_the_start"});
+    MALLOY_CHECK_EQ(names_of(ScenarioType::Cars, 2),
+                    std::string{"position velocity speed mass height grade kinetic_energy "
+                                "drive_force hill_force road_load brake_force net_force "
+                                "stopping_distance distance_driven drive_work road_heat "
+                                "brake_heat"});
     MALLOY_CHECK_EQ(names_of(ScenarioType::NBody3D, 1), point);
     MALLOY_CHECK_EQ(names_of(ScenarioType::Particles3D, 1), point + " radius");
     MALLOY_CHECK_EQ(names_of(ScenarioType::Charges3D, 1), point + " charge");
@@ -607,7 +617,7 @@ int test_checks()
             "half_extents_z");
 
     // Every name is of letters, digits and _, and no row has the name of another.
-    for (const ScenarioType type : types_3d)
+    for (const ScenarioType type : sciences)
     {
         const Timeline each = begun(busy(type));
         for (const Id id : {no_id, Id{1}, Id{2}, Id{4}})
@@ -644,7 +654,7 @@ int test_the_guide()
     example.run->go_to(example.file.checks[0].tick);
     MALLOY_CHECK_TRUE(check_now(*example.run, example.file.checks[0]).ok);
     MALLOY_CHECK_TRUE(!example.run->refused() && example.run->tick() == example.file.tick);
-    for (const ScenarioType type : types_3d)
+    for (const ScenarioType type : sciences)
     {
         Scene scene = busy(type);
         for (const ObjectKind kind : malloy::scenario::kinds(type))
@@ -706,7 +716,7 @@ int test_broken_files()
 {
     std::mt19937_64 random{20270101};
     int taken = 0;
-    for (const ScenarioType type : types_3d)
+    for (const ScenarioType type : sciences)
     {
         Timeline run = changed_run(type);
         const std::string whole = write_scene(to_file(run, {{5, 2, "position_x", 1, 2}}));

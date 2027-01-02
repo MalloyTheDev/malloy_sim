@@ -351,6 +351,8 @@ inline malloy::scenario::Scenario random_scenario(malloy::scenario::ScenarioType
             particle.charge = random.between(-2.0, 2.0);
         }
         break;
+    case ScenarioType::Cars:
+        break; // no scenario file has them: car_tests.cpp asks about those
     }
     compute_box_inertias(s);
     return s;

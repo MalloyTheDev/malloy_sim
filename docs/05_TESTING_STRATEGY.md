@@ -81,7 +81,7 @@ ImGui, which is fetched only for the viewer, but no raylib, display or OpenGL.
 count that `malloy_scenario_tests` holds the README and docs/00 to is eighteen,
 with or without the viewer.
 
-CTest also runs twenty-three app checks, registered after the executables are
+CTest also runs twenty-four app checks, registered after the executables are
 counted (`CMakeLists.txt`). Each goes through `cmake/run_app_check.cmake`,
 which requires the exit code AND the output (issue #65), since
 `PASS_REGULAR_EXPRESSION` alone makes CTest ignore the exit code. The real
@@ -89,8 +89,8 @@ terminal app is run:
 - on an empty file, a comment-only file, an empty `charges` and an empty
   `charges3d` scenario, each of which it must refuse with exit 1 and "defines
   nothing to simulate";
-- on a shipped scene file, whose changes it must make and whose checks must hold, on
-  one with a science it does not have, which it must refuse by name, on one whose check
+- on two shipped scene files, one of them with cars, whose changes it must make and whose
+  checks must hold, on one with a science it does not have, which it must refuse by name, on one whose check
   fails and one with a change that is not taken, which must exit 1, and on one whose
   changes make it ask for too much work;
 - on a file with a body its world refuses, whose line, number and reason it must
@@ -144,7 +144,7 @@ installed file may name a folder of the build, and nothing of the apps may be
 installed. A sanitizer build refuses to install, and there the test
 `malloy_package_refuses_instrumented` takes this one's place.
 
-That makes 59 CTest tests with the viewer built: 19 executables, twenty-three app
+That makes 60 CTest tests with the viewer built: 19 executables, twenty-four app
 checks, sixteen viewer checks and the package's.
 
 ## What the fast-pair count (#90) is tested against
@@ -283,7 +283,7 @@ and bit for bit, and -0 differs from 0.
 
 ## What a scene (ADR 0022) is tested against
 
-All of it is in `malloy_scene_tests`, for all five sciences wherever it applies. States
+All of it is in `malloy_scene_tests`, for all six sciences wherever it applies. States
 are compared bit for bit.
 
 - **A scene** (`scene_tests.cpp`). Every 3D template becomes a scene and comes back as
@@ -304,6 +304,9 @@ are compared bit for bit.
   and run again to the same bits. 2,000 damaged files are refused or opened, and what is
   opened comes back as itself. A nudge of 1e-12 in one number is seen at the first print
   after it. Every scene in `scenes/` keeps to its checks.
+- **Cars** (`car_tests.cpp`). Every reason to refuse a car or a road, in words written by
+  hand, and every field changed in a run. What the inspector and the readouts say is compared
+  with sums done by hand, and a scene of cars gives the bits of the library run alone.
 - **Cost.** How many copies are kept is counted by going back from copy to copy, and
   the newest changes must be undone without a step.
 
@@ -337,8 +340,12 @@ worked out before it, from the error law of the step, and the derivation stands 
   that, since EPA most likely worked the time out from the same numbers.
 
 **Not covered.** No test compares with a measured run of a car whose road load is known
-independently, because no public one was found. The scene files that `CLAUDE.md` rule 16
-asks for are not written yet, so no app runs a car.
+independently, because no public one was found.
+
+**The scene files** (`scenes/car_*.mscene`) are the templates that `CLAUDE.md` rule 16 asks
+for. Five hold an answer from a formula or an integral worked out apart from the library:
+coasting, braking, a hill and back, full throttle, and rolling back down a hill. The sixth
+lets the eight real cars coast from 55 to 45 mph and checks each against its printed time.
 
 ## Test helpers
 

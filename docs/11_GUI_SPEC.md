@@ -325,7 +325,7 @@ Deriving descriptions from comments changes no file format.
    paused. Move focus to **Play**.
 
 **Switching types.** The `Scenario` becomes a scene with one science (`open_draft()`), and
-a `scene::Timeline` runs it. It holds one of the five concrete worlds (ADR 0022), so the
+a `scene::Timeline` runs it. It holds one of the six concrete worlds (ADR 0022), so the
 window needs no switch over the types and no session of each.
 
 Opening the Scenes drawer leaves the run going, since the world stays in sight beside it.

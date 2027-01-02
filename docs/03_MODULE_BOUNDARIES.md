@@ -33,7 +33,8 @@ malloy_collide, malloy_ascii, malloy_time, malloy_sim_core
   -> malloy_math
 ```
 
-"Every domain" means the five with a scenario type. Nothing links `malloy_cars` yet.
+For `malloy_scenario` and `malloy_scene` "every domain" is all six. For `malloy_view3d` it is the
+five with a scenario type of their own: it does not draw cars.
 
 `malloy_scene` is the top layer (ADR 0022). It may link every library under it, and no
 library may link it. A library for Lua scripts will be the only one that links Lua (ADR
@@ -90,6 +91,8 @@ Not responsible for semantic validation (that stays in each domain's own `World:
 
 Since M41 it also holds the RUN LAYER (`include/malloy/scenario/run.hpp`): a `make_<type>_world(const Scenario&)` per scenario type, a plain readout struct and `readout()` per world, and `report_line()`, the exact line the terminal app prints. Since issue #90 it also words the warning about fast pairs (`missed_pairs_warning()`), which the terminal app prints and which is never part of a report line. Both front ends call the run layer, each with its own switch over the type (ADR 0006, ADR 0012); there is no base class, variant or registry.
 
+Since ADR 0024 there is an eleventh `ScenarioType`, `Cars`, that no scenario file can name: a science that comes after the scene gets a place in the scene file and no `.scn` type (ADR 0022). Its world, readouts, rows, settings, problems and the fields of its objects are in the run layer with the others, so that a scene handles every science in one way. The parser does not know the word, and `write_draft()` has no text for it. A draft of cars is checked without going through text. `fits_a_scene()` is the question that a scene asks, and `is_3d()` is false for cars. `place_on_road()` says where a distance along a road is for a picture: the road starts at the origin, runs along x and climbs along z.
+
 Since the GUI milestone ([#81](https://github.com/MalloyTheDev/malloy_sim/issues/81)) the run layer also has what a front end that stays open needs, as plain functions and values with no window and no toolkit:
 
 - `load.hpp`: `load_scenario_file()` parses a file, refuses an empty one, and builds and validates the world it declares before any caller replaces a run with it; when the world refuses it, the reasons with their lines; the names of the types and domains.
@@ -105,7 +108,7 @@ Not responsible for layout, colour, input, or which object is selected.
 
 ## `malloy_scene`
 
-Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types), objects with lasting numbers and names, and units (ADR 0016); the six changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In five files, each over the one before:
+Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types, or cars on a road), objects with lasting numbers and names, and units (ADR 0016); the six changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In five files, each over the one before:
 
 - `scene.hpp`: `Scene`, `Science`, `Thing`, the lasting number (`Id`), where a scene starts (blank, or from a draft), why it cannot run (`problems()`) and what is probably a mistake (`warnings()`), and the constants of nature. `to_draft()` is how a scene is checked and how it is saved as a `.scn` file.
 - `change.hpp`: add, remove, set a field, set a name, set a setting, push. Plain values that can be listed, compared and saved.
@@ -232,7 +235,7 @@ Its public headers:
 - `measures.hpp`: what can be said without a run, as pure functions: coasting time and distance, stopping distance, top speed, the push that holds a speed, and the energies. An answer that is never reached is empty.
 - `real_cars.hpp`: eight real cars with the numbers that the US EPA prints, and `make_car()`. What the list does not say is a guess, and each guess is a named constant.
 
-Not responsible for steering, bends, tires that slip, weight on each wheel or a suspension (step 9 in `docs/07`); gears, an engine, fuel or a battery; anything that a car could hit, since cars pass through each other and through everything else; wind; where a road lies in space; or scene files. No app, scene or scenario file uses it yet. Like every domain it knows no other domain exists (ADR 0006).
+Not responsible for steering, bends, tires that slip, weight on each wheel or a suspension (step 9 in `docs/07`); gears, an engine, fuel or a battery; anything that a car could hit, since cars pass through each other and through everything else; wind; where a road lies in space; or scene files. A scene runs it, and no scenario file names it. Like every domain it knows no other domain exists (ADR 0006).
 
 ## `malloy_nbody_terminal`
 
@@ -240,7 +243,7 @@ The development base: the app the simulation is built and verified through.
 Since M41 the viewer (`malloy_viewer`) is a second front end; neither is the
 final product, so nothing the GUI needs may live only here.
 
-Responsible for hardcoded demo setup (the built-in scenarios it runs with no argument), reading a single positional scenario path from argv, refusing a file that fails to parse or defines nothing to simulate, dispatching with its own plain switch over the scenario type to the run layer, which builds each world and formats the report line, calling library APIs, fixed number of steps, terminal output (one diagnostics line per report, with the seed in the run header when a wall is thermal, and after the run a warning on stderr when fast pairs passed through each other, issue #90), view framing policy (which viewport each frame shows, and the orthographic flattening of 3D positions onto the xy plane), naming on stderr what a world refuses in a file (`problems.hpp`, #71), and returning nonzero on a parse, validation or step failure. For a scene file it goes another way: it runs the record that `malloy_scene` opened, prints its changes, and evaluates its checks.
+Responsible for hardcoded demo setup (the built-in scenarios it runs with no argument), reading a single positional scenario path from argv, refusing a file that fails to parse or defines nothing to simulate, dispatching with its own plain switch over the scenario type to the run layer, which builds each world and formats the report line, calling library APIs, fixed number of steps, terminal output (one diagnostics line per report, with the seed in the run header when a wall is thermal, and after the run a warning on stderr when fast pairs passed through each other, issue #90), view framing policy (which viewport each frame shows, and the orthographic flattening of 3D positions onto the xy plane, and cars seen from the side, along the road and up), naming on stderr what a world refuses in a file (`problems.hpp`, #71), and returning nonzero on a parse, validation or step failure. For a scene file it goes another way: it runs the record that `malloy_scene` opened, prints its changes, and evaluates its checks.
 
 Not responsible for reusable physics logic, flags or a CLI parser, or evaluating the `# check` lines of a scenario file ([#64](https://github.com/MalloyTheDev/malloy_sim/issues/64)).
 

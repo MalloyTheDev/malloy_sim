@@ -53,19 +53,21 @@ struct KindWord
 };
 // The words of a scenario file, and one more: there a ball is a body with the moments
 // of inertia of one.
-constexpr std::array<KindWord, 9> kind_words{{{ObjectKind::Body3, "body3"},
-                                              {ObjectKind::Particle3, "particle3"},
-                                              {ObjectKind::Box3, "rigid_box3d"},
-                                              {ObjectKind::Sphere3, "rigid_sphere3d"},
-                                              {ObjectKind::RigidBody3, "rigid_body3d"},
-                                              {ObjectKind::Plane3, "plane3"},
-                                              {ObjectKind::SpringNode3, "spring_body3"},
-                                              {ObjectKind::Spring, "spring"},
-                                              {ObjectKind::Charge3, "charge3"}}};
+constexpr std::array<KindWord, 11> kind_words{{{ObjectKind::Body3, "body3"},
+                                               {ObjectKind::Particle3, "particle3"},
+                                               {ObjectKind::Box3, "rigid_box3d"},
+                                               {ObjectKind::Sphere3, "rigid_sphere3d"},
+                                               {ObjectKind::RigidBody3, "rigid_body3d"},
+                                               {ObjectKind::Plane3, "plane3"},
+                                               {ObjectKind::SpringNode3, "spring_body3"},
+                                               {ObjectKind::Spring, "spring"},
+                                               {ObjectKind::Charge3, "charge3"},
+                                               {ObjectKind::Car, "car"},
+                                               {ObjectKind::Stretch, "stretch"}}};
 
-constexpr std::array<ScenarioType, 5> sciences{ScenarioType::NBody3D, ScenarioType::Particles3D,
-                                               ScenarioType::Rigid3D, ScenarioType::Springs3D,
-                                               ScenarioType::Charges3D};
+constexpr std::array<ScenarioType, 6> sciences{ScenarioType::NBody3D,   ScenarioType::Particles3D,
+                                               ScenarioType::Rigid3D,   ScenarioType::Springs3D,
+                                               ScenarioType::Charges3D, ScenarioType::Cars};
 
 std::size_t value_count(ObjectKind kind)
 {

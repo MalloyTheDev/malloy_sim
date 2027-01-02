@@ -153,8 +153,8 @@ int main()
 ```
 
 Cars pass through each other and through everything else (ADR 0024). The weight and the
-road load of a real car are published. Its push, its power at the road and its grip are
-guesses, and `real_cars.hpp` says which.
+road load of a real car are published. Its push, its power at the road, its grip and the
+mass its turning parts add are guesses, and `real_cars.hpp` says which.
 
 ## Compiler flags
 

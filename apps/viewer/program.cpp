@@ -197,6 +197,7 @@ int run_headless(const Options& options, const Scenario& scenario)
     case ScenarioType::Rigid:
     case ScenarioType::Springs:
     case ScenarioType::Charges:
+    case ScenarioType::Cars: // in a scene file only, which this does not open
         break;
     }
     return 1;

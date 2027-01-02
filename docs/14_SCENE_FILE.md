@@ -55,8 +55,8 @@ and the print of a step once each. An object stands above what is said of it.
 | `note "..."` | One line of its notes. |
 | `units SI` or `units none` | What the numbers are in (ADR 0016). Without it, none. |
 | `last_id N` | The highest number ever given to an object or a science, those that are gone included. Without it, the highest in the file. |
-| `science ID TYPE "name"` | A science: `nbody3d`, `particles3d`, `rigid3d`, `springs3d` or `charges3d`. It stands above its settings and its objects. |
-| `setting ID NAME values` | A setting of the science with that number. One that is not written has the value it has in a `.scn` file that does not write it. |
+| `science ID TYPE "name"` | A science: `nbody3d`, `particles3d`, `rigid3d`, `springs3d`, `charges3d` or `cars`. It stands above its settings and its objects. |
+| `setting ID NAME values` | A setting of the science with that number. One that is not written has the value it has in a `.scn` file that does not write it. For cars the gravity is then 9.80665. |
 | `object ID in SCIENCE KIND "name" values` | An object. |
 | `change STEP GROUP ...` | A change that is made on arrival at that step. |
 | `stood_at STEP` | Where the run was when it was saved. |
@@ -65,10 +65,10 @@ and the print of a step once each. An object stands above what is said of it.
 
 **Numbers of objects and sciences.** Each has one of its own, from 1 up to 2^53 - 1. They
 are never used again. The ends of a spring, `a` and `b`, are the numbers of its two
-objects. In a rigid science a plane is an object as well.
+objects. In a rigid science a plane is an object as well, and with cars a stretch of road is.
 
 **The values of an object** are those of its line in a `.scn` file, all of them, in this
-order:
+order. No `.scn` file has a car or a stretch: what their values mean is below.
 
 | Kind | Values |
 |---|---|
@@ -81,6 +81,20 @@ order:
 | `rigid_box3d` | mass, hx hy hz, px py pz, axisx axisy axisz, angle, vx vy vz, wx wy wz |
 | `rigid_sphere3d` | mass, radius, px py pz, axisx axisy axisz, angle, vx vy vz, wx wy wz |
 | `rigid_body3d` | mass, Ix Iy Iz, radius, px py pz, axisx axisy axisz, angle, vx vy vz, wx wy wz |
+| `car` | mass, turning_mass, drag_constant, drag_linear, drag_square, drive_force, power, speed_limit, grip, throttle, brake, position, velocity |
+| `stretch` | length, grade |
+
+**Cars on a road** (ADR 0024). The settings are `dt`, `steps`, `output_every` and `gravity`.
+
+- **The road** is the stretches, one after the other in the order of the file, from position
+  0. It is level before the first and after the last, and with none at all. A grade is rise
+  over run: 0.06 climbs 6 %. A scene holds at most 10,000 of them. A new one goes to the end,
+  and when one is removed or its length changes, each car keeps its distance along the road.
+- **A car** is its mass and the mass that its turning parts add, the three parts of its road
+  load (`drag_constant` + `drag_linear` v + `drag_square` v^2), the most push and the most
+  power at the road, the speed where the drive stops pushing (0 is none), its grip in g, its
+  two pedals from 0 to 1, and its place and speed along the road.
+- **Cars pass through each other.** They do not see what else is there.
 
 **The changes** of one step are made in their order. Those with the same group number are
 undone together. Group numbers never go down along the file, and neither do the steps.
@@ -92,7 +106,7 @@ undone together. Group numbers never go down along the file, and neither do the 
 | `set ID FIELD values` | Sets one value, by the first of its names above: `mass`, `px`. A turn is `turn` with four values, the axis and the angle. |
 | `name ID "..."` | Names an object or the science. |
 | `setting ID NAME values` | Changes a setting. Not `dt`, `steps`, `output_every` or the seed. |
-| `push ID x y z` | An impulse. `at x y z` after it says where a rigid body is hit. |
+| `push ID x y z` | An impulse. `at x y z` after it says where a rigid body is hit. A car takes only the x, along its road, and y and z must be 0. |
 
 ## Checks
 

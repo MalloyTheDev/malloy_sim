@@ -18,7 +18,7 @@ enum class EntityKind
 {
     Body, // a body, particle, charge or spring node: whatever the world moves
     Spring,
-    Plane,
+    Plane, // what stands still and carries the bodies: a ground plane, or a stretch of road
 };
 
 struct Entity
@@ -29,17 +29,17 @@ struct Entity
     bool operator==(const Entity&) const = default;
 };
 
-// How many objects of a kind a scenario has. A 3D scenario only; 0 for a kind
+// How many objects of a kind a scenario has. Of a type that fits a scene only; 0 for a kind
 // its type does not have, and for a 2D scenario.
 std::size_t count(const Scenario& scenario, EntityKind kind);
 
 // What a type calls the things it moves: "Body", "Particle", "Charge", "Node".
 const char* body_noun(ScenarioType type);
 
-// The heading over all of them: "Bodies", "Charges", "Springs", "Ground planes".
+// The heading over all of them: "Bodies", "Charges", "Springs", "Ground planes", "Road".
 const char* plural(ScenarioType type, EntityKind kind);
 
-// "Body 3", "Particle 0", "Spring 1", "Plane 0", counted from 0 as in the file.
+// "Body 3", "Particle 0", "Spring 1", "Plane 0", "Stretch 2", counted from 0 as in the file.
 std::string name(ScenarioType type, const Entity& entity);
 
 // The few words that tell one object from the next in a list: a rigid body's
@@ -54,4 +54,5 @@ std::vector<Quantity> inspect(const particles::ParticleWorld3D& world, const Ent
 std::vector<Quantity> inspect(const rigid::Rigid3DWorld& world, const Entity& entity);
 std::vector<Quantity> inspect(const springs::SpringWorld3D& world, const Entity& entity);
 std::vector<Quantity> inspect(const charges::Charge3DWorld& world, const Entity& entity);
+std::vector<Quantity> inspect(const cars::CarWorld& world, const Entity& entity);
 } // namespace malloy::scenario

@@ -175,6 +175,10 @@ constexpr long long max_reports = 100000;
 // were counted by no cap at all (issue #26). A container needs a handful.
 constexpr std::size_t max_planes = 1000;
 
+// The stretches of a road, which only a scene file holds. Every copy of a world copies them,
+// and a road read from a map every 10 m is 100 km long at this.
+constexpr std::size_t max_stretches = 10000;
+
 // The most contact points a rigid world could have to hold at once (M40). The
 // per-point contact solver keeps every point of a step in memory together, and
 // keeps the last step's as warm-start state, so memory grows with the pairs that
@@ -1709,13 +1713,12 @@ std::size_t entity_count(const Scenario& scenario)
 {
     // Only one domain's lists are ever populated, but summing them all keeps
     // this one centralised count.
-    return scenario.bodies.size() + scenario.bodies3d.size() +
-           scenario.particle_list.size() + scenario.particle_list3d.size() +
-           scenario.rigid_bodies.size() + scenario.rigid_bodies3d.size() +
-           scenario.charge_list.size() + scenario.charge_list3d.size() +
-           scenario.spring_bodies.size() + scenario.spring_bodies3d.size() +
-           scenario.spring_network.springs().size() +
-           scenario.spring_network3d.springs().size();
+    return scenario.bodies.size() + scenario.bodies3d.size() + scenario.particle_list.size() +
+           scenario.particle_list3d.size() + scenario.rigid_bodies.size() +
+           scenario.rigid_bodies3d.size() + scenario.charge_list.size() +
+           scenario.charge_list3d.size() + scenario.spring_bodies.size() +
+           scenario.spring_bodies3d.size() + scenario.spring_network.springs().size() +
+           scenario.spring_network3d.springs().size() + scenario.car_list.size();
 }
 
 // The work one step does, in work units (see max_work): a unit per body, plus
@@ -1735,6 +1738,15 @@ double step_work(const Scenario& scenario)
     if (scenario.type == ScenarioType::Springs || scenario.type == ScenarioType::Springs3D)
     {
         return n + static_cast<double>(springs);
+    }
+    if (scenario.type == ScenarioType::Cars)
+    {
+        // Measured: 60 ns for a car and its check, and 90 for each join that it crosses.
+        // A fast car can cross them all in one step.
+        constexpr double for_a_car = 6.0;
+        constexpr double for_a_join = 9.0;
+        return n * (for_a_car +
+                    for_a_join * static_cast<double>(scenario.road_settings.stretches.size()));
     }
     if (scenario.type == ScenarioType::Rigid3D || scenario.type == ScenarioType::Rigid)
     {
@@ -1811,6 +1823,10 @@ std::string limit_error(const Scenario& scenario)
         scenario.rigid3d_settings.ground.size() > max_planes)
     {
         return "scenario exceeds the maximum ground plane count (1000)";
+    }
+    if (scenario.road_settings.stretches.size() > max_stretches)
+    {
+        return "the road exceeds the maximum count of stretches (10000)";
     }
     if (potential_contact_points(scenario) > max_contact_points)
     {

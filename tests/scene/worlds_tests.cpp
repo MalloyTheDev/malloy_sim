@@ -499,12 +499,12 @@ int test_limits()
 // What a copy takes grows with what is in it.
 int test_bytes()
 {
-    for (const ScenarioType type : types_3d)
+    for (const ScenarioType type : sciences)
     {
         Worlds w = worlds_of(busy(type));
         const std::size_t before = w.bytes();
         Object more = *w.object(3);
-        malloy::scenario::values_of(more, "px")[0] += 5.0;
+        malloy::scenario::values_of(more, place_of(type))[0] += 5.0;
         MALLOY_CHECK_TRUE(type == ScenarioType::Particles3D ||
                           w.apply(Add{{20, "", more}}).empty());
         MALLOY_CHECK_TRUE(type == ScenarioType::Particles3D ||
@@ -547,7 +547,7 @@ int test_random_changes()
     };
     int taken = 0;
     int turned_down = 0;
-    for (const ScenarioType type : types_3d)
+    for (const ScenarioType type : sciences)
     {
         Worlds w = worlds_of(busy(type));
         std::map<Id, Object> mine; // what each object was after the last change to it
@@ -576,6 +576,8 @@ int test_random_changes()
             {
                 Object object = made(kinds[pick(kinds.size())],
                                      {{"px", {real(-0.9, 0.9), real(-0.9, 0.9), real(1, 9)}},
+                                      {"position", {real(-50, 150)}},
+                                      {"grade", {real(-0.2, 0.2)}},
                                       {"nx", {0, real(-1, 1), 1}},
                                       {"offset", {real(-9, -5)}}});
                 if (object.kind == ObjectKind::Spring)

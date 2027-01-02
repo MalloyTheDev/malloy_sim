@@ -14,7 +14,7 @@ namespace
 {
 int test_blank_scenes_run()
 {
-    for (const ScenarioType type : types_3d)
+    for (const ScenarioType type : sciences)
     {
         for (const Units units : {Units::SI, Units::None})
         {
@@ -37,7 +37,7 @@ int test_blank_scenes_run()
     }
     MALLOY_CHECK_FALSE(Timeline::begin(blank_scene(ScenarioType::Rigid)).run.has_value());
     MALLOY_CHECK_EQ(first(problems(blank_scene(ScenarioType::NBody))),
-                    std::string{"a scene needs one of the 3D types"});
+                    std::string{"a scene needs one of the 3D types, or cars"});
     return 0;
 }
 
@@ -322,12 +322,13 @@ int test_problems()
 int worlds_tests();
 int file_tests();
 int timeline_tests();
+int car_tests();
 
 int main()
 {
     if (test_blank_scenes_run() != 0 || test_constants() != 0 || test_names() != 0 ||
         test_templates_as_scenes() != 0 || test_problems() != 0 || worlds_tests() != 0 ||
-        timeline_tests() != 0 || file_tests() != 0)
+        timeline_tests() != 0 || file_tests() != 0 || car_tests() != 0)
     {
         return 1;
     }

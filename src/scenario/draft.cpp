@@ -107,6 +107,36 @@ constexpr Field plane3_fields[] = {
     {"Normal (world)", "nx ny nz", dimension::none, 3, 0.0, false, normal_note},
     {"Plane offset", "offset", dimension::length, 1, 0.0, false, offset_note}};
 
+// An ordinary car in round numbers, for a new one. malloy/cars/real_cars.hpp has real ones.
+constexpr Field car_fields[] = {
+    {"Mass", "mass", dimension::mass, 1, 1500.0, false, "Everything that stands on the wheels."},
+    {"Turning mass", "turning_mass", dimension::mass, 1, 45.0, false,
+     "Wheels and other turning parts, as the extra mass that they are to a change of speed."},
+    {"Constant drag", "drag_constant", dimension::force, 1, 120.0, false,
+     "The road load is this, plus the drag that grows with the speed, plus the drag that grows "
+     "with its square. Coast-down tests publish the three as A, B and C."},
+    {"Drag with speed", "drag_linear", dimension::damping, 1, 3.0, false,
+     "Published values are often below 0. At the lowest, -2 sqrt(A C), the road load is nothing "
+     "at one speed."},
+    {"Drag with speed squared", "drag_square", dimension::square_drag, 1, 0.4},
+    {"Most push", "drive_force", dimension::force, 1, 6000.0, false,
+     "At the road, not at the engine."},
+    {"Power at the road", "power", dimension::power, 1, 75000.0, false,
+     "What the engine gives less what is lost on the way."},
+    {"Speed limit", "speed_limit", dimension::velocity, 1, 0.0, false,
+     "The drive holds the car at this speed and never brakes for it. 0 is no limit."},
+    {"Grip", "grip", dimension::none, 1, 0.9, false,
+     "The hardest stop its tires give on a level road, as a share of gravity."},
+    {"Throttle", "throttle", dimension::none, 1, 0.0, false, "From 0 to 1."},
+    {"Brake", "brake", dimension::none, 1, 0.0, false, "From 0 to 1."},
+    {"Position", "position", dimension::length, 1, 0.0, false, "Along the road, from its start."},
+    {"Velocity", "velocity", dimension::velocity, 1, 0.0, false,
+     "Along the road. Below 0 it rolls back."}};
+constexpr Field stretch_fields[] = {
+    {"Length", "length", dimension::length, 1, 100.0, false,
+     "Along the road. Each stretch begins where the one before it ends."},
+    {"Grade", "grade", dimension::none, 1, 0.0, false, "Rise over run: 0.06 is a climb of 6 %."}};
+
 bool same(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 
 std::string_view first_name(const Field& field)
@@ -353,6 +383,20 @@ std::string without_line(const ScenarioParseResult& parsed)
     return parsed.error.starts_with(prefix) ? parsed.error.substr(prefix.size()) : parsed.error;
 }
 
+// An object of a kind that a scenario of this type does not have.
+std::optional<Problem> wrong_kind(ScenarioType type, const Object& object, const Entity& entity)
+{
+    const std::vector<ObjectKind> known = kinds(type);
+    if (std::find(known.begin(), known.end(), object.kind) != known.end())
+    {
+        return std::nullopt;
+    }
+    return Problem{entity,
+                   std::string{"a scenario of type "} + type_name(type) + " has no " +
+                       key(object.kind),
+                   {}};
+}
+
 // What a file cannot say, or says in other words: an object with too few or too many
 // numbers, a number that is not one, and the radius a ball's computed moments of
 // inertia come from.
@@ -496,6 +540,55 @@ Turn turn_of(const math::Quat& q)
     return Turn{q.v, exact};
 }
 
+// The values of a car in the order of its fields, one member for each.
+constexpr std::array car_members{
+    &cars::Car::mass,        &cars::Car::turning_mass, &cars::Car::drag_constant,
+    &cars::Car::drag_linear, &cars::Car::drag_square,  &cars::Car::drive_force,
+    &cars::Car::power,       &cars::Car::speed_limit,  &cars::Car::grip,
+    &cars::Car::throttle,    &cars::Car::brake,        &cars::Car::position,
+    &cars::Car::velocity};
+static_assert(car_members.size() == std::size(car_fields));
+
+Object car_object(const cars::Car& car)
+{
+    Object made{ObjectKind::Car, {}};
+    for (const auto member : car_members)
+    {
+        made.values.push_back(car.*member);
+    }
+    return made;
+}
+
+// The settings of a scenario of cars, without the cars and the stretches that it may have:
+// those of a draft are its objects.
+Scenario bare_road(const Scenario& settings)
+{
+    Scenario s;
+    s.type = settings.type;
+    s.simulation = settings.simulation;
+    s.steps = settings.steps;
+    s.output_every = settings.output_every;
+    s.road_settings.gravity = settings.road_settings.gravity;
+    return s;
+}
+
+// Puts an object of a road into a scenario: no text stands between the two, since no
+// scenario file has either. The object must be one of them, with all its values.
+void put_on_road(Scenario& s, const Object& object)
+{
+    if (object.kind == ObjectKind::Stretch)
+    {
+        s.road_settings.stretches.push_back({object.values[0], object.values[1]});
+        return;
+    }
+    cars::Car car;
+    for (std::size_t i = 0; i < car_members.size(); ++i)
+    {
+        car.*car_members[i] = object.values[i];
+    }
+    s.car_list.push_back(car);
+}
+
 // A direction whose unit vector is exactly `normal`, scaled as above when that
 // gives it.
 Vec3 direction_of(const Vec3& normal)
@@ -553,6 +646,10 @@ std::span<const Field> fields(ObjectKind kind)
         return ground_fields;
     case ObjectKind::Plane3:
         return plane3_fields;
+    case ObjectKind::Car:
+        return car_fields;
+    case ObjectKind::Stretch:
+        return stretch_fields;
     }
     return {};
 }
@@ -619,6 +716,10 @@ const char* kind_name(ObjectKind kind)
     case ObjectKind::Ground:
     case ObjectKind::Plane3:
         return "Ground plane";
+    case ObjectKind::Car:
+        return "Car";
+    case ObjectKind::Stretch:
+        return "Stretch of road";
     }
     return "Object";
 }
@@ -660,6 +761,10 @@ const char* key(ObjectKind kind)
         return "ground";
     case ObjectKind::Plane3:
         return "plane3";
+    case ObjectKind::Car:
+        return "car";
+    case ObjectKind::Stretch:
+        return "stretch";
     }
     return "";
 }
@@ -670,8 +775,9 @@ EntityKind entity_kind(ObjectKind kind)
     {
         return EntityKind::Spring;
     }
-    return kind == ObjectKind::Ground || kind == ObjectKind::Plane3 ? EntityKind::Plane
-                                                                   : EntityKind::Body;
+    return kind == ObjectKind::Ground || kind == ObjectKind::Plane3 || kind == ObjectKind::Stretch
+               ? EntityKind::Plane
+               : EntityKind::Body;
 }
 
 const std::vector<Object>& objects(const Draft& draft, EntityKind kind)
@@ -850,6 +956,17 @@ Draft make_draft(const Scenario& s, std::string name, std::string notes)
             }
         }
         break;
+    case ScenarioType::Cars:
+        draft.settings.road_settings.gravity = s.road_settings.gravity;
+        for (const cars::Stretch& stretch : s.road_settings.stretches)
+        {
+            draft.planes.push_back(object(ObjectKind::Stretch, stretch.length, stretch.grade));
+        }
+        for (const cars::Car& car : s.car_list)
+        {
+            bodies.push_back(car_object(car));
+        }
+        break;
     }
     return draft;
 }
@@ -895,6 +1012,14 @@ Scenario moment(const Scenario& started, const charges::Charge3DWorld& world)
     return now;
 }
 
+Scenario moment(const Scenario& started, const cars::CarWorld& world)
+{
+    Scenario now = started;
+    now.road_settings = world.road_settings();
+    now.car_list = world.cars();
+    return now;
+}
+
 std::vector<ObjectKind> kinds(ScenarioType type)
 {
     switch (type)
@@ -921,6 +1046,8 @@ std::vector<ObjectKind> kinds(ScenarioType type)
         return {ObjectKind::Charge};
     case ScenarioType::Charges3D:
         return {ObjectKind::Charge3};
+    case ScenarioType::Cars:
+        return {ObjectKind::Car, ObjectKind::Stretch};
     }
     return {};
 }
@@ -947,9 +1074,9 @@ std::optional<Object> new_object(ObjectKind kind, const Draft& draft)
         place_in_walls(made, draft);
         return made;
     }
-    if (entity_kind(kind) == EntityKind::Plane)
+    if (entity_kind(kind) == EntityKind::Plane || kind == ObjectKind::Car)
     {
-        return made;
+        return made; // one car passes through another, so it can stand anywhere
     }
 
     // Past the rightmost body, by a tenth of its own size.
@@ -1093,16 +1220,19 @@ std::string add_gas(Draft& draft, int nx, int ny, int nz, math::Real mass_value,
 std::vector<Problem> read_object(const Scenario& settings, const Object& object,
                                  const Entity& entity, Scenario& out)
 {
-    const std::vector<ObjectKind> known = kinds(settings.type);
-    if (std::find(known.begin(), known.end(), object.kind) == known.end())
+    if (std::optional<Problem> problem = wrong_kind(settings.type, object, entity))
     {
-        return {Problem{entity, std::string{"a scenario of type "} + type_name(settings.type) +
-                                    " has no " + key(object.kind),
-                        {}}};
+        return {std::move(*problem)};
     }
     if (std::optional<Problem> problem = bad_values(object, entity))
     {
         return {std::move(*problem)};
+    }
+    if (settings.type == ScenarioType::Cars)
+    {
+        out = bare_road(settings);
+        put_on_road(out, object);
+        return {};
     }
     Draft draft;
     draft.settings = settings;
@@ -1130,7 +1260,9 @@ DraftCheck check(const Draft& draft, bool may_be_empty)
         const std::vector<Object>& list = objects(draft, kind);
         for (std::size_t i = 0; i < list.size() && result.problems.size() < max_listed; ++i)
         {
-            if (std::optional<Problem> problem = bad_values(list[i], Entity{kind, i}))
+            const Entity entity{kind, i};
+            std::optional<Problem> problem = wrong_kind(draft.settings.type, list[i], entity);
+            if (problem || (problem = bad_values(list[i], entity)))
             {
                 result.problems.push_back(std::move(*problem));
             }
@@ -1141,8 +1273,25 @@ DraftCheck check(const Draft& draft, bool may_be_empty)
         return result;
     }
 
-    std::istringstream text(result.text);
-    ScenarioParseResult parsed = parse_scenario(text);
+    ScenarioParseResult parsed;
+    if (draft.settings.type == ScenarioType::Cars)
+    {
+        parsed.scenario = bare_road(draft.settings);
+        for (const std::vector<Object>* const list : {&draft.planes, &draft.bodies})
+        {
+            for (const Object& object : *list)
+            {
+                put_on_road(parsed.scenario, object);
+            }
+        }
+        parsed.error = limit_error(parsed.scenario);
+        parsed.ok = parsed.error.empty();
+    }
+    else
+    {
+        std::istringstream text(result.text);
+        parsed = parse_scenario(text);
+    }
     if (!parsed.ok)
     {
         Problem problem{std::nullopt, without_line(parsed), {}};

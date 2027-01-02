@@ -1,0 +1,30 @@
+malloy_scene 1
+name "Over a hill and back to the same speed"
+note "A car rolls free over a hill of 6 %, which is steep for a highway. Drag is left out, so"
+note "the hill takes speed on the way up and gives all of it back on the way down."
+note ""
+note "# Expected"
+note "A slope of grade p pulls with m g p / sqrt(1 + p^2). The turning parts resist a change of"
+note "speed and weigh nothing more, so the car slows by 0.570236 m/s in each second:"
+note "  6 s up the hill    25 - 6 x 0.570236 = 21.578586 m/s"
+note "  past the hill      25 m/s, as before"
+note "The top is 300 x 0.06 / sqrt(1 + 0.06^2) = 17.967687 m up."
+units SI
+last_id 5
+
+science 1 cars "Cars on a road"
+setting 1 dt 0.01
+setting 1 steps 4000
+setting 1 output_every 500
+setting 1 gravity 9.80665
+
+object 2 in 1 stretch "Level" 100 0
+object 3 in 1 stretch "Up" 300 0.06
+object 4 in 1 stretch "Down" 300 -0.06
+object 5 in 1 car "Car" 1400 42 0 0 0 0 0 0 0.9 0 0 0 25
+
+check 0 4 height_at_the_start 17.967687218384018 tol 1e-10
+check 1000 5 velocity 21.578586022132708 tol 2e-09
+check 4000 5 velocity 25 tol 2e-09
+check 4000 5 height 0 tol 1e-09
+check 4000 total_energy 450625 tol 1e-06

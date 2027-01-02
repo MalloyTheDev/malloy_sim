@@ -322,6 +322,24 @@ std::vector<Quantity> quantities(const Charge3DReadout& r)
                                  "The scenario has no charged particle.")};
 }
 
+std::vector<Quantity> quantities(const CarReadout& r)
+{
+    return {scalar("Total energy", dimension::energy, r.energy,
+                   "Kinetic energy plus the energy of height."),
+            scalar("Kinetic energy", dimension::energy, r.kinetic, "The turning parts are in it."),
+            scalar("Potential energy", dimension::energy, r.potential,
+                   "Measured from the height of the start of the road."),
+            scalar("Drive work", dimension::energy, r.drive_work,
+                   "What the drives have put in at the road. It is not fuel."),
+            scalar("Road heat", dimension::energy, r.road_heat,
+                   "Lost to the road load: air, tires and bearings together."),
+            scalar("Brake heat", dimension::energy, r.brake_heat),
+            scalar("Energy balance", dimension::energy,
+                   r.energy + r.road_heat + r.brake_heat - r.drive_work,
+                   "Total energy plus both heats less the work of the drives. It stays the same "
+                   "but for rounding, until somebody changes something.")};
+}
+
 std::vector<Quantity> wall_impulses(const particles::ParticleWorld3D& world)
 {
     const particles::WallImpulse3D& w = world.wall_impulse();

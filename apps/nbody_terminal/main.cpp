@@ -451,11 +451,13 @@ int run_file(const char* path, const malloy::scenario::Scenario& s)
     case ScenarioType::Particles3D:
         return run_particles3d(path, run::make_particle3d_world(s), s.steps,
                                s.output_every);
+    case ScenarioType::Cars:
+        break; // no scenario file has them: they come in a scene
     }
     return 1;
 }
 
-// The world of a scene, whichever of the five it is, handed to `f`.
+// The world of a scene, whichever of the six it is, handed to `f`.
 template <typename F>
 auto with_world(const malloy::scene::Worlds& worlds, const F& f)
 {
@@ -463,6 +465,7 @@ auto with_world(const malloy::scene::Worlds& worlds, const F& f)
            : worlds.particles() != nullptr ? f(*worlds.particles())
            : worlds.rigid() != nullptr     ? f(*worlds.rigid())
            : worlds.springs() != nullptr   ? f(*worlds.springs())
+           : worlds.cars() != nullptr      ? f(*worlds.cars())
                                            : f(*worlds.charges());
 }
 
@@ -472,6 +475,17 @@ std::vector<Vec2> scene_points(const malloy::scene::Worlds& worlds)
         if constexpr (requires { world.particles(); })
         {
             return projected(world.particles());
+        }
+        else if constexpr (requires { world.cars(); })
+        {
+            // From the side: along the road and up, since nothing goes off it.
+            std::vector<Vec2> points;
+            for (const auto& car : world.cars())
+            {
+                const auto place = malloy::scenario::place_on_road(world.road(), car.position);
+                points.push_back(Vec2{place.x, place.z});
+            }
+            return points;
         }
         else
         {
@@ -520,10 +534,10 @@ public:
     {
         constexpr double for_one_change = 4.0; // an object, copied a few times
         const malloy::scenario::Scenario now = run.worlds().moment();
+        const std::size_t copied =
+            malloy::scenario::entity_count(now) + now.road_settings.stretches.size();
         spent_ += static_cast<double>(run.tick() - since_) * each_;
-        spent_ += static_cast<double>((run.done() - changes_) *
-                                      malloy::scenario::entity_count(now)) *
-                  for_one_change;
+        spent_ += static_cast<double>((run.done() - changes_) * copied) * for_one_change;
         since_ = run.tick();
         changes_ = run.done();
         each_ = malloy::scenario::step_work(now);

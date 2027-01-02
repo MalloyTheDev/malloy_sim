@@ -5,9 +5,9 @@
 Accepted. The owner approved the design on 2027-01-01. It is step 4 of the order of work
 (`docs/07_POST_M5_ROADMAP.md`, ADR 0013).
 
-What is built is the library, `malloy_cars`. Cars and roads in a scene, their scene files
-and the screens are not built, so this science is not finished (`CLAUDE.md` rule 16). The
-scope report is `docs/research/car/SCOPE.md`.
+What is built is the library, `malloy_cars`, and cars and roads as the science of a scene,
+with six scene files. The screens are not built. The scope report is
+`docs/research/car/SCOPE.md`.
 
 ## Context
 
@@ -91,6 +91,19 @@ have unclear terms is not in the table.
   right: a wrong drag balances just as well.
 - The car on four wheels (step 9) has to pass the same coast-down. It replaces the mover,
   the single grip, the turning mass and the part of the road load that its tires then give.
+
+## Note of 2027-01-02: where the fields of a car live
+
+A science without a `.scn` type still needs names, limits and words for its values. They are
+in the run layer of `malloy_scenario`, beside those of the other sciences, under an eleventh
+`ScenarioType` that the parser of scenario files does not know. So a scene changes, checks,
+saves and undoes a car as it does everything else, and the limits stay in `Car::is_valid()`
+and `CarWorld::validate()` alone. The price is an enumerator that `.scn` code has to answer
+for, in each switch, with nothing to do.
+
+A scene holds the cars as its one science. Cars beside a science of another kind wait for a
+scene that holds several (ADR 0022). Until then a road has no start and no heading: it begins
+at the origin and runs along x.
 
 ## Related
 

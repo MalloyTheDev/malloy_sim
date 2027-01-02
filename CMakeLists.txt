@@ -155,6 +155,7 @@ add_library(malloy::scenario ALIAS malloy_scenario)
 target_include_directories(malloy_scenario PUBLIC include)
 target_link_libraries(malloy_scenario
     PUBLIC
+        malloy::cars
         malloy::charges
         malloy::collide
         malloy::nbody
@@ -202,6 +203,7 @@ target_link_libraries(malloy_scene
         malloy::rigid
         malloy::springs
         malloy::charges
+        malloy::cars
         malloy::sim_core
         malloy::math
         malloy::project_options
@@ -540,6 +542,7 @@ if(MALLOY_BUILD_TESTS)
         tests/scene/worlds_tests.cpp
         tests/scene/timeline_tests.cpp
         tests/scene/file_tests.cpp
+        tests/scene/car_tests.cpp
     )
     target_include_directories(malloy_scene_tests
         PRIVATE
@@ -803,6 +806,9 @@ if(MALLOY_BUILD_TESTS AND MALLOY_BUILD_APPS)
     malloy_add_app_check(malloy_app_runs_scene
         "${PROJECT_SOURCE_DIR}/scenes/orbit_transfer.mscene" 0
         "step 7342: Push Planet.*check ok: Planet, arrived position_x 2")
+    malloy_add_app_check(malloy_app_runs_cars
+        "${PROJECT_SOURCE_DIR}/scenes/car_braking.mscene" 0
+        "step 100: Heavy car: Brake 1.*view x .-1.20000000, 41.23145194.  y .-1.2.*check ok: Heavy car position 50.198.*check ok: brake_heat")
     file(WRITE "${malloy_app_inputs}/unknown_science.mscene"
         "malloy_scene 1\nscience 1 rates \"Outbreak\"\n")
     malloy_add_app_check(malloy_app_refuses_unknown_science

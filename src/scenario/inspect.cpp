@@ -1,5 +1,8 @@
 #include <malloy/scenario/inspect.hpp>
 
+#include <cmath>
+#include <optional>
+
 namespace malloy::scenario
 {
 namespace
@@ -61,6 +64,10 @@ std::size_t count(const Scenario& s, EntityKind kind)
         return body                         ? s.spring_bodies3d.size()
                : kind == EntityKind::Spring ? s.spring_network3d.size()
                                             : 0;
+    case ScenarioType::Cars:
+        return body                        ? s.car_list.size()
+               : kind == EntityKind::Plane ? s.road_settings.stretches.size()
+                                           : 0;
     case ScenarioType::NBody:
     case ScenarioType::Particles:
     case ScenarioType::Rigid:
@@ -84,6 +91,8 @@ const char* body_noun(ScenarioType type)
         return "Node";
     case Domain::Charges:
         return "Charge";
+    case Domain::Cars:
+        return "Car";
     }
     return "Body";
 }
@@ -92,7 +101,9 @@ const char* plural(ScenarioType type, EntityKind kind)
 {
     if (kind != EntityKind::Body)
     {
-        return kind == EntityKind::Spring ? "Springs" : "Ground planes";
+        return kind == EntityKind::Spring        ? "Springs"
+               : domain_of(type) == Domain::Cars ? "Road"
+                                                 : "Ground planes";
     }
     switch (domain_of(type))
     {
@@ -105,14 +116,17 @@ const char* plural(ScenarioType type, EntityKind kind)
         return "Nodes";
     case Domain::Charges:
         return "Charges";
+    case Domain::Cars:
+        return "Cars";
     }
     return "Bodies";
 }
 
 std::string name(ScenarioType type, const Entity& entity)
 {
+    const char* still = domain_of(type) == Domain::Cars ? "Stretch" : "Plane";
     const char* noun = entity.kind == EntityKind::Spring  ? "Spring"
-                       : entity.kind == EntityKind::Plane ? "Plane"
+                       : entity.kind == EntityKind::Plane ? still
                                                           : body_noun(type);
     return std::string{noun} + ' ' + std::to_string(entity.index);
 }
@@ -132,6 +146,11 @@ std::string summary(const Scenario& s, const Entity& entity)
     if (entity.kind == EntityKind::Body && s.type == ScenarioType::Charges3D)
     {
         return sign_word(s.charge_list3d[i].charge);
+    }
+    if (entity.kind == EntityKind::Plane && s.type == ScenarioType::Cars)
+    {
+        const cars::Stretch& stretch = s.road_settings.stretches[i];
+        return format_number(100 * stretch.grade, 3) + " %";
     }
     if (entity.kind == EntityKind::Body && s.type == ScenarioType::Rigid3D)
     {
@@ -260,6 +279,62 @@ std::vector<Quantity> inspect(const rigid::Rigid3DWorld& world, const Entity& en
             text("Collision shape", "None. Drawn as a box with the same inertia."));
         break;
     }
+    return rows;
+}
+
+std::vector<Quantity> inspect(const cars::CarWorld& world, const Entity& entity)
+{
+    const std::vector<cars::Stretch>& stretches = world.road_settings().stretches;
+    if (entity.kind == EntityKind::Plane && entity.index < stretches.size())
+    {
+        // The level road before the start is the first piece of the profile.
+        const cars::RoadProfile::Piece& piece = world.road().pieces()[entity.index + 1];
+        const cars::Stretch& stretch = stretches[entity.index];
+        return {scalar("Length", dimension::length, stretch.length, "Along the road."),
+                scalar("Grade", dimension::none, stretch.grade,
+                       "Rise over run: 0.06 is a climb of 6 %."),
+                scalar("Start", dimension::length, piece.start, "Along the road."),
+                scalar("Height at the start", dimension::length, piece.height)};
+    }
+    if (entity.kind != EntityKind::Body || entity.index >= world.cars().size())
+    {
+        return {};
+    }
+    const cars::Car& car = world.cars()[entity.index];
+    const cars::CarTally& tally = world.tallies()[entity.index];
+    const math::Real gravity = world.road_settings().gravity;
+    const math::Real grade = world.road().grade(car.position);
+    std::vector<Quantity> rows{
+        scalar("Position", dimension::length, car.position, "Along the road, from its start."),
+        scalar("Velocity", dimension::velocity, car.velocity,
+               "Along the road. Below 0 it rolls back."),
+        scalar("Speed", dimension::velocity, std::abs(car.velocity)),
+        scalar("Mass", dimension::mass, car.mass),
+        scalar("Height", dimension::length, world.road().height(car.position)),
+        scalar("Grade", dimension::none, grade, "Rise over run: 0.06 is a climb of 6 %."),
+        scalar("Kinetic energy", dimension::energy, cars::kinetic_energy(car),
+               "The turning parts are in it.")};
+    if (const std::optional<cars::CarForces> f = world.forces(entity.index))
+    {
+        const auto force = [&](const char* label, math::Real value, const char* note)
+        { rows.push_back(scalar(label, dimension::force, value, note)); };
+        force("Drive force", f->drive, "Forwards is above 0, as for every force here.");
+        force("Hill force", f->hill, "What the slope pulls with.");
+        force("Road load", f->road(), "Air, tires and bearings together.");
+        force("Brake force", f->brake, "");
+        force("Net force", f->net(), "The sum of the four.");
+    }
+    const std::optional<math::Real> stops =
+        cars::stopping_distance(car, car.velocity, grade, gravity); // none when it rolls back
+    rows.push_back(stops ? scalar("Stopping distance", dimension::length, *stops,
+                                  "From this speed on this slope, once the brakes are fully on.")
+                         : text("Stopping distance",
+                                car.velocity < 0 ? "Not worked out for a car that rolls back"
+                                                 : "It does not stop on this slope"));
+    rows.push_back(scalar("Distance driven", dimension::length, tally.distance, "Either way."));
+    rows.push_back(scalar("Drive work", dimension::energy, tally.drive_work));
+    rows.push_back(scalar("Road heat", dimension::energy, tally.road_heat));
+    rows.push_back(scalar("Brake heat", dimension::energy, tally.brake_heat));
     return rows;
 }
 } // namespace malloy::scenario

@@ -169,8 +169,9 @@ target_link_libraries(my_game PRIVATE malloy::rigid)
 [docs/13](docs/13_USING_THE_LIBRARIES.md) shows how to install it and step a world from a
 game loop, and [`examples/inclined_orbits`](examples/inclined_orbits) is a complete
 project to start from. In your own program you can also change a world between steps: add,
-remove or push a body. One library is ahead of the app: `malloy::cars` drives and brakes
-cars on a straight road with hills, with eight real cars to start from.
+remove or push a body. One library is ahead of the window: `malloy::cars` drives and brakes
+cars on a straight road with hills, with eight real cars to start from. The terminal app runs
+it from the `car_` files in `scenes/`.
 
 ## Where it is going
 
@@ -185,7 +186,7 @@ in it yet.** The next pieces, roughly in order:
 1. Adding and throwing things in the window while a scene runs, and saving.
 2. Making scenes in the window, in boxes you fill in or with a Lua script.
 3. Several sciences in one scene, with real materials.
-4. A car on a straight road, whose library is in already, then water pressure in tanks and
+4. A car on a straight road, which the terminal app runs already, then water pressure in tanks and
    pipes, then heat.
 5. Things that change each other over time, such as a heartbeat, a crop or an outbreak.
 6. Building with nodes, and importing 3D models.

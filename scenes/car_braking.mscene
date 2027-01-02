@@ -1,0 +1,36 @@
+malloy_scene 1
+name "Braking hard from 80 km/h"
+note "Two cars side by side at 80 km/h, and the second weighs twice as much. Both drivers need"
+note "a second before their foot is down, and then brake as hard as the tires allow. Drag is left"
+note "out."
+note ""
+note "# Expected"
+note "The car rolls on for v x 1 s and then takes v^2 / (2 x grip x g). The mass is not in it:"
+note "  before the brakes     22.222222 m"
+note "  with the brakes on    27.975753 m"
+note "  both cars stop at     50.197976 m"
+note "The brakes take all the energy of motion, 1068148.148 J for the two, and the heavy car's"
+note "take twice as much as the other's."
+units SI
+last_id 3
+
+science 1 cars "Cars on a road"
+setting 1 dt 0.01
+setting 1 steps 500
+setting 1 output_every 100
+setting 1 gravity 9.80665
+
+object 2 in 1 car "Light car" 1400 42 0 0 0 0 0 0 0.9 0 0 0 22.22222222222222
+object 3 in 1 car "Heavy car" 2800 84 0 0 0 0 0 0 0.9 0 0 0 22.22222222222222
+
+change 100 1 set 2 brake 1
+change 100 1 set 3 brake 1
+
+check 100 2 position 22.22222222222222 tol 1e-09
+check 100 2 stopping_distance 27.975753442467166 tol 1e-09
+check 500 2 position 50.19797566468939 tol 2e-09
+check 500 3 position 50.19797566468939 tol 2e-09
+check 500 2 speed 0 tol 0
+check 500 3 speed 0 tol 0
+check 500 2 brake_heat 356049.3827160494 tol 0.001
+check 500 brake_heat 1068148.148148148 tol 0.001

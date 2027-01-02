@@ -1342,6 +1342,8 @@ int test_templates()
         case ScenarioType::Springs:
         case ScenarioType::Charges:
             continue; // 2D: not drawn by the 3D view
+        case ScenarioType::Cars:
+            continue; // no scenario file holds them
         }
         if (rc != 0)
         {

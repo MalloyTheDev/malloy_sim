@@ -50,7 +50,9 @@ inline constexpr Dimension energy{1, 2, 0, -2}; // heat, and temperature (k_B = 
 inline constexpr Dimension torque{1, 2, 0, -2, false, true};
 inline constexpr Dimension pressure{1, -1, 0, -2};
 inline constexpr Dimension stiffness{1, 0, 0, -2};
-inline constexpr Dimension damping{1, 0, 0, -1};
+inline constexpr Dimension damping{1, 0, 0, -1};     // and drag that grows with the speed
+inline constexpr Dimension square_drag{1, -1, 0, 0}; // and with its square
+inline constexpr Dimension power{1, 2, 0, -3};
 inline constexpr Dimension gravitational_constant{-1, 3, 0, -2};
 inline constexpr Dimension coulomb_constant{1, 3, -2, -2};
 inline constexpr Dimension electric_field{1, 1, -1, -2};
@@ -108,7 +110,7 @@ Quantity vector(std::string label, const Dimension& dimension, const math::Vec3&
 Quantity quaternion(std::string label, const math::Quat& value, std::string note = {});
 Quantity text(std::string label, std::string value, std::string note = {});
 
-// The system readouts of each 3D type, in the order and wording of docs/11
+// The system readouts of each type a scene can hold, in the order and wording of docs/11
 // section 6.4. A pressure or first speed that does not exist yet is a row that
 // says why; a wall that is not thermal has no heat row, and a run in which no
 // fast pair was missed (issue #90) has no row for it.
@@ -117,6 +119,7 @@ std::vector<Quantity> quantities(const Particle3DReadout& r);
 std::vector<Quantity> quantities(const Rigid3DReadout& r);
 std::vector<Quantity> quantities(const Spring3DReadout& r);
 std::vector<Quantity> quantities(const Charge3DReadout& r);
+std::vector<Quantity> quantities(const CarReadout& r);
 
 // The impulse each of the six walls has delivered since the start.
 std::vector<Quantity> wall_impulses(const particles::ParticleWorld3D& world);

@@ -51,10 +51,10 @@ across ten scenario types, and each of the five runs in two dimensions and three
 - spring networks (springs, springs3d);
 - charged particles in electric and magnetic fields (charges, charges3d).
 
-A sixth, a car on a straight road (malloy_cars, ADR 0024, docs/research/car/SCOPE.md), has
-its library and is not finished. It moves along one line, so it has no 2D or 3D form and no
-momentum to report. It has no scenario type: its templates will be scene files, which are
-not written yet, and no app uses it.
+A sixth, cars on a straight road (malloy_cars, ADR 0024, docs/research/car/SCOPE.md), moves
+along one line, so it has no 2D or 3D form and no momentum to report. No scenario file can
+name it: its templates are scene files (scenes/car_*.mscene), which the terminal app runs.
+The viewer does not draw it yet.
 
 Since M41 (ADR 0012) the five 3D types are drawn in real time by malloy_viewer,
 a second front end over a shared run layer (malloy_scenario, run.hpp) and a

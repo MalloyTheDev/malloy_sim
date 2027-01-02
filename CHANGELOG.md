@@ -156,12 +156,26 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **Cars in a scene, with six scene files** (ADR 0024, ADR 0022). This is the second part of
+  step 4, and with it the domain has the templates that `CLAUDE.md` rule 16 asks for. The
+  screens are the part that is left, and the viewer draws no cars yet.
+  - **A scene can hold cars on a road** as its one science: `science ID cars`, objects of the
+    kinds `car` and `stretch`, and the setting `gravity`. Every value can be changed while it
+    runs, with undo. A push goes along the road, and one across it is refused.
+  - **The terminal app runs them** and shows where the cars are, seen from the side.
+  - **Six scenes:** coasting from 60 mph, braking from 80 km/h after a second's delay, over a
+    hill and back to the same speed, full throttle, rolling back down a hill, and the eight
+    real cars coasting side by side. Their 33 checks hold answers from formulas, from an
+    integral worked out apart from the library, and from the printed coasting times.
+  - **Readouts and rows.** The energies, the work of the drive and both heats, and their
+    balance. For a car: its forces, height, grade, stopping distance and what it has done.
+  - **No scenario file changes.** `.scn` files cannot name cars, and what they print is the
+    same.
+  - **Tests.** `tests/scene/car_tests.cpp` is new, the tests of scenes ask all six sciences,
+    and one more app check makes 60 CTest tests.
 - **A car on a straight road: the library** (`malloy_cars`, ADR 0024,
   `docs/research/car/SCOPE.md`). This is the first part of step 4 in the order of work, and the
   first new science since charged particles. The owner approved the design on 2027-01-01.
-  - **Not finished.** Nothing runs a car from a file, and no screen shows one. Cars in a
-    scene, with their scene files, are the next part. Until those run, the domain is not
-    done (`CLAUDE.md` rule 16).
   - **The road** is a list of straight stretches, each a length and a grade.
   - **A car** is one moving mass with the road load that coast-down tests publish, turning
     parts, a push and a power limit, one grip for all tires, a speed limit, a throttle and a

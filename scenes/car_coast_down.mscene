@@ -1,0 +1,27 @@
+malloy_scene 1
+name "Rolling free from 60 mph"
+note "A 2007 Ford Focus is let go at 60 mph on a level road, out of gear. Nothing pushes it, so"
+note "air, tires and bearings slow it down. Car makers measure drag this way, and the weight and"
+note "drag here are the ones that EPA lists for this car. What its turning parts add, 3 % of its"
+note "mass, is a guess."
+note ""
+note "# Expected"
+note "The road load is R = A + B v + C v^2, and M dv/dt = -R with M the mass and the turning"
+note "parts together. Both integrals have a formula. After two minutes:"
+note "  speed       5.266654744 m/s, which is 11.8 mph"
+note "  distance    1674.778693 m, just over a mile"
+note "The energy that is gone is the road heat."
+units SI
+last_id 2
+
+science 1 cars "Cars on a road"
+setting 1 dt 0.01
+setting 1 steps 12000
+setting 1 output_every 2000
+setting 1 gravity 9.80665
+
+object 2 in 1 car "2007 Ford Focus 2.0" 1360.77711 40.823313299999995 123.03780987810542 2.8776523155273277 0.38351197107854745 5772.902012285075 70990.62777463211 0 0.9 0 0 0 26.8224
+
+check 12000 2 velocity 5.266654743651348 tol 3e-07
+check 12000 2 position 1674.7786929150673 tol 4e-05
+check 12000 energy_balance 504184.5044151256 tol 1e-07

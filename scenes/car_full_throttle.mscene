@@ -1,0 +1,29 @@
+malloy_scene 1
+name "Full throttle from a standstill"
+note "A 2007 Ford Focus with the pedal down. At first it pushes with the most force the car"
+note "has, and above 12 m/s with what the power gives, P / v."
+note "Its weight, drag and engine power are EPA's. The most push, the share of the power that"
+note "comes to the road and the 3 % of turning mass are in no list: they are guesses, and the time"
+note "from 0 to 60 mph is only as good as they are."
+note ""
+note "# Expected"
+note "The time to a speed is the integral of M dv / (push - road load), worked out here with"
+note "Simpson's rule:"
+note "  after 2 s          8.033701743 m/s"
+note "  after 4 s          15.521222905 m/s"
+note "  after 9.35 s       26.821723041 m/s, and 60 mph comes 0.0004 s later"
+units SI
+last_id 2
+
+science 1 cars "Cars on a road"
+setting 1 dt 0.01
+setting 1 steps 2000
+setting 1 output_every 200
+setting 1 gravity 9.80665
+
+object 2 in 1 car "2007 Ford Focus 2.0" 1360.77711 40.823313299999995 123.03780987810542 2.8776523155273277 0.38351197107854745 5772.902012285075 70990.62777463211 0 0.9 1 0 0 0
+
+check 200 2 velocity 8.033701742720158 tol 1e-07
+check 400 2 velocity 15.521222905208909 tol 4e-05
+check 935 2 velocity 26.821723040908637 tol 4e-05
+check 2000 energy_balance 0 tol 1e-07

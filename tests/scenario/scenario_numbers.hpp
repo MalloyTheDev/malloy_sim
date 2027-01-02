@@ -187,6 +187,19 @@ void each_number(Any& s, Visit visit)
         springs(s.spring_network);
         springs(s.spring_network3d);
         break;
+    case ScenarioType::Cars:
+        all(Kind::Free, s.road_settings.gravity);
+        for (auto& stretch : s.road_settings.stretches)
+        {
+            all(Kind::Free, stretch.length, stretch.grade);
+        }
+        for (auto& c : s.car_list)
+        {
+            all(Kind::Free, c.position, c.velocity, c.mass, c.turning_mass, c.drag_constant,
+                c.drag_linear, c.drag_square, c.drive_force, c.power, c.speed_limit, c.grip,
+                c.throttle, c.brake);
+        }
+        break;
     }
 }
 
