@@ -239,56 +239,57 @@ int test_units_of_formulas()
     {
         MALLOY_CHECK_EQ(error_of(good, things(), newton), std::string{});
     }
-    if (expect({{"distance + speed",
-                 "distance is in m and speed is in m/s, so they can't be added.", 0, 16},
-                {"0 + distance + speed",
-                 "0 + distance is in m and speed is in m/s, so they can't be added.", 0, 20},
-                {"k * (distance - speed * 2)",
-                 "distance is in m and speed * 2 is in m/s, so they can't be subtracted.", 5, 20},
-                {"distance - 2",
-                 "distance is in m and 2 has no unit, so they can't be subtracted. Give 2 a name and "
-                 "the unit m.",
-                 0, 12},
-                {"2 + 3\t+ distance",
-                 "2 + 3 has no unit and distance is in m, so they can't be added. Give 2 + 3 a name "
-                 "and the unit m.",
-                 0, 16},
-                {"(1\t+ 2) - distance",
-                 "(1 + 2) has no unit and distance is in m, so they can't be subtracted. Give (1 + 2) "
-                 "a name and the unit m.",
-                 0, 18},
-                {"sin(distance)", "sin needs a number without a unit, and distance is in m.", 4, 8},
-                {"2^distance", "A power needs a number without a unit, and distance is in m.", 2, 8},
-                {"distance^angle",
-                 "distance is in m, so its power has to be a plain number, such as 2 or 2.1.", 0, 14},
-                {"if(distance > speed, 1, 2)",
-                 "distance is in m and speed is in m/s, so they can't be compared.", 3, 16},
-                {"min(distance, time)",
-                 "distance is in m and time is in s, so they can't be used together here.", 4, 14},
-                {"if(distance > 0, distance, time)",
-                 "distance is in m and time is in s, so they can't be used together here.", 17, 14},
-                {"clamp(distance, 0, time)",
-                 "distance is in m and time is in s, so they can't be used together here.", 6, 17},
-                {"clamp(0, distance, 1)",
-                 "distance is in m and 1 has no unit, so they can't be used together here. Give 1 a "
-                 "name and the unit m.",
-                 9, 11},
-                {"distance^60 * distance^60",
-                 "The unit of distance^60 * distance^60 has a power above 100.", 0, 25},
-                {"distance^101", "The unit of distance^101 has a power above 100.", 0, 12},
-                {"distance + area * distance * distance / rest / (rest)",
-                 "distance is in m and area * distance * di...ance / rest / (rest) is in m^2, so "
-                 "they can't be added.",
-                 0, 53}},
-               things()) != 0 ||
-        expect({{"k * distance", "The formula gives N, and it should give m.", 0, 12}}, things(),
-               Unit{1, 0, 0, 0, 0}) != 0 ||
-        expect({{"3", "The formula gives a number without a unit, and it should give N.", 0, 1},
-                {" 0 * distance ", "The formula gives m, and it should give N.", 1, 12}},
-               things(), newton) != 0 ||
-        expect({{"speed", "The formula gives m/s, and it should give a number without a unit.", 0,
-                 5}},
-               things(), Unit{}) != 0)
+    const std::vector<Mistake> sums{
+        {"distance + speed",
+         "distance is in m and speed is in m/s, so they can't be added.", 0, 16},
+        {"0 + distance + speed",
+         "0 + distance is in m and speed is in m/s, so they can't be added.", 0, 20},
+        {"k * (distance - speed * 2)",
+         "distance is in m and speed * 2 is in m/s, so they can't be subtracted.", 5, 20},
+        {"distance - 2",
+         "distance is in m and 2 has no unit, so they can't be subtracted. Give 2 a name and "
+         "the unit m.",
+         0, 12},
+        {"2 + 3\t+ distance",
+         "2 + 3 has no unit and distance is in m, so they can't be added. Give 2 + 3 a name "
+         "and the unit m.",
+         0, 16},
+        {"(1\t+ 2) - distance",
+         "(1 + 2) has no unit and distance is in m, so they can't be subtracted. Give (1 + 2) "
+         "a name and the unit m.",
+         0, 18},
+        {"sin(distance)", "sin needs a number without a unit, and distance is in m.", 4, 8},
+        {"2^distance", "A power needs a number without a unit, and distance is in m.", 2, 8},
+        {"distance^angle",
+         "distance is in m, so its power has to be a plain number, such as 2 or 2.1.", 0, 14},
+        {"if(distance > speed, 1, 2)",
+         "distance is in m and speed is in m/s, so they can't be compared.", 3, 16},
+        {"min(distance, time)",
+         "distance is in m and time is in s, so they can't be used together here.", 4, 14},
+        {"if(distance > 0, distance, time)",
+         "distance is in m and time is in s, so they can't be used together here.", 17, 14},
+        {"clamp(distance, 0, time)",
+         "distance is in m and time is in s, so they can't be used together here.", 6, 17},
+        {"clamp(0, distance, 1)",
+         "distance is in m and 1 has no unit, so they can't be used together here. Give 1 a "
+         "name and the unit m.",
+         9, 11},
+        {"distance^60 * distance^60",
+         "The unit of distance^60 * distance^60 has a power above 100.", 0, 25},
+        {"distance^101", "The unit of distance^101 has a power above 100.", 0, 12},
+        {"distance + area * distance * distance / rest / (rest)",
+         "distance is in m and area * distance * di...ance / rest / (rest) is in m^2, so "
+         "they can't be added.",
+         0, 53}};
+    const std::vector<Mistake> length{
+        {"k * distance", "The formula gives N, and it should give m.", 0, 12}};
+    const std::vector<Mistake> force{
+        {"3", "The formula gives a number without a unit, and it should give N.", 0, 1},
+        {" 0 * distance ", "The formula gives m, and it should give N.", 1, 12}};
+    const std::vector<Mistake> plain{
+        {"speed", "The formula gives m/s, and it should give a number without a unit.", 0, 5}};
+    if (expect(sums, things()) != 0 || expect(length, things(), Unit{1, 0, 0, 0, 0}) != 0 ||
+        expect(force, things(), newton) != 0 || expect(plain, things(), Unit{}) != 0)
     {
         return 1;
     }

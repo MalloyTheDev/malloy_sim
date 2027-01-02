@@ -554,12 +554,12 @@ int test_random_edits()
     {
         Document document;
         const bool chains = round % 2 == 0;
-        const int part = chains ? make(document, Kind::Bead, {}) : make(document, Kind::Ball, {});
+        const int part = make(document, chains ? Kind::Bead : Kind::Ball, {});
         const int parts = chains ? 8 : 6;
         const int line = make(document, Kind::Line, {{2, 3}, {4, 0.5}}, {{part, parts, 1}});
         const int ring = make(document, Kind::Ring, {{2, 3}}, {{line, 7, 1}});
-        const int last = chains ? make(document, Kind::Springs, {}, {{ring, 4, 1}})
-                                : make(document, Kind::Move, {{2, 1}}, {{ring, 4, 1}});
+        const int last =
+            make(document, chains ? Kind::Springs : Kind::Move, {{2, 1}}, {{ring, 4, 1}});
         const int put = make(document, Kind::Put, {}, {{last, chains ? 5 : 6, 1}});
         const int many = number_node(document, "Many", "", 3);
         wire(document, "", many, 2, line, 2);
