@@ -782,6 +782,7 @@ bool Shown::refresh(const Playback& run, scene::Id selection, double now)
     }
     selected_ = run.worlds().has(selection) ? run.scene().inspect(selection) : Rows{};
     object_ = run.worlds().object(selection);
+    look_far(run.worlds());
     return true;
 }
 
@@ -789,6 +790,16 @@ void Shown::hold(const Playback& run, const scene::Worlds& worlds)
 {
     selected_ = worlds.has(selection_) ? worlds.inspect(selection_, run.scene().names()) : Rows{};
     object_ = worlds.object(selection_);
+    look_far(worlds);
     read_ = false;
+}
+
+void Shown::look_far(const scene::Worlds& worlds)
+{
+    far_.clear();
+    for (scene::Worlds::TooFarOut& one : worlds.too_far_out())
+    {
+        far_.emplace(one.id, std::move(one.text));
+    }
 }
 } // namespace viewer

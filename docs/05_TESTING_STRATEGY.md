@@ -208,6 +208,10 @@ other than the code under test:
   stays where it was to 1e-12, the other two widths and the mass to the last bit, and the
   moments of inertia are those of the new box. `malloy_viewer_gui_tests` (`hiding`) checks that
   a hidden thing is neither drawn nor clicked, and that no change is made.
+- **The mark for what is too far out** (`malloy_viewer_gui_tests`, `too_far_out`). Somebody walks
+  where Neptune is. The mark and its sentence are there, and go when the walker is put nearer
+  and when the run is taken back. When there is a mark at all is tested in `malloy_scenario` and
+  `malloy_scene`.
 - **A hand on a car** (`malloy_viewer_tests`, `scene_tests.cpp`). The same on a slope, where
   the car must stay on its road.
 - **Scene files in the window** (`scene_tests.cpp`). Each shipped one opens, and the run from

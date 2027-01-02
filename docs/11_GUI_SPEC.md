@@ -854,6 +854,18 @@ The messages about a file count each kind from 0, as the terminal app does.
 with at most 12 bodies, and can be switched on for up to 60 bodies. One that would stand
 on another is left out until there is room.
 
+**Too far out.** A thing that is so far from the middle that its small moves do not come out
+right (ADR 0029) has an amber triangle before its name in the world, also where **Names** is
+off, and at the end of its row in the list. What is wrong with it stands among its numbers, and
+where the pointer rests on its row: "Walker has lost up to 0.98 m to rounding. It is so far
+from 0, 0, 0 that small moves do not come out right. Build it nearer." One that stood too far
+out when it was put there is told so at once: "it can only be at places 0.002 m apart". The
+legend says what the triangle means. Nothing comes up by itself and nothing pauses. The mark
+goes when the thing is put where it is not too far out, or the run is taken back to before it.
+Marked names are written before the others. Where there are more than 60 bodies, or **Names**
+is off, at most 60 of those whose middle is in view have one. Beside the handles of a tool only
+the mark is.
+
 **Hiding.** A thing that is hidden is not drawn, has no name, trail or handles over the world,
 and cannot be clicked there, so what stands behind it can. It stays in the scene, and the run
 goes on with it as before: what rests on it still does, and what is in view does not move. The

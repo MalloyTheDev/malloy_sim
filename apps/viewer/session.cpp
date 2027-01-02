@@ -632,18 +632,37 @@ Overlay Session::overlay_of(const Interface& gui, const ViewSize& size) const
         overlay.outline = outline_of(*seat, size);
     }
     const std::vector<Id>& bodies = run_.worlds().ids(EntityKind::Body);
-    if (!gui.names() || bodies.size() > most_names)
-    {
-        return overlay;
-    }
-    for (std::size_t i = 0; i < bodies.size(); ++i)
-    {
-        // Over the top of each, where its outline would have its name.
-        const std::optional<view3d::Outline> around =
-            view3d::outline(frame_, pick_view(look_, size), view3d::PickKind::Body, i);
-        if (around)
+    const auto& far = shown_.too_far_out();
+    const view3d::PickView view = pick_view(look_, size);
+    const auto name = [&](std::size_t body, bool too_far) {
+        // Over the top of it, where its outline would have its name.
+        if (const auto around = view3d::outline(frame_, view, view3d::PickKind::Body, body))
         {
-            overlay.names.push_back({bodies[i], around->label});
+            overlay.names.push_back({bodies[body], around->label, too_far});
+        }
+    };
+    if (gui.names() && bodies.size() <= most_names)
+    {
+        for (const bool too_far : {true, false}) // a mark before a name that it would stand on
+        {
+            for (std::size_t i = 0; i < bodies.size(); ++i)
+            {
+                if (far.contains(bodies[i]) == too_far)
+                {
+                    name(i, too_far);
+                }
+            }
+        }
+    }
+    else if (!far.empty())
+    {
+        // There can be very many of them. Those that are seen have their marks, up to a number.
+        for (const std::size_t body : view3d::bodies_in_view(frame_, view))
+        {
+            if (overlay.names.size() < most_names && far.contains(bodies[body]))
+            {
+                name(body, true);
+            }
         }
     }
     return overlay;

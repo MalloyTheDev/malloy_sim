@@ -41,6 +41,7 @@
 #include "fonts.hpp"
 #include "gallery.hpp"
 #include "gui.hpp"
+#include "gui_widgets.hpp"
 #include "playback.hpp"
 #include "program.hpp"
 #include "window.hpp"
@@ -113,6 +114,7 @@ struct FakeWindow
     std::vector<std::string> dropped;
     viewer::CameraSetup camera;
     std::array<float, 3> drawn{}; // a corner of the scene, from what the camera looks at
+    std::size_t amber{0};   // corners in that color, of what the interface drew over the world
     std::size_t corners{0}; // of everything that was drawn in the simple look
     viewer::Viewport viewport;
     viewer::FileDialogResult dialog{viewer::FileDialogResult::Unavailable};
@@ -463,6 +465,7 @@ double present(const Shot& shot, const Viewport& viewport, Rgb, bool, std::vecto
     g.LogBuffer.clear(); // so that finishing the log leaves the clipboard alone
     ImGui::LogFinish();
     ImGui::Render();
+    fake.amber = 0;
     for (const ImDrawList* const list : ImGui::GetDrawData()->CmdLists)
     {
         for (const ImDrawCmd& command : list->CmdBuffer)
@@ -470,6 +473,11 @@ double present(const Shot& shot, const Viewport& viewport, Rgb, bool, std::vecto
             const bool font = command.TexRef._TexData != nullptr;
             fake.stale += !font && fake.dropped_now.contains(command.TexRef._TexID) ? 1 : 0;
         }
+        fake.amber += static_cast<std::size_t>(std::count_if(
+            list->VtxBuffer.begin(), list->VtxBuffer.end(), [](const ImDrawVert& corner) {
+                return (corner.col & ~IM_COL32_A_MASK) ==
+                       (widgets::color(palette::warning) & ~IM_COL32_A_MASK);
+            }));
     }
     fake.dropped_now.clear();
     if (g.DebugDrawIdConflictsId != 0)
@@ -3160,6 +3168,80 @@ Script hiding()
     EXPECT(ui().hidden().empty());
 }
 
+// Somebody who walks where Neptune is: the mark in the world, in the list and among the
+// numbers, and that it goes when the run is taken back or they are put nearer.
+Script too_far_out()
+{
+    const std::string said = "so far from 0, 0, 0 that small moves do not come out right";
+    const std::string legend = "Triangle: too far out to be calculated well";
+    co_await settle();
+    EXPECT(!shows(legend));
+    EXPECT(fake.amber == 0);
+    key(ImGuiKey_Space);
+    co_await frames(60);
+    key(ImGuiKey_Space);
+    co_await settle();
+    EXPECT(shown_step() > 20);
+    EXPECT(shows(legend));
+    EXPECT(!shows(said)); // nothing comes up by itself
+    const std::size_t triangle = fake.amber; // at its name, and nothing else is amber
+    EXPECT(triangle > 0);
+    click("What is shown");
+    co_await settle();
+    click("Names"); // off: a mark stays
+    co_await settle();
+    EXPECT(!ui().names() && fake.amber == triangle);
+    click("Names");
+    key(ImGuiKey_Escape);
+    click("Things in this scene");
+    co_await settle();
+    EXPECT(fake.amber == 2 * triangle); // and one in the list
+    const ImRect rows = *find("rows");
+    mouse_to(rows.Min.x + 30.0F, rows.Min.y + 26.0F * 1.5F); // the first, under its heading
+    co_await frames(60);
+    EXPECT(shows("Body 1 has lost up to ") && shows(said)); // at the pointer
+    mouse_to(rows.Min.x + 30.0F, rows.Min.y + 26.0F * 2.5F);
+    co_await frames(60);
+    EXPECT(!shows(said)); // the second one stands still, and lost nothing
+    key(ImGuiKey_Escape);
+    co_await settle();
+
+    const malloy::scenario::LoadResult loaded =
+        malloy::scenario::load_scenario_file(fake.program->options.path);
+    const Id walker = viewer::Playback::begin(loaded.scenario, std::nullopt, 0.0)
+                          .run->worlds()
+                          .at({EntityKind::Body, 0});
+    ui().select(walker);
+    co_await settle();
+    EXPECT(shows("Body 1 has lost up to ") && shows(said));
+    const std::uint64_t marked = shown_step();
+    const std::size_t sentence = fake.amber - triangle;
+    EXPECT(sentence > 0);
+    key(ImGuiKey_6); // the handles are where its name was, and the mark is beside them
+    co_await settle();
+    EXPECT(!ui().tool_marks().handles.empty());
+    EXPECT(fake.amber == triangle + sentence);
+    key(ImGuiKey_5);
+    co_await settle();
+
+    // Nearer: the mark is taken off, and Undo brings it back.
+    set_number("##px 0", "3");
+    co_await settle();
+    EXPECT(shown_step() == marked);
+    EXPECT(!shows(said) && !shows(legend));
+    EXPECT(fake.amber != triangle + sentence);
+    key(ImGuiMod_Ctrl | ImGuiKey_Z);
+    co_await settle();
+    EXPECT(shows(said) && shows(legend));
+    key(ImGuiKey_H); // the sentence stays with the thing, and the line goes with its mark
+    co_await settle();
+    EXPECT(shows(said) && !shows(legend));
+    key(ImGuiKey_H);
+    key(ImGuiKey_R);
+    co_await settle();
+    EXPECT(!shows(said) && !shows(legend));
+}
+
 // The lines and balls of the others stay as they were when one of them is hidden, and what
 // can be switched stays too.
 Script hiding_in_space()
@@ -4855,6 +4937,13 @@ int main()
         fs::temp_directory_path() / ("malloy_gui_" + std::to_string(std::random_device{}()));
     fs::create_directories(folder);
     {
+        std::ofstream{folder / "walker.scn"} << "type nbody3d\ndt 0.001\nsteps 2000\n"
+                                                "output_every 500\ng 0\nsoftening 0\n"
+                                                "body3 80 4.5e12 0 0 1 0 0\n"
+                                                "body3 80 4500000000010 0 0 0 0 0\n";
+        viewer::Options walker = with_file("");
+        walker.path = (folder / "walker.scn").string();
+        good = run("too_far_out", too_far_out(), walker) && good;
         good = run("saving", saving(), with_file("box_stack.scn"), scenario_dir, nullptr, true, {},
                    (folder / "kept").string()) &&
                good;

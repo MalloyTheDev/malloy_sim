@@ -7,8 +7,9 @@ Accepted. The owner approved it on 2027-01-02, with the three choices of the sco
 of the supplement 0015(c) proposed there.
 
 What is built is the sum and the marks (`malloy/scenario/rounding.hpp`), in every scene, and
-the warning of the terminal app. In the window the row of the inspector and the row in the
-lab are there, and the mark on the object is not.
+the warning of the terminal app. In the window there is a mark at the name of the object, in
+the world and in the list, with the sentence among its numbers, the row of the inspector and the
+row in the lab.
 
 ## Context
 

@@ -166,6 +166,7 @@ struct Overlay
     {
         malloy::scene::Id id{malloy::scene::no_id};
         malloy::math::Vec2 at{}; // the top of the object, in NDC
+        bool too_far{false};     // marked as too far out to be calculated well
     };
     std::vector<Name> names;
     ToolMarks tool;

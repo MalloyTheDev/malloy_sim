@@ -126,6 +126,10 @@ struct Outline
 std::optional<Outline> outline(const Frame& frame, const PickView& view, PickKind kind,
                                std::size_t source);
 
+// The bodies whose middle is in view, by their `source`, in one pass over the frame: to ask
+// outline() of those alone where there can be very many.
+std::vector<std::size_t> bodies_in_view(const Frame& frame, const PickView& view);
+
 // Where the frame draws the centre of a body, for a camera that follows it.
 // Nothing when the frame holds no such body, or not at a finite place.
 std::optional<Vec3> body_center(const Frame& frame, std::size_t source);

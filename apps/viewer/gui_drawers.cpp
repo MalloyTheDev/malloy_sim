@@ -572,12 +572,17 @@ void Interface::things(const RunView& run, bool column)
             {
                 auto group = std::find_if(groups.begin(), groups.end(),
                                           [row](const Group& g) { return g.first == row; });
-                return widgets::ListItem{group->heading, {}, true, {}, 0, {}};
+                return widgets::ListItem{group->heading, {}, true, {}, 0, {}, {}};
             }
-            widgets::ListItem item{now.scene().label(id), {}, false, {}, 0, {}};
+            widgets::ListItem item{now.scene().label(id), {}, false, {}, 0, {}, {}};
             if (can_hide(now, id))
             {
                 item.eye = !hidden_.contains(id);
+            }
+            if (const auto far = run.shown->too_far_out().find(id);
+                far != run.shown->too_far_out().end())
+            {
+                item.warning = item.text + ' ' + far->second;
             }
             return item;
         },
@@ -676,6 +681,11 @@ void Interface::thing(const RunView& run, Actions& actions)
     }
     ImGui::Spacing();
     widgets::small("At step " + grouped(shown.tick()));
+    if (const auto far = shown.too_far_out().find(selection_); far != shown.too_far_out().end())
+    {
+        ImGui::Spacing();
+        widgets::wrapped(now.scene().label(selection_) + ' ' + far->second, palette::warning);
+    }
     widgets::divider();
     if (ImGui::BeginChild("rows", ImVec2(0.0F, 0.0F), ImGuiChildFlags_NavFlattened))
     {

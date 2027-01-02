@@ -337,10 +337,16 @@ public:
     const std::optional<malloy::scene::SpeedRecord::Spread>& speeds() const { return speeds_; }
     const Rows& walls() const { return walls_; } // particles only
     const Rows& selected() const { return selected_; }
+    // What to say about each thing that is too far out to be calculated well (ADR 0029),
+    // after its name.
+    // Most often there is none.
+    const std::map<malloy::scene::Id, std::string>& too_far_out() const { return far_; }
     // The selected thing as it was then, for its fields; nothing when there is none.
     const std::optional<malloy::scenario::Object>& object() const { return object_; }
 
 private:
+    void look_far(const malloy::scene::Worlds& worlds);
+
     bool read_{false};
     RunState state_{RunState::Ready};
     std::uint64_t version_{0};
@@ -353,6 +359,7 @@ private:
     std::optional<malloy::scene::SpeedRecord::Spread> speeds_;
     Rows walls_;
     Rows selected_;
+    std::map<malloy::scene::Id, std::string> far_;
     std::optional<malloy::scenario::Object> object_;
 };
 } // namespace viewer

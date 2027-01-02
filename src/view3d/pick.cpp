@@ -617,6 +617,36 @@ std::optional<Outline> outline(const Frame& frame, const PickView& view, PickKin
     return std::nullopt;
 }
 
+std::vector<std::size_t> bodies_in_view(const Frame& frame, const PickView& view)
+{
+    std::vector<std::size_t> out;
+    if (!usable(view) || !basis_of(view.camera))
+    {
+        return out;
+    }
+    const auto look = [&](const Vec3& middle, std::size_t source) {
+        const Vec3 at = project(view.camera, view.aspect, middle);
+        if (at.z >= view.camera.near_plane && std::abs(at.x) <= Real{1} &&
+            std::abs(at.y) <= Real{1})
+        {
+            out.push_back(source);
+        }
+    };
+    for (const Sphere& s : frame.spheres)
+    {
+        look(s.center, s.source);
+    }
+    for (const Box& b : frame.boxes)
+    {
+        look(b.center, b.source);
+    }
+    for (const Point& p : frame.points)
+    {
+        look(p.position, p.source);
+    }
+    return out;
+}
+
 std::array<Vec3, 3> view_axes(const Camera& camera)
 {
     const std::optional<Basis> basis = basis_of(camera);

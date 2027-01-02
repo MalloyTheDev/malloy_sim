@@ -1458,6 +1458,12 @@ std::vector<const char*> Interface::legend(const RunView& run)
                                   : grouped(gone) + " things are hidden";
         lines.push_back(hidden_words_.c_str());
     }
+    const auto& far = run.shown->too_far_out();
+    if (std::any_of(far.begin(), far.end(),
+                    [this](const auto& one) { return !hidden_.contains(one.first); }))
+    {
+        lines.push_back("Triangle: too far out to be calculated well");
+    }
     switch (run.run->type())
     {
     case run_layer::ScenarioType::NBody3D:
@@ -1526,8 +1532,10 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
     // Where names stand already. One that would be on top of another is left out until
     // there is room for it; the selected thing's name comes first.
     std::vector<ImVec4> taken;
-    const auto tag = [&](ImVec2 where, const std::string& name, const Rgb& ink) {
-        const float width = widgets::text_width(name, widgets::small_size, Weight::Medium);
+    const auto tag = [&](ImVec2 where, const std::string& name, const Rgb& ink, bool too_far) {
+        const float side = px(15.0F); // of the mark before the name
+        const float mark = too_far ? side + px(4.0F) : 0.0F;
+        const float width = mark + widgets::text_width(name, widgets::small_size, Weight::Medium);
         const float high = widgets::line_height(widgets::small_size);
         where.x = std::clamp(where.x - width * 0.5F, r.x + px(4.0F),
                              std::max(r.x + r.w - width - px(4.0F), r.x + px(4.0F)));
@@ -1540,7 +1548,18 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
         if (free)
         {
             taken.push_back(box);
-            widgets::world_text(list, where, name, ink);
+            if (too_far)
+            {
+                const ImVec2 corner(where.x, where.y + (high - side) * 0.5F);
+                list.AddRectFilled(ImVec2(corner.x - px(2.0F), corner.y - px(1.0F)),
+                                   ImVec2(corner.x + side + px(2.0F), corner.y + side + px(1.0F)),
+                                   widgets::color(palette::outline_dark, 0.75F), px(3.0F));
+                draw_icon(list, Icon::TooFar, corner, side, widgets::color(palette::warning));
+            }
+            if (!name.empty())
+            {
+                widgets::world_text(list, ImVec2(where.x + mark, where.y), name, ink);
+            }
         }
     };
 
@@ -1562,16 +1581,23 @@ void Interface::draw_overlay(const Overlay& overlay, const RunView& run)
         };
         stroke(palette::outline_dark, 5.0F);
         stroke(palette::outline_light, 2.0F);
-        if (overlay.tool.handles.empty()) // which would stand in front of it
+        const bool too_far = run.shown->too_far_out().contains(selection_);
+        const ImVec2 over = at(overlay.outline->label);
+        if (overlay.tool.handles.empty())
         {
-            tag(at(overlay.outline->label), run.run->scene().label(selection_), palette::focus);
+            tag(over, run.run->scene().label(selection_), palette::focus, too_far);
+        }
+        else if (too_far) // the handles stand where its name would be, and the mark beside them
+        {
+            tag(ImVec2(over.x - px(34.0F), over.y), {}, palette::focus, true);
         }
     }
     for (const Overlay::Name& name : overlay.names)
     {
         if (name.id != selection_)
         {
-            tag(at(name.at), run.run->scene().label(name.id), palette::text);
+            tag(at(name.at), run.run->scene().label(name.id), palette::text,
+                name.too_far);
         }
     }
 

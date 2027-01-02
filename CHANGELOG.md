@@ -156,6 +156,10 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **The mark for things too far out** (#109, #81, ADR 0029, `docs/11`, section 7.1). In the
+  window a thing that is too far from the middle to be calculated well has an amber triangle at
+  its name, in the world and in the list. Its numbers say what is wrong. Nothing comes up by
+  itself, and the run goes on. `bodies_in_view()` in `malloy_view3d` is new.
 - **Tanks, pipes and pumps: the library** (`malloy_pipes`, ADR 0026,
   `docs/research/everyday-pressure/SCOPE.md`). This is the first part of step 5 in the order of
   work, everyday pressure. The owner approved the design on 2027-01-02.

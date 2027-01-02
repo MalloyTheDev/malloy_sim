@@ -1211,6 +1211,26 @@ int test_body_centers()
     return 0;
 }
 
+// Those in front of the eye and inside the edges, of every kind, each once.
+int test_in_view()
+{
+    const PickView view = plain_view(); // along +y, from 1 on
+    Frame frame;
+    frame.spheres.push_back(Sphere{Vec3{0, 5, 0}, 0.1, 4, Role::Body});
+    frame.spheres.push_back(Sphere{Vec3{0, -5, 0}, 0.1, 5, Role::Body}); // behind
+    frame.boxes.push_back(make_box(Vec3{7.6, 5, 0}, Quat{}, Vec3{1, 1, 1}, 6)); // beside it
+    frame.boxes.push_back(make_box(Vec3{7.4, 5, 4.9}, Quat{}, Vec3{1, 1, 1}, 7));
+    frame.points.push_back(Point{Vec3{0, 5, -4.9}, 1.0, 8, Role::Mass});
+    frame.points.push_back(Point{Vec3{0, 5, -5.1}, 1.0, 9, Role::Mass});
+    frame.points.push_back(Point{Vec3{0, 0.5, 0}, 1.0, 10, Role::Mass}); // too near
+    frame.segments.push_back(Segment{Vec3{0, 5, 0}, Vec3{1, 5, 0}, 0.0, 0, Role::Spring});
+    MALLOY_CHECK_TRUE((bodies_in_view(frame, view) == std::vector<std::size_t>{4, 7, 8}));
+    PickView broken = view;
+    broken.camera.position = broken.camera.target;
+    MALLOY_CHECK_TRUE(bodies_in_view(frame, broken).empty());
+    return 0;
+}
+
 int test_view_axes()
 {
     // Looking along +y: x is right, y goes away from the viewer, z is up.
@@ -1422,6 +1442,7 @@ int test_picking()
         {"clipped outlines", test_clipped_outlines},
         {"labels", test_labels},
         {"body centers", test_body_centers},
+        {"bodies in view", test_in_view},
         {"view axes", test_view_axes},
         {"places", test_places},
         {"templates", test_templates},

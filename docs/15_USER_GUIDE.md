@@ -328,8 +328,9 @@ close.
   far out small moves are lost or come out too long: at 4.5e12, where Neptune is, somebody
   who should walk 1 m walks 1.95 m. Since
   [#109](https://github.com/MalloyTheDev/malloy_sim/issues/109) the terminal app warns
-  about it and the lab lists it. The inspector of the window shows for every object how much
-  rounding can have taken from its moves. The run goes on. Build such things nearer to
+  about it and the lab lists it. In the window such a thing has an amber triangle at its name,
+  in the world and in the list, and its numbers say what is wrong. They show for every thing
+  how much rounding can have taken from its moves. The run goes on. Build such things nearer to
   the middle
   ([docs/04](04_NUMERIC_AND_PHYSICS_CONVENTIONS.md#coordinate-magnitude-budget)).
 - **3D rigid multi-point impacts can stop at the sweep cap.** The per-point

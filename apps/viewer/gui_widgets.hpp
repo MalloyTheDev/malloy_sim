@@ -283,6 +283,7 @@ struct ListItem
     std::string right; // at the end of the row, quieter
     std::uint64_t picture{0}; // in a list of rows that have one
     std::optional<bool> eye;  // with an eye at its end, open while the thing is drawn
+    std::string warning;      // a mark after the text, and this where the pointer rests
 };
 inline constexpr float row_height = 26.0F;
 inline constexpr float high_row = 50.0F; // with the detail on a line of its own

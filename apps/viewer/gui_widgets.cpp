@@ -1409,10 +1409,17 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
                 result.eye = under;
             }
         }
-        else if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        else
         {
-            result.chosen = under;
-            result.activated = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+            if (!item.warning.empty())
+            {
+                tip(item.warning.c_str());
+            }
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            {
+                result.chosen = under;
+                result.activated = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+            }
         }
     }
     ImGui::SetCursorPosY(all); // which tells the list how long it is
@@ -1536,6 +1543,14 @@ ListResult list_box(const char* id, const ImVec2& size, std::size_t rows,
             draw_icon(list, *item.eye ? Icon::Shown : Icon::Hidden, at, side,
                       color(*item.eye ? palette::secondary : palette::warning));
             end = to.x - px(eye_width);
+        }
+        if (!item.warning.empty())
+        {
+            const float side = px(16.0F);
+            end -= side + px(2.0F);
+            draw_icon(list, Icon::TooFar, ImVec2(end, y + (row - side) * 0.5F), side,
+                      color(palette::warning));
+            end -= px(6.0F);
         }
         if (!item.right.empty())
         {
