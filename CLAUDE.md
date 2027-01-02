@@ -45,8 +45,7 @@ should, holds determinism, and ships tested templates.
 - a render-first project (it WILL be rendered, but the rendering is built over
   a finished simulation, never the other way round)
 - a general-purpose editor (the app makes and changes scenes, and only what a
-  scene file can hold; until that file is built, that means scenarios and scenario
-  files)
+  scene file can hold)
 - a plugin framework
 - a scripting framework (a script builds a starting scenario and never computes
   physics)
@@ -110,8 +109,9 @@ of units, with one list of changes, one undo and one file. It lives in a library
 own, `malloy_scene`, above every domain (ADR 0022,
 `docs/research/scene/SCOPE.md`). A world view and a lab view will show the same scene.
 At first a scene is one place with one clock. **Built:** a scene with ONE science, its
-units (ADR 0016), the list of changes, going back and undo. **NOT built:** the scene
-file, several sciences in one scene, links, materials and screens. A run is changed
+units (ADR 0016), the list of changes, going back, undo, and the scene file
+(`docs/14_SCENE_FILE.md`), which the terminal app runs. **NOT built:** several sciences
+in one scene, links, materials and screens. A run is changed
 only through `scene::Timeline`. Do not add a second list of changes or a second undo.
 
 **Sciences that share a kind of math will be packs.** The owner approved this on
@@ -269,9 +269,9 @@ M5: terminal N-body demo               [done]
 11. Do not create speculative abstractions.
 12. Do not create `ISimulation`, `WorldBase`, `Engine`, `Scheduler`, `EventBus`, `ServiceLocator`, or plugin systems. All-in-one is reached with concrete worlds and a dispatch key, never with a base class. `malloy_scene` may step several concrete worlds in one hand-written function. It is not a base for anything.
 13. Keep `malloy_sim_core` tiny. Adding a domain must not grow it.
-14. Keep both front ends dumb (the terminal app and, since M41, the viewer). World building, readouts and the report line live in the run layer (`malloy_scenario`, `run.hpp`), with loading, units, number formats, the inspector's values and plot samples beside them (#81), and the scenario writer, drafts, problems and warnings (ADR 0018), and every piece of geometry, picking included, in `malloy_view3d`, so no value the GUI shows is computed in an app. What is the viewer's own (run controls, layout, picker, plot arithmetic, camera) is kept free of the window and the toolkit in `apps/viewer`, where `malloy_viewer_tests` covers it. A scene of several sciences, its change list, its undo and its file live in `malloy_scene` (ADR 0022; so far one science, without the file).
+14. Keep both front ends dumb (the terminal app and, since M41, the viewer). World building, readouts and the report line live in the run layer (`malloy_scenario`, `run.hpp`), with loading, units, number formats, the inspector's values and plot samples beside them (#81), and the scenario writer, drafts, problems and warnings (ADR 0018), and every piece of geometry, picking included, in `malloy_view3d`, so no value the GUI shows is computed in an app. What is the viewer's own (run controls, layout, picker, plot arithmetic, camera) is kept free of the window and the toolkit in `apps/viewer`, where `malloy_viewer_tests` covers it. A scene of several sciences, its change list, its undo and its file live in `malloy_scene` (ADR 0022; so far one science).
 15. Put reusable physics logic in libraries, not in `main.cpp`.
-16. A domain is not done until it has validation, an invariant checked by tests, malformed-input tests, and at least one scenario template. A pack (ADR 0021) is not done until it has a model its library accepts, a known answer written before the run, a test that fails when the model is broken, a trust label and its credits.
+16. A domain is not done until it has validation, an invariant checked by tests, malformed-input tests, and at least one scenario template; for a domain that comes after the scene, that is a scene file with checks and no new `.scn` type (ADR 0022). A pack (ADR 0021) is not done until it has a model its library accepts, a known answer written before the run, a test that fails when the model is broken, a trust label and its credits.
 17. `SpringWorld` is a local composition boundary, not the engine-wide force architecture (`docs/decisions/0008-spring-world-is-a-local-composition-boundary.md`). Do not generalise it into a shared force-provider API until several genuinely different force producers exist. If a third domain independently needs the same translational integration path, reassess extracting a shared integrator.
 
 ## Multi-domain architecture
@@ -342,6 +342,10 @@ negative step, or tokens after the tolerance are reported as malformed instead
 of being read as prose. A check on a statistical quantity carries a DERIVED
 tolerance, stated beside it, never one fitted to the run
 (`docs/05_TESTING_STRATEGY.md`).
+
+`scenes/` holds scene files (`docs/14_SCENE_FILE.md`), under the same four rules. What a
+scene demonstrates and what is expected stand in its notes, the latter from a line that
+starts `# Expected`, and its checks are `check` statements.
 
 ## Testing policy
 

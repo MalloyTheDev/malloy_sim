@@ -13,43 +13,6 @@ namespace
 {
 using Bits = std::vector<std::uint64_t>;
 
-const char* setting_of(ScenarioType type)
-{
-    return type == ScenarioType::NBody3D     ? "g"
-           : type == ScenarioType::Charges3D ? "coulomb"
-                                             : "friction";
-}
-
-// A run of each science with one change of every sort, made as it goes.
-Timeline changed_run(ScenarioType type, Keep keep = {})
-{
-    Timeline run = begun(Record{busy(type), {}}, keep);
-    const Object third = *run.worlds().object(3);
-    run.go_to(20);
-    run.change(Set{2, "mass", {3.0}});
-    run.change(Push{3, {0.4, -0.2, 0.3}, {}});
-    run.go_to(45);
-    Id id = no_id;
-    Object again = third;
-    for (double& x : malloy::scenario::values_of(again, "px"))
-    {
-        x = -x - 0.35;
-    }
-    run.add(again, "Added", &id);
-    run.go_to(60);
-    run.change(SetName{2, "Heavy"});
-    run.go_to(80);
-    run.remove(1);
-    if (type != ScenarioType::Springs3D) // which has no settings
-    {
-        run.change(setting(run.worlds(), setting_of(type), {0.6}));
-    }
-    run.go_to(95);
-    run.change(Set{id, "vx", {0.5, 0.5, 0.5}});
-    run.go_to(120);
-    return run;
-}
-
 // The state at every tick, by running a record from the start and looking.
 std::vector<Bits> all_of(const Record& record, std::uint64_t ticks)
 {
@@ -455,7 +418,7 @@ int test_labels()
     run.undo();
     run.undo();
     run.undo();
-    MALLOY_CHECK_TRUE(run.label(nova) == "Object 5" && !run.names().contains(nova));
+    MALLOY_CHECK_TRUE(run.label(nova) == "Body 5" && !run.names().contains(nova));
 
     Timeline net = begun(busy(ScenarioType::Springs3D));
     net.go_to(3);
@@ -866,6 +829,8 @@ int test_records_from_outside()
     {
         odd.go_to(120);
         MALLOY_CHECK_TRUE(odd.refused().has_value() && odd.refused()->change == 0);
+        MALLOY_CHECK_TRUE(odd.refusal(0) != nullptr &&
+                          odd.refusal(0)->reason == odd.refused()->problem.reason);
         MALLOY_CHECK_EQ(describe(odd.refused()->problem),
                         std::string{"Right bead: mass must be above 0"});
         odd.go_to(0);

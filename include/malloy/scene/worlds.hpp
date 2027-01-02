@@ -89,6 +89,10 @@ public:
     // What has to go for an object to go: the springs that hold it, then the object.
     std::vector<Change> removal(Id id) const;
 
+    // Where everything is and how it moves, in 64 bits: two states that differ in one
+    // bit of one position have different ones, but for a chance of about 1 in 2^64.
+    std::uint64_t print() const;
+
     // About how many bytes a copy of this takes.
     std::size_t bytes() const;
 

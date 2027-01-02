@@ -1,0 +1,158 @@
+# 14 - The Scene File
+
+A scene file holds a scene, the names of what is in it, and every change that was made
+while it ran (ADR 0022). Its name ends in `.mscene`. The terminal app runs one:
+
+```powershell
+out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe scenes/orbit_transfer.mscene
+```
+
+A `.scn` file stays what it is: the start of one science, without names or changes. It
+opens as a scene, and a scene can be written as one (`to_draft()`), which leaves out what
+a `.scn` file has no room for.
+
+## What it looks like
+
+```text
+malloy_scene 1
+name "From one orbit to a wider one"
+note "A planet circles a star."
+units none
+last_id 3
+
+science 3 nbody3d "Gravity"
+setting 3 dt 0.001
+setting 3 steps 11785
+setting 3 g 1
+
+object 1 in 3 body3 "Star" 1 0 0 0 0 0 0
+object 2 in 3 body3 "Planet" 1e-06 1 0 0 0 1 0
+
+change 1571 1 push 2 -1.5470053837925152e-07 0 0
+change 7342 2 push 2 1.2975651199692164e-07 0 0
+change 7342 2 name 2 "Planet, arrived"
+
+stood_at 11785
+print 1024 4182645864848052741
+check 11785 2 position_x 2 tol 0.005
+```
+
+One statement is one line. Its words are divided by spaces or tabs. Text stands in
+quotes, with `\"` for a quote and `\\` for a backslash. A number is decimal, with a point.
+No statement holds another control character than a tab, and a name holds none, so that a
+name in a terminal is only a name. An empty line, and a line that starts with `#`, say nothing. They are not kept when the
+file is saved again, so what should stay belongs in a `note`.
+
+## The statements
+
+`name`, `units`, `last_id`, `stood_at` and `science` stand once in a file, and a setting
+and the print of a step once each. An object stands above what is said of it.
+
+| Statement | What it says |
+|---|---|
+| `malloy_scene 1` | Comes first. The number is the format's. |
+| `name "..."` | The name of the scene. |
+| `note "..."` | One line of its notes. |
+| `units SI` or `units none` | What the numbers are in (ADR 0016). Without it, none. |
+| `last_id N` | The highest number ever given to an object or a science, those that are gone included. Without it, the highest in the file. |
+| `science ID TYPE "name"` | A science: `nbody3d`, `particles3d`, `rigid3d`, `springs3d` or `charges3d`. It stands above its settings and its objects. |
+| `setting ID NAME values` | A setting of the science with that number. One that is not written has the value it has in a `.scn` file that does not write it. |
+| `object ID in SCIENCE KIND "name" values` | An object. |
+| `change STEP GROUP ...` | A change that is made on arrival at that step. |
+| `stood_at STEP` | Where the run was when it was saved. |
+| `print STEP NUMBER` | What the run was like on arrival there. |
+| `check STEP [ID] QUANTITY VALUE tol T` | What the run is claimed to give. |
+
+**Numbers of objects and sciences.** Each has one of its own, from 1 up to 2^53 - 1. They
+are never used again. The ends of a spring, `a` and `b`, are the numbers of its two
+objects. In a rigid science a plane is an object as well.
+
+**The values of an object** are those of its line in a `.scn` file, all of them, in this
+order:
+
+| Kind | Values |
+|---|---|
+| `body3` | mass, px py pz, vx vy vz |
+| `particle3` | mass, radius, px py pz, vx vy vz |
+| `charge3` | mass, q, px py pz, vx vy vz |
+| `spring_body3` | mass, px py pz, vx vy vz |
+| `spring` | a, b, rest_length, stiffness, damping |
+| `plane3` | nx ny nz, offset |
+| `rigid_box3d` | mass, hx hy hz, px py pz, axisx axisy axisz, angle, vx vy vz, wx wy wz |
+| `rigid_sphere3d` | mass, radius, px py pz, axisx axisy axisz, angle, vx vy vz, wx wy wz |
+| `rigid_body3d` | mass, Ix Iy Iz, radius, px py pz, axisx axisy axisz, angle, vx vy vz, wx wy wz |
+
+**The changes** of one step are made in their order. Those with the same group number are
+undone together. Group numbers never go down along the file, and neither do the steps.
+
+| Change | What it does |
+|---|---|
+| `add ID in SCIENCE KIND "name" values` | Adds an object. |
+| `remove ID` | Removes one. A spring goes before the objects it joins. |
+| `set ID FIELD values` | Sets one value, by the first of its names above: `mass`, `px`. A turn is `turn` with four values, the axis and the angle. |
+| `name ID "..."` | Names an object or the science. |
+| `setting ID NAME values` | Changes a setting. Not `dt`, `steps`, `output_every` or the seed. |
+| `push ID x y z` | An impulse. `at x y z` after it says where a rigid body is hit. |
+
+## Checks
+
+A `check` names one number that the app shows, at one step, and how far off it may be. The
+number is a row of the readouts, or with an object's number a row of the inspector. Its
+name is the label in small letters with `_` between the words, without what stands in
+brackets, and with the axis at the end: `total_energy`, `linear_momentum_x`,
+`angular_momentum_z`, `position_x`, `speed`. A label that has the name of an object in it,
+such as the speed of the first charge, changes with that name. The row of the object
+itself does not.
+
+The terminal app runs a file for the steps its science asks for. It prints every change
+and every check, and exits with 1 when a check fails, a change is not taken, or a step
+fails. It says how many changes the run did not come to.
+
+A scene that ships with the project has at least one check, and a note that starts
+`# Expected` and says where its figures come from, as a template does (`CLAUDE.md`,
+Template library). `malloy_scene_tests` runs each of them.
+
+## Prints
+
+A print is 64 bits worked out from where everything is and how it moves. Saving writes at
+most 16 of them, spread over the run. When the file is run again and a print differs, the
+program names that step: there, or since the print before it, this stopped being the run
+that was saved. That happens when
+another version computes something in another way, or another computer rounds
+differently (docs/04 promises neither). The run is as good as before. It is not the
+same one.
+
+## What is refused
+
+A file comes from outside. So it is read with limits: 65,536 characters in a line,
+101,000 objects, 1,000,000 changes, 10,000 each of lines of notes, prints and checks, and
+1e10 for the changes times the objects, since each change copies all of them. The limits
+of a scenario file hold as well, such as 100,000 reports. The parser of scenario files and
+the worlds judge the values, as they do for a change in a run (ADR
+0018). An error names its line, or what it is about when it is about the whole file. A
+value that only the run can judge, such as a mass a change sets, is judged when the run
+comes to it.
+
+The terminal app allows a scene the work it allows a scenario file, 1e11 units, with the
+changes and the checks counted (issue #25).
+
+**Nothing unknown is skipped.** A science, a kind of object, a setting, a change or a word
+that this version does not have is refused by its name. So an older version never opens a
+newer file, drops what it does not understand, and saves it without.
+
+## What is left for later
+
+- **Several sciences in one file.** Every line says which science it is for, so that two
+  of one kind can stand in a file. This version runs one in a scene, and refuses a
+  second.
+- **Slow and fast sciences.** One may take several steps of its own in one step of the
+  scene, or one in several. Both will be whole numbers, and a science that says nothing
+  takes one in one.
+- **The trust label, credits, the unit time is shown in, and what is counted** (ADR 0021)
+  come with the sciences that need them.
+- **A picture of the state,** to open a long run at once. Going to the step where it stood
+  means computing it again. A picture would be tied to what each world remembers inside.
+- **Which version of the program wrote the file.** The number of the format says what a
+  program must know to read it, and the prints say whether the run is the same. A version
+  number would invite guessing from it.
+- **Where an object came from.** It comes with the scripts.

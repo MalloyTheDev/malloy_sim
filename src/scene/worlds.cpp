@@ -1,7 +1,9 @@
 #include <malloy/scene/worlds.hpp>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <initializer_list>
 #include <iterator>
 #include <span>
 #include <utility>
@@ -490,6 +492,40 @@ std::vector<Change> Worlds::removal(Id id) const
     }
     out.emplace_back(Remove{id});
     return out;
+}
+
+std::uint64_t Worlds::print() const
+{
+    std::uint64_t hash = 14695981039346656037U; // FNV-1a, eight bytes at a time
+    const auto add = [&](std::uint64_t bits) {
+        hash = (hash ^ bits) * 1099511628211U;
+        hash ^= hash >> 32U; // so that the high bits reach the low ones
+    };
+    const auto add_all = [&](std::initializer_list<Real> values) {
+        for (const Real value : values)
+        {
+            add(std::bit_cast<std::uint64_t>(value));
+        }
+    };
+    add(tick_count());
+    for (const Id id : bodies_)
+    {
+        add(id);
+    }
+    with([&](const auto& world) {
+        for (const auto& body : bodies_in(world))
+        {
+            add_all({body.position.x, body.position.y, body.position.z, body.velocity.x,
+                     body.velocity.y, body.velocity.z});
+            if constexpr (requires { body.orientation; })
+            {
+                add_all({body.orientation.w, body.orientation.v.x, body.orientation.v.y,
+                         body.orientation.v.z, body.angular_velocity.x, body.angular_velocity.y,
+                         body.angular_velocity.z});
+            }
+        }
+    });
+    return hash;
 }
 
 std::size_t Worlds::bytes() const

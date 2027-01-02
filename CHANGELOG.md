@@ -156,10 +156,36 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **The scene file** (`docs/14_SCENE_FILE.md`, ADR 0022). This is the second part of step 2
+  in the order of work.
+  - **What it holds.** A scene with its names, notes and units, every change of its run
+    with the step it was made at, where the run stood, and checks. It is text, one
+    statement to a line, and every number comes back as it was.
+  - **The terminal app runs one.** It makes the changes, prints what it prints of a
+    scenario file, and evaluates the checks. It exits with 1 when one fails or a change is
+    not taken. The budget of work of a scenario file holds for a scene, with what its
+    changes add.
+  - **Nothing unknown is skipped.** A science, a kind of object, a setting or a word that
+    this version does not have is refused by its name and line. So an older version
+    cannot drop what a newer one wrote.
+  - **Prints.** A file holds up to 16 numbers worked out from where everything is and how it
+    moves, at steps along the run. When another version or another computer computes a
+    run differently, the program names the first of those steps where it shows.
+  - **The first scene,** `scenes/orbit_transfer.mscene`: two pushes take a planet from one
+    circular orbit to a wider one. Its checks hold the speeds and energies that follow
+    from the energy of an ellipse.
+  - **A file is checked before it replaces another one.** What could not be opened again is
+    not saved.
+  - **Tests.** More than 80 wrong files are each refused in the words that were written
+    for them beforehand, and 2,000 damaged files are refused or opened. Five more app
+    checks make 58 CTest tests. The app fuzzer runs scene files too. Before it went in, 60,000 damaged scenes went through it under
+    AddressSanitizer and UndefinedBehaviorSanitizer without a finding.
+  - `Timeline::refusal()` says why one change was not taken, and the label of an object
+    that was undone names its kind.
+  - Scenario files, their output and the physics are unchanged.
 - **A scene with one science** (ADR 0022, ADR 0016, `docs/research/scene/SCOPE.md`).
   This is the first part of step 2 in the order of work. `malloy_scene` is a new library
-  above every domain and the scenario layer. No front end uses it yet, and it is not in
-  the package.
+  above every domain and the scenario layer. It is not in the package.
   - **A scene** is plain data: a name, notes, units, one of the five 3D sciences with its
     settings, and objects. Every object and the science has a name, if somebody gave it
     one, and a number that is never used again.

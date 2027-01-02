@@ -63,7 +63,8 @@ alternative to them. See
 13. `docs/11_GUI_SPEC.md`
 14. `docs/12_GUI_DESIGN_RULES.md`
 15. `docs/13_USING_THE_LIBRARIES.md`
-16. `docs/decisions/` (ADRs 0001-0022; 0014 and 0015 are reserved by open issues #101 and #109 and have no file)
+16. `docs/14_SCENE_FILE.md`
+17. `docs/decisions/` (ADRs 0001-0022; 0014 and 0015 are reserved by open issues #101 and #109 and have no file)
 
 `CHANGELOG.md` is the record of what each milestone actually shipped, and the
 open GitHub issues are the record of known defects and milestone candidates.
@@ -79,7 +80,7 @@ ctest --preset windows-msvc-debug
 All 17 test executables should pass, and the 18th that comes with the viewer
 (`malloy_viewer_gui_tests`), and
 `out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe` should run to
-completion. CTest runs 53 tests in all: the executables, eighteen checks that
+completion. CTest runs 58 tests in all: the executables, twenty-three checks that
 run the terminal app, sixteen of the viewer and one of the installed libraries. CI runs the Debug and
 Release builds with every test, a Linux clang build with every test and the
 viewer's pixel self-test, a Linux GCC build in Debug and Release, every test of
@@ -91,6 +92,12 @@ To run one template:
 
 ```powershell
 out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe scenarios/heat_conduction.scn
+```
+
+A scene file, with the changes of its run and its checks, runs the same way:
+
+```powershell
+out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe scenes/orbit_transfer.mscene
 ```
 
 To choose and watch the 3D ones in a window:
@@ -142,9 +149,9 @@ one order of work (`docs/07_POST_M5_ROADMAP.md`, "The
 order of work") and ADR 0013 accepted with changes. A scene holds objects of several
 sciences in one set of units, with one undo and one file. The library `malloy_scene`
 holds one science so far (ADR 0022): objects with lasting numbers and names, units (ADR
-0016), a record of every change, going back in a run, and undo. The scene file is next,
-and no front end uses the library yet. The scope report is
-`docs/research/scene/SCOPE.md`.
+0016), a record of every change, going back in a run, undo, and the scene file
+(`docs/14_SCENE_FILE.md`), which the terminal app runs. The screens are next. The scope
+report is `docs/research/scene/SCOPE.md`.
 
 The aim is every science, not only physics (ADR 0021, the same day). Sciences that
 share one kind of math will share one solver library, and each is then a pack of text

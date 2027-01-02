@@ -55,7 +55,7 @@ window. A front end shows the fields and passes on what was typed. (Amended: dra
 had an undo of their own here. A draft is changed as a scene, and the scene has the one
 undo, ADR 0022.)
 
-**The format is unchanged.** (Amended: a scene will have a file of its own. A `.scn`
+**The format is unchanged.** (Amended: a scene has a file of its own, ADR 0022. A `.scn`
 file stays what it is, the start of one science.) A saved scenario is an ordinary `.scn` file. A draft
 taken from a run has that moment's positions, velocities, orientations and
 spins, and the random stream carried on, and it starts again at tick 0. What the

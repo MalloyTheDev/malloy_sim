@@ -82,8 +82,8 @@ them yet.
 One scene for every science was approved the same day (ADR 0013, section 3, and ADR
 0022, docs/research/scene/SCOPE.md). It is a library above the domains, malloy_scene.
 It holds one science so far: objects with lasting numbers and names, units, one list of
-changes, going back and one undo. Several sciences in one scene, the scene file and the
-screens are not built. Its step is one function written by hand. It is not a base for
+changes, going back, one undo, and the scene file (docs/14_SCENE_FILE.md), which the
+terminal app runs. Several sciences in one scene and the screens are not built. Its step is one function written by hand. It is not a base for
 anything, and no domain may link it or know that it is linked to another. Every way of
 changing a run goes through its Timeline, so there is never a second undo.
 

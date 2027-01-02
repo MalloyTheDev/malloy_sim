@@ -8,6 +8,7 @@
 #include <malloy/scenario/problems.hpp>
 #include <malloy/scenario/run.hpp>
 #include <malloy/scenario/scenario.hpp>
+#include <malloy/scene/file.hpp>
 #include <malloy/sim_core/sim_core.hpp>
 
 #include <algorithm>
@@ -22,8 +23,10 @@
 // reports that domain's diagnostics together with an ASCII view of the body
 // positions (a 3D run is drawn as its projection onto the xy plane). The
 // scenario is loaded from a file given as the single argument, or, with no
-// argument, the built-in N-body scenarios run. The app stays dumb: it owns no
-// physics, no rendering math, and has no CLI parser (docs/03, rules 14-15).
+// argument, the built-in N-body scenarios run. The file can be a scene as well
+// (ADR 0022), which has its changes made and its checks evaluated on the way.
+// The app stays dumb: it owns no physics, no rendering math, and has no CLI
+// parser (docs/03, rules 14-15).
 //
 // Since M41 it builds each world, reads each world's diagnostics and formats
 // each report line through the run layer (malloy/scenario/run.hpp), which the
@@ -452,6 +455,221 @@ int run_file(const char* path, const malloy::scenario::Scenario& s)
     return 1;
 }
 
+// The world of a scene, whichever of the five it is, handed to `f`.
+template <typename F>
+auto with_world(const malloy::scene::Worlds& worlds, const F& f)
+{
+    return worlds.nbody() != nullptr       ? f(*worlds.nbody())
+           : worlds.particles() != nullptr ? f(*worlds.particles())
+           : worlds.rigid() != nullptr     ? f(*worlds.rigid())
+           : worlds.springs() != nullptr   ? f(*worlds.springs())
+                                           : f(*worlds.charges());
+}
+
+std::vector<Vec2> scene_points(const malloy::scene::Worlds& worlds)
+{
+    return with_world(worlds, [](const auto& world) {
+        if constexpr (requires { world.particles(); })
+        {
+            return projected(world.particles());
+        }
+        else
+        {
+            return projected(world.bodies());
+        }
+    });
+}
+
+// Evaluates one check at the step it is for, says what came out, and returns whether it
+// held.
+bool print_check(const malloy::scene::Timeline& run, const malloy::scene::Check& check)
+{
+    const malloy::scene::CheckResult result = malloy::scene::check_now(run, check);
+    std::cout << (result.ok ? "  check ok: " : "  check FAILED: ");
+    if (check.id != malloy::scene::no_id)
+    {
+        std::cout << run.label(check.id) << ' ';
+    }
+    std::cout << check.quantity;
+    if (result.value)
+    {
+        std::cout << ' ' << malloy::scenario::format_number(*result.value) << ", expected "
+                  << malloy::scenario::format_number(check.value) << " within "
+                  << malloy::scenario::format_number(check.tolerance) << '\n';
+        return result.ok;
+    }
+    const char* before = " is not there at this step. There is: ";
+    for (const std::string& name : malloy::scene::measurable(run, check.id))
+    {
+        std::cout << before << name;
+        before = ", ";
+    }
+    std::cout << (before[0] == ',' ? "\n" : " is not there at this step\n");
+    return false;
+}
+
+// Whether the rest of a run fits in the work that a file may ask for, which the parser of
+// scenario files asks before the first step (issue #25). A change can make every step
+// after it cost more, so here it is asked again after each of them.
+class Budget
+{
+public:
+    // `readings` is how often the whole run is still to be measured, for a report or a check,
+    // which costs as much as a step.
+    bool fits(const malloy::scene::Timeline& run, std::uint64_t steps, std::uint64_t readings)
+    {
+        constexpr double for_one_change = 4.0; // an object, copied a few times
+        const malloy::scenario::Scenario now = run.worlds().moment();
+        spent_ += static_cast<double>(run.tick() - since_) * each_;
+        spent_ += static_cast<double>((run.done() - changes_) *
+                                      malloy::scenario::entity_count(now)) *
+                  for_one_change;
+        since_ = run.tick();
+        changes_ = run.done();
+        each_ = malloy::scenario::step_work(now);
+        return spent_ + static_cast<double>(steps - since_ + readings) * each_ <=
+               malloy::scenario::max_run_work;
+    }
+
+private:
+    double spent_{0.0};
+    double each_{0.0};
+    std::uint64_t since_{0};
+    std::size_t changes_{0};
+};
+
+// What a run has to say at its end beside its checks, on stderr.
+void warn_of_run(const char* path, const malloy::scene::Timeline& run)
+{
+    const auto warn = [&](const std::string& text) {
+        std::cerr << path << ": warning: " << text << '\n';
+    };
+    for (const malloy::scenario::Quantity& row : run.readouts())
+    {
+        if (row.label == "Missed collisions")
+        {
+            warn("fast objects passed through each other without colliding: " + row.text);
+        }
+    }
+    if (run.done() < run.changes().size())
+    {
+        warn("changes at steps that the run did not come to: " +
+             std::to_string(run.changes().size() - run.done()));
+    }
+    if (const auto tick = run.differs())
+    {
+        warn("at step " + std::to_string(*tick) +
+             " this is no longer the run that was saved. Another version or another computer "
+             "can compute the last places differently.");
+    }
+}
+
+// Runs a scene file (ADR 0022) for as many steps as its science asks for, with the
+// changes it holds, and evaluates its checks. Returns 1 when the file is refused, asks for
+// too much, or has a change that is not taken, and when a step or a check fails.
+int run_scene(const char* path)
+{
+    using namespace malloy::scene;
+    OpenedScene opened = open_scene_file(path);
+    for (const std::string& error : opened.errors)
+    {
+        std::cerr << "scene error: " << error << '\n';
+    }
+    if (!opened.run)
+    {
+        return 1;
+    }
+    Timeline& run = *opened.run;
+    const malloy::scenario::Scenario& science = run.start().science.settings;
+    const auto steps = static_cast<std::uint64_t>(science.steps);
+    const auto every = static_cast<std::uint64_t>(std::max(science.output_every, 0));
+    std::vector<Check> checks = opened.file.checks;
+    std::stable_sort(checks.begin(), checks.end(),
+                     [](const Check& a, const Check& b) { return a.tick < b.tick; });
+    if (!checks.empty() && checks.back().tick > steps)
+    {
+        std::cerr << "scene error: a check is at step " << checks.back().tick
+                  << ", past the run's " << steps << '\n';
+        return 1;
+    }
+
+    std::cout << "\n== " << path << " ==  objects=" << run.start().things.size()
+              << "  changes=" << run.changes().size() << "  dt=" << science.simulation.dt
+              << "  steps=" << steps << "  (scene)\n";
+    const auto reports_left = [&](std::uint64_t tick) {
+        return every > 0 ? steps / every - tick / every + 1 : 1;
+    };
+    const auto report = [](Viewport& frame, const Worlds& worlds) {
+        std::cout << with_world(worlds,
+                                [&](const auto& world) {
+                                    return malloy::scenario::report_line(
+                                        static_cast<std::int64_t>(worlds.tick_count()),
+                                        malloy::scenario::readout(world));
+                                })
+                  << '\n';
+        print_view(frame, scene_points(worlds));
+    };
+    Viewport view = fit_viewport(scene_points(run.worlds()));
+    Budget budget;
+    std::size_t told = 0;
+    std::size_t not_taken = 0;
+    std::size_t checked = 0;
+    std::size_t failed = 0;
+    bool stopped = false;
+    while (true)
+    {
+        const bool changed = run.tick() == 0 || told < run.done();
+        for (; told < run.done(); ++told)
+        {
+            const Problem* const refusal = run.refusal(told);
+            not_taken += refusal == nullptr ? 0U : 1U;
+            std::cout << "  step " << run.tick() << ": "
+                      << (refusal == nullptr ? std::string{} : "NOT TAKEN: ")
+                      << run.describe(run.changes()[told].change)
+                      << (refusal == nullptr ? std::string{} : " (" + describe(*refusal) + ')')
+                      << '\n';
+        }
+        if (changed &&
+            !budget.fits(run, steps, reports_left(run.tick()) + checks.size() - checked))
+        {
+            std::cerr << path << ": from step " << run.tick()
+                      << " on, the run asks for more work than a file may (fewer steps or "
+                         "objects will do)\n";
+            stopped = true;
+            break;
+        }
+        if (run.tick() == 0 || (every > 0 && run.tick() % every == 0))
+        {
+            report(view, run.worlds());
+        }
+        for (; checked < checks.size() && checks[checked].tick == run.tick(); ++checked)
+        {
+            failed += print_check(run, checks[checked]) ? 0U : 1U;
+        }
+        if (run.tick() == steps)
+        {
+            break;
+        }
+        if (!run.step().ok())
+        {
+            std::cerr << path << ": step " << run.tick() + 1 << " failed\n";
+            stopped = true;
+            break;
+        }
+    }
+    warn_of_run(path, run);
+    if (not_taken > 0)
+    {
+        std::cerr << path << ": " << not_taken << " of " << run.changes().size()
+                  << " changes were not taken\n";
+    }
+    if (failed > 0)
+    {
+        std::cerr << path << ": " << failed << " of " << checks.size() << " checks failed\n";
+    }
+    return stopped || not_taken > 0 || failed > 0 ? 1 : 0;
+}
+
 // Says on stderr what the world refused in a file, one reason a line, each with
 // the line of the file it is about (issue #71). Nothing for a file whose world
 // is valid, which is one that failed in a step.
@@ -483,6 +701,10 @@ int main(int argc, char** argv)
     // parser.
     if (argc >= 2)
     {
+        if (malloy::scene::is_scene_file(argv[1]))
+        {
+            return run_scene(argv[1]);
+        }
         const ScenarioParseResult parsed = parse_scenario_file(argv[1]);
         if (!parsed.ok)
         {

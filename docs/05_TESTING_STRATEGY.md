@@ -79,7 +79,7 @@ ImGui, which is fetched only for the viewer, but no raylib, display or OpenGL.
 count that `malloy_scenario_tests` holds the README and docs/00 to is seventeen,
 with or without the viewer.
 
-CTest also runs eighteen app checks, registered after the executables are
+CTest also runs twenty-three app checks, registered after the executables are
 counted (`CMakeLists.txt`). Each goes through `cmake/run_app_check.cmake`,
 which requires the exit code AND the output (issue #65), since
 `PASS_REGULAR_EXPRESSION` alone makes CTest ignore the exit code. The real
@@ -87,6 +87,10 @@ terminal app is run:
 - on an empty file, a comment-only file, an empty `charges` and an empty
   `charges3d` scenario, each of which it must refuse with exit 1 and "defines
   nothing to simulate";
+- on a shipped scene file, whose changes it must make and whose checks must hold, on
+  one with a science it does not have, which it must refuse by name, on one whose check
+  fails and one with a change that is not taken, which must exit 1, and on one whose
+  changes make it ask for too much work;
 - on a file with a body its world refuses, whose line, number and reason it must
   print (issue #71);
 - on a scenario whose path lies outside the ANSI code page, which it must open;
@@ -137,7 +141,7 @@ installed file may name a folder of the build, and nothing of the apps may be
 installed. A sanitizer build refuses to install, and there the test
 `malloy_package_refuses_instrumented` takes this one's place.
 
-That makes 53 CTest tests with the viewer built: 18 executables, eighteen app
+That makes 58 CTest tests with the viewer built: 18 executables, twenty-three app
 checks, sixteen viewer checks and the package's.
 
 ## What the fast-pair count (#90) is tested against
@@ -283,6 +287,12 @@ are compared bit for bit.
   the start, stepped, and handed the changes at their ticks. A run must give those
   states whatever order its ticks are visited in, however few copies may be kept, and
   when its record is run again. The same after undo, redo, and a new future.
+- **The file** (`file_tests.cpp`). A file written by hand is compared with what it says,
+  and more than 80 mistakes each have a file that is right but for it, with the words of
+  the error written by hand. Runs of every science, and every 3D template, are written, read
+  and run again to the same bits. 2,000 damaged files are refused or opened, and what is
+  opened comes back as itself. A nudge of 1e-12 in one number is seen at the first print
+  after it. Every scene in `scenes/` keeps to its checks.
 - **Cost.** How many copies are kept is counted by going back from copy to copy, and
   the newest changes must be undone without a step.
 

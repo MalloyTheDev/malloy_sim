@@ -190,6 +190,7 @@ add_library(malloy_scene STATIC
     src/scene/change.cpp
     src/scene/worlds.cpp
     src/scene/timeline.cpp
+    src/scene/file.cpp
 )
 add_library(malloy::scene ALIAS malloy_scene)
 target_include_directories(malloy_scene PUBLIC include)
@@ -371,6 +372,7 @@ if(MALLOY_BUILD_APPS)
             malloy::charges
             malloy::nbody
             malloy::scenario
+            malloy::scene
             malloy::project_options
             malloy::project_warnings
     )
@@ -518,6 +520,7 @@ if(MALLOY_BUILD_TESTS)
         tests/scene/scene_tests.cpp
         tests/scene/worlds_tests.cpp
         tests/scene/timeline_tests.cpp
+        tests/scene/file_tests.cpp
     )
     target_include_directories(malloy_scene_tests
         PRIVATE
@@ -532,6 +535,7 @@ if(MALLOY_BUILD_TESTS)
     target_compile_definitions(malloy_scene_tests
         PRIVATE
             MALLOY_SCENARIO_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenarios"
+            MALLOY_SCENE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scenes"
     )
     add_test(NAME malloy_scene_tests COMMAND malloy_scene_tests)
 
@@ -752,6 +756,40 @@ if(MALLOY_BUILD_TESTS AND MALLOY_BUILD_APPS)
         malloy_add_app_check(malloy_app_refuses_${input}
             "${malloy_app_inputs}/${input}.scn" 1 "defines nothing to simulate")
     endforeach()
+
+    # A scene file (ADR 0022) runs with its changes, and its checks decide. One with a
+    # science that this version does not have is refused by its name.
+    malloy_add_app_check(malloy_app_runs_scene
+        "${PROJECT_SOURCE_DIR}/scenes/orbit_transfer.mscene" 0
+        "step 7342: Push Planet.*check ok: Planet, arrived position_x 2")
+    file(WRITE "${malloy_app_inputs}/unknown_science.mscene"
+        "malloy_scene 1\nscience 1 rates \"Outbreak\"\n")
+    malloy_add_app_check(malloy_app_refuses_unknown_science
+        "${malloy_app_inputs}/unknown_science.mscene" 1
+        "line 2: is a science this version does not have: 'rates'")
+    file(WRITE "${malloy_app_inputs}/failed_check.mscene"
+        "malloy_scene 1\nscience 1 nbody3d \"\"\nsetting 1 steps 2\n\
+object 2 in 1 body3 \"Moon\" 1 0 0 0 1 0 0\ncheck 2 2 position_x 7 tol 1\n")
+    malloy_add_app_check(malloy_app_fails_a_failed_check
+        "${malloy_app_inputs}/failed_check.mscene" 1
+        "check FAILED: Moon position_x 0.002, expected 7 within 1.*1 of 1 checks failed")
+    file(WRITE "${malloy_app_inputs}/change_not_taken.mscene"
+        "malloy_scene 1\nscience 1 nbody3d \"\"\nsetting 1 steps 2\n\
+object 2 in 1 body3 \"Moon\" 1 0 0 0 1 0 0\nchange 1 1 set 2 mass -5\n\
+change 9 2 remove 2\n")
+    malloy_add_app_check(malloy_app_fails_a_change_not_taken
+        "${malloy_app_inputs}/change_not_taken.mscene" 1
+        "step 1: NOT TAKEN: Moon: Mass -5 M .Moon: mass must be above 0.*changes at steps that the run did not come to: 1.*1 of 2 changes were not taken")
+    # The boxes that are added make the steps that are left too many.
+    file(WRITE "${malloy_app_inputs}/too_much_work.mscene"
+        "malloy_scene 1\nscience 1 rigid3d \"\"\nsetting 1 steps 100000000\n\
+setting 1 output_every 0\n\
+object 2 in 1 rigid_sphere3d \"\" 1 1 0 0 0 0 0 1 0 0 0 0 0 0 0\n\
+change 2 1 add 3 in 1 rigid_box3d \"\" 1 1 1 1 9 0 0 0 0 1 0 0 0 0 0 0 0\n\
+change 2 1 add 4 in 1 rigid_box3d \"\" 1 1 1 1 9 9 0 0 0 1 0 0 0 0 0 0 0\n")
+    malloy_add_app_check(malloy_app_refuses_too_much_work
+        "${malloy_app_inputs}/too_much_work.mscene" 1
+        "from step 2 on, the run asks for more work than a file may")
 
     # Issue #71: a file its world refuses is explained by line, object and reason,
     # not only as an invalid configuration.
@@ -1193,12 +1231,13 @@ if(MALLOY_BUILD_FUZZERS)
 
     # Issue #30: the app's whole path after parsing. The harness compiles
     # apps/nbody_terminal/main.cpp in itself, so it needs what the app needs:
-    # the ASCII view, and the scenario loader, which brings every domain.
+    # the ASCII view, the scenario loader, which brings every domain, and the scene.
     add_executable(malloy_app_fuzzer fuzz/app_fuzzer.cpp)
     target_link_libraries(malloy_app_fuzzer
         PRIVATE
             malloy::ascii
             malloy::scenario
+            malloy::scene
             malloy::project_warnings
     )
     target_link_options(malloy_app_fuzzer PRIVATE -fsanitize=fuzzer)

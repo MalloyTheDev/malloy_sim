@@ -12,7 +12,7 @@
 //   cmake -E make_directory out/fuzz/parse_corpus out/fuzz/app_corpus
 //   out/fuzz/malloy_parse_scenario_fuzzer out/fuzz/parse_corpus scenarios
 //         -max_total_time=60 -artifact_prefix=out/fuzz/
-//   out/fuzz/malloy_app_fuzzer out/fuzz/app_corpus scenarios
+//   out/fuzz/malloy_app_fuzzer out/fuzz/app_corpus scenarios scenes
 //         -max_total_time=60 -timeout=10 -artifact_prefix=out/fuzz/
 //
 // The FIRST directory is the corpus libFuzzer writes new inputs into; the ones

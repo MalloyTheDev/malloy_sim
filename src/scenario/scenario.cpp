@@ -85,7 +85,7 @@ constexpr std::size_t max_entities = 100000;  // total bodies plus springs
 // three hours in Debug, where a unit costs up to about 100 ns (the same caged
 // piles: 38 minutes to 2 hours). The largest shipped template uses 3.8e8
 // (dropped_bodies.scn, a rigid one), the largest other 3e7 (a lattice gas).
-constexpr double max_work = 1e11;
+constexpr double max_work = max_run_work;
 
 // What each test costs, in work units, for the rigid domains, whose tests
 // differ in kind. Issue #46 first weighted them by what detection cost; since

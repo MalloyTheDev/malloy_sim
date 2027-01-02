@@ -29,7 +29,7 @@ window, input or drawing code anywhere but `malloy_viewer`, quantum, ECS,
 serialization beyond scenario and scene files, CLI parser, logging framework, asset
 manager, threading beyond the one thread that steps a run, or a package manager.
 A scene folder that holds its models and materials is part of the scene file, not an
-asset manager. Scenes were approved on 2027-01-01 (ADR 0013); their file is not built.
+asset manager. Scenes were approved on 2027-01-01 (ADR 0013).
 (The pure render model and camera mathematics in `malloy_view3d` belong there:
 it has no graphics dependency, ADR 0012.)
 

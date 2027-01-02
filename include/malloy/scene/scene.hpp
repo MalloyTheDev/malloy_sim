@@ -88,7 +88,7 @@ std::string label(const Science& science);
 struct Scene
 {
     std::string name;  // one line
-    std::string notes; // any number of lines
+    std::string notes; // any number of lines; a file holds 10,000
     Units units{Units::SI};
 
     Science science;

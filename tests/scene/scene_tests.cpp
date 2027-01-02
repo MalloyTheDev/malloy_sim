@@ -320,13 +320,14 @@ int test_problems()
 } // namespace
 
 int worlds_tests();
+int file_tests();
 int timeline_tests();
 
 int main()
 {
     if (test_blank_scenes_run() != 0 || test_constants() != 0 || test_names() != 0 ||
         test_templates_as_scenes() != 0 || test_problems() != 0 || worlds_tests() != 0 ||
-        timeline_tests() != 0)
+        timeline_tests() != 0 || file_tests() != 0)
     {
         return 1;
     }

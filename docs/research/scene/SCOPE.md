@@ -59,7 +59,7 @@ has the reasons. Its template is a scene file, which the terminal app runs.
 
 ## 4. How it is built
 
-Four files, each over the one before:
+Five files, each over the one before:
 
 | File | What is in it |
 |---|---|
@@ -67,6 +67,7 @@ Four files, each over the one before:
 | `change.hpp` | The six changes, as plain data |
 | `worlds.hpp` | `Worlds`: the concrete world, which Id sits where, `step()`, `apply()`, reading an object |
 | `timeline.hpp` | `Timeline`: the record, going back, groups, undo and redo |
+| `file.hpp` | The scene file: writing, reading with limits, prints, and checks |
 
 **One judge.** A scene is checked by turning it into a draft, writing that as scenario
 text, and giving it to the parser and the world, as ADR 0018 does. A change to one
@@ -85,6 +86,17 @@ the axis and the angle together, and either alone is refused.
 **The shape of a body is remembered.** A box and a body with typed moments of inertia
 are the same to a world. `Worlds` keeps which it was, so that a new mass computes the
 moments of the first and leaves those of the second.
+
+**The file is the record, as text.** One statement is one line, and the lines of an
+object hold the values of its line in a scenario file. The settings are read through
+`with_settings()`, by the rules the boxes of a screen go by. A file is opened before it
+is saved, so nothing is saved that could not be opened. `docs/14_SCENE_FILE.md` has
+the format, and what was left out of it.
+
+**Prints instead of a promise.** The same program repeats a run to the last bit, and no
+other one is promised to (docs/04). So a file holds up to 16 numbers of 64 bits, each
+worked out from where everything is and how it moves at one step, and a run that comes to
+another one says so.
 
 **What is kept for going back:** at most 64 copies at even distances, whose spacing
 doubles as a run grows, and at most 16 at the newest changes, each within 256 MB. Two of
@@ -131,4 +143,4 @@ nothing, and somebody who did not write the change has reviewed it.
 | Part | State |
 |---|---|
 | A. A scene with one science | In the repository. No screen uses it. |
-| B. The scene file | Next. |
+| B. The scene file | In the repository. The terminal app runs scene files. |

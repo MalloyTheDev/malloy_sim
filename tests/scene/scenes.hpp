@@ -280,4 +280,41 @@ inline std::string first(const std::vector<Problem>& problems)
 {
     return problems.empty() ? std::string{} : describe(problems.front());
 }
+
+inline const char* setting_of(ScenarioType type)
+{
+    return type == ScenarioType::NBody3D     ? "g"
+           : type == ScenarioType::Charges3D ? "coulomb"
+                                             : "friction";
+}
+
+// A run of each science with one change of every sort, made as it goes.
+inline Timeline changed_run(ScenarioType type, Keep keep = {})
+{
+    Timeline run = begun(Record{busy(type), {}}, keep);
+    const Object third = *run.worlds().object(3);
+    run.go_to(20);
+    run.change(Set{2, "mass", {3.0}});
+    run.change(Push{3, {0.4, -0.2, 0.3}, {}});
+    run.go_to(45);
+    Id id = no_id;
+    Object again = third;
+    for (double& x : malloy::scenario::values_of(again, "px"))
+    {
+        x = -x - 0.35;
+    }
+    run.add(again, "Added", &id);
+    run.go_to(60);
+    run.change(SetName{2, "Heavy"});
+    run.go_to(80);
+    run.remove(1);
+    if (type != ScenarioType::Springs3D) // which has no settings
+    {
+        run.change(setting(run.worlds(), setting_of(type), {0.6}));
+    }
+    run.go_to(95);
+    run.change(Set{id, "vx", {0.5, 0.5, 0.5}});
+    run.go_to(120);
+    return run;
+}
 } // namespace scene_tests

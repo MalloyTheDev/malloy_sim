@@ -517,6 +517,11 @@ std::size_t entity_count(const Scenario& scenario);
 // a scenario with nothing in it.
 double step_work(const Scenario& scenario);
 
+// The most of it that one run may ask for, in the same units: about 20 minutes in
+// Release. For a caller that runs something the parser has not seen whole, such as a scene
+// with its changes (ADR 0022).
+constexpr double max_run_work = 1e11;
+
 // The most contact points `scenario`'s world could have to hold at once, the
 // quantity the `contact points` cap above bounds: each pair of bodies that can
 // make contact, and each such body against each ground plane, counted at the

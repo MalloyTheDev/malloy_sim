@@ -95,9 +95,9 @@ thermodynamics (M38-M39); and the per-point contact solver for rigid bodies
 The project builds clean under MSVC (`/W4 /WX /permissive-`, with Control Flow
 Guard and CET shadow-stack compatibility on every target), and all
 17 test executables pass via CTest, and an 18th, the GUI's, that is built only
-with the viewer. Eighteen more checks run the terminal app, each requiring both an
+with the viewer. Twenty-three more checks run the terminal app, each requiring both an
 exit code and its output, sixteen are the viewer's, and one installs the
-libraries and uses them from other projects (53 CTest tests in all).
+libraries and uses them from other projects (58 CTest tests in all).
 CI runs the Debug and Release builds with every test, a Linux clang build with
 every test and the viewer's pixel self-test, a Linux GCC build in Debug and
 Release, every test of the build without the
@@ -113,7 +113,7 @@ and reports each domain's diagnostics alongside an ASCII view of the bodies.
 | `malloy_sim_core` | STATIC | `SimulationSettings`, `StepStatus`, `StepResult` |
 | `malloy_nbody` | STATIC | `Body2D`, `NBodySettings`, `NBodyWorld`, softened gravity, diagnostics; `Body3D` and `NBody3DWorld` |
 | `malloy_scenario` | STATIC | parse a scenario text file of any of the ten `type`s into settings and initial state, within caps on steps, entities, ground planes, total work and reports; the run layer (`run.hpp`) builds each world, reads it back and formats the report line for both front ends; since #81, also validated loading, template descriptions, quantities with units, one object's values and plot history; since ADR 0018, writing a scenario file, drafts of a scenario, and the object and reason when a scenario is refused |
-| `malloy_scene` | STATIC | one scene of a 3D type: objects with lasting numbers and names, units (SI or none), and a run of it that can be changed as it goes, taken back to any earlier step, and undone one change at a time (ADR 0022); no front end uses it yet |
+| `malloy_scene` | STATIC | one scene of a 3D type: objects with lasting numbers and names, units (SI or none), and a run of it that can be changed as it goes, taken back to any earlier step, and undone one change at a time; and the scene file, which keeps all of that (ADR 0022, `docs/14_SCENE_FILE.md`). The terminal app runs scene files |
 | `malloy_ascii` | STATIC | fit a viewport to 2D points, render them as a framed character grid |
 | `malloy_collide` | STATIC | 2D `Circle`, `Aabb`, `Obb2`, `Halfplane`; 3D `Sphere`, `Plane3`, `Aabb3`, `Box3`; overlap tests and contacts (normal, depth, point), separating-axis tests for box pairs, and clipped contact manifolds for a box on a plane or on another box |
 | `malloy_particles` | STATIC | `Particle2D`/`ParticleWorld` and `Particle3D`/`ParticleWorld3D`: contacts with restitution and Coulomb friction, box walls, gravity, per-wall impulse and heat tallies, thermal walls drawing from a seeded `SplitMix64`; gas statistics (`temperature`, `pressure`, `speed_ratio`, `slow_fraction`) and the `lattice_gas` start in `thermo.hpp` |
@@ -510,7 +510,7 @@ Intended, not yet built, and never added speculatively
   Windows display.
 - **one scene for every science** (ADR 0013, ADR 0022): objects of several sciences in
   one set of units, with one undo and one file. `malloy_scene` holds one science so
-  far. Its file is next, then the screens.
+  far, with its file. The screens are next.
 - **making scenarios in the app** (ADR 0018,
   `docs/research/scenario-making/SCOPE.md`): the draft screen, and then scripts
   that build a starting scenario. The library under both is in.

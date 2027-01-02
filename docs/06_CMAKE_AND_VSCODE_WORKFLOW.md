@@ -101,14 +101,16 @@ ctest --preset windows-msvc-debug
 ```
 
 The same three commands with `windows-msvc-release` give the optimized build.
-CTest runs 53 tests: the 18 test executables (17 without the viewer), sixteen
+CTest runs 58 tests: the 18 test executables (17 without the viewer), sixteen
 checks of the viewer (refusals, flags, the templates beside it, and the headless
-report lines against the terminal app's at three frame rates), plus eighteen
+report lines against the terminal app's at three frame rates), plus twenty-three
 checks that run the
 terminal app itself and require both its exit code and its output (four inputs
 it must refuse, one whose refused body it must name, one scenario path outside the ANSI code page that it must open,
 one shipped template of every scenario type, the force template's energy
-column, and the warning about fast pairs), plus one that uses the installed
+column, the warning about fast pairs, and five scene files: one that runs and keeps to
+its checks, an unknown science, a check that fails, a change that is not taken, and one
+that asks for too much work), plus one that uses the installed
 libraries from other projects. The app checks, that one, and everything that is built only with the viewer, are
 registered after the test-executable count is taken, so they do not change it
 (`docs/05`).
@@ -223,7 +225,10 @@ The scenario file is the one untrusted input, so two libFuzzer targets in
   stepping, diagnostics and ASCII frames. Each run is cut to its first steps
   (1e4 pair tests, 32 reports) and a scenario with more than 64 entities is
   skipped, so every input finishes in milliseconds. It requires a return of 0 or
-  1, a message on stderr for every 1, and only printable ASCII on stderr.
+  1, a message on stderr for every 1, and only printable ASCII on stderr. An input
+  that starts as a scene file (`docs/14_SCENE_FILE.md`) is written and read back,
+  which must give the same text, and run for 32 steps at most. Names in it are
+  UTF-8, so there the rule is no control character, on stdout as well.
 
 How they are built (`CMakeLists.txt`, the `MALLOY_BUILD_FUZZERS` block):
 
@@ -252,7 +257,7 @@ cmake -S . -B out/fuzz -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=
 cmake --build out/fuzz
 cmake -E make_directory out/fuzz/parse_corpus out/fuzz/app_corpus
 out/fuzz/malloy_parse_scenario_fuzzer out/fuzz/parse_corpus scenarios -max_total_time=60 -artifact_prefix=out/fuzz/
-out/fuzz/malloy_app_fuzzer out/fuzz/app_corpus scenarios -max_total_time=60 -timeout=10 -artifact_prefix=out/fuzz/
+out/fuzz/malloy_app_fuzzer out/fuzz/app_corpus scenarios scenes -max_total_time=60 -timeout=10 -artifact_prefix=out/fuzz/
 ```
 
 - The FIRST directory is the corpus libFuzzer writes into; the ones after it

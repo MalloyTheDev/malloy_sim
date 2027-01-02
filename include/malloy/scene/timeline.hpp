@@ -25,6 +25,17 @@ struct Record
     std::vector<TimedChange> changes;
 };
 
+// What a run was like on arrival at a tick, before the changes made there, in 64 bits.
+// Saved with a run, it tells whether a later version of the program, or another
+// computer, still computes the same (docs/04 promises neither).
+struct Print
+{
+    std::uint64_t tick{0};
+    std::uint64_t bits{0};
+
+    bool operator==(const Print&) const = default;
+};
+
 // How much a timeline may keep for going back: of the copies at even distances, and of
 // those at the newest changes, which are at most 16, as many bytes again. Two of the
 // first and four of the second are kept however large a run is.
@@ -103,6 +114,23 @@ public:
         Problem problem;
     };
     std::optional<Refused> refused() const;
+
+    // Why the change at a place in changes() was not taken, or null when it was, or when
+    // it has not been reached.
+    const Problem* refusal(std::size_t change) const;
+
+    // At most 16 prints, spread over the steps that have been computed and, from expect(),
+    // those still ahead.
+    std::vector<Print> prints() const;
+
+    // What a saved run was like, to be compared as their ticks are reached. Those after
+    // a tick where something is changed are dropped with the future they belong to.
+    void expect(const std::vector<Print>& prints);
+
+    // The first tick of expect() at which the run was not what that said, or nothing. They
+    // parted there or since the print before it. The run is as good as any, and not the one
+    // that was saved.
+    std::optional<std::uint64_t> differs() const { return differs_; }
 
     // --- Running ---
 
@@ -203,18 +231,23 @@ private:
     void load(std::uint64_t tick);
     std::vector<Problem> named(std::vector<Problem> problems,
                                const std::vector<Change>& group) const;
-    const scenario::Object* object_of(Id id) const;
+    std::string plain_label(Id id) const;
 
     Scene start_;
     Worlds worlds_;
     Names names_;
     Keep keep_;
 
+    std::map<Id, scenario::ObjectKind> kinds_; // of every object that the run has had
+
     std::vector<TimedChange> changes_; // in the order of their ticks
     std::vector<std::uint64_t> stamps_; // one for each of them
     std::size_t done_{0};
     std::vector<std::vector<Undone>> undone_; // the last undone at the back
     std::map<std::size_t, Problem> refused_; // by the place of the change
+
+    std::map<std::uint64_t, std::uint64_t> expected_; // prints, by their ticks
+    std::optional<std::uint64_t> differs_;
 
     std::set<Id> given_; // by new_id(), and not used yet
     std::uint64_t last_group_{0};

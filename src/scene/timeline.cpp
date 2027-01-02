@@ -87,8 +87,16 @@ Timeline::Timeline(Scene start, Worlds worlds, std::vector<TimedChange> changes,
     : start_{std::move(start)}, worlds_{std::move(worlds)}, keep_{keep},
       changes_{std::move(changes)}
 {
+    for (const Thing& thing : start_.things)
+    {
+        kinds_.emplace(thing.id, thing.object.kind);
+    }
     for (const TimedChange& change : changes_)
     {
+        if (const Add* const add = std::get_if<Add>(&change.change))
+        {
+            kinds_.emplace(add->thing.id, add->thing.object.kind);
+        }
         last_group_ = std::max(last_group_, change.group);
         stamps_.push_back(++last_stamp_);
     }
@@ -99,34 +107,21 @@ Timeline::Timeline(Scene start, Worlds worlds, std::vector<TimedChange> changes,
 
 // --- Reading ---
 
-// What an object was made as, in the start or by a change, or null.
-const scenario::Object* Timeline::object_of(Id id) const
+// What an object or the science is called when nobody has given it a name.
+std::string Timeline::plain_label(Id id) const
 {
-    if (const Thing* const thing = find(start_, id))
+    if (id == start_.science.id)
     {
-        return &thing->object;
+        return scene::label(Science{id, {}, start_.science.settings});
     }
-    for (const TimedChange& change : changes_)
-    {
-        const Add* const add = std::get_if<Add>(&change.change);
-        if (add != nullptr && add->thing.id == id)
-        {
-            return &add->thing.object;
-        }
-    }
-    return nullptr;
+    const auto kind = kinds_.find(id);
+    return kind == kinds_.end() ? worlds_.label(id, {})
+                                : scene::label(Thing{id, {}, {kind->second, {}}});
 }
 
 std::string Timeline::label(Id id) const
 {
-    if (!worlds_.has(id) && !names_.contains(id))
-    {
-        if (const scenario::Object* const object = object_of(id))
-        {
-            return scene::label(Thing{id, {}, *object});
-        }
-    }
-    return worlds_.label(id, names_);
+    return worlds_.has(id) || names_.contains(id) ? worlds_.label(id, names_) : plain_label(id);
 }
 
 std::optional<Timeline::Refused> Timeline::refused() const
@@ -134,6 +129,12 @@ std::optional<Timeline::Refused> Timeline::refused() const
     return refused_.empty()
                ? std::nullopt
                : std::optional{Refused{refused_.begin()->first, refused_.begin()->second}};
+}
+
+const Problem* Timeline::refusal(std::size_t change) const
+{
+    const auto at = refused_.find(change);
+    return at == refused_.end() ? nullptr : &at->second;
 }
 
 std::string Timeline::describe(const Change& change) const
@@ -161,12 +162,7 @@ std::string Timeline::describe(const Change& change) const
     }
     if (const SetName* const named = std::get_if<SetName>(&change))
     {
-        const scenario::Object* const object = object_of(named->id);
-        const std::string plain =
-            object != nullptr ? scene::label(Thing{named->id, {}, *object})
-            : named->id == start_.science.id
-                ? scene::label(Science{named->id, {}, start_.science.settings})
-                : who;
+        const std::string plain = plain_label(named->id);
         return named->name.empty() ? plain + " has no name" : "Name " + plain + ' ' + named->name;
     }
     if (const SetSetting* const set = std::get_if<SetSetting>(&change))
@@ -187,14 +183,14 @@ std::string Timeline::describe(const Change& change) const
                        scenario::dimension::momentum);
     }
     const Set& set = std::get<Set>(change);
-    const scenario::Object* const object = object_of(set.id);
+    const auto kind = kinds_.find(set.id);
     const std::optional<std::size_t> place =
-        object == nullptr ? std::nullopt : scenario::field_of(object->kind, set.field);
+        kind == kinds_.end() ? std::nullopt : scenario::field_of(kind->second, set.field);
     if (!place)
     {
         return who + ": " + set.field + numbers(set.values, {});
     }
-    const scenario::Field& field = scenario::fields(object->kind)[*place];
+    const scenario::Field& field = scenario::fields(kind->second)[*place];
     const bool an_id = field.index && set.values.size() == 1 && set.values[0] >= Real{1} &&
                        set.values[0] <= static_cast<Real>(max_id);
     return who + ": " + field.label +
@@ -217,6 +213,41 @@ Scene Timeline::now() const
     out.science.settings.output_every = start_.science.settings.output_every;
     out.things = worlds_.things(names_);
     return out;
+}
+
+std::vector<Print> Timeline::prints() const
+{
+    std::map<std::uint64_t, std::uint64_t> all;
+    for (const Worlds& copy : kept_)
+    {
+        all.emplace(copy.tick_count(), copy.print());
+    }
+    all.erase(0); // the start itself
+    if (!differs_)
+    {
+        all.insert(expected_.upper_bound(reached_), expected_.end());
+    }
+    // The last in each of 16 stretches of the same number of steps, so that the many copies
+    // of a run that has just begun leave those ahead their places.
+    std::vector<Print> out;
+    const std::uint64_t stretch = all.empty() ? 1 : all.rbegin()->first / 16 + 1;
+    for (const auto& [tick, bits] : all)
+    {
+        if (!out.empty() && out.back().tick / stretch == tick / stretch)
+        {
+            out.pop_back();
+        }
+        out.push_back({tick, bits});
+    }
+    return out;
+}
+
+void Timeline::expect(const std::vector<Print>& prints)
+{
+    for (const Print& print : prints)
+    {
+        expected_.insert_or_assign(print.tick, print.bits);
+    }
 }
 
 void Timeline::take_name(const Change& change)
@@ -336,6 +367,11 @@ sim_core::StepResult Timeline::step()
 void Timeline::arrive()
 {
     const std::uint64_t now = tick();
+    if (const auto print = expected_.find(now);
+        print != expected_.end() && !differs_ && print->second != worlds_.print())
+    {
+        differs_ = now;
+    }
     if (now % spacing_ == 0 && now > kept_.back().tick_count())
     {
         keep();
@@ -434,6 +470,11 @@ void Timeline::forget_after(std::uint64_t tick)
     }
     std::erase_if(marks_, later);
     reached_ = std::min(reached_, tick);
+    expected_.erase(expected_.upper_bound(tick), expected_.end());
+    if (differs_ && *differs_ > tick)
+    {
+        differs_.reset();
+    }
 }
 
 // The nearest copy at or before a tick.
@@ -552,6 +593,7 @@ std::vector<Problem> Timeline::change(std::vector<Change> group, const std::stri
         if (const Add* const add = std::get_if<Add>(&change))
         {
             given_.erase(add->thing.id);
+            kinds_.emplace(add->thing.id, add->thing.object.kind);
         }
         changes_.push_back(TimedChange{tick(), last_group_, std::move(change)});
         stamps_.push_back(last_stamp_);

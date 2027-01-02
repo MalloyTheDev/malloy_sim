@@ -15,10 +15,10 @@ The module graph (an arrow means "links"):
 
 ```text
 malloy_nbody_terminal (app)
-  -> malloy_scenario, malloy_ascii, malloy_nbody, malloy_charges
+  -> malloy_scene, malloy_scenario, malloy_ascii, malloy_nbody, malloy_charges
 malloy_viewer (app, built only with MALLOY_BUILD_VIEWER)
   -> malloy_scenario, malloy_view3d, raylib, Dear ImGui and rlImGui (#81)
-malloy_scene (no front end links it yet)
+malloy_scene
   -> malloy_scenario, every domain, malloy_sim_core, malloy_math
 malloy_scenario
   -> every domain, malloy_collide, malloy_sim_core, malloy_math
@@ -102,12 +102,13 @@ Not responsible for layout, colour, input, or which object is selected.
 
 ## `malloy_scene`
 
-Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types), objects with lasting numbers and names, and units (ADR 0016); the six changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In four files, each over the one before:
+Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types), objects with lasting numbers and names, and units (ADR 0016); the six changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In five files, each over the one before:
 
 - `scene.hpp`: `Scene`, `Science`, `Thing`, the lasting number (`Id`), where a scene starts (blank, or from a draft), why it cannot run (`problems()`) and what is probably a mistake (`warnings()`), and the constants of nature. `to_draft()` is how a scene is checked and how it is saved as a `.scn` file.
 - `change.hpp`: add, remove, set a field, set a name, set a setting, push. Plain values that can be listed, compared and saved.
 - `worlds.hpp`: `Worlds`, a struct of concrete worlds of which one is there. It keeps which object sits at which index, steps by a function written by hand, and `apply()` is the one function that alters a run.
 - `timeline.hpp`: `Timeline`, the record of a run. Every change of a run goes through it: `change()`, `add()`, `remove()`, `undo()`, `redo()`, and `go_to()` to rewind.
+- `file.hpp`: the scene file (`docs/14_SCENE_FILE.md`), read with limits and written so that every number comes back, and the checks a file can hold.
 
 A front end keeps an `Id` and asks for the rest. It never holds an index, and never changes what `Timeline::worlds()` shows it.
 
@@ -220,10 +221,10 @@ The development base: the app the simulation is built and verified through.
 Since M41 the viewer (`malloy_viewer`) is a second front end; neither is the
 final product, so nothing the GUI needs may live only here.
 
-Responsible for hardcoded demo setup (the built-in scenarios it runs with no argument), reading a single positional scenario path from argv, refusing a file that fails to parse or defines nothing to simulate, dispatching with its own plain switch over the scenario type to the run layer, which builds each world and formats the report line, calling library APIs, fixed number of steps, terminal output (one diagnostics line per report, with the seed in the run header when a wall is thermal, and after the run a warning on stderr when fast pairs passed through each other, issue #90), view framing policy (which viewport each frame shows, and the orthographic flattening of 3D positions onto the xy plane), naming on stderr what a world refuses in a file (`problems.hpp`, #71), and returning nonzero on a parse, validation or step failure.
+Responsible for hardcoded demo setup (the built-in scenarios it runs with no argument), reading a single positional scenario path from argv, refusing a file that fails to parse or defines nothing to simulate, dispatching with its own plain switch over the scenario type to the run layer, which builds each world and formats the report line, calling library APIs, fixed number of steps, terminal output (one diagnostics line per report, with the seed in the run header when a wall is thermal, and after the run a warning on stderr when fast pairs passed through each other, issue #90), view framing policy (which viewport each frame shows, and the orthographic flattening of 3D positions onto the xy plane), naming on stderr what a world refuses in a file (`problems.hpp`, #71), and returning nonzero on a parse, validation or step failure. For a scene file it goes another way: it runs the record that `malloy_scene` opened, prints its changes, and evaluates its checks.
 
-Not responsible for reusable physics logic, flags or a CLI parser, or evaluating `# check` lines ([#64](https://github.com/MalloyTheDev/malloy_sim/issues/64)).
+Not responsible for reusable physics logic, flags or a CLI parser, or evaluating the `# check` lines of a scenario file ([#64](https://github.com/MalloyTheDev/malloy_sim/issues/64)).
 
 ## Fuzz targets
 
-`fuzz/` holds two libFuzzer harnesses, `malloy_parse_scenario_fuzzer` and `malloy_app_fuzzer`. They are not modules: they are built only with `MALLOY_BUILD_FUZZERS=ON` and clang, link the scenario loader (and, for the app fuzzer, the app's own `main.cpp` and `malloy_ascii`), and add nothing to any library (`docs/06`).
+`fuzz/` holds two libFuzzer harnesses, `malloy_parse_scenario_fuzzer` and `malloy_app_fuzzer`. They are not modules: they are built only with `MALLOY_BUILD_FUZZERS=ON` and clang, link the scenario loader (and, for the app fuzzer, the app's own `main.cpp`, `malloy_ascii` and `malloy_scene`), and add nothing to any library (`docs/06`).

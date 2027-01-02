@@ -32,6 +32,11 @@
 // short rather than skipping it means every shipped template, all of which run
 // for thousands of steps, still runs its opening.
 //
+// A scene file (ADR 0022) goes the same way: main.cpp asks is_scene_file() and
+// open_scene_file(), and both are answered from the input. A scene that reads well is also
+// written and read back, which must give the same text, and runs 32 steps at most. One with
+// more than 16 objects and changes is skipped.
+//
 // The app's output is thrown away through a stream buffer that keeps the
 // streams good, so all of its formatting still runs. What it promises, checked
 // on every input, is:
@@ -41,7 +46,9 @@
 //     nothing to simulate (issue #31);
 //   - it never fails silently: a return of 1 wrote a message to stderr;
 //   - what it writes to stderr is printable ASCII, one message per line, so a
-//     hostile file cannot reach the terminal through it (issue #28).
+//     hostile file cannot reach the terminal through it (issue #28). A scene shows the
+//     names of its objects, in UTF-8, so there it is free of control characters, on
+//     stdout as well.
 
 #include <algorithm>
 #include <cstddef>
@@ -59,6 +66,7 @@
 
 #include <malloy/scenario/run.hpp>
 #include <malloy/scenario/scenario.hpp>
+#include <malloy/scene/file.hpp>
 
 // The stand-in for parse_scenario_file, declared before main.cpp is read so
 // the renamed call in it has something to bind to. Every header main.cpp uses
@@ -68,10 +76,19 @@ namespace malloy::scenario
 {
 ScenarioParseResult fuzz_parse_scenario_file(const std::string& path);
 }
+namespace malloy::scene
+{
+bool fuzz_is_scene_file(const std::string& path);
+OpenedScene fuzz_open_scene_file(const std::string& path);
+} // namespace malloy::scene
 
 #define main malloy_app_main
 #define parse_scenario_file fuzz_parse_scenario_file
+#define is_scene_file fuzz_is_scene_file
+#define open_scene_file fuzz_open_scene_file
 #include "../apps/nbody_terminal/main.cpp"
+#undef open_scene_file
+#undef is_scene_file
 #undef parse_scenario_file
 #undef main
 
@@ -87,6 +104,11 @@ constexpr long long max_reports = 32;
 const malloy::scenario::ScenarioParseResult* current = nullptr;
 bool intercepted = false;
 
+// The text of the current input when it is a scene, for the stand-ins to open.
+const std::string* scene_text = nullptr;
+constexpr int max_scene_steps = 32;
+constexpr std::size_t max_scene_items = 16;
+
 [[noreturn]] void fail(const char* why)
 {
     std::fprintf(stderr, "app_fuzzer: %s\n", why);
@@ -101,6 +123,7 @@ class Sink : public std::streambuf
 public:
     std::size_t written{0};
     bool printable{true};
+    bool controls{false};
 
 protected:
     int_type overflow(int_type c) override
@@ -130,6 +153,10 @@ private:
         {
             printable = false;
         }
+        if (c != '\n' && (byte < 0x20 || byte == 0x7f))
+        {
+            controls = true;
+        }
     }
 };
 
@@ -148,7 +175,47 @@ int bounded_steps(const malloy::scenario::Scenario& s)
     }
     return static_cast<int>(std::min(static_cast<long long>(s.steps), allowed));
 }
+
+// A scene as the app is given it: cut short, when it can be read. Nothing when it holds
+// too much to run here.
+std::optional<std::string> bounded_scene(const std::string& text)
+{
+    namespace scene = malloy::scene;
+    std::istringstream input(text);
+    scene::SceneRead read = scene::read_scene(input);
+    if (!read.ok())
+    {
+        return text;
+    }
+    const std::string written = scene::write_scene(read.file);
+    std::istringstream again(written);
+    const scene::SceneRead back = scene::read_scene(again);
+    if (!back.ok() || scene::write_scene(back.file) != written)
+    {
+        std::fprintf(stderr, "%s\n", back.error.c_str());
+        fail("a scene changed by being written and read back");
+    }
+    if (read.file.record.start.things.size() + read.file.record.changes.size() > max_scene_items)
+    {
+        return std::nullopt;
+    }
+    int& steps = read.file.record.start.science.settings.steps;
+    steps = std::min(steps, max_scene_steps);
+    return scene::write_scene(read.file);
+}
 } // namespace malloy_fuzz
+
+bool malloy::scene::fuzz_is_scene_file(const std::string&)
+{
+    return malloy_fuzz::scene_text != nullptr;
+}
+
+malloy::scene::OpenedScene malloy::scene::fuzz_open_scene_file(const std::string&)
+{
+    malloy_fuzz::intercepted = true;
+    std::istringstream input(*malloy_fuzz::scene_text);
+    return open_scene(input);
+}
 
 malloy::scenario::ScenarioParseResult
 malloy::scenario::fuzz_parse_scenario_file(const std::string&)
@@ -159,8 +226,24 @@ malloy::scenario::fuzz_parse_scenario_file(const std::string&)
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size)
 {
-    std::istringstream input(std::string(reinterpret_cast<const char*>(data), size));
-    malloy::scenario::ScenarioParseResult parsed = malloy::scenario::parse_scenario(input);
+    std::string text(reinterpret_cast<const char*>(data), size);
+    const bool is_scene = text.starts_with("malloy_scene");
+    malloy::scenario::ScenarioParseResult parsed;
+    if (is_scene)
+    {
+        std::optional<std::string> bounded = malloy_fuzz::bounded_scene(text);
+        if (!bounded)
+        {
+            return 0;
+        }
+        text = std::move(*bounded);
+    }
+    else
+    {
+        std::istringstream input(text);
+        parsed = malloy::scenario::parse_scenario(input);
+    }
+    malloy_fuzz::scene_text = is_scene ? &text : nullptr;
 
     std::size_t entities = 0;
     if (parsed.ok)
@@ -199,14 +282,15 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     if (!malloy_fuzz::intercepted)
     {
         malloy_fuzz::fail("main.cpp no longer reads its scenario through "
-                          "parse_scenario_file, so this harness no longer feeds it; "
+                          "parse_scenario_file or its scene through open_scene_file, so "
+                          "this harness no longer feeds it; "
                           "update fuzz/app_fuzzer.cpp");
     }
     if (rc != 0 && rc != 1)
     {
         malloy_fuzz::fail("the app returned something other than 0 or 1");
     }
-    if (!parsed.ok && rc != 1)
+    if (!is_scene && !parsed.ok && rc != 1)
     {
         malloy_fuzz::fail("the app ran a file the parser refused");
     }
@@ -218,7 +302,11 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     {
         malloy_fuzz::fail("the app failed without a message on stderr");
     }
-    if (!err.printable)
+    if (is_scene && (out.controls || err.controls))
+    {
+        malloy_fuzz::fail("the app wrote a control character of a scene");
+    }
+    if (!is_scene && !err.printable)
     {
         malloy_fuzz::fail("the app wrote a byte outside printable ASCII to stderr");
     }

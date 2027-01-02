@@ -5,9 +5,9 @@
 Accepted. The owner approved one scene for every science on 2027-01-01 (ADR 0013,
 section 3), with the design this record writes down.
 
-What is built is a scene that holds **one** science, one of the five 3D types. The
-scene file, several sciences at once, links between them, materials and scripts are
-not built. The scope report is `docs/research/scene/SCOPE.md`.
+What is built is a scene that holds **one** science, one of the five 3D types, and its
+file (`docs/14_SCENE_FILE.md`). Several sciences at once, links between them, materials
+and scripts are not built. The scope report is `docs/research/scene/SCOPE.md`.
 
 ## Context
 
@@ -64,13 +64,13 @@ library links it, and it knows no window. It is not in the package `malloy` (ADR
 **A new science gets a place in the scene file, and no `.scn` type.** A `.scn` file
 stays the start of one of the ten scenario types there are. A science that comes after
 the scene, such as the car on a road, has its template (`CLAUDE.md` rule 16) in the
-scene file's format. The terminal app will run scene files with their checks, in the
-change that adds the file, so the project stays terminal first (ADR 0002).
+scene file's format. The terminal app runs scene files with their checks, so the project
+stays terminal first (ADR 0002).
 
 ### What the scene file has to hold
 
-The file comes next. These are settled here, because files and lists of changes
-outlive the code that wrote them:
+These are settled here, because files and lists of changes outlive the code that wrote
+them:
 
 - each science is written with its own Id and name, so a file can hold several, and two
   of one kind. A changed setting already names the science by its Id;
@@ -102,8 +102,8 @@ outlive the code that wrote them:
   reading back and checking.
 - The name, notes and units of a scene, its timestep and its seed are not changes, so
   the undo does not cover them. A new timestep, seed or units means a new run, as elapsed
-  time is the tick times `dt` (ADR 0020). How a name and notes are edited is settled
-  with the file that holds them.
+  time is the tick times `dt` (ADR 0020). A name and notes change no number, and are the
+  file's to hold.
 - A far undo in a long run takes as long as the steps from the nearest copy.
   `undo_near()` and `redo_near()` give a front end the way there, one step at a time.
 - A record made on one platform can go another way on a second one. A change that is
