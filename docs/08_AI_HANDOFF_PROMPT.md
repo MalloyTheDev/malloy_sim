@@ -25,7 +25,7 @@ Before doing anything, read:
 - docs/06_CMAKE_AND_VSCODE_WORKFLOW.md
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
-- docs/decisions/ (ADRs 0001-0029; 0014 and 0015 are reserved by open issues
+- docs/decisions/ (ADRs 0001-0030; 0014 and 0015 are reserved by open issues
   #101 and #109 and have no file, and ADR 0029 settles #109)
 
 Current status:
@@ -92,6 +92,11 @@ units and slopes, and malloy_nodes, which builds the objects of a graph that the
 keeps as text. A kind of node is a value of an enum, and a person's own node is data.
 A node computes no physics in a step. The node panel is approved and not built.
 
+Importing models belongs to the same step (ADR 0030, docs/research/gltf/SCOPE.md). The library
+malloy_gltf is in: it reads one-file glTF (.glb), checks everything in the file itself,
+opens no other file, and weighs a part only when its surface is closed. It is the one library with
+tinygltf and Wuffs. Nothing uses it yet: no scene holds such a model and no screen opens one.
+
 Changing a simulation while it runs was approved later that day (ADR 0020,
 docs/research/live-changes/SCOPE.md). Every world has calls to add, remove, replace
 and push an object and to replace its settings, between steps. In the
@@ -114,7 +119,7 @@ answer, a trust label and credits. The rates library comes right after heat.
 
 Models made by hand were approved on 2027-01-02 (ADR 0028, docs/research/model/SCOPE.md),
 as step 7b. The library malloy_model is in: a mesh that hand tools and modifiers shape,
-what is wrong with it, and its mass. Nothing uses it yet. The Model tab, the scene's part
+what is wrong with it, and its mass. Only malloy_gltf uses it yet. The Model tab, the scene's part
 and the nodes are not built and come after step 7.
 
 The classical mechanics track is complete and M38 opened thermodynamics.

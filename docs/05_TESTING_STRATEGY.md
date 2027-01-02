@@ -28,22 +28,24 @@ header without linking it) still compiles. Since issue #13,
 a module it does not link, if any physics domain links or includes another
 (ADR 0006), or if `malloy_sim_core` depends on anything but `malloy_math`.
 Since M41 it also places every library on a layer (math 0; time, sim_core,
-collide, ascii and formula 1; the seven domains 2; scenario, view3d and model 3; scene 4;
+collide, ascii and formula 1; the seven domains 2; scenario, view3d and model 3; scene and gltf 4;
 nodes 5; script 6) and fails if one
 links a library on its own layer or above, links anything but `malloy::`
-targets, includes a graphics or other third-party header (Lua's in `malloy_script` are the
-exception), has a quoted include, or if a domain links or includes the run layer, the render model, the scene, the
-nodes or the scripts. It does not check the test executables themselves.
+targets, includes a graphics or other third-party header (Lua's in `malloy_script` and those of
+tinygltf and Wuffs in `malloy_gltf` are the exceptions), has a quoted include (but for headers beside the
+sources of `malloy_gltf`), or if a domain links or includes the run layer, the render model, the scene, the
+nodes, the scripts or the models. Only `malloy_gltf` may link `malloy_model`. It does not check the test executables themselves.
 
 ## Test executable layout
 
-All twenty-four exist and pass (one per module, the render model's
+All twenty-five exist and pass (one per module, the render model's
 `malloy_view3d_tests` among them, plus `malloy_quat_tests` for the quaternion
 half of `malloy_math`, `malloy_viewer_tests` and `malloy_viewer_gui_tests` for
 the viewer's own code, and `malloy_layering_tests`, which checks the build graph
 against the module boundaries). Twenty-two are in every build;
-`malloy_viewer_gui_tests` is built only with the viewer, and `malloy_script_tests` with the
-viewer or with `MALLOY_BUILD_SCRIPT`:
+`malloy_viewer_gui_tests` is built only with the viewer, `malloy_script_tests` with the
+viewer or with `MALLOY_BUILD_SCRIPT`, and `malloy_gltf_tests` with the viewer or with
+`MALLOY_BUILD_GLTF`:
 
 ```text
 malloy_view3d_tests
@@ -67,6 +69,7 @@ malloy_charges_tests
 malloy_cars_tests
 malloy_pipes_tests
 malloy_model_tests
+malloy_gltf_tests
 malloy_viewer_tests
 malloy_layering_tests
 malloy_viewer_gui_tests
@@ -84,9 +87,9 @@ the GUI's toolkit, so it runs in every build, with the viewer or without it.
 `malloy_viewer_gui_tests` builds the whole viewer but its window. It needs Dear
 ImGui, which is fetched only for the viewer, but no raylib, display or OpenGL.
 
-`CMakeLists.txt` counts the executables before it reaches the viewer, so the
-count that `malloy_scenario_tests` holds the README and docs/00 to is twenty-one,
-with or without the viewer.
+`CMakeLists.txt` counts the executables before it reaches those that are not in every
+build, so the count that `malloy_scenario_tests` holds the README and docs/00 to is
+twenty-two, with or without them.
 
 CTest also runs twenty-six app checks, registered after the executables are
 counted (`CMakeLists.txt`). Each goes through `cmake/run_app_check.cmake`,
@@ -151,7 +154,7 @@ installed file may name a folder of the build, and nothing of the apps may be
 installed. A sanitizer build refuses to install, and there the test
 `malloy_package_refuses_instrumented` takes this one's place.
 
-That makes 68 CTest tests with the viewer built: 24 executables, twenty-six app
+That makes 69 CTest tests with the viewer built: 25 executables, twenty-six app
 checks, seventeen viewer checks and the package's.
 
 ## What the fast-pair count (#90) is tested against
@@ -625,6 +628,36 @@ All of it is in `malloy_model_tests`.
 The scope report (`docs/research/model/SCOPE.md`) has what the trial before the library measured. No
 screen and no scene is tested, since neither uses the library yet.
 
+## What a model from another program (ADR 0030) is tested against
+
+All of it is in `malloy_gltf_tests`. Its files are put together byte by byte from the specification
+(`tests/gltf/files.hpp`), and not with the code that reads them.
+
+- **Known answers.** A box of 1 by 2 by 3 with its place, size, balance point and turning inertia worked
+  out by hand, upright and then turned, stretched, moved and mirrored. Normals on a stretched shape, and
+  a box that two bones hold. A shape that is mixed in, copies, hidden objects, and bones in a mirrored place.
+- **Every way to store it.** Corners in 8, 16 and 32 bits or none, points and normals that take turns,
+  small whole numbers, lists with changed places, strips and fans. Each gives the same triangles.
+- **Looks.** Colors, pictures, names with odd characters, and a note for each thing that is left out.
+- **Refusals.** Each has its exact words and leaves nothing behind: other kinds of file, a file cut at
+  any byte, a second text, entries that are not what their list is of (one of these ended the program
+  before), lists that point outside, objects inside themselves, points at no place, compressed points,
+  and too many of anything, without taking the memory for it.
+- **Mass.** Faces that point inward, holes, walls inside, a hollow box and two boxes in one place, each with
+  its mass or its reason. A mass spread over the surface of a plate, a box and a tub, against
+  formulas.
+- **Pictures.** PNG files that another program packed, and damaged ones.
+- **Files by chance.** 1,000 files with everything at once: objects in objects, turned over and slanted,
+  numbers of every kind in every way, strips, bones, mixed-in shapes, copies, colors and places on
+  a picture. What should come out is worked out in the test with matrices of its own.
+- **Odd corners.** Lists that are too short, shares that don't add up to 1, numbers that are none, and
+  each limit at its last allowed value and one past it. Small files that used to take minutes.
+- **Damage.** 20,000 files with a few wrong bytes. Each is refused with a sentence or keeps every
+  promise of the header. `malloy_gltf_fuzzer` goes on from there.
+
+35 sample models of the Khronos Group were compared by hand with a second reader. They are not in the
+repository (`docs/research/gltf/SCOPE.md`). No screen and no scene is tested, since nothing uses the library yet.
+
 ## Test helpers
 
 Use `MALLOY_CHECK_TRUE`, `MALLOY_CHECK_FALSE`, `MALLOY_CHECK_EQ`,
@@ -758,14 +791,14 @@ mean something.
 
 ## Fuzzing
 
-Files are the untrusted input: the scenario file, the scene file, and the nodes and formulas
-that a scene file may hold in a recipe (ADR 0027). Besides the hostile-input battery
+Files are the untrusted input: the scenario file, the scene file, the nodes and formulas
+that a scene file may hold in a recipe (ADR 0027), and models from other programs (ADR 0030). Besides the hostile-input battery
 in `malloy_scenario_tests` (control bytes, non-finite and overflowing numbers,
 enormous tokens and lines, the resource caps at their boundaries, all 256 byte
-values through every place a token is echoed), four libFuzzer targets run the
-parser, the whole app, the formulas and the nodes under ASan and UBSan. They are built only with clang;
-CI runs the parser fuzzer for 60 seconds, the app fuzzer for 180 seconds, and the formula
-and node fuzzers for 60 seconds each on every push and pull request, and `docs/06` has the recipe for longer runs. A
+values through every place a token is echoed), five libFuzzer targets run the
+parser, the whole app, the formulas, the nodes and the models under ASan and UBSan. They are built only with clang;
+CI runs the parser fuzzer for 60 seconds, the app fuzzer for 180 seconds, and the formula,
+node and model fuzzers for 60 seconds each on every push and pull request, and `docs/06` has the recipe for longer runs. A
 separate CI job builds with `MALLOY_ENABLE_SANITIZERS=ON` and runs every CTest
 test of the build without the viewer under ASan (with leak detection) and UBSan
 (issue #100).

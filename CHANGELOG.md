@@ -156,6 +156,29 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **Models from other programs: the library that reads them** (`malloy_gltf`, ADR 0030,
+  `docs/research/gltf/SCOPE.md`). It belongs to step 7 in the order of work. The owner approved
+  importing glTF, tinygltf (MIT) and Wuffs (Apache 2.0 or MIT) on 2027-01-02.
+  - **Not finished.** Nothing uses the library yet. No scene can hold such a model, and the app
+    cannot open one.
+  - **What it reads.** glTF 2.0 in its one-file form, `.glb`: parts with their names and places, in
+    meters with z up, normals, colors, looks and PNG pictures. A figure that bones hold is taken in
+    the pose of the file, and shapes that the file mixes in count. What is left out is said in a sentence each. JPEG pictures are among it,
+    since the stable version of Wuffs has none.
+  - **Files from strangers.** Our own code checks the outside of a file before the outside reader sees
+    it, and every number and range again afterwards. No other file is opened. There are limits for
+    bytes, triangles, parts and pictures. A refusal is a sentence or two and leaves nothing.
+  - **What a model weighs.** A part with a closed surface has the mass of its shape. An open one has a
+    reason and no mass. A mass that a person types is spread over the surface, as a guess.
+  - **Two more libraries by others,** each at one exact version, checked by SHA-256 and compiled inside
+    `malloy_gltf` alone. `MALLOY_BUILD_GLTF` is OFF, so a plain build fetches nothing. The viewer's
+    build has the library and does not link it yet.
+  - **Tests.** `malloy_gltf_tests` is new, and CTest runs 69 tests with the viewer. A fifth fuzz target,
+    `malloy_gltf_fuzzer`, is in CI and in the nightly run. `malloy_layering_tests` keeps the two
+    libraries inside and lets only `malloy_gltf` link `malloy_model`.
+  - The library is not in the package. No physics, report line, template result or file format
+    changes.
+
 - **Models made by hand: the library** (`malloy_model`, ADR 0028, `docs/research/model/SCOPE.md`). This
   is the first part of step 7b in the order of work. The owner approved the design on 2027-01-02.
   - **Not finished.** Nothing uses the library yet. The Model tab, the scene's part (shaping on the

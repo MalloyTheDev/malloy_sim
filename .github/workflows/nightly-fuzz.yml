@@ -1,7 +1,7 @@
 # Longer fuzzing runs once a night or on manual request (issue #100).
 # Each target runs in its own job. Those that read files are seeded from the shipped
-# scenario templates, the nodes from texts of their own, and the formulas have a list of their
-# words instead.
+# scenario templates, the nodes and the models from files of their own, and the formulas have a
+# list of their words instead.
 name: Nightly fuzz
 
 on:
@@ -43,6 +43,11 @@ jobs:
             input_timeout: 10
             seeds: fuzz/nodes
             words: fuzz/nodes.dict
+          - target: gltf
+            binary: malloy_gltf_fuzzer
+            input_timeout: 10
+            seeds: fuzz/gltf
+            words: fuzz/gltf.dict
     env:
       FUZZ_SECONDS: 1800
       ASAN_OPTIONS: halt_on_error=1:abort_on_error=1:detect_leaks=1
@@ -63,7 +68,7 @@ jobs:
           cmake -S . -B out/fuzz -G Ninja -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_CXX_COMPILER=clang++-21 -DMALLOY_BUILD_FUZZERS=ON
           -DMALLOY_BUILD_TESTS=OFF -DMALLOY_BUILD_APPS=OFF
-          -DMALLOY_BUILD_VIEWER=OFF
+          -DMALLOY_BUILD_VIEWER=OFF -DMALLOY_BUILD_GLTF=ON
 
       - name: Build
         run: cmake --build out/fuzz

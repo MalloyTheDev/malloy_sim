@@ -3,14 +3,15 @@
 # every CTest test and the 3D viewer's pixel self-test (M41, issue #80), a GCC
 # build in Debug and Release with the libraries used from outside (issue #82), the
 # tests and the terminal app under ASan and UBSan (issue #100), and a short
-# fuzzing run of the four fuzz targets under ASan and UBSan.
+# fuzzing run of the five fuzz targets under ASan and UBSan.
 #
 # Third-party actions are pinned to a full commit SHA, the release named in the
 # comment beside it. The workflow reads the repository and nothing else, and
 # needs no secrets. The viewer's build fetches raylib 6.0, Dear ImGui 1.92.7 and
-# rlImGui (issue #81, ADR 0017) from GitHub at configure time, each checked
-# against a pinned SHA-256 (CMakeLists.txt), and the Linux job installs its
-# packages from the Ubuntu archive.
+# rlImGui (issue #81, ADR 0017), Lua (ADR 0025), and tinygltf and Wuffs (ADR 0030)
+# from GitHub at configure time, each checked against a pinned SHA-256
+# (CMakeLists.txt). The other builds fetch those their options name. The Linux jobs
+# install their packages from the Ubuntu archive.
 name: CI
 
 on:
@@ -143,7 +144,7 @@ jobs:
         run: |
           for config in Debug Release; do
             cmake -S . -B "out/gcc-$config" -G Ninja -DCMAKE_BUILD_TYPE="$config" \
-              -DCMAKE_CXX_COMPILER=g++-15 -DMALLOY_BUILD_SCRIPT=ON
+              -DCMAKE_CXX_COMPILER=g++-15 -DMALLOY_BUILD_SCRIPT=ON -DMALLOY_BUILD_GLTF=ON
           done
 
       - name: Build
@@ -199,7 +200,7 @@ jobs:
           -DCMAKE_CXX_COMPILER=clang++-21 -DMALLOY_ENABLE_SANITIZERS=ON
           -DMALLOY_BUILD_TESTS=ON -DMALLOY_BUILD_APPS=ON
           -DMALLOY_BUILD_VIEWER=OFF -DMALLOY_BUILD_FUZZERS=OFF
-          -DMALLOY_BUILD_SCRIPT=ON
+          -DMALLOY_BUILD_SCRIPT=ON -DMALLOY_BUILD_GLTF=ON
 
       - name: Build
         run: cmake --build out/sanitizers
@@ -244,6 +245,7 @@ jobs:
       APP_FUZZ_SECONDS: 180
       FORMULA_FUZZ_SECONDS: 60
       NODES_FUZZ_SECONDS: 60
+      GLTF_FUZZ_SECONDS: 60
       ASAN_OPTIONS: halt_on_error=1:abort_on_error=1:detect_leaks=1
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
     steps:
@@ -263,7 +265,7 @@ jobs:
         run: >-
           cmake -S . -B out/fuzz -G Ninja -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_CXX_COMPILER=clang++-21 -DMALLOY_BUILD_FUZZERS=ON
-          -DMALLOY_BUILD_TESTS=OFF -DMALLOY_BUILD_APPS=OFF
+          -DMALLOY_BUILD_TESTS=OFF -DMALLOY_BUILD_APPS=OFF -DMALLOY_BUILD_GLTF=ON
 
       - name: Build
         run: cmake --build out/fuzz
@@ -291,6 +293,12 @@ jobs:
           mkdir -p out/fuzz/nodes_corpus
           out/fuzz/malloy_nodes_fuzzer out/fuzz/nodes_corpus fuzz/nodes -dict=fuzz/nodes.dict \
             -max_total_time="$NODES_FUZZ_SECONDS" -timeout=10 -artifact_prefix=out/fuzz/
+
+      - name: Fuzz the models
+        run: |
+          mkdir -p out/fuzz/gltf_corpus
+          out/fuzz/malloy_gltf_fuzzer out/fuzz/gltf_corpus fuzz/gltf -dict=fuzz/gltf.dict \
+            -max_total_time="$GLTF_FUZZ_SECONDS" -timeout=10 -artifact_prefix=out/fuzz/
 
       - name: Keep any reproducer
         if: failure()

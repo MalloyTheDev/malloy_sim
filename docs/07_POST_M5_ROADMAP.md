@@ -90,7 +90,7 @@ The steps are not milestone numbers: a milestone gets its number when it starts.
 | 5 | Everyday pressure: tanks, pipes, pumps (`malloy_pipes`, ADR 0026) | Under way: the library is in, and tanks and pipes in a scene with six scene files, which the viewer draws and changes. Two graphs of the lab, and water in scripts, are not |
 | 6 | Continuum heat, and hot metal in water | |
 | 6b | Rates: one solver library for amounts that change each other. The first three packs are a heartbeat, a crop, and an outbreak with births and deaths (ADR 0021) | |
-| 7 | Nodes, scripts and imported models that fill a scene, and one run tried many times | Under way: scripts are in the library `malloy_script` and the Script tab (ADR 0025), and nodes in `malloy_nodes`, with nodes that people make themselves and typed formulas (ADR 0027). No screen shows a node yet. The node panel, importing models and "try many" are not in |
+| 7 | Nodes, scripts and imported models that fill a scene, and one run tried many times | Under way: scripts are in the library `malloy_script` and the Script tab (ADR 0025), and nodes in `malloy_nodes`, with nodes that people make themselves and typed formulas (ADR 0027). No screen shows a node yet. The library that reads models from other programs is in too (`malloy_gltf`, ADR 0030), and nothing uses it. The node panel, models in a scene and on a screen, and "try many" are not in |
 | 7b | Models made by hand: a tab to shape points, edges and faces and to stack modifiers, with the real mass (`malloy_model`, ADR 0028) | The library is in. The tab, the scene's part and the nodes are not built and come after step 7 |
 | 8 | A steady force and turning push on one body, solved with its contacts (`CLAUDE.md` rule 5). On it, a person's own typed forces and When rules ("when this happens, do that"), approved on 2027-01-02 | |
 | 9 | The car on four wheels, and boats that float | |
@@ -146,7 +146,8 @@ Approved by the owner on 2027-01-02: the code for nodes (ADR 0027) and for the o
 person's own typed forces and When rules in step 8, and four third-party libraries:
 imgui-node-editor (MIT), tinygltf (MIT) and Wuffs (Apache 2.0 or MIT) for step 7, and
 Manifold (Apache 2.0), kept to one exact version, for cutting shapes at step 14 (ADR 0028).
-Each part still waits for its turn in the order, and none of the four libraries is in yet.
+Each part still waits for its turn in the order. tinygltf and Wuffs are in, inside `malloy_gltf`
+alone (ADR 0030). The other two are not.
 
 These still need the owner's own yes: making 0.1.0 public, and any other new third-party
 library.
@@ -175,6 +176,10 @@ Nodes that fill a scene (step 7 above) were approved on 2027-01-02 (ADR 0027,
 graphs that a scene keeps, and the nodes that build. The node panel comes next. It has no
 number.
 
+Importing models belongs to the same step and was approved the same day (ADR 0030,
+`docs/research/gltf/SCOPE.md`). The library `malloy_gltf` is in the repository, and nothing uses it
+yet. A model in a scene, drawing it and opening it in the window are not built.
+
 A car on a straight road (step 4 above) was approved on 2027-01-01 (ADR 0024,
 `docs/research/car/SCOPE.md`). Its library is in the repository, and so are cars in a scene
 with their scene files, which the terminal app runs and the viewer draws. The domain meets `CLAUDE.md` rule 16.
@@ -186,8 +191,8 @@ tanks and pipes in a scene with their scene files, which the viewer draws and ch
 `CLAUDE.md` rule 16. The step is not done until its screens are, and it has no number.
 
 Models made by hand (step 7b above) were approved on 2027-01-02 (ADR 0028,
-`docs/research/model/SCOPE.md`). The library `malloy_model` is in the repository, and nothing
-uses it yet. It has no number.
+`docs/research/model/SCOPE.md`). The library `malloy_model` is in the repository, and only
+`malloy_gltf` uses it yet, to weigh. It has no number.
 
 Packaging the libraries for other projects
 ([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)) was approved

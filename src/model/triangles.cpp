@@ -468,6 +468,12 @@ void Tree::split(std::uint32_t at, std::uint32_t first, std::uint32_t count)
 
 std::optional<int> Tree::winding(const Vec3& point) const
 {
+    Steps steps;
+    return winding(point, steps);
+}
+
+std::optional<int> Tree::winding(const Vec3& point, Steps& steps) const
+{
     if (corners_.empty())
     {
         return 0;
@@ -496,6 +502,11 @@ std::optional<int> Tree::winding(const Vec3& point) const
         while (count > 0 && countable)
         {
             const Branch& b = branches_[waiting[--count]];
+            steps.done += 1 + b.count;
+            if (steps.too_many())
+            {
+                return std::nullopt;
+            }
             if (!line_meets(b.box, point, to, Real{0x1p-48} * reach))
             {
                 continue;
@@ -549,6 +560,12 @@ Real Tree::distance(const Vec3& point) const
 }
 
 Tree::Meetings Tree::meetings(std::size_t limit) const
+{
+    Steps steps;
+    return meetings(limit, steps);
+}
+
+Tree::Meetings Tree::meetings(std::size_t limit, Steps& steps) const
 {
     Meetings out;
     out.touching.assign(corners_.size(), 0);
@@ -655,17 +672,20 @@ Tree::Meetings Tree::meetings(std::size_t limit) const
         }
         return false;
     };
+    constexpr std::uint64_t pair_steps = 4; // since two take longer than one and a line
     std::vector<std::pair<std::uint32_t, std::uint32_t>> waiting{{0, 0}};
-    while (!waiting.empty() && out.crossing.size() < limit)
+    while (!waiting.empty() && out.crossing.size() < limit && !steps.too_many())
     {
         const auto [a, b] = waiting.back();
         waiting.pop_back();
         const Branch& p = branches_[a];
         const Branch& q = branches_[b];
+        steps.done += pair_steps;
         if (a != b && apart(p.box, q.box))
         {
             continue;
         }
+        steps.done += pair_steps * p.count * q.count;
         if (p.count > 0 && q.count > 0)
         {
             for (std::uint32_t i = 0; i < p.count; ++i)

@@ -37,15 +37,16 @@ What the build uses, all in force at M41:
 - on MSVC, `/W4 /WX /permissive- /fp:precise` on `malloy_project_warnings`;
 - on GCC and Clang, `-Wall -Wextra -Wpedantic -Werror -ffp-contract=off`
   (warnings are errors there too since issue #66);
-- five options: `MALLOY_BUILD_APPS` and `MALLOY_BUILD_TESTS` (both ON),
+- six options: `MALLOY_BUILD_APPS` and `MALLOY_BUILD_TESTS` (both ON),
   `MALLOY_BUILD_FUZZERS` (OFF; see Fuzzing below), `MALLOY_BUILD_VIEWER`
-  (OFF in `CMakeLists.txt`, ON in both presets; M41), and `MALLOY_BUILD_SCRIPT` (OFF;
-  the script library, which the viewer's build has in any case; ADR 0025). The viewer and
+  (OFF in `CMakeLists.txt`, ON in both presets; M41), `MALLOY_BUILD_SCRIPT` (OFF;
+  the script library; ADR 0025) and `MALLOY_BUILD_GLTF` (OFF; the library that reads
+  models from other programs; ADR 0030). The viewer's build has the last two in any case. The viewer and
   the fuzzers cannot be on in the same build directory.
 
-With `MALLOY_BUILD_VIEWER` on, the configure step fetches four archives with
-`FetchContent`, each checked against a pinned SHA-256, and with `MALLOY_BUILD_SCRIPT` alone
-the last of them:
+With `MALLOY_BUILD_VIEWER` on, the configure step fetches six archives with
+`FetchContent`, each checked against a pinned SHA-256. `MALLOY_BUILD_SCRIPT` alone fetches
+Lua, and `MALLOY_BUILD_GLTF` alone the last two:
 
 - **raylib 6.0,** from its release archive, declared SYSTEM and
   EXCLUDE_FROM_ALL, so its warnings never reach `/W4 /WX`, and built static,
@@ -56,14 +57,19 @@ the last of them:
   and Control Flow Guard on MSVC. The two are upgraded together;
 - **Lua 5.5.1,** from the archive of its tag. `src/script/lua_unit.cpp` includes the parts
   that are used and is compiled as C++, without the project's warning flags.
+- **tinygltf 3.1.0 and Wuffs 0.3.6,** from the archives of their tags (ADR 0030). Each is
+  compiled as C++ from one source file in `src/gltf`, without the project's warning flags.
+  Of Wuffs only the parts that a PNG needs are built. The viewer builds them and does not link
+  them yet.
 
 The interface's font is not fetched. Inter, in three weights, is in `apps/viewer/fonts`
 with its license, and `embed_fonts.cmake` writes it into a source file when the viewer is
 built (ADR 0023). The viewer opens no font file when it runs.
 
 To build offline, point `FETCHCONTENT_SOURCE_DIR_RAYLIB`,
-`FETCHCONTENT_SOURCE_DIR_IMGUI`, `FETCHCONTENT_SOURCE_DIR_RLIMGUI` and
-`FETCHCONTENT_SOURCE_DIR_LUA` at verified copies.
+`FETCHCONTENT_SOURCE_DIR_IMGUI`, `FETCHCONTENT_SOURCE_DIR_RLIMGUI`,
+`FETCHCONTENT_SOURCE_DIR_LUA`, `FETCHCONTENT_SOURCE_DIR_TINYGLTF` and
+`FETCHCONTENT_SOURCE_DIR_WUFFS` at verified copies.
 
 Every build with the viewer also copies `scenarios/` to a `scenarios` folder
 beside `malloy_viewer`, which its **Scenes** drawer lists. Edit the templates in the
@@ -93,7 +99,8 @@ licence and what `find_package(malloy)` reads
 - **A header that is not part of the API** goes in the library's `detail/` folder,
   which is not installed.
 - **Third-party code** never goes into a packaged library. raylib and Dear ImGui are
-  built for the viewer and are not installed with the package.
+  built for the viewer, and Lua, tinygltf and Wuffs for two libraries that are not in the
+  package.
 - **The version** is the `VERSION` of `project()`. docs/13 says when each number goes
   up.
 
@@ -109,7 +116,7 @@ ctest --preset windows-msvc-debug
 ```
 
 The same three commands with `windows-msvc-release` give the optimized build.
-CTest runs 68 tests: the 24 test executables (22 without the viewer), seventeen
+CTest runs 69 tests: the 25 test executables (22 without the viewer), seventeen
 checks of the viewer (refusals, flags, the files beside it, and the headless
 report lines against the terminal app's at three frame rates), plus twenty-six
 checks that run the
@@ -133,8 +140,8 @@ that the example then uses (issue #82); a Linux clang 21 build with
 `MALLOY_ENABLE_SANITIZERS=ON`, the tests and the terminal app on and the viewer
 off, running every CTest test of that build under ASan (with leak detection) and
 UBSan on `ubuntu-26.04` (issue #100); and a libFuzzer run on `ubuntu-26.04` of
-60 seconds for the parser, 180 seconds for the app and 60 seconds for the formulas, under
-ASan and UBSan. It has read-only permissions,
+60 seconds for the parser, 180 seconds for the app and 60 seconds each for the formulas, the
+nodes and the models, under ASan and UBSan. The GCC, sanitizer and fuzz builds turn `MALLOY_BUILD_GLTF` on. It has read-only permissions,
 needs no secrets, and pins every action to a commit SHA. Branch protection on
 `main` is not set.
 
@@ -222,8 +229,8 @@ sanitizer flags and adds coverage instrumentation.
 
 ## Fuzzing
 
-Files are the untrusted input, so four libFuzzer targets in `fuzz/` exercise what reads
-them (issues #27 and #30, ADR 0027):
+Files are the untrusted input, so five libFuzzer targets in `fuzz/` exercise what reads
+them (issues #27 and #30, ADR 0027, ADR 0030):
 
 - `malloy_parse_scenario_fuzzer` (`fuzz/parse_scenario_fuzzer.cpp`) parses each
   input and requires either a clean parse with no negative step or report count,
@@ -246,17 +253,24 @@ them (issues #27 and #30, ADR 0027):
   node that somebody passed on. It requires a reason in one line with nothing left behind, or a
   text that comes back as itself. What is read is built for three sciences, with at most 300
   things, each finite and with a name of its own. Its seeds are in `fuzz/nodes`.
+- `malloy_gltf_fuzzer` (`fuzz/gltf_fuzzer.cpp`), built only with `MALLOY_BUILD_GLTF=ON`, reads each
+  input as a model from another program. The first byte says how: as a whole `.glb`, as a
+  picture, or as the text and the block of numbers of a model, which it puts into a `.glb` that is
+  right from outside. It requires one line of reason with nothing left behind, or a model that keeps
+  every promise of `gltf.hpp`, its pictures and its mass among them. A model of more than 3,000
+  triangles is not weighed. Its seeds are in `fuzz/gltf`, small files made with
+  `tests/gltf/files.hpp`, and `fuzz/gltf.dict` has the words.
 
 How they are built (`CMakeLists.txt`, the `MALLOY_BUILD_FUZZERS` block):
 
 - The option is OFF by default and the MSVC presets never set it.
 - It needs `clang++`, the GNU-style driver. Configuring it with MSVC or
   `clang-cl` stops with an error.
-- It instruments EVERY target, not only the four harnesses, because libFuzzer
+- It instruments EVERY target, not only the five harnesses, because libFuzzer
   steers by coverage counters compiled into the code and the sanitizers see
   only code built with them: `-g -O1 -fno-omit-frame-pointer
   -fsanitize=address,undefined -fsanitize=fuzzer-no-link -fno-sanitize-recover=undefined`
-  on `malloy_project_options`. Only the four fuzzers link libFuzzer itself
+  on `malloy_project_options`. Only the five fuzzers link libFuzzer itself
   (`-fsanitize=fuzzer`). UBSan does not recover, so undefined behaviour stops
   the run with a reproducer.
 - On Windows (clang++ targeting the MSVC ABI) every target uses the static
@@ -270,13 +284,14 @@ The recipe, from the header of `fuzz/parse_scenario_fuzzer.cpp` (the first
 command is one line):
 
 ```text
-cmake -S . -B out/fuzz -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ -DMALLOY_BUILD_FUZZERS=ON -DMALLOY_BUILD_TESTS=OFF -DMALLOY_BUILD_APPS=OFF
+cmake -S . -B out/fuzz -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++ -DMALLOY_BUILD_FUZZERS=ON -DMALLOY_BUILD_GLTF=ON -DMALLOY_BUILD_TESTS=OFF -DMALLOY_BUILD_APPS=OFF
 cmake --build out/fuzz
-cmake -E make_directory out/fuzz/parse_corpus out/fuzz/app_corpus out/fuzz/formula_corpus out/fuzz/nodes_corpus
+cmake -E make_directory out/fuzz/parse_corpus out/fuzz/app_corpus out/fuzz/formula_corpus out/fuzz/nodes_corpus out/fuzz/gltf_corpus
 out/fuzz/malloy_parse_scenario_fuzzer out/fuzz/parse_corpus scenarios -max_total_time=60 -artifact_prefix=out/fuzz/
 out/fuzz/malloy_app_fuzzer out/fuzz/app_corpus scenarios scenes -max_total_time=60 -timeout=10 -artifact_prefix=out/fuzz/
 out/fuzz/malloy_formula_fuzzer out/fuzz/formula_corpus -dict=fuzz/formula.dict -max_total_time=60 -timeout=10 -artifact_prefix=out/fuzz/
 out/fuzz/malloy_nodes_fuzzer out/fuzz/nodes_corpus fuzz/nodes -dict=fuzz/nodes.dict -max_total_time=60 -timeout=10 -artifact_prefix=out/fuzz/
+out/fuzz/malloy_gltf_fuzzer out/fuzz/gltf_corpus fuzz/gltf -dict=fuzz/gltf.dict -max_total_time=60 -timeout=10 -artifact_prefix=out/fuzz/
 ```
 
 - The FIRST directory is the corpus libFuzzer writes into; the ones after it
@@ -289,8 +304,8 @@ out/fuzz/malloy_nodes_fuzzer out/fuzz/nodes_corpus fuzz/nodes -dict=fuzz/nodes.d
   path instead of the corpus directories, with `UBSAN_OPTIONS=print_stacktrace=1`
   set to see where undefined behaviour happened.
 
-CI runs the parser fuzzer for 60 seconds, the app fuzzer for 180 seconds and the formula
-fuzzer for 60 seconds on every push and pull request to `main`. `.github/workflows/nightly-fuzz.yml`
+CI runs the parser fuzzer for 60 seconds, the app fuzzer for 180 seconds and the formula,
+node and model fuzzers for 60 seconds each on every push and pull request to `main`. `.github/workflows/nightly-fuzz.yml`
 runs each fuzzer for 30 minutes once a night at 06:17 UTC, and can also be
 started manually. A fuzzer binary left in
 `out/fuzz` from an earlier build does not cover parsing added since, so rebuild

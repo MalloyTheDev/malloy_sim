@@ -27,7 +27,8 @@
 // Since M41 it also keeps the graph pointing one way (every library on a
 // layer, linking only lower ones), keeps third-party code out of every
 // library (a library links only malloy:: targets and includes only malloy and
-// standard headers, and no graphics header at all), and keeps the domains
+// standard headers, and no graphics header at all, but for Lua in malloy_script and
+// the two readers in malloy_gltf), and keeps the domains
 // from knowing the scenario and render layers built over them. The 3D
 // viewer, which is the one target that may use a graphics library, is an
 // executable, so it is not a module here.
@@ -345,7 +346,8 @@ int main()
     {
         MALLOY_CHECK_TRUE(declared.count(module) == 1);
         std::vector<std::string> forbidden = {"scenario", "view3d", "scene",
-                                              "nodes",    "script", "model"};
+                                              "nodes",    "script", "model",
+                                              "gltf"};
         for (const std::string& other : domains)
         {
             if (other != module)
@@ -409,7 +411,9 @@ int main()
     //     3: the layers that know every domain, the scenario loader with its
     //     run layer and the 3D render model, which do not know each other. Modeling
     //     by hand is beside them: it knows the rigid domain, for what a model weighs.
-    //     4: the scene, which is what a person makes and runs (ADR 0022).
+    //     4: the scene, which is what a person makes and runs (ADR 0022), and beside it
+    //     the reader of models from other programs (ADR 0030), which gives its faces to
+    //     the modeling below it. The two do not know each other.
     //     5: the nodes that build the things of one (ADR 0027). 6: the scripts that
     //     fill one (ADR 0025), which may use a graph. ---
     const std::map<std::string, int> layer = {
@@ -419,7 +423,7 @@ int main()
         {"nbody", 2},    {"particles", 2}, {"rigid", 2},   {"springs", 2}, {"charges", 2},
         {"cars", 2},     {"pipes", 2},
         {"scenario", 3}, {"view3d", 3},    {"model", 3},
-        {"scene", 4},
+        {"scene", 4},    {"gltf", 4},
         {"nodes", 5},
         {"script", 6},
     };
@@ -446,8 +450,10 @@ int main()
     }
 
     // --- Modeling by hand stands alone (ADR 0028): it rests on math and the rigid
-    //     domain only, and no library links it or includes it. ---
+    //     domain only. One library links it, the reader of models from other programs
+    //     (ADR 0030), which rests on nothing else but those two. ---
     MALLOY_CHECK_TRUE((declared["model"] == std::set<std::string>{"math", "rigid"}));
+    MALLOY_CHECK_TRUE((declared["gltf"] == std::set<std::string>{"math", "model", "rigid"}));
     for (const auto& entry : declared)
     {
         bool uses_it = entry.second.count("model") == 1;
@@ -455,17 +461,18 @@ int main()
         {
             uses_it = uses_it || malloy_includes(read_file(file)).count("model") == 1;
         }
-        if (uses_it && entry.first != "model")
+        if (uses_it && entry.first != "model" && entry.first != "gltf")
         {
             std::cerr << "malloy_" << entry.first
-                      << " links or includes malloy::model, which no library may" << '\n';
+                      << " links or includes malloy::model, which only malloy_gltf may" << '\n';
             return 1;
         }
     }
 
     // --- M41: no library source includes a graphics or windowing header, or
     //     any header that is neither a malloy header nor a standard one (no
-    //     '.' and no '/' in its name), and none uses a quoted include. Every
+    //     '.' and no '/' in its name), and none uses a quoted include, but for the two
+    //     libraries below that have outside code. Every
     //     file under include/ and src/ is read, at any depth, so a header that
     //     belongs to no listed module is covered too. Rendering lives only in
     //     the viewer executable (issue #80). ---
@@ -484,6 +491,18 @@ int main()
                               << "; a library never includes a graphics header, "
                                  "only the viewer does" << '\n';
                     return 1;
+                }
+                // The readers of models and pictures are in one library alone, and not in its
+                // header (ADR 0030). What its sources share about them is in headers beside
+                // them, since a header under include/ would show them to everybody.
+                static const std::set<std::string> readers = {
+                    "tiny_gltf_v3.h", "tiny_gltf_v3.c", "wuffs-v0.3.c"};
+                if (name.rfind("src/gltf/", 0) == 0 &&
+                    (quoted ? header.find('/') == std::string::npos &&
+                                  fs::exists(file.parent_path() / header)
+                            : readers.count(header) != 0))
+                {
+                    continue;
                 }
                 if (quoted)
                 {

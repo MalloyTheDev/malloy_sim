@@ -112,6 +112,12 @@ std::string Trouble::sentence() const
 
 Trouble look_for_trouble(const Mesh& mesh)
 {
+    return look_for_trouble(mesh, std::numeric_limits<std::uint64_t>::max()).value_or(Trouble{});
+}
+
+std::optional<Trouble> look_for_trouble(const Mesh& mesh, std::uint64_t most_steps)
+{
+    Steps steps{most_steps};
     Trouble out;
     for (Id e = 0; e < mesh.marks().size(); ++e)
     {
@@ -142,7 +148,11 @@ Trouble look_for_trouble(const Mesh& mesh)
     }
     const Triangles t = triangulate(mesh);
     const Tree tree(t);
-    const Tree::Meetings meetings = tree.meetings(max_crossings);
+    const Tree::Meetings meetings = tree.meetings(max_crossings, steps);
+    if (steps.too_many())
+    {
+        return std::nullopt;
+    }
     for (const auto& [x, y] : meetings.crossing)
     {
         const Id a = t.face[x];
@@ -227,7 +237,7 @@ Trouble look_for_trouble(const Mesh& mesh)
             const Vec3 m = (a + b + c) / 3.0;
             for (const Vec3& corner : {a, b, c})
             {
-                if (tree.winding(corner + (m - corner) * 1e-3 - down).value_or(1) > 1)
+                if (tree.winding(corner + (m - corner) * 1e-3 - down, steps).value_or(1) > 1)
                 {
                     seen[f] = 1;
                     ++wrong;
@@ -243,12 +253,16 @@ Trouble look_for_trouble(const Mesh& mesh)
                                   Vec3{0.5, 0.9, 1.6}})
         {
             const Vec3 m = (a * share.x + b * share.y + c * share.z) / 3.0;
-            under = tree.winding(m - down);
-            over = tree.winding(m + down);
+            under = tree.winding(m - down, steps);
+            over = tree.winding(m + down, steps);
             if (under && over)
             {
                 break;
             }
+        }
+        if (steps.too_many())
+        {
+            return std::nullopt;
         }
         // Nothing to go by counts as an overlap, so that no mass is called known by mistake.
         if ((under == 1 && over == 0) || seen[f] != 0)

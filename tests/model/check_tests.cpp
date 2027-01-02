@@ -11,6 +11,7 @@
 #include <iostream>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -374,6 +375,44 @@ int many_triangles_at_once()
     MALLOY_CHECK_TRUE(nothing.winding({}) == 0 && nothing.meetings(9).crossing.empty());
     return 0;
 }
+
+// A check that gives up has no answer. One that has an answer has the whole of it.
+int not_too_long()
+{
+    Mesh mesh;
+    act(mesh, {Tool::Ball, {}, {}, {}, {1, 12, 24, 0, 0, 0}});
+    act(mesh, {Tool::Box, {}, {}, {}, {0.5, 0.5, 0.5, 1, 0, 0}});
+    const Trouble whole = look_for_trouble(mesh);
+    MALLOY_CHECK_TRUE(!whole.crossing.empty() && !whole.doubled.empty() && whole.pieces == 2);
+    std::uint64_t enough = 1;
+    std::optional<Trouble> found = look_for_trouble(mesh, enough);
+    MALLOY_CHECK_TRUE(!found);
+    while (!found && enough < 1'000'000'000)
+    {
+        enough += 1 + enough / 2;
+        found = look_for_trouble(mesh, enough);
+    }
+    MALLOY_CHECK_TRUE(found.has_value());
+    MALLOY_CHECK_TRUE(found->crossing == whole.crossing && found->doubled == whole.doubled &&
+                      found->hidden == whole.hidden && found->inside_out == whole.inside_out &&
+                      found->pieces == whole.pieces);
+
+    // Many thin pieces across each other: 200 of them meet in 20,000 pairs, and each such pair
+    // is looked at.
+    Mesh crowd;
+    for (int i = 0; i < 200; ++i)
+    {
+        act(crowd, {Tool::Box, {}, {}, {}, {1, 1, 1e-3, 0, 0, 1e-5 * i}});
+    }
+    MALLOY_CHECK_TRUE(!look_for_trouble(crowd, 20'000));
+    // A line counts what it passes.
+    const Tree tree{triangulate(crowd)};
+    Steps steps;
+    MALLOY_CHECK_TRUE(tree.winding({0.1, 0.1, 1.0033e-3}, steps) && steps.done >= 200);
+    Steps few{.most = 5};
+    MALLOY_CHECK_TRUE(!tree.winding({0.1, 0.1, 1.0033e-3}, few));
+    return 0;
+}
 } // namespace
 
 int check_tests(); // called by main() in model_tests.cpp
@@ -382,7 +421,8 @@ int check_tests()
 {
     return troubles() != 0 || flat_outlines() != 0 || walls_that_are_taken_apart() != 0 ||
                    boxes_on_a_grid() != 0 || pieces_in_a_fine_ball() != 0 || materials() != 0 ||
-                   walls_measured() != 0 || the_shuttle() != 0 || many_triangles_at_once() != 0
+                   walls_measured() != 0 || the_shuttle() != 0 || many_triangles_at_once() != 0 ||
+                   not_too_long() != 0
              ? 1
              : 0;
 }

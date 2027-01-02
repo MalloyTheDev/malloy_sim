@@ -3,7 +3,8 @@
 Written 2027-01-02 against `main` at `99daeae`, as ADR 0013, section 4, asks before any code. The
 owner approved it the same day, with ADR 0028.
 
-**Where it stands.** The library of section 3 is in, with its tests. Nothing uses it yet. The
+**Where it stands.** The library of section 3 is in, with its tests. Only `malloy_gltf` uses it yet,
+to weigh models from other programs (ADR 0030). The
 Model tab, the scene's part and the nodes are **not built**. The tab comes after step 7. The library
 needs nothing from step 7, so it came first.
 
@@ -65,7 +66,7 @@ point here. A box of 5 by 2 by 1.2 m is 32,400 kg of solid aluminum and 396 kg w
 
 ## 3. The library
 
-Namespace `malloy::model`. It links `malloy_math` and `malloy_rigid`, and no library links it. The
+Namespace `malloy::model`. It links `malloy_math` and `malloy_rigid`, and only `malloy_gltf` links it. The
 headers are the word on the interface. This is the outline.
 
 | Header | Holds |
@@ -73,7 +74,7 @@ headers are the word on the interface. This is the outline.
 | `mesh.hpp` | `Id`, `Point`, `Half`, `Face`, `Mark` with `RoundMark`, `Mesh`, `Box` and `bounds()` |
 | `steps.hpp` | `Tool`, `Step`, `tool_name()`, `apply()`, `replay()` with `Replayed`, `check_new_size()` |
 | `modifiers.hpp` | `Rule`, `Modifier`, `Made`, `apply()`, `evaluate()` |
-| `check.hpp` | `Triangles`, `triangulate()`, `Tree`, `Trouble`, `look_for_trouble()`, `Weight`, `weigh()`, `Wall`, `wall_of()` |
+| `check.hpp` | `Triangles`, `triangulate()`, `Steps`, `Tree`, `Trouble`, `look_for_trouble()`, `Weight`, `weigh()`, `Wall`, `wall_of()` |
 | `tidy.hpp` | `Loose`, `to_loose()`, `Tidied`, `tidy()`, `merge_flat()` |
 | `model.hpp` | includes them all |
 

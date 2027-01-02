@@ -531,6 +531,67 @@ target_link_libraries(malloy_model
         malloy::project_warnings
 )
 
+# malloy_gltf (ADR 0030): models from other programs, in the one-file form of glTF. Two
+# outside readers are fetched at configure time and checked against their archive's SHA-256:
+# tinygltf 3.1.0 (commit 97789b346ed792f413b9520c80bb479f3b63368f) for the file, and Wuffs
+# 0.3.6 from its mirror (commit 3bbda65fd6e7266f6cd80bc48f0c7ebce4e8f24b) for the pictures in
+# it. The option is OFF here, so that a plain configure fetches nothing, and the viewer builds
+# it too. Nothing but this library has either of them, and no header shows them. Not packaged.
+option(MALLOY_BUILD_GLTF "Build the glTF library (fetches tinygltf 3.1.0 and Wuffs 0.3.6 at configure time)" OFF)
+
+if(MALLOY_BUILD_GLTF OR (MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER))
+    include(FetchContent)
+    FetchContent_Declare(tinygltf
+        URL https://github.com/syoyo/tinygltf/archive/refs/tags/v3.1.0.tar.gz
+        URL_HASH SHA256=6e3043d1353d31daa4a06b17606bc9f4c46bf8f047bddffe1a63a6a79446182e
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        SOURCE_SUBDIR unused # its own CMakeLists.txt is not run, so this only unpacks it
+    )
+    FetchContent_Declare(wuffs
+        URL https://github.com/google/wuffs-mirror-release-c/archive/refs/tags/v0.3.6.tar.gz
+        URL_HASH SHA256=966aa37431bc13c3de0da82a9a9485341e72a74db3491d41748c37e46d89b782
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_MakeAvailable(tinygltf wuffs)
+
+    # Other people's code, so none of the project's warnings. Control Flow Guard and the
+    # sanitizers come with project_options, as for the code that calls it.
+    add_library(gltf_readers OBJECT
+        src/gltf/tinygltf_unit.cpp
+        src/gltf/wuffs_unit.cpp
+    )
+    target_include_directories(gltf_readers SYSTEM PRIVATE
+        "${tinygltf_SOURCE_DIR}" "${wuffs_SOURCE_DIR}/release/c")
+    target_link_libraries(gltf_readers PRIVATE malloy::project_options)
+    if(MSVC)
+        target_compile_options(gltf_readers PRIVATE /w /fp:precise)
+    else()
+        target_compile_options(gltf_readers PRIVATE -w -ffp-contract=off) # as above
+    endif()
+
+    add_library(malloy_gltf STATIC
+        src/gltf/file.cpp
+        src/gltf/places.cpp
+        src/gltf/read.cpp
+        src/gltf/picture.cpp
+        src/gltf/solid.cpp
+        $<TARGET_OBJECTS:gltf_readers>
+    )
+    add_library(malloy::gltf ALIAS malloy_gltf)
+    target_include_directories(malloy_gltf PUBLIC include)
+    target_include_directories(malloy_gltf SYSTEM PRIVATE
+        "${tinygltf_SOURCE_DIR}" "${wuffs_SOURCE_DIR}/release/c")
+    target_link_libraries(malloy_gltf
+        PUBLIC
+            malloy::model
+            malloy::rigid
+            malloy::math
+            malloy::project_options
+        PRIVATE
+            malloy::project_warnings
+    )
+endif()
+
 if(MALLOY_BUILD_APPS)
     # The manifest makes UTF-8 the process code page (Windows 10 1903 and
     # later), so the narrow argv and the narrow path the scenario parser opens
@@ -1040,6 +1101,32 @@ if(MALLOY_BUILD_TESTS AND TARGET malloy_script)
             MALLOY_SCRIPT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/scripts"
     )
     add_test(NAME malloy_script_tests COMMAND malloy_script_tests)
+endif()
+
+# The same for the glTF library's.
+if(MALLOY_BUILD_TESTS AND TARGET malloy_gltf)
+    add_executable(malloy_gltf_tests
+        tests/gltf/gltf_tests.cpp
+        tests/gltf/known_answers_tests.cpp
+        tests/gltf/ways_to_store_tests.cpp
+        tests/gltf/looks_tests.cpp
+        tests/gltf/refusals_tests.cpp
+        tests/gltf/solids_tests.cpp
+        tests/gltf/pictures_tests.cpp
+        tests/gltf/random_tests.cpp
+        tests/gltf/damage_tests.cpp
+        tests/gltf/edges_tests.cpp
+    )
+
+    target_include_directories(malloy_gltf_tests PRIVATE tests)
+    target_link_libraries(malloy_gltf_tests
+        PRIVATE
+            malloy::gltf
+            malloy::project_options
+            malloy::project_warnings
+    )
+
+    add_test(NAME malloy_gltf_tests COMMAND malloy_gltf_tests)
 endif()
 
 # ----------------------------------------------------------------------------
@@ -1655,6 +1742,18 @@ if(MALLOY_BUILD_FUZZERS)
             malloy::project_warnings
     )
     target_link_options(malloy_nodes_fuzzer PRIVATE -fsanitize=fuzzer)
+
+    # Models from other programs (ADR 0030), with what the tests put files together with.
+    if(TARGET malloy_gltf)
+        add_executable(malloy_gltf_fuzzer fuzz/gltf_fuzzer.cpp)
+        target_include_directories(malloy_gltf_fuzzer PRIVATE tests)
+        target_link_libraries(malloy_gltf_fuzzer
+            PRIVATE
+                malloy::gltf
+                malloy::project_warnings
+        )
+        target_link_options(malloy_gltf_fuzzer PRIVATE -fsanitize=fuzzer)
+    endif()
 
     # Windows (clang++ targeting the MSVC ABI). libFuzzer's prebuilt runtime is
     # compiled against the static release CRT and without ASan's container

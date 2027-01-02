@@ -196,8 +196,7 @@ in it yet.** The next pieces, roughly in order:
 2. Scripts for water in tanks and pipes, then heat.
 3. Things that change each other over time, such as a heartbeat, a crop or an outbreak.
 4. Building with nodes, and importing 3D models, and then shaping models by hand. The
-   libraries for nodes and for hand-made models are there already, and nothing in the window
-   uses them yet.
+   libraries for all three are there already, and nothing in the window uses them yet.
 
 Later come boats and tides, a small factory, a power plant, chemistry and circuits, sound
 and light, and quantum as the last of the physics. Life, medical and social sciences are
@@ -232,7 +231,7 @@ errors. On GitHub, every change to `main` is built with MSVC, Clang and GCC and 
 with memory checks and a short run of random input files.
 
 22 test executables cover the libraries and the parts of the window that need no screen.
-Two more come with the window. To run everything:
+Three more come with the window. To run everything:
 
 ```powershell
 cmake --preset windows-msvc-debug

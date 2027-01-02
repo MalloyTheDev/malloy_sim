@@ -27,6 +27,8 @@ malloy_nodes
      malloy_math
 malloy_scene
   -> malloy_scenario, every domain, malloy_sim_core, malloy_math
+malloy_gltf (built only with MALLOY_BUILD_GLTF or the viewer)
+  -> malloy_model, malloy_rigid, malloy_math, and tinygltf and Wuffs, compiled in
 malloy_scenario
   -> every domain, malloy_collide, malloy_sim_core, malloy_math
 malloy_view3d
@@ -44,8 +46,9 @@ malloy_collide, malloy_ascii, malloy_formula, malloy_time, malloy_sim_core
 "Every domain" is seven: the five with a scenario type of their own, cars, and pipes.
 `malloy_view3d` links all of them.
 
-`malloy_model` is over `malloy_rigid` for its mass properties, and no library links it yet (ADR
-0028).
+`malloy_model` is over `malloy_rigid` for its mass properties (ADR 0028). One library links it:
+`malloy_gltf`, which reads models from other programs and is the one library that has tinygltf and
+Wuffs (ADR 0030). Nothing links `malloy_gltf` yet, neither a library nor an app.
 
 `malloy_scene` is over every domain (ADR 0022). It may link every library under it. Two
 libraries may link it: `malloy_nodes`, which builds things from a graph (ADR 0027), and over
@@ -55,8 +58,8 @@ libraries such as rates will sit with the domains, under the same rules (ADR
 
 Eleven of these libraries are also the CMake package `malloy`, for use in other
 projects (#82, ADR 0019): all but `malloy_scenario`, `malloy_scene`, `malloy_formula`,
-`malloy_nodes`, `malloy_script`, `malloy_ascii` and `malloy_view3d`, which serve the apps, and
-`malloy_model`. The graph is the same there, and
+`malloy_nodes`, `malloy_script`, `malloy_ascii` and `malloy_view3d`, which serve the apps,
+`malloy_model` and `malloy_gltf`. The graph is the same there, and
 `tests/package` checks it on the installed copy.
 
 Each of the twelve worlds can be changed between two steps by calls of its own: add,
@@ -309,15 +312,27 @@ Not responsible for pressure waves (`hammer_pressure()` is there to warn with), 
 
 ## `malloy_model`
 
-Responsible for a shape that a person makes by hand, and for what it weighs (ADR 0028, `docs/research/model/SCOPE.md`). It has no world, no step and no scenario, so it is not a domain. Nothing uses it yet: the Model tab, the scene's part and the nodes are not built. Its public headers:
+Responsible for a shape that a person makes by hand, and for what it weighs (ADR 0028, `docs/research/model/SCOPE.md`). It has no world, no step and no scenario, so it is not a domain. Only `malloy_gltf` uses it yet: the Model tab, the scene's part and the nodes are not built. Its public headers:
 
 - `mesh.hpp`: `Mesh`, with faces of any number of corners, edges that know the face on each side, lasting numbers (`Id`), and a `Mark` on each edge. It refuses an edge with more than two faces. `bounds()`.
 - `steps.hpp`: the hand tools as plain records. `apply()` does a `Step` or says in one sentence why not, and then nothing has changed. `replay()` does a list again from a start, and `check_new_size()` judges new numbers for an old step.
 - `modifiers.hpp`: Mirror, Round edges, Hollow, Repeat and Smooth. `evaluate()` makes a new mesh from a base and a list of them, and a problem names the one that failed.
-- `check.hpp`: `triangulate()`, by one fixed rule; `look_for_trouble()`, which finds open edges, faces that go through each other or are inside out, and pieces inside each other; `weigh()`, which gives `rigid::MassProperties3D` or the reason why the mass is not known; and `wall_of()`, how thick a wall really is.
+- `check.hpp`: `triangulate()`, by one fixed rule; `look_for_trouble()`, which finds open edges, faces that go through each other or are inside out, and pieces inside each other, and can give up after a number of steps; `weigh()`, which gives `rigid::MassProperties3D` or the reason why the mass is not known; and `wall_of()`, how thick a wall really is.
 - `tidy.hpp`: loose faces, as a file has them, into a mesh, and flat triangles merged into faces.
 
 Not responsible for an undo or a history (the scene has the one list of changes, ADR 0022), a table of materials (whoever weighs hands in the densities), files, windows, drawing, picking, what a body touches with (one ball or one box until step 12), or cutting one shape with another (step 14).
+
+## `malloy_gltf`
+
+Responsible for reading models that were made in another program, in the one-file form of glTF 2.0 (ADR 0030, `docs/research/gltf/SCOPE.md`). It has no world and no step, so it is not a domain. Nothing uses it yet: no scene can hold such a model and no screen opens one. Its one public header is `gltf.hpp`:
+
+- `read()`: from the bytes of a file to a `Model` in meters with z up, or a sentence or two that say why not. A `Model` has parts with triangles, normals and colors, looks, and pictures as they are in the file. Notes say what was left out. The limits are constants there.
+- `ask_about_size()` and `resize()`: a question about a model that is unlikely in meters, and a new size.
+- `loose()` and `solid()`: the faces of some parts for `malloy_model`, and those parts as a solid with the reason why it has no mass, if it has none.
+- `spread_over_surface()`: the balance point and turning inertia of a mass that a person typed, as a guess.
+- `unpack()`: a PNG to its pixels.
+
+Not responsible for opening files (it gets bytes and opens nothing), other kinds of file, pictures other than PNG, movements, drawing, threads, what a look weighs (nothing), or how a scene keeps a model. tinygltf and Wuffs show in no header, and `malloy_layering_tests` allows theirs in `src/gltf/` alone. What its sources share about the two is in headers beside them, which no other library may have.
 
 ## `malloy_script`
 
@@ -337,4 +352,4 @@ Not responsible for reusable physics logic, flags or a CLI parser, or evaluating
 
 ## Fuzz targets
 
-`fuzz/` holds four libFuzzer harnesses, `malloy_parse_scenario_fuzzer`, `malloy_app_fuzzer`, `malloy_formula_fuzzer` and `malloy_nodes_fuzzer`. They are not modules: they are built only with `MALLOY_BUILD_FUZZERS=ON` and clang, link what they test (the scenario loader; for the app fuzzer also the app's own `main.cpp`, `malloy_ascii` and `malloy_scene`; `malloy_formula`; `malloy_nodes`), and add nothing to any library (`docs/06`).
+`fuzz/` holds five libFuzzer harnesses, `malloy_parse_scenario_fuzzer`, `malloy_app_fuzzer`, `malloy_formula_fuzzer`, `malloy_nodes_fuzzer` and, with `MALLOY_BUILD_GLTF=ON`, `malloy_gltf_fuzzer`. They are not modules: they are built only with `MALLOY_BUILD_FUZZERS=ON` and clang, link what they test (the scenario loader; for the app fuzzer also the app's own `main.cpp`, `malloy_ascii` and `malloy_scene`; `malloy_formula`; `malloy_nodes`; `malloy_gltf`), and add nothing to any library (`docs/06`).

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -31,7 +32,18 @@ Triangles triangulate(const Mesh& mesh);
 std::vector<std::array<std::uint32_t, 3>> triangulate(std::span<const Vec3> corners,
                                                       const Vec3& normal);
 
-// A tree of boxes over triangles.
+// How much a search has looked at: boxes, and triangles in them. It gives up at `most`. A step
+// takes about a hundred-millionth of a second.
+struct Steps
+{
+    std::uint64_t most{std::numeric_limits<std::uint64_t>::max()};
+    std::uint64_t done{0};
+
+    bool too_many() const { return done >= most; }
+};
+
+// A tree of boxes over triangles. A search that gives up has no answer, so ask `steps` before
+// believing one.
 class Tree
 {
 public:
@@ -39,6 +51,7 @@ public:
 
     // How many times the surface goes round a point, counted along a line: 1 inside, 0
     // outside. Only for a closed surface. Nothing for a point that lies on it.
+    std::optional<int> winding(const Vec3& point, Steps& steps) const;
     std::optional<int> winding(const Vec3& point) const;
 
     Real distance(const Vec3& point) const; // to the surface, infinity when there is none
@@ -52,6 +65,7 @@ public:
         std::vector<std::uint8_t> touching;
     };
     // The search stops soon after `limit` crossings. `touching` is then not complete.
+    Meetings meetings(std::size_t limit, Steps& steps) const;
     Meetings meetings(std::size_t limit) const;
 
 private:
@@ -93,6 +107,11 @@ struct Trouble
 };
 
 Trouble look_for_trouble(const Mesh& mesh);
+
+// The same, or nothing when it would take more steps. For a model from a file: a good one of a
+// million triangles takes about a thousand million, and faces that all lie in one place could
+// take days.
+std::optional<Trouble> look_for_trouble(const Mesh& mesh, std::uint64_t most_steps);
 
 // The number of the piece that each face hangs together with, none for a face that is gone.
 std::vector<Id> pieces_of(const Mesh& mesh, std::size_t& count);

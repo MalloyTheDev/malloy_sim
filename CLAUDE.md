@@ -106,6 +106,12 @@ node is a value of an enum, and a person's own node is data: a group, formulas o
 The scene keeps the graph as text, a recipe, and `malloy_nodes` builds from it. A formula is
 checked once (`malloy_formula`), and a scene file may hold one only in a recipe. The library
 part is in (`docs/17_NODES.md`, `docs/research/nodes/SCOPE.md`). The node panel is NOT built.
+**Models from other programs come in as glTF** (ADR 0030, `docs/research/gltf/SCOPE.md`, approved
+2027-01-02). The library is in: `malloy_gltf`, the only one that has tinygltf and Wuffs. A file is a
+stranger's: our own code asks about every number in it, no other file is opened, and a refusal is one
+sentence. A look says nothing of what a thing weighs. A mass comes from a closed shape or from
+the person, never from an open one. Nothing uses it yet: models in a scene and on a screen are NOT
+built.
 **A running world can be changed between steps** (ADR 0020, approved 2027-01-01).
 Every world has its own calls to add, remove and replace an object, to replace its
 settings and to push an object. A refused call changes nothing, and the same
@@ -156,8 +162,8 @@ draws them (`view3d/water.hpp`). No script makes any yet.
 **Models will be made by hand in it.** The owner approved this on 2027-01-02 (ADR 0028,
 `docs/research/model/SCOPE.md`), as step 7b: a tab where a person shapes points, edges and
 faces, stacks modifiers on them, sees the real mass, and puts the shape in the running world.
-**Built:** the library `malloy_model`, which has no window, no scene and no world. Nothing uses it
-yet. **NOT built:** the tab, the scene's part and the nodes. A change to a model is on the scene's
+**Built:** the library `malloy_model`, which has no window, no scene and no world. Only
+`malloy_gltf` uses it yet. **NOT built:** the tab, the scene's part and the nodes. A change to a model is on the scene's
 one list and one undo, but going back in time neither drops nor hides it. Only Use in world
 follows the clock. The mass of a shape is known or it is not: never show the last good one.
 
@@ -264,7 +270,8 @@ listed in `docs/07_POST_M5_ROADMAP.md`. Step 1 is in (ADR 0020). Step 2, the
 scene, is under way. Step 4, the car on a straight road, has its library, its scene files and
 its place in the viewer, which draws, changes and adds cars and road (ADR 0024). Step 5,
 everyday pressure, has its library, its scene files and its place in the viewer (ADR 0026).
-Step 7 has its libraries for scripts and nodes (ADR 0025, ADR 0027).
+Step 7 has its libraries for scripts, nodes and models from other programs (ADR 0025, ADR 0027,
+ADR 0030).
 The order is not authorization: each milestone or numerical fix still needs its own
 scope report. Milestones are planned by the project lead without per-milestone owner
 approval. These still escalate to the owner, unchanged: spending or paid compute,
@@ -314,7 +321,7 @@ M5: terminal N-body demo               [done]
 11. Do not create speculative abstractions.
 12. Do not create `ISimulation`, `WorldBase`, `Engine`, `Scheduler`, `EventBus`, `ServiceLocator`, or plugin systems. All-in-one is reached with concrete worlds and a dispatch key, never with a base class. `malloy_scene` may step several concrete worlds in one hand-written function. It is not a base for anything.
 13. Keep `malloy_sim_core` tiny. Adding a domain must not grow it.
-14. Keep both front ends dumb (the terminal app and, since M41, the viewer). World building, readouts and the report line live in the run layer (`malloy_scenario`, `run.hpp`), with loading, units, number formats, the inspector's values and plot samples beside them (#81), and the scenario writer, drafts, problems and warnings (ADR 0018), and every piece of geometry, picking included, in `malloy_view3d`, so no value the GUI shows is computed in an app. What is the viewer's own (run controls, layout, picker, plot arithmetic, camera) is kept free of the window and the toolkit in `apps/viewer`, where `malloy_viewer_tests` covers it. A scene of several sciences, its change list, its undo and its file live in `malloy_scene` (ADR 0022; so far one science). Graphs that build are in `malloy_nodes` and typed formulas in `malloy_formula` (ADR 0027).
+14. Keep both front ends dumb (the terminal app and, since M41, the viewer). World building, readouts and the report line live in the run layer (`malloy_scenario`, `run.hpp`), with loading, units, number formats, the inspector's values and plot samples beside them (#81), and the scenario writer, drafts, problems and warnings (ADR 0018), and every piece of geometry, picking included, in `malloy_view3d`, so no value the GUI shows is computed in an app. What is the viewer's own (run controls, layout, picker, plot arithmetic, camera) is kept free of the window and the toolkit in `apps/viewer`, where `malloy_viewer_tests` covers it. A scene of several sciences, its change list, its undo and its file live in `malloy_scene` (ADR 0022; so far one science). Graphs that build are in `malloy_nodes` and typed formulas in `malloy_formula` (ADR 0027). Models from other programs are read in `malloy_gltf` (ADR 0030).
 15. Put reusable physics logic in libraries, not in `main.cpp`.
 16. A domain is not done until it has validation, an invariant checked by tests, malformed-input tests, and at least one scenario template; for a domain that comes after the scene, that is a scene file with checks and no new `.scn` type (ADR 0022). A pack (ADR 0021) is not done until it has a model its library accepts, a known answer written before the run, a test that fails when the model is broken, a trust label and its credits.
 17. `SpringWorld` is a local composition boundary, not the engine-wide force architecture (`docs/decisions/0008-spring-world-is-a-local-composition-boundary.md`). Do not generalise it into a shared force-provider API until several genuinely different force producers exist. If a third domain independently needs the same translational integration path, reassess extracting a shared integrator.

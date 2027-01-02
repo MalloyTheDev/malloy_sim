@@ -35,7 +35,7 @@ approved on 2027-01-02 (ADR 0027).
 | Left out | Why |
 |---|---|
 | The node panel | It comes next, over this library, in `malloy_viewer`, with imgui-node-editor |
-| Importing models | After the panel, with tinygltf and Wuffs, which have to be read as code for files from strangers |
+| Importing models | A library of its own, `malloy_gltf` (ADR 0030, `docs/research/gltf/SCOPE.md`). Its place in a scene and on a screen comes after the panel |
 | Trying many: one run many times with one thing different | The end of step 7. It needs the watch nodes |
 | Live nodes, and a typed formula as a force | Step 8, with the force on one body |
 | Nodes for shapes, materials and textures | Step 14 |
@@ -140,7 +140,7 @@ who did not write a part has reviewed it.
 
 1. **The panel**: graphs in the app, with imgui-node-editor, over this library.
 2. **Importing models**: glTF, a detailed version to look at and a simpler one for the
-   physics.
+   physics. The library that reads them is in (ADR 0030).
 3. **Trying many**: one run many times with one thing different, in the background.
 
 Step 8 then brings typed forces and rules, and step 14 the nodes for shapes.

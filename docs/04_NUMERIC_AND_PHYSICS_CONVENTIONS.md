@@ -312,6 +312,22 @@ What `malloy_model` (ADR 0028) means by its numbers:
 - **The same steps give the same mesh,** on the same program and platform. Another computer or a later
   version may give another one. So what is saved is the mesh, and not its steps alone.
 
+## Models from other programs
+
+What `malloy_gltf` (ADR 0030) means by its numbers:
+
+- **Units and axes.** A file is in meters with y up. What comes out is in meters with z up, where the
+  parts stand in the whole model. Nothing is scaled unless a person answers the question about the
+  size.
+- **Precision.** A file holds places as `float`, with 7 digits. They are kept as `Real`, and that adds
+  none. Two points of a part are one when they are a millionth of its size apart.
+- **Winding.** Counter-clockwise from outside, as for models made by hand. A part that the file mirrors
+  has its triangles turned over, so that this holds.
+- **Looks.** Colors are linear and go from 0 to 1. They, and the normals, are `float`, since they
+  are for drawing alone.
+- **A mass from the shape** is known by the same rules as above. **A typed mass** is spread evenly over the
+  surface to get a balance point and a turning inertia. That is a guess.
+
 ## Spring network timesteps
 
 Both spring worlds check the complete network before taking a fixed step
