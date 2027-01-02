@@ -1,11 +1,13 @@
 # 00 - Start Here
 
-**MalloySim C++** is an all-in-one science physics simulation in C++20, meant
-to be seen: its destination is a simulator rendered in 3D, with a GUI, UI and
-UX. It is built simulation-first: the terminal app is the base it is built
-and verified on, and since M41 a real-time viewer draws the 3D scenario types
-(ADR 0012); neither is the final product, and its domain libraries are meant to be the foundation of other science projects. It grows one finished physics domain at a time, each shipping tested scenario templates, with no engine kernel and no
-simulation base class (`docs/decisions/0006-multi-domain-dispatch.md`).
+**MalloySim C++** is an all-in-one science simulator in C++20 that started with physics,
+meant to be seen: its destination is a simulator rendered in 3D, with a GUI, UI and UX.
+It is built simulation-first: the terminal app is the base it is built and verified on,
+and since M41 a real-time viewer draws the 3D scenario types (ADR 0012); neither is the
+final product, and its domain libraries are meant to be the foundation of other science
+projects. It grows one finished science at a time, each shipping tested scenario
+templates, with no engine kernel and no simulation base class
+(`docs/decisions/0006-multi-domain-dispatch.md`).
 
 M1-M41 are complete: the math, time, sim-core, N-body, scenario, ASCII, view3d,
 collide, particles, rigid, springs and charges libraries are built, the terminal
@@ -61,7 +63,7 @@ alternative to them. See
 13. `docs/11_GUI_SPEC.md`
 14. `docs/12_GUI_DESIGN_RULES.md`
 15. `docs/13_USING_THE_LIBRARIES.md`
-16. `docs/decisions/` (ADRs 0001-0020; 0014, 0015 and 0016 are reserved by open issues #101, #109 and #107 and have no
+16. `docs/decisions/` (ADRs 0001-0021; 0014, 0015 and 0016 are reserved by open issues #101, #109 and #107 and have no
     file)
 
 `CHANGELOG.md` is the record of what each milestone actually shipped, and the
@@ -138,9 +140,13 @@ them yet, and a record of the changes, to repeat a run or go back in it, belongs
 the scene (`docs/research/live-changes/SCOPE.md`).
 
 **One scene for every science is next.** The owner approved it on 2027-01-01, with
-one order of work in 18 steps (`docs/07_POST_M5_ROADMAP.md`, "The
-order of work") and ADR 0013 accepted with changes. A scene holds objects of several
+one order of work (`docs/07_POST_M5_ROADMAP.md`, "The order of
+work") and ADR 0013 accepted with changes. A scene holds objects of several
 sciences in one set of units, with one undo and one file. It is not built yet.
+
+The aim is every science, not only physics (ADR 0021, the same day). Sciences that
+share one kind of math will share one solver library, and each is then a pack of text
+files with a known answer and a trust label. None of that is built.
 
 Smaller candidates beside that order are open issues labelled
 `milestone candidate`, listed in `docs/07_POST_M5_ROADMAP.md`: immovable

@@ -33,7 +33,8 @@ malloy_collide, malloy_ascii, malloy_time, malloy_sim_core
 **Approved on 2027-01-01 and not built** (ADR 0013, section 3): a scene layer,
 `malloy_scene`, above the domains and `malloy_scenario`. It may link all of them. No
 domain may link it, and neither may `malloy_scenario`. A library for Lua scripts will be the
-only one that links Lua (ADR 0018). `malloy_layering_tests` gets each layer in the
+only one that links Lua (ADR 0018). Solver libraries such as rates will sit with the
+domains, under the same rules (ADR 0021). `malloy_layering_tests` gets each layer in the
 commit that adds the library.
 
 Nine of these libraries are also the CMake package `malloy`, for use in other

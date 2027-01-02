@@ -1,10 +1,11 @@
 # MalloySim C++
 
-MalloySim is a from-scratch **all-in-one science physics simulation** in C++20.
+MalloySim is a from-scratch **all-in-one science simulator** in C++20. It started with
+physics, and physics is all it runs today.
 
-The goal is a robust simulator spanning many physics domains, each shipping
-ready-to-run templates so you can pick a scenario and get correct physics
-immediately. It is meant to become a science workstation: people build a world of
+The goal is a robust simulator spanning every science that has something to work out,
+each shipping ready-to-run templates with a known answer and a label that says how far
+to trust it. It is meant to become a science workstation: people build a world of
 any kind, such as a planet, a road with a car, a power plant or a bench, run it, read
 exact numbers from it, and take the result into their own projects. Today each
 domain runs alone. It is meant to be seen: the destination is a simulator rendered
@@ -126,7 +127,7 @@ Post-M5 work is intentionally gated -- see `docs/07_POST_M5_ROADMAP.md`.
 
 ## Domains and templates
 
-MalloySim grows one finished physics domain at a time. Each domain is its own
+MalloySim grows one finished science at a time. Each domain is its own
 library with its own concrete world types (one per dimension), its own settings,
 and its own test executable. Domains rest only on the shared support libraries
 (`malloy_math`, `malloy_time`, and `malloy_collide` for the two that collide) and
@@ -517,7 +518,11 @@ Intended, not yet built, and never added speculatively
   laws that still run as a deterministic simulation
   ([#107](https://github.com/MalloyTheDev/malloy_sim/issues/107)); planned,
   not shipped
-- **quantum**, last of all, as its own library here after an isolated prototype
+- **life, medical and social sciences,** and any other science whose math is already
+  here, as packs of text files on shared solver libraries (ADR 0021). The first such
+  library, rates, comes right after heat. Each scene will say how far to trust it.
+- **quantum**, the last of the physics, as its own library here after an isolated
+  prototype
 - box against disc in 2D, immovable 3D bodies, and a broadphase with a
   contact-work budget for large rigid scenes
 - persistent forces and force/torque accumulators (gravity, the 3D torque and
@@ -556,6 +561,9 @@ project is:
   scenario file, and later a scene file, can hold
 - a plugin framework, or scripts that compute physics; a script only builds a
   starting scenario
+- anything on making, improving, aiming or spreading a weapon, a germ or a poison, and
+  any model of whether a real person is ill, guilty or dangerous, or how they will
+  vote (ADR 0021)
 - a simulation base class, engine kernel, scheduler, event bus or service
   locator (rule 12: all-in-one is reached with concrete worlds and a dispatch
   key)

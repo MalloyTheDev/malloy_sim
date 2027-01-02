@@ -11,8 +11,12 @@
 - a car on a straight road and everyday pressure come before continuum heat;
 - units are triggered;
 - joints and motors follow imported shapes that collide;
-- quantum comes last, as a library in this repository;
+- quantum is the last of the physics, as a library in this repository;
 - the owner approved one order of work (section 8).
+
+**Amended later the same day by ADR 0021:** population and agent models are packs in
+this repository and no longer sibling projects. The order of work gains step 6b and,
+as a direction only, steps 19 to 24. The lines it changes are marked with its number.
 
 Apart from those changes, the gates, the classification, and the evidence each
 piece of work needs are as they were proposed. This record does not authorize by itself:
@@ -107,8 +111,8 @@ fix or extraction still needs:
 | GUI (#81) | Independently authorized application milestone |
 | Units | Triggered. The scene, materials and every new domain need them (ADR 0016, still to be written) (2027-01-01) |
 | Numerics, linear algebra, fields, statistics, random streams | Not candidates until a consumer triggers them |
-| Ecology, epidemiology, planetary systems | Potential sibling projects, not implicitly approved |
-| Quantum | Last, as its own library here, after an isolated prototype (rule 7) (2027-01-01) |
+| Population and agent models (ecology, epidemiology, planetary systems) | In this repository as packs on the shared solver libraries, each with its own check and trust label (ADR 0021) |
+| Quantum | Last of the physics, as its own library here, after an isolated prototype (rule 7) (2027-01-01) |
 
 ### 3. Every capability is classified before it is scheduled
 
@@ -128,8 +132,8 @@ validation support, with no physics of its own.
 - **Triggered on 2027-01-01:** units (ADR 0016, still to be written).
 - **Waiting for a trigger:** numerics, linear algebra, fields, statistics and
   random streams.
-- **Not candidates:** signals, optimization and graphs, until a consumer
-  exists.
+- **Waiting for a first science:** signals, optimization and graphs. Optimization has
+  a direction since ADR 0021 (step 23).
 
 **Scientific domain:** an independent library with its own world, settings,
 validation, invariants and templates (rule 16), or an extension or
@@ -157,6 +161,11 @@ measurement of an existing domain (the M12 and M38 pattern).
   (no stress under a rigid rotation) within its stated validity regime, and
   validate it wherever finite rotations are in scope.
 
+**Pack** (ADR 0021): one science as text files that a solver library already here runs.
+Ecology, epidemiology, economics, planetary generators and other population or agent
+models come in this way. Each has a known-answer check, a trust label and credits, and
+needs its own scope report. This record used to call them potential sibling projects.
+
 **Application or integration:** a consumer of the libraries.
 
 - **In this repository:** the viewer, the GUI and packaging.
@@ -174,12 +183,8 @@ measurement of an existing domain (the M12 and M38 pattern).
   - Until then, reading each domain's accumulated heat, work or impulse tallies
     is diagnostics only. The domain APIs do not yet have every call that a
     conservative link needs.
-- **Potential sibling projects** on the packaged libraries: ecology,
-  epidemiology, economics, planetary generators and other population or agent
-  models. They are valuable and mathematically checkable, but they have
-  different ownership and lifecycles. None is implicitly approved.
-- **Quantum** comes last, as its own library here, after an isolated prototype
-  (rule 7) (2027-01-01).
+- **Quantum** is the last of the physics, as its own library here, after an isolated
+  prototype (rule 7) (2027-01-01).
 
 ### 4. Evidence before code, and verification after it
 
@@ -301,9 +306,10 @@ function and is not a base for anything.
 
 ### 8. The order of work (2027-01-01)
 
-The owner approved one order of 18 steps. `docs/07_POST_M5_ROADMAP.md`, "The order
-of work", is its only copy. The gates above still hold, every step needs a scope
-report before code, and a milestone still gets its number only when it starts.
+The owner approved one order of 18 steps, and later that day added step 6b and, as a
+direction only, steps 19 to 24 (ADR 0021). `docs/07_POST_M5_ROADMAP.md`, "The order of
+work", is its only copy. The gates above still hold, every step needs a scope report
+before code, and a milestone still gets its number only when it starts.
 
 The correctness gate was still open on that day, for two pieces of work: the limit
 and the warning for fast pairs (#90), and the start of gravity and charges (#19).
@@ -324,8 +330,9 @@ Both are in since (`CHANGELOG.md`). The first release waits for the owner.
   domains, and called couplers example applications. On 2027-01-01 the owner
   approved one: `malloy_scene`, whose step is one function written by hand
   (section 3).
-- **Ecology and planetary systems inside this repository.** They are better
-  served as potential sibling projects on the packaged libraries.
+- **A sibling repository for each field** (ADR 0021). The app could not show them
+  without plugins, which are rejected. This entry used to reject ecology and planetary
+  systems inside this repository, and the owner reversed that on 2027-01-01.
 - **A numbered multi-milestone plan.** Numbers written ahead have collided with
   what shipped four times (docs/07).
 

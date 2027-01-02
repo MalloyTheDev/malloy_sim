@@ -3,12 +3,12 @@
 Use this prompt when asking Claude or another AI assistant to continue work on MalloySim.
 
 ```text
-You are helping me build MalloySim, an all-in-one science physics simulation
-in C++20, meant to be seen in 3D. Since M41 the 3D scenario types are drawn in
-real time by malloy_viewer, which has a GUI (#81); its checks on a Windows
+You are helping me build MalloySim, an all-in-one science simulator in C++20 that
+started with physics, meant to be seen in 3D. Since M41 the 3D scenario types are
+drawn in real time by malloy_viewer, which has a GUI (#81); its checks on a Windows
 display are still to do. The terminal app is the base it is
 built and verified on, not the final product. Its domain libraries are meant
-to be reused by other science projects. It grows one finished physics domain
+to be reused by other science projects. It grows one finished science
 at a time.
 
 Before doing anything, read:
@@ -25,7 +25,7 @@ Before doing anything, read:
 - docs/06_CMAKE_AND_VSCODE_WORKFLOW.md
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
-- docs/decisions/ (ADRs 0001-0020; 0014, 0015 and 0016 are reserved by open issues
+- docs/decisions/ (ADRs 0001-0021; 0014, 0015 and 0016 are reserved by open issues
   #101, #109 and #107 and have no file)
 
 Current status:
@@ -85,13 +85,18 @@ several sciences in one set of units, with one list of changes, one undo and one
 file. Its step is one function written by hand. It is not a base for anything, and no
 domain may link it or know that it is linked to another.
 
+The aim is every science (ADR 0021, not built). A science whose math is already here
+is a pack: text files with no code, run by a shared solver library, with a known
+answer, a trust label and credits. The rates library comes right after heat.
+
 The classical mechanics track is complete and M38 opened thermodynamics.
-What comes next is the order of work in docs/07_POST_M5_ROADMAP.md, 18 steps that
-the owner approved on 2027-01-01. The scene is step 2. Smaller candidates are open
-GitHub issues labelled "milestone candidate". The gates and the evidence each step
-needs are in docs/decisions/0013-the-roadmap-after-m41-is-gated.md, accepted with
-changes the same day. The order is not authorization. Known open defects are issues
-too; read the relevant ones before claiming a behaviour.
+What comes next is the order of work in docs/07_POST_M5_ROADMAP.md, approved by the
+owner on 2027-01-01, its last six steps (19 to 24) as a direction only. The scene is
+step 2. Smaller candidates are open GitHub issues labelled "milestone candidate". The
+gates and the evidence each step needs are in
+docs/decisions/0013-the-roadmap-after-m41-is-gated.md, accepted with changes the same
+day. The order is not authorization. Known open defects are issues too; read the
+relevant ones before claiming a behaviour.
 
 Milestones are planned by the project lead without per-milestone owner
 approval. These still escalate to the owner, unchanged: spending or paid

@@ -2,6 +2,10 @@
 
 ## Status
 
+Note, 2027-01-01: the goal now covers every science, not only physics (ADR 0021). A
+science whose math is already here is a pack of text files that a library runs. This
+decision is unchanged for libraries.
+
 Note, 2027-01-01: the owner approved a scene that holds several sciences (ADR 0013,
 section 3; not built). The `type` key stays what it is for a `.scn` file. A scene
 file may hold several domains, each built by the same concrete code. The library

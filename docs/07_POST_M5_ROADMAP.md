@@ -7,18 +7,16 @@ build one milestone at a time. The all-in-one goal (`CLAUDE.md`,
 `docs/decisions/0006-multi-domain-dispatch.md`) does not license building ahead.
 Breadth is earned by finishing domains, not by scaffolding for them.
 
-`docs/decisions/0013-the-roadmap-after-m41-is-gated.md`, accepted by the owner
-with changes on 2027-01-01, holds what comes next to three gates (publication,
-correctness, library) and classifies every candidate as a foundation, a
-scientific domain, or an application before it is scheduled. The order of work
-below was approved the same day. It records priority, not authorization, and
-every step still needs its own scope report. Milestones are planned by the
-project lead without per-milestone owner approval. These still escalate to the
-owner, unchanged: spending or paid compute, licensing, public releases and
-tags, force-push or history rewrites, disabling security controls,
-branch-protection changes, and hard-to-reverse decisions about public APIs,
-file formats or architecture. Proposed ADRs still need the owner's decision
-before they are accepted.
+`docs/decisions/0013-the-roadmap-after-m41-is-gated.md`, accepted by the owner with
+changes on 2027-01-01, holds what comes next to three gates (publication, correctness,
+library) and classifies every candidate as a foundation, a scientific domain, a pack, or
+an application before it is scheduled. The order of work below was approved the same
+day. It records priority, not authorization, and every step still needs its own scope
+report. Milestones are planned by the project lead without per-milestone owner approval.
+These still escalate to the owner, unchanged: spending or paid compute, licensing,
+public releases and tags, force-push or history rewrites, disabling security controls,
+branch-protection changes, and hard-to-reverse decisions about public APIs, file formats
+or architecture. Proposed ADRs still need the owner's decision before they are accepted.
 
 ## The bar for "done"
 
@@ -29,6 +27,10 @@ A domain is finished when it has all four (`CLAUDE.md` rule 16):
 3. malformed and boundary input tests;
 4. at least one scenario template in `scenarios/`, with a documented expected
    result and at least one `# check` line (`docs/05`).
+
+A pack (ADR 0021) is finished when it has a model its library accepts, a known answer
+written before the run, a test that fails when the model is broken, a trust label and
+its credits.
 
 ## Complete
 
@@ -73,7 +75,9 @@ M41 - real-time 3D rendering                [done]
 
 ## The order of work
 
-Approved by the owner on 2027-01-01 (ADR 0013, section 8). This is its only copy.
+Approved by the owner on 2027-01-01 (ADR 0013, section 8). The same day the owner
+added step 6b and, as a direction only, steps 19 to 24 (ADR 0021). "Direction" means
+where the work is meant to go. This is the only copy of the order.
 The steps are not milestone numbers: a milestone gets its number when it starts.
 
 | Step | What it brings | State |
@@ -84,6 +88,7 @@ The steps are not milestone numbers: a milestone gets its number when it starts.
 | 4 | A car on a straight road | |
 | 5 | Everyday pressure: tanks, pipes, pumps | |
 | 6 | Continuum heat, and hot metal in water | |
+| 6b | Rates: one solver library for amounts that change each other. The first three packs are a heartbeat, a crop, and an outbreak with births and deaths (ADR 0021) | |
 | 7 | Nodes, scripts and imported models that fill a scene | |
 | 8 | A steady force and turning push on one body, solved with its contacts (`CLAUDE.md` rule 5) | |
 | 9 | The car on four wheels, and boats that float | |
@@ -92,20 +97,32 @@ The steps are not milestone numbers: a milestone gets its number when it starts.
 | 12 | Imported shapes that collide, then joints and motors | |
 | 13 | A power plant, checked against real ones | |
 | 14 | Shape, material and texture nodes | |
-| 15 | Chemistry and circuits | |
+| 15 | Chemistry and circuits. The reactions are packs on the rates library | |
 | 16 | Large piles of bodies, fast enough for a game (#85) | |
 | 17 | Materials up close, sound and light | |
-| 18 | Flow, soft and breaking solids, magnetic fields, relativity, and last of all quantum | |
+| 18 | Flow, soft and breaking solids, magnetic fields, relativity, and quantum, the last of the physics steps | |
+| 19 | Life, bodies and climate, as packs on the rates library | Direction |
+| 20 | Chance: random events counted over many tries | Direction |
+| 21 | Agents: many individuals with simple rules | Direction |
+| 22 | Queues and events: jobs that wait, get served and move on | Direction |
+| 23 | Best choice and control: a search for the best value or the right control | Direction |
+| 24 | Symbols and logic: one exact step at a time | Direction |
 
 What depends on what:
 
 - Everything from step 3 on needs step 2.
 - After it, three lines of work can mostly move side by side: motion (4, 8, 9, 12,
-  16), the app (3, 7, 14), and water, heat and power (5, 6, 10, 11, 13).
+  16), the app (3, 7, 14), and water, heat, rates and power (5, 6, 6b, 10, 11, 13).
+- Rates needs the scene with its units, and the shared check reader (#64). It comes
+  right after heat because more sciences share it than any other kind of math.
 - Boats also need step 5, shapes that collide need step 7, and the kettle's wheel
   needs step 8.
-- Step 15 comes after the third line, although chemistry itself needs only step 6.
-  Steps 17 and 18 come last.
+- Step 15 comes after the third line, although chemistry itself needs only steps 6
+  and 6b. Steps 17 and 18 are the last of the physics.
+- Step 19 can start as soon as 6b works. Steps 21 and 22 need 20. Step 23 needs 6b,
+  for the things it controls. Steps 20 and 24 need only the scene. None of steps 19 to
+  24 needs step 18, so any of them can move up once what it needs is in. "Need" is
+  about order: no solver library links another (ADR 0006).
 
 "Side by side" says what does not wait for what. Work is still one milestone at a
 time.
@@ -234,10 +251,10 @@ authorization, and the owner gave it on 2027-01-01 with the choice of toolkit
     check evaluator, is testing and validation infrastructure.
 - **Scientific domain:** a new library, or an extension or measurement of an
   existing one.
-- **Application or integration:** a consumer of the libraries. Population and
-  agent models (ecology, epidemiology, planetary generators) are potential
-  sibling projects on the packaged libraries. They are not domains here, and
-  none is implicitly approved.
+- **Pack:** one science as text files on a solver library that is already here
+  (ADR 0021). Population and agent models (ecology, epidemiology, planetary
+  generators) are packs. None is started without its own scope report.
+- **Application or integration:** a consumer of the libraries.
 
 ## Track 1: classical mechanics depth (complete)
 
@@ -467,16 +484,16 @@ same run layer and render model, with its toolkit confined to the viewer too
 (ADR 0017). The simulation libraries stay free of any graphics dependency, so
 the rendering consumes them the way another project would.
 
-## Track 5: last, or outside
+## Track 5: quantum, and the sciences that are packs
 
 ```text
 quantum (unnumbered)
-potential sibling projects on the packaged libraries (ecology, epidemiology,
-    planetary generators and other population or agent models; not
-    implicitly approved; ADR 0013)
+sciences as packs on shared solver libraries (ecology, epidemiology, planetary
+    generators and other population or agent models among them; steps 6b and
+    19 to 24; ADR 0021)
 ```
 
-Quantum comes last, as its own library here, after an isolated prototype (the
-owner's decision, 2027-01-01). It needs clean boundaries and must not pollute the
-classical simulation types. This line once read `M22 - quantum`; M22 shipped as a sphere
-bouncing on a 3D ground plane, which is why nothing here carries a number.
+Quantum is the last of the physics steps, as its own library here, after an isolated
+prototype (the owner's decision, 2027-01-01). It needs clean boundaries and must not
+pollute the classical simulation types. This line once read `M22 - quantum`; M22 shipped
+as a sphere bouncing on a 3D ground plane, which is why nothing here carries a number.
