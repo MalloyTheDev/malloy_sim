@@ -264,9 +264,25 @@ does not bound cancellation in an arbitrary mesh. Accepted moments
 remain unchanged. A violation returns `InvalidState` before stepping.
 
 Passing the check does not guarantee that all intermediate values
-are representable. For example, a resting body with three moments of
-`1e-309` can pass validation and fail its first step when the reciprocal
-overflows ([#106](https://github.com/MalloyTheDev/malloy_sim/issues/106)).
+are representable. A free body at rest skips the rotational flow, so
+positive subnormal moments do not cause an unnecessary reciprocal overflow.
+For a free rotation with all three moments below sqrt(DBL_MIN), the flow
+temporarily scales all moments by the same power of two so the largest is in
+[0.5, 1). Scaling the moments and angular momentum together leaves the
+rotation and conversion back to angular velocity unchanged. The stored
+moments, applied torque and contact solve are not scaled. The ordinary
+moment path is unchanged. A non-finite rotation is refused before quaternion
+normalization and the step rolls back (#106).
+
+A contact needs the inverse of each moment. Below about 5.6e-309 that is infinite, so
+a step in which such a body is within reach of a contact returns `InvalidState` and
+changes nothing.
+
+This does not promise that torque, extremely disparate moments or every very small or
+large spin and timestep are representable. Just above the limit of sqrt(DBL_MIN), about
+1.5e-154, a slow spin still does not turn the body: 1e-9 radians per unit of time at a
+moment of 1.6e-154. The free-rotation working scale is not a general extension
+of the supported numeric range.
 
 ## Spring network timesteps
 

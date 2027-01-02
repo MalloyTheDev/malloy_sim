@@ -2917,6 +2917,140 @@ int main()
                 malloy::rigid::total_angular_momentum3d(empty.bodies()), Vec3{}, 0.0));
         }
 
+        // --- Issue #106: a free body at rest needs no reciprocal inertia.
+        //     For a rotating sphere the exact turn is independent of inertia,
+        //     even when the physical angular momentum or its norm underflows.
+        //     Pin the axis, orientation, spin and time, not just finite state. ---
+        {
+            const Real dt = 0.001;
+            const Real denorm = std::numeric_limits<Real>::denorm_min();
+            for (const Real moment : {Real{1}, Real{1e-200}, Real{1e-307}, Real{1e-309}, denorm})
+            {
+                RigidBody3D body;
+                body.inertia = Vec3{moment, moment, moment};
+                MALLOY_CHECK_TRUE(body.is_valid());
+                Rigid3DWorld rest{SimulationSettings{dt}, {body}};
+                MALLOY_CHECK_TRUE(rest.validate() == StepStatus::Ok);
+                MALLOY_CHECK_TRUE(rest.step().ok());
+                MALLOY_CHECK_EQ(rest.tick_count(), std::uint64_t{1});
+                const RigidBody3D& resting = rest.bodies().front();
+                MALLOY_CHECK_TRUE(malloy::math::approx_equal(resting.orientation, body.orientation, 0.0));
+                MALLOY_CHECK_TRUE(malloy::math::approx_equal(resting.angular_velocity, Vec3{}, 0.0));
+
+                body.angular_velocity = Vec3{0.125, -0.25, 0.0625};
+                body.orientation = malloy::math::from_axis_angle(Vec3{1.0, 2.0, 3.0}, 0.5);
+                Rigid3DWorld spin{SimulationSettings{dt}, {body}};
+                MALLOY_CHECK_TRUE(spin.validate() == StepStatus::Ok);
+                for (int n = 0; n < 100; ++n)
+                {
+                    MALLOY_CHECK_TRUE(spin.step().ok());
+                }
+                MALLOY_CHECK_EQ(spin.tick_count(), std::uint64_t{100});
+                const RigidBody3D& rotating = spin.bodies().front();
+                const auto expected = body.orientation *
+                    malloy::math::from_axis_angle(body.angular_velocity,
+                        malloy::math::length(body.angular_velocity) * dt * Real{100});
+                MALLOY_CHECK_TRUE(rotation_between(rotating.orientation, expected) <=
+                                  Real{5000} * std::numeric_limits<Real>::epsilon());
+                MALLOY_CHECK_TRUE(same_real_bits(rotating.angular_velocity.x, body.angular_velocity.x));
+                MALLOY_CHECK_TRUE(same_real_bits(rotating.angular_velocity.y, body.angular_velocity.y));
+                MALLOY_CHECK_TRUE(same_real_bits(rotating.angular_velocity.z, body.angular_velocity.z));
+                MALLOY_CHECK_TRUE(rotating.is_valid());
+            }
+
+            // Uniformly tiny asymmetric moments also use the same exact
+            // subflows as their power-of-two rescaled ordinary counterpart.
+            RigidBody3D tiny;
+            tiny.inertia = Vec3{Real{2} * denorm, Real{3} * denorm, Real{4} * denorm};
+            tiny.angular_velocity = Vec3{0.125, -0.25, 0.0625};
+            RigidBody3D ordinary = tiny;
+            ordinary.inertia = Vec3{0.25, 0.375, 0.5};
+            Rigid3DWorld a{SimulationSettings{dt}, {tiny}};
+            Rigid3DWorld b{SimulationSettings{dt}, {ordinary}};
+            MALLOY_CHECK_TRUE(a.validate() == StepStatus::Ok);
+            MALLOY_CHECK_TRUE(b.validate() == StepStatus::Ok);
+            for (int n = 0; n < 100; ++n)
+            {
+                MALLOY_CHECK_TRUE(a.step().ok());
+                MALLOY_CHECK_TRUE(b.step().ok());
+                MALLOY_CHECK_TRUE(malloy::math::approx_equal(a.bodies().front().orientation,
+                                                            b.bodies().front().orientation, 0.0));
+                MALLOY_CHECK_TRUE(malloy::math::approx_equal(a.bodies().front().angular_velocity,
+                                                            b.bodies().front().angular_velocity, 0.0));
+            }
+
+            // One moment alone that has no finite inverse: at rest it is not needed.
+            RigidBody3D needle;
+            needle.inertia = Vec3{denorm, 1.0, 1.0};
+            Rigid3DWorld still{SimulationSettings{dt}, {needle}};
+            MALLOY_CHECK_TRUE(still.step().ok());
+            MALLOY_CHECK_TRUE(malloy::math::approx_equal(still.bodies().front().orientation,
+                                                        needle.orientation, 0.0));
+
+            // The LARGEST moment decides about the scaling: with an ordinary one
+            // there is none, and a turn across the needle is exact.
+            needle.inertia = Vec3{1e-160, 1.0, 1.0};
+            needle.angular_velocity = Vec3{0.0, 0.5, 0.0};
+            Rigid3DWorld thin{SimulationSettings{dt}, {needle}};
+            for (int n = 0; n < 100; ++n)
+            {
+                MALLOY_CHECK_TRUE(thin.step().ok());
+            }
+            MALLOY_CHECK_TRUE(
+                rotation_between(thin.bodies().front().orientation,
+                                 malloy::math::from_axis_angle(Vec3{0.0, 1.0, 0.0}, 0.05)) <=
+                Real{5000} * std::numeric_limits<Real>::epsilon());
+
+            // A contact divides by the moments. Where that is infinite its impulse
+            // would be lost, and the ball would fall through the floor step by step.
+            for (const Vec3& moments : {Vec3{1e-309, 1e-309, 1e-309}, Vec3{1.0, 1e-309, 1.0},
+                                        Vec3{6e-309, 6e-309, 6e-309}})
+            {
+                const bool carries = moments.y > 5.7e-309;
+                RigidBody3D ball;
+                ball.radius = 0.5;
+                ball.inertia = moments;
+                ball.position = Vec3{0.0, 0.5, 0.0};
+                malloy::rigid::Rigid3DSettings slab;
+                slab.gravity = Vec3{0.0, -9.8, 0.0};
+                slab.ground = {malloy::collide::Plane3{Vec3{0.0, 1.0, 0.0}, 0.0}};
+                Rigid3DWorld down{SimulationSettings{0.01}, {ball}, slab};
+                MALLOY_CHECK_TRUE(down.validate() == StepStatus::Ok);
+                MALLOY_CHECK_TRUE(down.step().status ==
+                                  (carries ? StepStatus::Ok : StepStatus::InvalidState));
+                MALLOY_CHECK_EQ(down.tick_count(), std::uint64_t{carries ? 1U : 0U});
+                MALLOY_CHECK_EQ(down.bodies().front().position.y, 0.5);
+                MALLOY_CHECK_EQ(down.bodies().front().velocity.y, 0.0);
+
+                // The same as the second body of a pair, which is counted apart.
+                RigidBody3D ordinary_ball = ball;
+                ordinary_ball.inertia = Vec3{0.1, 0.1, 0.1};
+                ordinary_ball.position = Vec3{-0.5, 0.0, 0.0};
+                ordinary_ball.velocity = Vec3{1.0, 0.0, 0.0};
+                ball.position = Vec3{0.5, 0.0, 0.0};
+                Rigid3DWorld pair{SimulationSettings{0.01}, {ordinary_ball, ball}};
+                MALLOY_CHECK_TRUE(pair.step().ok() == carries);
+                MALLOY_CHECK_TRUE(carries ? pair.bodies().back().velocity.x > 0.4
+                                          : pair.bodies().back().velocity.x == 0.0);
+            }
+
+            // An unrepresentable turn is refused and rolled back, not mapped
+            // onto the identity by quaternion normalization. A finite dt
+            // and spin can still have a product that exceeds binary64.
+            RigidBody3D overflow;
+            overflow.inertia = Vec3{denorm, denorm, denorm};
+            overflow.angular_velocity = Vec3{4.0, 0.0, 0.0};
+            overflow.orientation = malloy::math::from_axis_angle(Vec3{0.0, 1.0, 0.0}, 0.3);
+            Rigid3DWorld failing{SimulationSettings{std::numeric_limits<Real>::max()}, {overflow}};
+            MALLOY_CHECK_TRUE(failing.validate() == StepStatus::Ok);
+            MALLOY_CHECK_TRUE(failing.step().status == StepStatus::InvalidState);
+            MALLOY_CHECK_EQ(failing.tick_count(), std::uint64_t{0});
+            MALLOY_CHECK_TRUE(malloy::math::approx_equal(failing.bodies().front().orientation,
+                                                        overflow.orientation, 0.0));
+            MALLOY_CHECK_TRUE(malloy::math::approx_equal(failing.bodies().front().angular_velocity,
+                                                        overflow.angular_velocity, 0.0));
+        }
+
         // --- A sphere cannot precess.
         //
         //     Every right-hand side in Euler's equations is a DIFFERENCE of

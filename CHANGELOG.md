@@ -802,6 +802,17 @@ All notable changes to MalloySim are recorded here. The format follows
     1e-4 in front of a face, 250 had a normal off by more than 1 per cent or NaN, and of
     400 balls thrown so that a step ends on a face, 158 bounced wrong. Both are now 0.
     Edges, corners, boxes that are not turned and exact touches are covered too.
+
+- Issue #106. A free 3D rigid body at rest skips the rotational flow.
+  Principal moments all below sqrt(DBL_MIN) use a temporary common power-of-two
+  scaling for free rotation, so reciprocal overflow or the underflowed
+  physical momentum cannot freeze an otherwise representable turn.
+  Non-finite free turns fail before quaternion normalization can turn
+  them into an identity, and rollback restores the state. Contact
+  inverse inertias are unchanged; this is not a general numerical-range
+  extension. Where one of them is infinite, a step with that body in reach of a
+  contact is refused, because its impulse would be lost.
+
 - Issue #95. On some standard libraries, real scenario fields silently
   accepted hexadecimal floating-point values such as `dt 0x10`, which other
   libraries refused. The parser now refuses a real field containing `x` or `X`

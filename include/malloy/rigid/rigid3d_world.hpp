@@ -238,6 +238,10 @@ public:
     //      displacement instead of rotating. Renormalizing also stops the
     //      rounding of the turns from compounding over a long run.
     //
+    //      A turn that is not finite fails the step first, since renormalizing
+    //      would make no turn of it (#106). So does a contact within reach of a
+    //      body whose inverse moment is not finite, in phase A.
+    //
     //   4. move the centre of mass by velocity * dt, with the solved velocity.
     //      Without gravity and without a contact this is still a body flying
     //      straight while it tumbles.

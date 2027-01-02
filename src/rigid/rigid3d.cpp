@@ -416,6 +416,24 @@ math::Mat3 world_inverse_inertia(const RigidBody3D& body)
     return r * math::diagonal3(inverse) * math::transpose(r);
 }
 
+// Whether a contact can turn the body by a finite amount. Below about 5.6e-309 the
+// inverse of a moment is infinite, and an impulse would then be lost without a word
+// (#106). The smallest moment of a body decides.
+bool can_take_contact(const RigidBody3D& body)
+{
+    const math::Real least = std::min({body.inertia.x, body.inertia.y, body.inertia.z});
+    return math::is_finite(math::Real{1} / least);
+}
+
+bool can_take_contacts(const std::vector<RigidBody3D>& bodies, const Contacts& contacts)
+{
+    return std::all_of(contacts.points.begin(), contacts.points.end(),
+                       [&](const ContactPoint& c) {
+                           return can_take_contact(bodies[c.a]) &&
+                                  (c.ground || can_take_contact(bodies[c.b]));
+                       });
+}
+
 std::vector<SolverBody> solver_bodies(const std::vector<RigidBody3D>& bodies,
                                       const Contacts& contacts)
 {
@@ -1373,8 +1391,29 @@ void remember(const Contacts& contacts, std::vector<Rigid3DWorld::WarmContact>& 
 // replaces: it is turned by exact rotations rather than by q + q (0, w) dt / 2.
 void free_rotation(RigidBody3D& body, math::Real dt)
 {
-    const std::array<math::Real, 3> moment{body.inertia.x, body.inertia.y, body.inertia.z};
     const math::Vec3& w = body.angular_velocity;
+    if (w.x == math::Real{0} && w.y == math::Real{0} && w.z == math::Real{0})
+    {
+        return; // No reciprocal or angular momentum is needed at rest (#106).
+    }
+
+    std::array<math::Real, 3> moment{body.inertia.x, body.inertia.y, body.inertia.z};
+    // A common positive scaling of all moments also scales L by the same
+    // factor, leaving c_a L_a, |L|/I_i and the conversion back to omega
+    // unchanged. With uniformly tiny moments, use a power of two to put
+    // the largest in [0.5, 1): forming the physical momentum first would
+    // lose its bits or underflow its squared norm, and 1/I can overflow.
+    // Keep the ordinary path untouched, including its update order (#106).
+    const math::Real largest = std::max({moment[0], moment[1], moment[2]});
+    if (largest < std::sqrt(std::numeric_limits<math::Real>::min()))
+    {
+        int exponent = 0;
+        std::frexp(largest, &exponent);
+        for (math::Real& value : moment)
+        {
+            value = std::scalbn(value, -exponent);
+        }
+    }
     const std::array<math::Real, 3> start{moment[0] * w.x, moment[1] * w.y, moment[2] * w.z};
     std::array<math::Real, 3> momentum = start;
 
@@ -1755,6 +1794,10 @@ sim_core::StepResult Rigid3DWorld::step()
     // (A) detect at the start-of-step poses, speculatively (step contract).
     Contacts contacts;
     detect(bodies_, settings_, contacts);
+    if (!can_take_contacts(bodies_, contacts))
+    {
+        return sim_core::StepResult{sim_core::StepStatus::InvalidState}; // nothing changed yet
+    }
 
     // (B) the impacts, on the start-of-step velocities. Restitution 0 has none:
     //     every contact is then resolved by the rest phase alone.
@@ -1812,6 +1855,14 @@ sim_core::StepResult Rigid3DWorld::step()
         //     `free_rotation`, which turn the orientation and carry the
         //     body-frame momentum with it, keeping the world angular momentum.
         free_rotation(body, dt);
+        // normalize() deliberately returns the identity for a non-finite
+        // norm. Do not let that mask an unrepresentable free turn (#106).
+        if (!math::is_finite(body.orientation))
+        {
+            bodies_.swap(previous_);
+            warm_.swap(previous_warm_);
+            return sim_core::StepResult{sim_core::StepStatus::InvalidState};
+        }
 
         // (3) renormalize. Each turn is a unit quaternion, so the product
         //     stays on the unit sphere up to rounding, which this removes.
