@@ -607,6 +607,11 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Documentation
 
+- Issue #109, research only. `docs/research/issue-109/` proposes that a run
+  refuses a position that is too far out for its motion to be held exactly. It has the two
+  probes, their results, and what main has changed since they were run. The proposal
+  waits for the owner's decision, and no behavior changes.
+
 - ADR 0021: the aim is every science, not only physics, by the owner's decisions of
   2027-01-01. Documents only. Nothing in it is built.
   - **Packs.** A science whose math is already here is a folder of text files, with no

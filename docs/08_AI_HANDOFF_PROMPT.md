@@ -26,7 +26,8 @@ Before doing anything, read:
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
 - docs/decisions/ (ADRs 0001-0023; 0014 and 0015 are reserved by open issues
-  #101 and #109 and have no file)
+  #101 and #109 and have no file; what #109 proposes is in
+  docs/research/issue-109/)
 
 Current status:
 
