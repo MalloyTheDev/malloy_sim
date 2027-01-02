@@ -884,7 +884,7 @@ std::string add_script_node(Document& document, const std::string& name,
     made.name = name;
     made.body = Body::Script;
     made.ports = ports;
-    made.script = text;
+    made.script = plain_lines(text);
     id = made.id;
     const std::string error = add_definition(document, made);
     if (error.empty())
@@ -1042,7 +1042,7 @@ std::string set_script(Document& document, const std::string& id, const std::str
             {
                 return "This node has no script.";
             }
-            definition.script = text;
+            definition.script = plain_lines(text);
             std::set<int> active; // the one of a name that was in use goes before one long gone
             for (Port& port : definition.ports)
             {

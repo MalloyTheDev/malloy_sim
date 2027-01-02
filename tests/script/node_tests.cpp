@@ -109,6 +109,19 @@ int test_changing()
     must(rename_port(document, id, 1, "How many", allowed));
     must(set_value(document, "", use, 1, 4));
     must(set_value(document, "", use, 2, 0.5));
+    // The same script with the line ends of Windows is the same script.
+    Document windows = document;
+    std::string lines = stair;
+    for (std::size_t at = lines.find('\n'); at != std::string::npos;
+         at = lines.find('\n', at + 2))
+    {
+        lines.insert(at, 1, '\r');
+    }
+    must(set_script(windows, id, lines, script::ports_of(lines, scene).ports, allowed, ids));
+    MALLOY_CHECK_TRUE(windows.definitions.at(id).script == stair && lines != stair);
+    MALLOY_CHECK_TRUE(fingerprint(windows.definitions.at(id)) ==
+                      fingerprint(document.definitions.at(id)));
+
     const std::string other =
         "local n = param('Steps', 2, 1, 9)\nlocal wide = param('Wide', 1.5)\n"
         "for i = 1, n do box{name = 's' .. i, size = {wide, 1, 1}, at = {0, 2 * i, 0.5}, mass = "

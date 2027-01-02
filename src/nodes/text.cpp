@@ -729,6 +729,20 @@ std::string write_shared(const Definitions& definitions, const std::string& id,
     return inside.empty() ? std::string{} : out + "end\n";
 }
 
+std::string plain_lines(std::string_view text)
+{
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t i = 0; i < text.size(); ++i)
+    {
+        if (text[i] != '\r' || i + 1 == text.size() || text[i + 1] != '\n')
+        {
+            out += text[i];
+        }
+    }
+    return out;
+}
+
 std::string read_document(std::string_view text, Document& into, const Limits& limits)
 {
     if (text.empty())

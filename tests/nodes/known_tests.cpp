@@ -722,7 +722,7 @@ int test_kinds()
 int test_the_guide()
 {
     std::ifstream file(std::filesystem::path{MALLOY_DOC_DIR} / "17_NODES.md", std::ios::binary);
-    const std::string guide{std::istreambuf_iterator<char>{file}, {}};
+    const std::string guide = plain_lines(std::string{std::istreambuf_iterator<char>{file}, {}});
     const auto block = [&](const std::string& with)
     {
         const std::size_t inside = guide.find(with);

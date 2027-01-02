@@ -27,6 +27,10 @@ std::string fingerprint(const Definition& definition);
 std::string write_shared(const Definitions& definitions, const std::string& id,
                          std::string& error);
 
+// A text with the line ends of Windows, in those of this format. A script goes through it, so it
+// is the same script wherever it was saved. Reading takes both.
+std::string plain_lines(std::string_view text);
+
 // What is wrong, with the line, or nothing, in which case `into` holds it. Otherwise
 // `into` is as it was. An empty text is a document with nothing in it.
 std::string read_document(std::string_view text, Document& into, const Limits& limits = {});
