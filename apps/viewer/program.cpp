@@ -93,13 +93,16 @@ bool Program::carry_out(Actions& actions)
     }
     if (actions.save_as)
     {
-        std::string path = *actions.save_as;
-        const FileDialogResult result = save_file_dialog(window_handle(), path);
+        std::string path = actions.save_as->name;
+        const SaveKind kind = actions.save_as->kind;
+        const FileDialogResult result = save_file_dialog(
+            window_handle(), path,
+            kind == SaveKind::Scene ? FileType::Scene : FileType::Table);
         gui.forget_held_keys();
         switch (result)
         {
         case FileDialogResult::Chosen:
-            actions.save_to = SaveTo{std::move(path), true}; // the system has asked about that
+            actions.save_to = SaveTo{std::move(path), true, kind}; // the system has asked about that
             break;
         case FileDialogResult::Canceled:
             gui.saving_canceled();

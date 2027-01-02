@@ -65,4 +65,9 @@ private:
     std::vector<math::Real> times_;
     std::vector<Channel> channels_;
 };
+
+// All of it as a table for another program, in CSV (RFC 4180): a line for each sample, with
+// the step, the time and every channel. The first line has their names and units. A number
+// reads back as the same double, and a cell is empty where there was no value.
+std::string table_text(const History& history, Units units);
 } // namespace malloy::scenario

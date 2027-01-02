@@ -87,7 +87,7 @@ GUI (issue #81) is built over the same layers. The owner authorized it on
 `malloy_viewer` only (ADR 0017). The GUI is in: a start screen
 with the kinds of world, a list of scenes, run controls, a timeline that goes back to any step, the things in a scene with their numbers,
 a Build tab with a list of them and a tall timeline, and a lab
-with a graph and the readouts. It runs on `scene::Timeline` (ADR 0022) and never holds an
+with graphs, the readouts and what theory says (`scene/answers.hpp`). It runs on `scene::Timeline` (ADR 0022) and never holds an
 index into a world. Its checks on a Windows
 display are still to do, and the milestone is not complete until they are. The
 settings and the things of a running scene can be changed in it, with Undo, and things can

@@ -1129,6 +1129,128 @@ int test_hands()
     return 0;
 }
 
+// What theory says begins again at each change, and is the same whichever way the run comes
+// to a step.
+int test_answers()
+{
+    namespace scene = malloy::scene;
+    Playback r = begun(load("box_collision.scn"));
+    const scene::Id box = r.worlds().at({run::EntityKind::Body, 0});
+    const auto run_to = [&r](std::uint64_t tick) {
+        r.go_to(tick, 0.0);
+        r.advance(0.0, std::nullopt);
+    };
+    const auto momentum = [&r] {
+        const std::vector<scene::Answer> all = r.answers();
+        return all.size() == 3 && all[1].label == "Momentum" ? all[1].known : -1.0;
+    };
+    const auto push = [&](double by) {
+        r.end_field();
+        return r.change({scene::Push{box, {0, by, 0}, std::nullopt}}, {}).empty();
+    };
+    const double first = momentum();
+    MALLOY_CHECK_TRUE(first > 0.0 && r.left_alone_since() == 0);
+    run_to(40);
+    MALLOY_CHECK_TRUE(r.change({scene::SetName{box, "Crate"}}, {}).empty());
+    MALLOY_CHECK_TRUE(r.left_alone_since() == 0 && momentum() == first); // a name does nothing
+    run_to(50);
+    MALLOY_CHECK_TRUE(push(2.0));
+    MALLOY_CHECK_EQ(r.left_alone_since(), std::uint64_t{50});
+    const double second = momentum();
+    MALLOY_CHECK_NEAR(second, std::hypot(first, 2.0), 1e-12);
+    run_to(80);
+    MALLOY_CHECK_TRUE(push(1.0));
+    MALLOY_CHECK_TRUE(push(1.0)); // twice at the same step
+    const double third = momentum();
+    MALLOY_CHECK_NEAR(third, std::hypot(first, 4.0), 1e-12);
+    run_to(120);
+    const auto seen = [&](std::uint64_t tick, std::uint64_t since, double known) {
+        run_to(tick);
+        return r.tick() == tick && r.left_alone_since() == since && momentum() == known;
+    };
+    MALLOY_CHECK_TRUE(seen(120, 80, third) && seen(60, 50, second) && seen(20, 0, first) &&
+                      seen(80, 80, third) && seen(0, 0, first) && seen(50, 50, second) &&
+                      seen(120, 80, third));
+    r.undo(0.0); // one of the two
+    run_to(120);
+    MALLOY_CHECK_NEAR(momentum(), std::hypot(first, 3.0), 1e-12);
+    r.undo(0.0);
+    MALLOY_CHECK_TRUE(seen(120, 50, second));
+    r.redo(0.0);
+    r.redo(0.0);
+    MALLOY_CHECK_TRUE(seen(120, 80, third));
+    // Undone and redone from before all of them, the ones between are still known.
+    run_to(20);
+    r.undo(0.0);
+    r.redo(0.0);
+    MALLOY_CHECK_TRUE(seen(60, 50, second) && seen(120, 80, third));
+    // Between going back and the steps that lead there, something is said all the same.
+    r.go_to(60, 0.0);
+    MALLOY_CHECK_TRUE(r.left_alone_since() <= 60 && r.answers().size() == 3);
+    r.advance(0.0, std::nullopt);
+    // Another change after going back.
+    run_to(60);
+    MALLOY_CHECK_TRUE(push(-2.0));
+    MALLOY_CHECK_EQ(r.left_alone_since(), std::uint64_t{60});
+    MALLOY_CHECK_NEAR(momentum(), first, 1e-12);
+
+    // So many changes that the first ones are forgotten: what is known then holds from where
+    // the run was taken up again, and is right.
+    Playback many = begun(load("box_collision.scn"));
+    for (int i = 0; i < 100; ++i)
+    {
+        MALLOY_CHECK_TRUE(many.step(0.0));
+        many.end_field();
+        MALLOY_CHECK_TRUE(many.change({scene::Push{box, {0, 0.1, 0}, std::nullopt}}, {}).empty());
+    }
+    for (const std::uint64_t tick : {30, 90, 3, 100})
+    {
+        many.go_to(tick, 0.0);
+        many.advance(0.0, std::nullopt);
+        MALLOY_CHECK_TRUE(many.left_alone_since() <= tick);
+        const std::vector<scene::Answer> all = many.answers();
+        MALLOY_CHECK_NEAR(all.at(1).known, std::hypot(first, 0.1 * static_cast<double>(tick)),
+                          1e-9);
+        MALLOY_CHECK_NEAR(all.at(1).measured, all.at(1).known, 1e-9);
+    }
+
+    // The same with steps between them: what is known never holds from a later step than the
+    // one that is shown, and how fast the balls are is counted there as well.
+    Playback sparse = begun(load("hard_sphere_gas.scn"));
+    const scene::Id ball = sparse.worlds().at({run::EntityKind::Body, 0});
+    for (int i = 0; i < 20; ++i)
+    {
+        for (int k = 0; k < 20; ++k)
+        {
+            MALLOY_CHECK_TRUE(sparse.step(0.0));
+        }
+        sparse.end_field();
+        MALLOY_CHECK_TRUE(sparse.change({scene::Push{ball, {0, 0.1, 0}, std::nullopt}}, {}).empty());
+    }
+    for (const std::uint64_t tick : {78, 62, 75, 61, 390})
+    {
+        sparse.go_to(tick, 0.0);
+        sparse.advance(0.0, std::nullopt);
+        MALLOY_CHECK_TRUE(sparse.left_alone_since() <= tick &&
+                          sparse.left_alone_since() >= tick / 20 * 20);
+        MALLOY_CHECK_TRUE(sparse.speeds().has_value());
+        const std::vector<scene::Answer> all = sparse.answers();
+        MALLOY_CHECK_NEAR(all.back().measured, all.back().known, 1e-9);
+    }
+
+    // They are in the graph, and how fast the balls of a gas are is counted.
+    const auto& channels = r.history().channels();
+    MALLOY_CHECK_TRUE(std::any_of(channels.begin(), channels.end(), [](const auto& c) {
+        return c.label == scene::known_channel("Linear momentum (world) magnitude");
+    }));
+    MALLOY_CHECK_FALSE(r.speeds().has_value());
+    Playback gas = begun(load("hard_sphere_gas.scn"));
+    gas.go_to(300, 0.0);
+    gas.advance(0.0, std::nullopt);
+    MALLOY_CHECK_TRUE(gas.speeds()->last == 300 && gas.speeds()->first <= 101);
+    return 0;
+}
+
 // Presses and releases between two looks at what is down.
 int test_taps()
 {
@@ -1170,7 +1292,7 @@ int main()
 {
     if (test_same_states() != 0 || test_going_back_restores_hidden_state() != 0 ||
         test_going() != 0 || test_failed_step() != 0 || test_playback_details() != 0 || test_limits() != 0 ||
-        test_trails() != 0 || test_changing() != 0 || test_hands() != 0 || test_taps() != 0 ||
+        test_trails() != 0 || test_changing() != 0 || test_answers() != 0 || test_hands() != 0 || test_taps() != 0 ||
         test_headless() != 0 || run_interface_tests() != 0 || run_scene_tests() != 0)
     {
         return 1;

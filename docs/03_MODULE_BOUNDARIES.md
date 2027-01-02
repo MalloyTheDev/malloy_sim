@@ -78,7 +78,7 @@ Not responsible for polymorphic simulation interfaces, generic world base classe
 
 ## `malloy_nbody`
 
-Responsible for `Body2D`, `NBodySettings`, `NBodyWorld`, pairwise gravity, softening, a second-order symmetric step (docs/04), deterministic update order, N-body-specific validation, the speed of a round path (`orbit.hpp`), the masses and distances of the Sun, its planets and the Moon with their sources (`real_bodies.hpp`), and the system diagnostics (energy, momentum, angular momentum). Since M19 it also owns `Body3D` and `NBody3DWorld`, the same physics in three dimensions with the same `NBodySettings`: the dimension is not a domain (ADR 0009).
+Responsible for `Body2D`, `NBodySettings`, `NBodyWorld`, pairwise gravity, softening, a second-order symmetric step (docs/04), deterministic update order, N-body-specific validation, the speed of a round path and the exact motion of two bodies (`orbit.hpp`), the masses and distances of the Sun, its planets and the Moon with their sources (`real_bodies.hpp`), and the system diagnostics (energy, momentum, angular momentum). Since M19 it also owns `Body3D` and `NBody3DWorld`, the same physics in three dimensions with the same `NBodySettings`: the dimension is not a domain (ADR 0009).
 
 Not responsible for printing, rendering, app loop policy, config files, input, or GUI.
 
@@ -103,13 +103,13 @@ Since the GUI milestone ([#81](https://github.com/MalloyTheDev/malloy_sim/issues
 - `problems.hpp` (ADR 0018, [#71](https://github.com/MalloyTheDev/malloy_sim/issues/71)): why a scenario's world refuses it, naming the object and the reason (`problems()`), and starts that a 3D world accepts but that are probably mistakes (`warnings()`). It holds no limit of its own: it asks each domain's `is_valid()` about one value at a time.
 - `draft.hpp` (ADR 0018): making a scenario. A `Draft` is the values of a scenario file as plain data, with functions to start, change and check one, and the writer of scenario files (`write_draft()`, `write_scenario()`). A draft runs only by being written and read back by the parser. `save_text()` is the one function of the libraries that writes a file. No front end uses a draft yet.
 - `inspect.hpp`: the rows of one object of a 3D world, named by kind and index, never by a pointer, since a step swaps the world's buffers; and `summary()`, the few words that tell one object from the next in a list.
-- `history.hpp`: a run's readouts over time for a plot, at most 4096 samples. It is handed values and never sees a world.
+- `history.hpp`: a run's readouts over time for a plot, at most 4096 samples, and all of them as a table for another program (`table_text()`). It is handed values and never sees a world.
 
 Not responsible for layout, colour, input, or which object is selected.
 
 ## `malloy_scene`
 
-Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types, or cars on a road), objects with lasting numbers and names, and units (ADR 0016); the six changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In seven files:
+Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` as plain data, with one science so far (one of the five 3D types, or cars on a road), objects with lasting numbers and names, and units (ADR 0016); the six changes a run can take; and a run that records them, goes back to any earlier step, and undoes them. In eight files:
 
 - `scene.hpp`: `Scene`, `Science`, `Thing`, the lasting number (`Id`), where a scene starts (blank, or from a draft), why it cannot run (`problems()`) and what is probably a mistake (`warnings()`), and the constants of nature. `to_draft()` is how a scene is checked and how it is saved as a `.scn` file.
 - `change.hpp`: add, remove, set a field, set a name, set a setting, push. Plain values that can be listed, compared and saved.
@@ -117,6 +117,7 @@ Responsible for what somebody made and for the run of it (ADR 0022): a `Scene` a
 - `timeline.hpp`: `Timeline`, the record of a run. Every change of a run goes through it: `change()`, `add()`, `remove()`, `undo()`, `redo()`, and `go_to()` to rewind.
 - `ready.hpp`: ready-made things, each as the changes that put it into a run: what there is for a science, how large and heavy it is, and where it goes. A new body in space gets the speed of a round path.
 - `starts.hpp`: what a new scene can begin with, in SI: the Sun with its real planets, a tower and a ball, a gas, a car on a road, or next to nothing. Each is an ordinary scene.
+- `answers.hpp`: what theory says about a run that was left alone, beside what it has: energies and momenta that stay, the exact path of two bodies, the pressure and the speeds of a gas. It uses the formulas of the domains.
 - `file.hpp`: the scene file (`docs/14_SCENE_FILE.md`), read with limits and written so that every number comes back, and the checks a file can hold.
 
 A front end keeps an `Id` and asks for the rest. It never holds an index, and never changes what `Timeline::worlds()` shows it.

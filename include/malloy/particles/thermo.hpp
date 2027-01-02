@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <optional>
 #include <vector>
 
@@ -44,6 +45,15 @@ math::Real temperature3d(const std::vector<Particle3D>& particles);
 math::Real speed_ratio(const std::vector<Particle2D>& particles);
 math::Real speed_ratio3d(const std::vector<Particle3D>& particles);
 
+// How many of them have each speed: as many counts as there are bins from 0 to `top`, each as
+// wide as the others, and one more for what is faster. No bins for a `top` that is not above 0.
+std::vector<std::size_t> count_speeds3d(const std::vector<Particle3D>& particles,
+                                        math::Real top, std::size_t bins);
+
+// The distribution of speeds in a settled gas of equal masses, Maxwell and Boltzmann's:
+// 4 pi v^2 (m / (2 pi T))^(3/2) exp(-m v^2 / (2 T)), the share of them for each unit of speed.
+math::Real settled_speeds3d(math::Real speed, math::Real mass, math::Real temperature);
+
 // The fraction of particles whose v^2 is below the mean v^2. For a 2D
 // Maxwell-Boltzmann gas v^2 is exponentially distributed, so the fraction is
 // 1 - 1/e = 0.632; in 3D it is 0.608 (a chi-squared with three degrees of
@@ -73,6 +83,27 @@ std::optional<math::Real> pressure(const WallImpulse2D& impulse,
 std::optional<math::Real> pressure3d(const WallImpulse3D& impulse,
                                      const collide::Aabb3& bounds,
                                      math::Real elapsed);
+
+// The share of a 3D Maxwell-Boltzmann gas that is slower than the root mean square speed,
+// erf(sqrt(3/2)) - sqrt(6/pi) exp(-3/2): what slow_fraction3d() goes to.
+inline constexpr math::Real settled_slow_fraction3d = 0.6083748237289110;
+
+// What a gauge over all the walls of a box reads from that many equal spheres at this
+// temperature, once they have spread out: the equation of state of Carnahan and Starling
+// (1969), with the two effects of walls that are near (docs/04). The centers keep a radius
+// away from every wall, and are a little denser against it, which is counted to the lowest
+// order. Good to 2 or 3 % where the spheres fill up to 4 % of the box and the box is eight of
+// them wide or more; 4 % too low at 6.5 % filled, and 8 % at a tenth. Nothing where they do not fit or
+// are no fluid, and N T / V for points.
+std::optional<math::Real> settled_pressure3d(std::size_t count, math::Real radius,
+                                             const collide::Aabb3& bounds,
+                                             math::Real temperature);
+
+// How long a sphere goes on average from one collision to the next in such a gas: one over
+// sqrt(2) pi sigma^2 n v, with sigma twice the radius and v the mean speed. Infinity for
+// points.
+math::Real mean_free_time3d(std::size_t count, math::Real mass, math::Real radius,
+                            const collide::Aabb3& bounds, math::Real temperature);
 
 // A deterministic gas start: nx by ny particles of one mass and radius, centred
 // in the cells of a uniform grid that tiles `bounds`, every one at the same

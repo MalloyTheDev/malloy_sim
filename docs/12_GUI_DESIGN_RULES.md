@@ -108,6 +108,7 @@ see-through ground at its weakest, over a white world (#21252E).
 | Focus, selection | #8EC5FF | 10.09 | 8.18 | 6.82 | 6.29 | 8.46 |
 | Notice | #FFD166 | 12.69 | 10.29 | 8.57 | 7.91 | 10.64 |
 | Error | #FF9E9E | 9.26 | 7.52 | 6.26 | 5.78 | 7.77 |
+| Known answer | #86E89E | 12.24 | never | never | never | 10.26 |
 
 Primary blue #2A6FD0 carries white (4.90). The quiet line #2C3647 is 1.50 on a panel, so
 nothing depends on seeing it.
@@ -124,6 +125,8 @@ nothing depends on seeing it.
   played. The paler blue after it is what was worked out and is still known.
 - **Amber** asks for notice and stops nothing: a warning, or a value that is not used yet.
   **Red** is an error, which does stop something. A message in either says so in words.
+- **Green** is what theory says, in the lab alone: a number in the column of known answers,
+  a dashed line beside the run's own, or the curve that the speeds of a gas settle to.
 - No state is shown by color alone.
 - The world has colors of its own (section 11). The interface does not use them.
 
@@ -149,7 +152,7 @@ message and in `docs/11`. A new control is added here first.
 | Kept copies | | Go back to it |
 | What is shown | | Names, Trails, True size; Automatic, Full, Simple |
 | Camera | | Fit everything, Follow, Top, Front, Side, Corner, Keep everything in view |
-| Lab | | Copy numbers, Copy run details |
+| Lab | | Save numbers, Copy numbers, Copy run details |
 | Questions | | Open it, Begin it, Open, Save first, Save, Replace, Quit without saving, Cancel |
 
 Icons are our own, drawn from lines in an 18 x 18 square (`icons.cpp`). An icon stands
@@ -173,6 +176,8 @@ tooltip that begins with the name.
 - A readout stands beside its **change** since the start, which is never called an
   error: friction, a wall or an outside field changes energy for good reason.
 - Every set of numbers says which step it is from.
+- What theory says stands beside what was measured, never in its place, and only where it
+  holds (`docs/11`, section 6.8).
 - No number is computed in the interface (rule 14 of `CLAUDE.md`).
 
 ## 7. Fields and time
@@ -227,8 +232,8 @@ tooltip that begins with the name.
 
 ## 8. What is to come
 
-Approved and not built: the tabs Nodes and Script, and known answers beside measured
-numbers. None of them has a place on the screen until it works. The plan is in `docs/07`.
+Approved and not built: the tabs Nodes and Script. Neither has a place on the screen until
+it works. The plan is in `docs/07`.
 
 When something has to be shown before it works, it is marked "planned", in amber, with
 what is missing, and its button is disabled. The app never shows example numbers.

@@ -21,13 +21,15 @@ has been released, and the window has only been tried on Linux so far.
   moment. The state there is exactly the one that was there.
 - **Build.** Add things, move and throw them, and see what you changed on a tall timeline.
 - **Read the numbers.** Click a thing for its position, speed and mass, or open the Lab
-  for a graph and the totals of the same run.
+  for graphs and the totals of the same run.
+- **Check it against theory.** Where the answer is known, such as the exact path of two
+  bodies or the pressure of a gas, the Lab shows it beside what the run measures.
 - **Change the setup** of a scene, such as gravity, bounce (called restitution) or the
   step size, and start it again.
 - **Write your own scene** as a short text file.
 - **Use the physics in your own C++ project,** without the app.
 
-![The Lab view: the same scene beside a graph of its total energy and a table of numbers](docs/images/lab.png)
+![The Lab view: a planet on its way to a wider orbit, beside a graph of its distance from the star, what theory says that distance must be, and how far apart the two are](docs/images/lab.png)
 
 Every picture on this page is the real app running a scene from this repository.
 

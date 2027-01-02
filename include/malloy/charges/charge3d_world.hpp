@@ -120,6 +120,13 @@ private:
     std::optional<time::FixedStep> step_;
 };
 
+// Where a charge is after `time`, which may be before 0, when only the uniform fields act on
+// it: the exact answer. It goes round along the magnetic field, and drifts across it at E x B
+// / B^2; without one it falls along the electric field. Position and velocity are what
+// changes.
+ChargedParticle3D in_uniform_fields(ChargedParticle3D particle, const Charge3DSettings& settings,
+                                    math::Real time);
+
 // --- Diagnostics ---
 
 math::Vec3 total_momentum3d(const std::vector<ChargedParticle3D>& particles);

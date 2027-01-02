@@ -148,7 +148,7 @@ FileDialogResult open_file_dialog(void* owner, std::string& path)
     return answer_of(*dialog.get(), FOS_FILEMUSTEXIST, owner, path);
 }
 
-FileDialogResult save_file_dialog(void* owner, std::string& path)
+FileDialogResult save_file_dialog(void* owner, std::string& path, FileType type)
 {
     const ComApartment com;
     if (!com.usable())
@@ -161,9 +161,12 @@ FileDialogResult save_file_dialog(void* owner, std::string& path)
     {
         return FileDialogResult::Unavailable;
     }
-    const COMDLG_FILTERSPEC type{L"Scenes (*.mscene)", L"*.mscene"};
-    if (FAILED(dialog->SetFileTypes(1, &type)) || FAILED(dialog->SetTitle(L"Save the scene")) ||
-        FAILED(dialog->SetDefaultExtension(L"mscene")) ||
+    const bool scene = type == FileType::Scene;
+    const COMDLG_FILTERSPEC shown = scene ? COMDLG_FILTERSPEC{L"Scenes (*.mscene)", L"*.mscene"}
+                                          : COMDLG_FILTERSPEC{L"Tables (*.csv)", L"*.csv"};
+    if (FAILED(dialog->SetFileTypes(1, &shown)) ||
+        FAILED(dialog->SetTitle(scene ? L"Save the scene" : L"Save the numbers")) ||
+        FAILED(dialog->SetDefaultExtension(scene ? L"mscene" : L"csv")) ||
         FAILED(dialog->SetFileName(to_wide(path).c_str())))
     {
         return FileDialogResult::Unavailable;
@@ -181,7 +184,7 @@ FileDialogResult open_file_dialog(void* /*owner*/, std::string& /*path*/)
     return FileDialogResult::Unavailable;
 }
 
-FileDialogResult save_file_dialog(void* /*owner*/, std::string& /*path*/)
+FileDialogResult save_file_dialog(void* /*owner*/, std::string& /*path*/, FileType /*type*/)
 {
     return FileDialogResult::Unavailable;
 }

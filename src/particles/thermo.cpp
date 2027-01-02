@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -9,6 +10,8 @@
 
 namespace malloy::particles
 {
+using math::Real;
+
 namespace
 {
 const math::Real pi = math::Real{3.14159265358979323846};
@@ -168,6 +171,70 @@ std::optional<math::Real> pressure3d(const WallImpulse3D& impulse,
     const math::Real total = impulse.min_x + impulse.max_x + impulse.min_y +
                              impulse.max_y + impulse.min_z + impulse.max_z;
     return total / (elapsed * area);
+}
+
+std::vector<std::size_t> count_speeds3d(const std::vector<Particle3D>& particles, Real top,
+                                        std::size_t bins)
+{
+    if (!(top > Real{0}) || bins == 0)
+    {
+        return {};
+    }
+    std::vector<std::size_t> counts(bins + 1, 0);
+    for (const Particle3D& p : particles)
+    {
+        const Real place = math::length(p.velocity) / top * static_cast<Real>(bins);
+        ++counts[place < static_cast<Real>(bins) ? static_cast<std::size_t>(place) : bins];
+    }
+    return counts;
+}
+
+Real settled_speeds3d(Real speed, Real mass, Real temperature)
+{
+    const Real x = mass * speed * speed / (Real{2} * temperature);
+    const Real scale = mass / (Real{2} * pi * temperature);
+    return Real{4} * pi * speed * speed * scale * std::sqrt(scale) * std::exp(-x);
+}
+
+std::optional<Real> settled_pressure3d(std::size_t count, Real radius,
+                                       const collide::Aabb3& bounds, Real temperature)
+{
+    const math::Vec3 wide = bounds.max - bounds.min;
+    const auto surface = [](const math::Vec3& v) {
+        return Real{2} * (v.x * v.y + v.y * v.z + v.z * v.x);
+    };
+    // Where the centers can be.
+    const Real off = Real{2} * radius;
+    const math::Vec3 inner{wide.x - off, wide.y - off, wide.z - off};
+    if (!(inner.x > Real{0}) || !(inner.y > Real{0}) || !(inner.z > Real{0}))
+    {
+        return std::nullopt;
+    }
+    const Real room = inner.x * inner.y * inner.z;
+    // N = density room + extra density^2, where the second is what is held against the walls.
+    const Real extra = surface(inner) * pi * off * off * off * off / 4;
+    const Real number = static_cast<Real>(count);
+    const Real density =
+        Real{2} * number / (room + std::sqrt(room * room + Real{4} * extra * number));
+    const Real filled = density * pi * off * off * off / 6;
+    if (!(filled < Real{0.49})) // from there on it is not a fluid
+    {
+        return std::nullopt;
+    }
+    const Real one = Real{1} - filled;
+    const Real factor =
+        (Real{1} + filled + filled * filled - filled * filled * filled) / (one * one * one);
+    return density * temperature * factor * surface(inner) / surface(wide);
+}
+
+Real mean_free_time3d(std::size_t count, Real mass, Real radius, const collide::Aabb3& bounds,
+                      Real temperature)
+{
+    const math::Vec3 wide = bounds.max - bounds.min;
+    const Real speed = std::sqrt(Real{8} * temperature / (pi * mass));
+    const Real often = std::sqrt(Real{2}) * pi * Real{4} * radius * radius *
+                       static_cast<Real>(count) / (wide.x * wide.y * wide.z) * speed;
+    return often > Real{0} ? Real{1} / often : std::numeric_limits<Real>::infinity();
 }
 
 std::vector<Particle2D> lattice_gas(const collide::Aabb& bounds, int nx, int ny,

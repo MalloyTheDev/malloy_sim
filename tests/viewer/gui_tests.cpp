@@ -504,7 +504,7 @@ FileDialogResult open_file_dialog(void*, std::string& path)
     path = fake.dialog_path;
     return fake.dialog;
 }
-FileDialogResult save_file_dialog(void*, std::string& path)
+FileDialogResult save_file_dialog(void*, std::string& path, FileType)
 {
     ++fake.dialogs;
     fake.suggested = path;
@@ -1999,7 +1999,8 @@ Script small_windows()
     click("Show the lab");
     co_await settle();
     EXPECT(ui().tab() == viewer::Tab::Lab);
-    EXPECT(shows("Numbers"));
+    EXPECT(shows("Known answers"));
+    EXPECT(shows("All numbers"));
     click("Menu");
     co_await settle();
     click("Camera");
@@ -2352,6 +2353,117 @@ Script a_changed_run()
     co_await settle();
     click("Copy numbers");
     co_await settle();
+}
+
+// What theory says about a gas, how fast its balls are, and the numbers as a file.
+Script known_answers()
+{
+    const std::string place = fake.dialog_path;
+    const auto text_of = [](const std::string& path) {
+        std::ifstream file(path, std::ios::binary);
+        return std::string{std::istreambuf_iterator<char>{file}, {}};
+    };
+    co_await settle();
+    ui().show(viewer::Tab::Lab);
+    co_await settle();
+    EXPECT(shows("{ Total energy }"));
+    EXPECT(shows("How many balls at each speed"));
+    EXPECT(shows("Known: 72 "));
+    for (int i = 0; i < 3; ++i)
+    {
+        key(ImGuiKey_N);
+    }
+    co_await settle();
+    // With time there is a pressure, and it is what the graph begins with.
+    EXPECT(shows("{ Wall pressure, average so far }"));
+    EXPECT(shows("too early to compare"));
+    EXPECT(shows("Known answers"));
+    EXPECT(shows("at step 3"));
+    EXPECT(shows("All numbers"));
+    EXPECT(!shows("with nothing changed since"));
+    const ImRect bars = *find("speeds");
+    mouse_to(bars.GetCenter().x, bars.GetCenter().y);
+    co_await settle();
+    EXPECT(shows("When settled: "));
+    // So do the keys, a bar at a time.
+    click_at(bars.GetCenter().x, bars.GetCenter().y);
+    key(ImGuiKey_RightArrow);
+    key(ImGuiKey_RightArrow);
+    key(ImGuiKey_LeftArrow);
+    co_await settle();
+    EXPECT(shows("Speed 0.113 to 0.226: "));
+    // The quantities to choose from, and not what stands beside them already.
+    const ImRect under = *find("graph");
+    click_at(under.Min.x + 150.0F, under.Min.y - 36.0F);
+    co_await settle();
+    EXPECT(find("Total energy").has_value());
+    EXPECT(!find("Total energy, known") && !find("Total energy, apart"));
+    key(ImGuiKey_Escape);
+    co_await settle();
+
+    fake.dialog = viewer::FileDialogResult::Canceled;
+    click("Save numbers");
+    co_await settle();
+    EXPECT(fake.suggested == "hard_sphere_gas.csv");
+    fake.dialog = viewer::FileDialogResult::Chosen;
+    fake.dialog_path = place + "/no/such/folder/x.csv";
+    click("Save numbers");
+    co_await settle();
+    EXPECT(shows("The numbers could not be saved."));
+    fake.dialog_path = place + ".csv";
+    click("Save numbers");
+    co_await settle();
+    EXPECT(shows("The numbers are in "));
+    EXPECT(!shows("could not be saved"));
+    const std::string table = text_of(place + ".csv");
+    EXPECT(table.starts_with("\"Step\",\"Time (T)\",\"Total energy (M L^2 / T^2)\""));
+    EXPECT(table.find("\"Wall pressure, average so far, known (M / (L T^2))\"") !=
+           std::string::npos);
+    EXPECT(std::count(table.begin(), table.end(), '\n') == 5); // the names, and steps 0 to 3
+    EXPECT(fake.title == "MalloySim - Hard sphere gas"); // the scene is in no other file
+
+    // Where the system has no dialog, by typing it.
+    fake.dialog = viewer::FileDialogResult::Unavailable;
+    click("Save numbers");
+    co_await settle();
+    EXPECT(shows("Save the numbers"));
+    key(ImGuiMod_Ctrl | ImGuiKey_A);
+    type(place + "2");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(!ui().path_open());
+    EXPECT(text_of(place + "2.csv") == table);
+
+    // Later there is enough to compare.
+    const ImRect line = *find("Timeline");
+    click_at(line.Min.x + line.GetWidth() * 0.4F, line.GetCenter().y);
+    for (int i = 0; i < 600 && shown_step() < 1000; ++i)
+    {
+        co_await frames(1);
+    }
+    co_await settle();
+    EXPECT(shows("give or take "));
+    EXPECT(shows("within chance"));
+}
+
+// Two bodies: how far apart the run and the exact path are, from the last change on.
+Script known_path()
+{
+    co_await settle();
+    ui().show(viewer::Tab::Lab);
+    co_await settle();
+    EXPECT(shows("{ Distance between the two }"));
+    EXPECT(!shows("How many balls at each speed"));
+    EXPECT(shows("Apart by no more than rounding"));
+    const ImRect line = *find("Timeline");
+    click_at(line.Max.x - 3.0F, line.GetCenter().y);
+    for (int i = 0; i < 600 && shown_step() < 11000; ++i)
+    {
+        co_await frames(1);
+    }
+    co_await settle();
+    EXPECT(shows("How far apart: never more than "));
+    EXPECT(shows(", with nothing changed since step 7,342"));
 }
 
 // Changing things while the scene runs: dragging and typing a number, a name, taking a
@@ -3935,6 +4047,13 @@ int main()
         good = run("saving_in_between", saving_in_between(), with_file("box_stack.scn"),
                    scenario_dir, nullptr, false, MALLOY_SCENE_DIR, (folder / "kept").string()) &&
                good;
+        good = run("known_answers", known_answers(), with_file("hard_sphere_gas.scn"), scenario_dir,
+                   nullptr, false, {}, (folder / "table").string()) &&
+               good;
+        viewer::Options transfer;
+        transfer.path = std::string{MALLOY_SCENE_DIR} + "/orbit_transfer.mscene";
+        transfer.paused = true;
+        check("known_path", known_path(), transfer);
         check("leaving_a_small_window", leaving_a_small_window(), with_file("box_stack.scn"));
         viewer::Options parted;
         {

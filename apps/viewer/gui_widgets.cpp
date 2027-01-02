@@ -1730,6 +1730,144 @@ void readout_rows(std::span<const malloy::scenario::Quantity> rows,
     finish_at(left, y);
 }
 
+void answer_rows(std::span<const malloy::scene::Answer> rows, Units units)
+{
+    namespace scenario = malloy::scenario;
+    const float gap = px(18.0F);
+    const std::string limit = "at most ";
+    const bool limits = std::any_of(rows.begin(), rows.end(), [](const auto& a) { return a.at_most; });
+    const float number = std::max(text_width(longest_number), text_width("Known answer ?", small_size));
+    const float known = number + (limits ? text_width(limit, small_size) : 0.0F);
+    float apart = text_width("-1.00e-10 %", small_size);
+    for (const malloy::scene::Answer& a : rows)
+    {
+        apart = std::max(apart, text_width(malloy::scene::apart_text(a), small_size));
+    }
+    const float left = ImGui::GetCursorScreenPos().x;
+    const float all = known + number + apart + 2.0F * gap;
+    // As wide as readout_rows() is beside it.
+    const float width = std::min(ImGui::GetContentRegionAvail().x,
+                                 px(330.0F) + 3.0F * (part_width(small_size) + px(column_gap)) +
+                                     text_width("+1.00e-10 %", small_size) + px(12.0F));
+    const float right = left + width;
+    // The label stands beside the numbers where it has room to be read.
+    const bool beside = width - all - gap >= px(130.0F);
+    const bool stacked = all > width; // not even the numbers fit on one line
+    const float label = beside ? width - all - gap : width;
+    const float known_end = right - apart - gap;
+    const float measured_end = known_end - known - gap;
+    int index = 0;
+    float y = ImGui::GetCursorScreenPos().y;
+    const auto head = [&](const char* name, const char* note, float end) {
+        place(end - text_width(std::string{name} + (*note == 0 ? "" : note_mark), small_size), y);
+        note_label(name, note, index++);
+    };
+    if (!stacked)
+    {
+        head("Measured", "", measured_end);
+        head("Known answer",
+             "What theory says this must be now, if nobody has touched the run since it was "
+             "started or changed. The name of each tells why it is known.",
+             known_end);
+        head("Apart",
+             "The measured one less the known one, in percent of it, or the difference itself "
+             "where the known one is next to nothing. Every step is a little off, so a smaller "
+             "step size brings them closer.\n\n\"Rounding\" is the last digits of a number. "
+             "\"Within chance\" is no more than so few balls stray by themselves, and \"too early\" "
+             "while that is still as much as there is. \"Below it\" "
+             "is where energy went into heat, or where the steps are a little off.",
+             right);
+        y = ImGui::GetItemRectMax().y + px(4.0F);
+    }
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    for (const malloy::scene::Answer& a : rows)
+    {
+        const std::string unit = a.dimension == scenario::dimension::none
+                                     ? std::string{}
+                                     : scenario::unit_label(a.dimension, units);
+        const float top = y;
+        list.AddLine(ImVec2(left, y), ImVec2(right, y), color(palette::line));
+        y += px(4.0F);
+        place(left, y + (beside ? px(1.0F) : 0.0F));
+        const bool under = beside && !unit.empty();
+        const bool arrived = row_label(unit.empty() || under ? a.label : a.label + ", " + unit,
+                                       a.reason, index++, label, true);
+        float bottom = ImGui::GetItemRectMax().y;
+        if (under)
+        {
+            place(left, bottom + px(2.0F));
+            small(unit);
+            bottom = ImGui::GetItemRectMax().y;
+        }
+        if (stacked)
+        {
+            const auto line = [&](const char* name, const std::string& s, const Rgb& c) {
+                bottom += px(2.0F);
+                place(left + px(8.0F), bottom);
+                small(name);
+                place(std::max(right - text_width(s), left), bottom - px(1.0F));
+                text(s, c);
+                bottom = ImGui::GetItemRectMax().y;
+            };
+            line("Measured", scenario::format_number(a.measured), palette::text);
+            line(a.at_most ? "Known, at most" : "Known", scenario::format_number(a.known),
+                 palette::known);
+            line("Apart", malloy::scene::apart_text(a), palette::text);
+            y = bottom + px(2.0F);
+            reveal_row(arrived, top, y);
+            continue;
+        }
+        const float at = beside ? y : bottom + px(2.0F);
+        const auto put = [&](const std::string& s, float end, const Rgb& c) {
+            place(end - text_width(s), at);
+            text(s, c);
+            bottom = std::max(bottom, ImGui::GetItemRectMax().y);
+        };
+        put(scenario::format_number(a.measured), measured_end, palette::text);
+        const std::string value = scenario::format_number(a.known);
+        put(value, known_end, palette::known);
+        if (a.at_most)
+        {
+            place(known_end - text_width(value) - text_width(limit, small_size), at + px(1.0F));
+            small(limit);
+        }
+        const std::string words = malloy::scene::apart_text(a);
+        place(right - text_width(words, small_size), at + px(1.0F));
+        small(words, palette::text);
+        y = bottom + px(2.0F);
+        reveal_row(arrived, top, y);
+    }
+    finish_at(left, y);
+}
+
+void dashed_line(ImDrawList& list, std::span<const ImVec2> points, const Rgb& c)
+{
+    const float dash = px(6.0F);
+    const float whole = px(10.0F); // with the gap after it
+    const ImU32 ink = color(c);
+    float gone = 0.0F;
+    for (std::size_t i = 1; i < points.size(); ++i)
+    {
+        const ImVec2 from = points[i - 1];
+        const ImVec2 way(points[i].x - from.x, points[i].y - from.y);
+        const float length = std::hypot(way.x, way.y);
+        for (float at = 0.0F; at < length;)
+        {
+            const float in = std::fmod(gone + at, whole);
+            const float next = std::min(at + std::max((in < dash ? dash : whole) - in, px(0.1F)),
+                                        length);
+            if (in < dash)
+            {
+                list.AddLine(ImVec2(from.x + way.x * at / length, from.y + way.y * at / length),
+                             ImVec2(from.x + way.x * next / length, from.y + way.y * next / length),
+                             ink, px(1.5F));
+            }
+            at = next;
+        }
+        gone = std::fmod(gone + length, whole);
+    }
+}
+
 void draw_focus_mark()
 {
     const ImGuiContext& g = *ImGui::GetCurrentContext();

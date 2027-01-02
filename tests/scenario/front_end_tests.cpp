@@ -1260,6 +1260,14 @@ int test_history()
 
     // Thinning: bounded, the first and latest samples kept, still in order, and
     // every sample still the value of its own tick.
+    // All of it for another program.
+    History table{10};
+    table.record(0, 0.0, {malloy::scenario::scalar("Energy, known", malloy::scenario::dimension::energy, 0.1)});
+    table.record(1, 0.5, {malloy::scenario::scalar("The \"fast\" share", malloy::scenario::dimension::none, 1e-20)});
+    MALLOY_CHECK_EQ(table_text(table, malloy::scenario::Units::SI),
+                    std::string{"\"Step\",\"Time (s)\",\"Energy, known (J)\",\"The \"\"fast\"\" share\"\r\n"
+                                "0,0,0.1,\r\n1,0.5,,1e-20\r\n"});
+
     History small{10, 8};
     for (std::uint64_t tick = 0; tick <= 1000; ++tick)
     {

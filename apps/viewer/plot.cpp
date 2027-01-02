@@ -6,7 +6,7 @@
 
 namespace viewer
 {
-AxisRange axis_range(const std::vector<double>& values)
+AxisRange axis_range(const std::vector<double>& values, double of)
 {
     double low = std::numeric_limits<double>::infinity();
     double high = -low;
@@ -25,7 +25,7 @@ AxisRange axis_range(const std::vector<double>& values)
     // Halves, so that a range as wide as double itself stays finite.
     const double middle = low / 2 + high / 2;
     const double half = high / 2 - low / 2;
-    const double size = std::max(std::abs(low), std::abs(high));
+    const double size = std::max({std::abs(low), std::abs(high), of});
     const double least = size > 0 ? size * 0.5e-4 : 1.0;
     if (!(half > least))
     {

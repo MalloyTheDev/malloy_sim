@@ -306,4 +306,56 @@ math::Real total_energy3d(const std::vector<ChargedParticle3D>& particles,
     return total_kinetic_energy3d(particles) +
            total_potential_energy3d(particles, settings);
 }
+
+ChargedParticle3D in_uniform_fields(ChargedParticle3D particle, const Charge3DSettings& settings,
+                                    math::Real time)
+{
+    using math::Real;
+    using math::Vec3;
+    const Real ratio = particle.charge / particle.mass;
+    const Real field = math::length(settings.magnetic);
+    const Vec3 along = field > Real{0} ? settings.magnetic / field : Vec3{};
+    const Real turn = ratio * field * time;
+    // sin(x) / x, (1 - cos(x)) / x^2 and (x - sin(x)) / x^3, so that nothing is divided by a
+    // field that is weak or not there.
+    const Real x2 = turn * turn;
+    Real one = 1;
+    Real half = Real{1} / 2;
+    Real sixth = Real{1} / 6;
+    if (std::abs(turn) < Real{0.5})
+    {
+        Real a = 1;
+        Real b = half;
+        Real c = sixth;
+        for (int n = 1; n <= 9; ++n)
+        {
+            a *= -x2 / static_cast<Real>((2 * n) * (2 * n + 1));
+            b *= -x2 / static_cast<Real>((2 * n + 1) * (2 * n + 2));
+            c *= -x2 / static_cast<Real>((2 * n + 2) * (2 * n + 3));
+            one += a;
+            half += b;
+            sixth += c;
+        }
+    }
+    else
+    {
+        const Real s = std::sin(turn / 2);
+        one = std::sin(turn) / turn;
+        half = Real{2} * s * s / x2;
+        sixth = (turn - std::sin(turn)) / (x2 * turn);
+    }
+    const Vec3 pull = settings.electric * ratio;
+    const Vec3 v_along = along * math::dot(particle.velocity, along);
+    const Vec3 v_round = particle.velocity - v_along;
+    const Vec3 v_aside = math::cross(particle.velocity, along);
+    const Vec3 pull_along = along * math::dot(pull, along);
+    const Vec3 pull_round = pull - pull_along;
+    const Vec3 pull_aside = math::cross(pull, along);
+    particle.position += (v_along + v_round * one + v_aside * (turn * half)) * time +
+                         (pull_along / 2 + pull_round * half + pull_aside * (turn * sixth)) *
+                             (time * time);
+    particle.velocity = v_along + v_round * std::cos(turn) + v_aside * (turn * one) +
+                        (pull_along + pull_round * one + pull_aside * (turn * half)) * time;
+    return particle;
+}
 } // namespace malloy::charges

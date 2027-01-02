@@ -19,7 +19,13 @@ enum class FileDialogResult
 // Chosen. Scenes and scenarios are listed first, and any file can be picked.
 FileDialogResult open_file_dialog(void* owner, std::string& path);
 
-// The same for a scene to be saved. `path` holds the file name to begin with. The system
+enum class FileType
+{
+    Scene, // .mscene
+    Table, // .csv
+};
+
+// The same for a file to be saved. `path` holds the file name to begin with. The system
 // asks by itself before a file that is there is chosen.
-FileDialogResult save_file_dialog(void* owner, std::string& path);
+FileDialogResult save_file_dialog(void* owner, std::string& path, FileType type);
 } // namespace viewer

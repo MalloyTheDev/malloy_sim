@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <string>
 
 namespace malloy::scenario
 {
@@ -110,5 +111,36 @@ void History::record(std::uint64_t tick, math::Real time, const std::vector<Quan
     {
         channel.values.resize(ticks_.size(), missing); // no value this time
     }
+}
+
+std::string table_text(const History& history, Units units)
+{
+    // Every name is in quotes, since some hold a comma, and a quote in one is written twice.
+    const auto name = [units](const std::string& label, const Dimension& dimension) {
+        const bool plain = dimension == dimension::none;
+        std::string safe;
+        for (const char c : label)
+        {
+            safe += c == '"' ? "\"\"" : std::string{c};
+        }
+        return '"' + safe + (plain ? "" : " (" + unit_label(dimension, units) + ')') + '"';
+    };
+    std::string out = "\"Step\"," + name("Time", dimension::time);
+    for (const History::Channel& channel : history.channels())
+    {
+        out += ',' + name(channel.label, channel.dimension);
+    }
+    out += "\r\n";
+    for (std::size_t i = 0; i < history.size(); ++i)
+    {
+        out += std::to_string(history.ticks()[i]) + ',' + format_exact(history.times()[i]);
+        for (const History::Channel& channel : history.channels())
+        {
+            out += ',';
+            out += std::isfinite(channel.values[i]) ? format_exact(channel.values[i]) : "";
+        }
+        out += "\r\n";
+    }
+    return out;
 }
 } // namespace malloy::scenario

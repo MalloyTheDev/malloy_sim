@@ -143,7 +143,7 @@ science needs more than a frame, that one thread may be a thread of its own
 | `session` | One scene in the window: input to run controls and camera, and each frame |
 | `playback` | The run: play, pause, step, going to a step, speed, changes, undo, kept copies, trails and plot samples, on a `scene::Timeline`. Also when the values on show are read again (section 6.2) |
 | `headless.hpp` | `--headless`: the scenario's own world, never a scene made from it, so that its lines stay the terminal app's |
-| `gui`, `gui_start`, `gui_tools`, `gui_shelf`, `gui_build`, `gui_drawers`, `gui_lab`, `gui_dialogs`, `gui_widgets` | The interface, with Dear ImGui: the frame and the bar, the start screen, the tools, the shelf, the Build tab, the drawers and cards, the lab, the dialogs, and the controls they are made of. It reads the run and returns what the user asked for; it changes nothing itself |
+| `gui`, `gui_start`, `gui_tools`, `gui_shelf`, `gui_build`, `gui_drawers`, `gui_lab`, `gui_graph`, `gui_dialogs`, `gui_widgets` | The interface, with Dear ImGui: the frame and the bar, the start screen, the tools, the shelf, the Build tab, the drawers and cards, the lab and its graphs, the dialogs, and the controls they are made of. It reads the run and returns what the user asked for; it changes nothing itself |
 | `icons`, `fonts`, `fonts/` | Our own icons, drawn from lines, and Inter in three weights, which the build compiles in (ADR 0023) |
 | `scenes` | Reading the two kinds of file as one thing to start from, and listing scene files |
 | `layout`, `picker`, `plot`, `stage`, `palette.hpp` | Where things go, choosing a scene, plot arithmetic, the camera, and colors. No toolkit, so they are tested without one |
@@ -181,8 +181,8 @@ One main window holds everything. The world fills it, and the rest lies over it:
    short legend of what the world does not say by itself at the lower left.
 3. **Build** tab: the same world with its tools at the left, the list of things and the
    numbers of one of them at the right, and a tall timeline (section 7.6).
-4. **Lab** tab: the world at the left, and a graph and the readouts of section 6.4 at the
-   right, of the same run at the same step.
+4. **Lab** tab: the world at the left, and at the right a graph, what theory says
+   (section 6.8) and the readouts of section 6.4, of the same run at the same step.
 5. **Bar**: the timeline along its upper edge, with a mark where something was changed, the
    run controls, the time and the step,
    the speed, the tools and **Add** (section 7.5), and at the right end Things in this scene,
@@ -229,15 +229,17 @@ for #64 and **Contacts** for #101; neither is shown until it has something to sa
 | [=] Box stack              World [Lab]                                  [<-] [->]  |
 +----------------------------------+-------------------------------------------------+
 |                                  | [Total energy          v]                       |
-|                                  | M L^2 / T^2          15.288 M L^2 / T^2 at step 2|
+|                                  | M L^2 / T^2   -- 15.288 ...  - - No more than...|
 |                                  | 15.29 |                                         |
 |            (world)               | 15.28 |_____________________________ Time (T)   |
 |                                  +-------------------------------------------------+
-|                                  | Numbers  at step 2                   Change (?) |
+|                                  | Known answers  at step 2                        |
+|                                  |              Measured  Known answer (?) Apart(?)|
+|                                  | Total energy   15.288    at most 15.288 below it|
+|                                  | All numbers                          Change (?) |
 |                                  | Total energy          15.288        -2.8e-08 %  |
-|                                  | Linear momentum       X ...  Y ...  Z ...  ...  |
 |                                  | Step size 0.002 T, no units ...                 |
-|                                  | [Copy numbers] [Copy run details]               |
+|                                  | [Save numbers] [Copy numbers] [Copy run details]|
 |=====O------------------------------------------------------------------------------|
 | (the bar)                                                                          |
 +------------------------------------------------------------------------------------+
@@ -725,6 +727,10 @@ provide `total_angular_momentum3d()` in its domain library.
   focus on it, Left, Right, Home and End move from sample to sample. Offer the
   energy values, components and magnitudes of linear and angular momentum,
   and, for particles3d, gas temperature, wall pressure and wall heat.
+- It begins with what theory says most about: the distance of two bodies, the pressure of a
+  gas, and otherwise the energy. Where the quantity has a known value (section 6.8), a dashed green line shows
+  it, and under it, where there is height for it, a smaller graph shows how far apart the
+  two are, with the most it ever was in words.
 - The choice of the quantity names the vertical axis, with the unit under it; the
   time axis carries its name and unit.
 - The plot fills its part of the lab and is at least 70 logical pixels high.
@@ -741,6 +747,9 @@ provide `total_angular_momentum3d()` in its domain library.
   computes them together, so recording fewer would save memory and no physics,
   and a quantity the user selects later already has its past. A quantity
   without a value, such as the pressure at tick 0, leaves a gap in its plot.
+- **Save numbers** writes all of them to a file, as a table with a line for each sample
+  (`table_text()`, CSV as RFC 4180 has it): the step, the time and every quantity, with
+  its unit in the first line and every digit. A cell is empty where there was no value.
 - `History` in the run layer holds the samples, and the run controls record
   into it between steps. It is handed values and never sees a world, so it
   cannot call `step()` or alter one. Headless and self-test runs do not record.
@@ -754,6 +763,45 @@ checks name, including ticks that fall between GUI refreshes, and Start
 returns all results to **Pending**. Until #64 lands there is no such tab: one that
 can only say that it has nothing to show is in the way. Use only the shared evaluator's definitions; do not reimplement check
 evaluation in the GUI.
+
+### 6.8 Known answers
+
+The lab sets what the run has beside what theory says it must have, for the sciences of
+today. `malloy_scene` works both out (`answers.hpp`), and the lab only shows them.
+
+| Scene | What is known |
+|---|---|
+| Gravity | The total energy and the angular momentum. Of exactly two bodies without softening also how far apart they are, from the exact solution of the two-body problem |
+| Charges | The total energy. Of a single one how far it has come, and of two without fields or softening how far apart they are |
+| Particles that lose nothing at a bounce | The total energy. Of 20 or more equal balls also the share that is slower than the root mean square speed, once they have met often enough, and the pressure on the walls of a box that is at least eight balls wide and no more than 4 % filled |
+| Solids | The momentum with no floor or wall, as the pull on all of them changes it; the angular momentum where nothing but a torque acts; the energy of a single free one |
+| Springs | The momentum, and the energy without damping |
+| Cars | The energy balance: what they have and what became heat, less the work of the engines |
+
+- **From the last change on.** A person who pushes a thing changes what is known about
+  it, so the answers begin again at each change that is more than a name, and the title
+  says since which step nothing was changed. Going back in time goes back to the answers
+  of then. The run keeps the 16 newest of these moments. Going back to between older
+  changes, the answers hold from where the run was taken up again.
+- **No more than.** Where a bounce, friction or damping turns energy into heat, the
+  known value is a limit: "at most 8". A run that has less reads "below it", and one that
+  has more reads how much, because nothing can have made it.
+- **Apart** is the difference in percent of the known value, or the difference itself where
+  that is next to nothing. It reads "rounding" when it is within a ten-billionth of the
+  numbers that the two are made of, which may cancel out, and the lower graph and the table
+  that is saved then have 0. It reads "within chance" when a gas of so few balls strays as
+  far by itself (docs/04, "Kinetic theory"), and "too early" while chance can still do as much
+  as there is.
+- The name of each has a tooltip that says why it is known.
+- **Nothing is made up.** With thermal walls or gravity on a gas, with a third body, or in an
+  empty scene, the answers that do not hold are not there.
+- **How many balls at each speed** is a second graph for 20 or more equal balls
+  that lose nothing and began moving about as much along each axis: a bar for each speed, counted over the later two thirds of the time since the last
+  change, and the curve of Maxwell and Boltzmann that they settle to. Pointing at a bar
+  says its numbers, and so do the Left and Right keys with the focus on the graph.
+
+Gauges that a person puts at a place, more than one graph at a time and pictures of a graph
+are not built.
 
 ## 7. The things in a scene and their numbers
 

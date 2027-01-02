@@ -120,11 +120,16 @@ void Interface::save(const RunView& run, Actions& actions)
 
 void Interface::save_as(const RunView& run, Actions& actions)
 {
+    actions.save_as = SaveAs{file_stem(run) + ".mscene"};
+    actions.pause = true;
+}
+
+std::string Interface::file_stem(const RunView& run)
+{
     constexpr std::string_view old_ending = ".scn";
     std::string name = run_layer::suggested_file_name(run.name);
     name.resize(name.size() - old_ending.size());
-    actions.save_as = name + ".mscene";
-    actions.pause = true;
+    return name;
 }
 
 void Interface::quit(Actions& actions)
@@ -137,7 +142,10 @@ void Interface::quit(Actions& actions)
 
 void Interface::path_dialog(Actions& actions)
 {
-    const char* const name = path_saves_ ? "Save the scene" : "Open a file";
+    const bool table = path_saves_ == SaveKind::Numbers;
+    const char* const name = !path_saves_ ? "Open a file"
+                             : table      ? "Save the numbers"
+                                          : "Save the scene";
     if (!begin_dialog("File path", path_open_, ImVec2(620.0F, 0.0F), scale_))
     {
         return;
@@ -151,10 +159,19 @@ void Interface::path_dialog(Actions& actions)
         path_just_opened_ = false;
     }
     bool entered = false;
-    widgets::text_field("##path", "/home/me/road_test.mscene", path_,
+    widgets::text_field("##path",
+                        table ? "/home/me/road_test.csv" : "/home/me/road_test.mscene", path_,
                         ImGui::GetContentRegionAvail().x, &entered);
     std::string path = cleaned(path_);
-    if (path_saves_ && !path.empty() && !is_scene_path(path))
+    const auto is_table = [](const std::string& file) {
+        const std::string end = file.size() < 4 ? file : file.substr(file.size() - 4);
+        return end == ".csv" || end == ".CSV";
+    };
+    if (table && !path.empty() && !is_table(path))
+    {
+        path += ".csv";
+    }
+    if (path_saves_ == SaveKind::Scene && !path.empty() && !is_scene_path(path))
     {
         path += ".mscene";
     }
@@ -190,7 +207,7 @@ void Interface::path_dialog(Actions& actions)
         else
         {
             path_open_ = false;
-            actions.save_to = SaveTo{path, replaces};
+            actions.save_to = SaveTo{path, replaces, *path_saves_};
         }
     }
     ImGui::EndPopup();

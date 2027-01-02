@@ -62,11 +62,26 @@ struct RunView
     const std::vector<ShelfItem>* to_add{nullptr};
 };
 
-// Where to put a scene, and whether a file that is there may go.
+// What a file is for.
+enum class SaveKind
+{
+    Scene,
+    Numbers, // the recorded ones, as a table
+};
+
+// A file name to begin with, for the dialog that asks where it goes.
+struct SaveAs
+{
+    std::string name;
+    SaveKind kind{SaveKind::Scene};
+};
+
+// Where to put it, and whether a file that is there may go.
 struct SaveTo
 {
     std::string path;
     bool replace{false};
+    SaveKind kind{SaveKind::Scene};
 };
 
 // What the person asked for in one frame.
@@ -82,7 +97,7 @@ struct Actions
     bool toggle_follow{false};
     std::optional<Angle> look_from;
     bool open_file{false}; // show the system's open dialog, or ask_path()
-    std::optional<std::string> save_as; // show its dialog for a new file, with this name first
+    std::optional<SaveAs> save_as; // show the dialog for a new file
     std::optional<SaveTo> save_to;
     std::optional<int> speed_exponent;
     // A change of the run, and what the hand that makes it is on (Playback::change()).
@@ -199,9 +214,9 @@ public:
     void request(const std::string& path);
     void refuse(Problem problem); // a path that was never tried, or a scene that is none
     void ask_path();              // where there is no system dialog
-    void ask_save_path(const std::string& suggested);
-    // What became of a scene that was to be saved: the reason why not, or nothing.
-    void take_saved(const std::string& path, const std::string& error);
+    void ask_save_path(const SaveAs& wanted);
+    // What became of it: the reason why it could not be saved, or nothing.
+    void take_saved(const SaveTo& where, const std::string& error);
     void saving_canceled() { after_saving_ = false; }
     // The window's own close button: true when there is nothing to ask first.
     bool may_close();
@@ -387,10 +402,13 @@ private:
     void begin_new();
 
     // gui_lab.cpp
-    void lab(const RunView* run);
+    void lab(const RunView* run, Actions& actions);
     void graph(const RunView& run, float height);
-    void graph_of(const Playback& now, const malloy::scenario::History& history);
-    void numbers(const RunView& run);
+    void graph_of(const RunView& run, const malloy::scenario::History& history);
+    void speed_graph(const RunView& run, const malloy::scene::SpeedRecord::Spread& spread,
+                     float height);
+    void speeds_of(const Playback& now, const malloy::scene::SpeedRecord::Spread& spread);
+    void numbers(const RunView& run, Actions& actions);
 
     // gui_dialogs.cpp
     void dialogs(const RunView* run, Actions& actions);
@@ -398,6 +416,7 @@ private:
     void confirm_dialog(const RunView* run, Actions& actions);
     void save(const RunView& run, Actions& actions);
     void save_as(const RunView& run, Actions& actions);
+    static std::string file_stem(const RunView& run); // a name for its files, with no ending
     void quit(Actions& actions);
     void clear_dialogs();
     bool asks() const { return (picker_.waiting() != nullptr || quit_asked_) && !after_saving_; }
@@ -453,7 +472,7 @@ private:
     bool path_open_{false};
     bool path_just_opened_{false};
     std::string path_;
-    bool path_saves_{false};      // what the path is for
+    std::optional<SaveKind> path_saves_; // what the path is for; a file to open without one
     std::string path_replaces_;   // the file that would be lost, once the person has been told
     bool confirm_shown_{false};
     bool unsaved_{false};
@@ -467,7 +486,8 @@ private:
         double until{0.0}; // a reason stays until the next try
         bool unsaved{false}; // the file could not be written
     };
-    Said said_; // about the last file that was written
+    Said said_;         // about the last scene that was written, or what was added
+    Said numbers_said_; // about the last table of numbers
     bool help_open_{false};
 
     std::optional<Part> focus_request_;
@@ -486,6 +506,7 @@ private:
     std::uint64_t timeline_end_{1}; // the step at its right end
     bool empty_search_{false}; // a drawer's search is being typed in, with nothing in it
     std::optional<std::uint64_t> plot_tick_; // the sample the arrow keys are on
+    std::size_t speed_bar_{0};               // and the bar of the graph of speeds
     double fps_{0.0};
 
     // The settings as they stand in the form; the run has its own until they are

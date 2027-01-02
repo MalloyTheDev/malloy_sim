@@ -19,8 +19,9 @@ struct AxisRange
 // The range that holds every finite value. One that is all but constant is
 // widened to a ten-thousandth of its size, so the rounding noise of a conserved
 // quantity is drawn as the flat line it is, not blown up to fill the plot; one
-// that is all zeros spans -1 to 1. Always finite, with low < high.
-AxisRange axis_range(const std::vector<double>& values);
+// that is all zeros spans -1 to 1. Always finite, with low < high. `of` is the size of what
+// the values are the small rest of, where they are one.
+AxisRange axis_range(const std::vector<double>& values, double of = 0.0);
 
 // Round numbers (1, 2 or 5 times a power of ten apart) inside the range, in
 // increasing order: at most `most` of them, and at least two when `most` is 5

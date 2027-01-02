@@ -156,6 +156,22 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **Known answers in the lab** (#81): what a run has beside what theory says it must have
+  (`docs/11`, section 6.8).
+  - **A table** with the measured value, the known answer and how far apart they are: energies
+    and momenta that have to stay, the distance between two bodies, the pressure of a gas,
+    the energy balance of a car. Each says why it is known. Where energy can be lost the
+    answer is a limit, and where theory has none there is no row.
+  - **In the graph** the known value is a dashed green line, with a smaller graph of how far
+    apart the two are.
+  - **A graph of speeds** for a gas: how many balls have each speed, beside the curve of
+    Maxwell and Boltzmann.
+  - The answers begin again after each change, and go back in time with the run.
+  - **Save numbers** writes everything that was recorded to a CSV file.
+  - **In the libraries:** `scene/answers.hpp`; `two_body_motion()` in `malloy_nbody`, the exact
+    path of two bodies at any time; `in_uniform_fields()` in `malloy_charges`; and in
+    `malloy_particles` the pressure, the mean free time and the speeds of a settled gas
+    (docs/04). `table_text()` gives a `History` as a table. No world steps differently.
 - **Build** (#81, ADR 0016, ADR 0022), a tab for working on the running scene (`docs/11`,
   section 7.6).
   - The tools at the left, the list of things over the numbers of one of them at the right, and

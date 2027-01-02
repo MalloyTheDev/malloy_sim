@@ -207,21 +207,29 @@ void Interface::refuse(Problem problem)
 
 void Interface::ask_path()
 {
-    path_saves_ = false;
+    path_saves_.reset();
     path_replaces_.clear();
     path_open_ = true;
     path_just_opened_ = true;
 }
 
-void Interface::ask_save_path(const std::string& suggested)
+void Interface::ask_save_path(const SaveAs& wanted)
 {
     ask_path();
-    path_saves_ = true;
-    path_ = suggested;
+    path_saves_ = wanted.kind;
+    path_ = wanted.name;
 }
 
-void Interface::take_saved(const std::string& path, const std::string& error)
+void Interface::take_saved(const SaveTo& where, const std::string& error)
 {
+    const std::string& path = where.path;
+    if (where.kind == SaveKind::Numbers)
+    {
+        numbers_said_ = error.empty()
+                    ? Said{"The numbers are in " + path, false, ImGui::GetTime() + 6.0}
+                    : Said{"The numbers could not be saved. " + sentence(error), true, 0.0};
+        return;
+    }
     if (!error.empty())
     {
         after_saving_ = false;
@@ -317,6 +325,7 @@ void Interface::run_replaced(const run_layer::Scenario& scenario, bool to_fill)
     kept_ = 0;
     speak_until_ = 0.0;
     said_ = Said{};
+    numbers_said_ = Said{};
     unsaved_ = false;
     quit_asked_ = false;
     after_saving_ = false;
@@ -411,7 +420,7 @@ Actions Interface::update(const RunView* open, double fps)
     top(run, actions);
     if (run != nullptr && tab_ == Tab::Lab)
     {
-        lab(run);
+        lab(run, actions);
     }
     if (run != nullptr)
     {
@@ -1323,10 +1332,13 @@ void Interface::notices(const RunView& run)
                            "or this version, computes it a little differently.",
                        &palette::warning});
     }
-    if (said_.bad || ImGui::GetTime() < said_.until)
+    for (const Said& said : {said_, numbers_said_})
     {
-        all.push_back({said_.bad ? "Error" : "", said_.text,
-                       said_.bad ? &palette::error : &palette::edge});
+        if (said.bad || ImGui::GetTime() < said.until)
+        {
+            all.push_back({said.bad ? "Error" : "", said.text,
+                           said.bad ? &palette::error : &palette::edge});
+        }
     }
     if (ImGui::GetTime() < speak_until_)
     {

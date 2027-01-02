@@ -274,6 +274,7 @@ int run_palette()
     MALLOY_CHECK_NEAR(p::contrast(p::edge, p::panel), 5.57, 0.006);
     MALLOY_CHECK_NEAR(p::contrast(p::warning, p::panel), 12.69, 0.006);
     MALLOY_CHECK_NEAR(p::contrast(p::error, p::panel), 9.26, 0.006);
+    MALLOY_CHECK_NEAR(p::contrast(p::known, p::panel), 12.24, 0.006);
     MALLOY_CHECK_NEAR(p::contrast(p::primary_text, p::primary), 4.90, 0.006);
     // The ground of a panel over the brightest world there could be.
     const auto over_white = [](std::uint8_t c) {

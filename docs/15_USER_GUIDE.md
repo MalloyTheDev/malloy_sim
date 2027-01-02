@@ -61,7 +61,12 @@ choose **Open this scene**. You can also drop a file on the window.
   and a tall timeline. What you changed is listed there too. Click one to go back to the
   moment you made it. With nothing selected you see what counts for the whole scene, such as
   gravity.
-- **Lab** shows the same run beside a graph and its totals. A `.scn` file has no units of
+- **Lab** shows the same run beside a graph and its totals. Where theory knows the answer,
+  it stands beside what the run measures, and as a dashed green line in the graph: the exact
+  path of two bodies, the pressure of a gas, an energy that has to stay. **Apart** says how
+  close the two are, and a smaller step size brings them closer. After you change something
+  the known answers begin again from there. **Save numbers** writes everything that was
+  recorded to a CSV file, which a spreadsheet can open. A `.scn` file has no units of
   its own, so L, M, T and Q stand for its length, mass, time and charge.
 - **Follow** is in the panel of the thing you clicked, and under **Camera**. The view then
   moves with that thing.

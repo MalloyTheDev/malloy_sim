@@ -175,6 +175,14 @@ std::string Session::name() const
 // The run as a scene file, with where it stands (docs/14). What is in the window goes on.
 void Session::save(const SaveTo& where, Interface& gui)
 {
+    if (where.kind == SaveKind::Numbers)
+    {
+        gui.take_saved(where, run_layer::save_text(
+                                  where.path,
+                                  run_layer::table_text(run_.history(), run_.scene().start().units),
+                                  where.replace));
+        return;
+    }
     malloy::scene::SceneFile file = malloy::scene::to_file(run_.scene(), checks_);
     file.tick = run_.going_to().value_or(file.tick); // it may still be on its way there
     std::string& called = file.record.start.name;
@@ -196,7 +204,7 @@ void Session::save(const SaveTo& where, Interface& gui)
         run_.mark_saved();
         set_window_title("MalloySim - " + name());
     }
-    gui.take_saved(where.path, error);
+    gui.take_saved(where, error);
 }
 
 void Session::report_failure() const

@@ -45,6 +45,7 @@ inline constexpr Rgb outline_dark{0x05, 0x08, 0x0E};
 inline constexpr Rgb axis_x{255, 138, 138};
 inline constexpr Rgb axis_y{140, 224, 161};
 inline constexpr Rgb axis_z{142, 197, 255};
+inline constexpr Rgb known{0x86, 0xE8, 0x9E}; // what theory says
 inline constexpr Rgb arrow{0xFF, 0xCF, 0x5C};
 inline constexpr Rgb path{0x9F, 0xDB, 0xFF};
 

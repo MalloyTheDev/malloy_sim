@@ -403,13 +403,28 @@ Each definition below is the one the code computes and the templates check.
   `(2/3) rho^2 sigma^3` per unit length in 2D, `pi rho^2 sigma^4 / 4` per unit
   area in 3D, with `sigma = 2r`); and particles touch only the part of each wall
   `r` in from its ends, while the gauge spreads that force over the whole wall.
-  `hard_disk_gas.scn` works the numbers through.
+  `hard_disk_gas.scn` works the numbers through. `settled_pressure3d()` does it for equal
+  spheres: with `V'` and `S'` the volume and the surface of the shrunken box, it solves
+  `N = rho V' + S' pi rho^2 sigma^4 / 4` for the density `rho`, and gives
+  `rho T Z S' / S`. The 144 spheres of `hard_sphere_gas.scn` read 0.2498 after 30 T, and it
+  says 0.2463. How far a run may stray by chance is taken as twice
+  `sqrt(3 N) sqrt(2 pi m T) / (A t)`, since each of `N` spheres has met the walls of each of
+  the three directions about once more or less than on average, and 3 % for the formula. The
+  adsorption is its lowest order in the density, so the formula reads low in a crowded box:
+  by 4 % at 6.5 % filled and by 8 % at a tenth, measured with 125 spheres in a box 12 of them
+  wide. The lab uses it up to 4 % filled in a box at least eight of them wide, where it is
+  within 3 %, and only for a gas that began with about as much
+  motion along each axis.
 - **`speed_ratio`** is `<v^4> / <v^2>^2`: exactly 1 when every speed is equal,
   2 for a 2D Maxwell-Boltzmann gas, 5/3 in 3D. **`slow_fraction`** is the share
   of particles with `v^2` below the mean: `1 - 1/e = 0.632` in 2D, 0.608 in 3D.
   Both are unweighted by mass, so those targets are for a gas of equal masses.
   `slow_fraction` is decided by rounding when every speed is equal, so it is read
   after relaxation, and `speed_ratio` describes the start.
+- **The speeds of a settled gas** in 3D are `settled_speeds3d()`, the distribution of
+  Maxwell and Boltzmann. `mean_free_time3d()` is how long a sphere goes between two
+  collisions, and a gas that began with equal speeds is taken as settled after five times
+  that, if it then moves about as much along each axis.
 - **A deterministic start.** A gas starts from `lattice`: a grid with every
   speed equal and directions in exactly opposite pairs, pair `k` at `k` golden
   angles (2D) or on two independent equidistributed sequences (3D). Collisions
@@ -523,6 +538,14 @@ Starting the old step with half a kick makes the positions second order, but it
 leaves the stored velocity half a step away from the position beside it, so every
 energy, save and change needs a correction. Kicking at both ends of the
 move has to store the last pull in the world to keep to one evaluation a step.
+
+**The exact paths** that a run can be held against are in the same domains.
+`two_body_motion()` is where one of two bodies is as seen from the other after any time, on
+a path that closes, one that does not, and for two that push each other away. It solves
+Kepler's equation in the universal variable (E. Stiefel and G. Scheifele, "Linear and
+regular celestial mechanics", 1971), with Newton's method held between two bounds.
+`in_uniform_fields()` is a single charge in uniform E and B. The tests hold both against a
+fourth order method of Runge and Kutta with tiny steps.
 
 A close pass still needs a small enough dt. A fixed step has no way to slow down for
 it, and softening stays the way to keep a close encounter well behaved.

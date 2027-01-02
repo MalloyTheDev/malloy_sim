@@ -202,6 +202,13 @@ other than the code under test:
 - **What a scene begins with** (`starts_tests.cpp`). Each begins, runs, is saved and is the same
   the next time. The planets are back where they were after the years that the almanacs print,
   the Moon after its month, and what a note says happens does happen.
+- **Known answers** (`malloy_scene_tests`, `answers_tests.cpp`). The exact paths are held
+  against a fourth order method with tiny steps, and the gas formulas against the ideal gas,
+  the published equation of state and the integrals of the curve of speeds. Then the answers
+  against runs: a tenth of the step size leaves a hundredth of the error, a gas stays
+  within chance, and every scene that ships agrees with what is known about it.
+  `malloy_viewer_tests` goes back and ahead over changes, and the answers are those of
+  each stretch.
 - **The start screen** (`malloy_viewer_gui_tests`, the scripts that begin with `beginning`). By
   mouse, and by keyboard in windows down to 320 by 200, with the questions it asks.
 - **Build** (`malloy_viewer_gui_tests`, `building`). The list, the numbers under it, a change
@@ -238,7 +245,7 @@ other than the code under test:
   the mouse, one thing a frame, and reads the text that was drawn; Dear ImGui's
   test hooks tell it where each control is. It covers:
   - the scenes, the bar, the timeline with mouse and keys, selection, names over the
-    world, the lab, the dialog for a file, the help, the question before a run is left,
+    world, the lab with its known answers and its table as a file, the dialog for a file, the help, the question before a run is left,
     and a failed step;
   - numbers that are dragged and typed while the run plays, one that is refused, a field
     left by pressing another, a turn through 0, a name, Delete, Undo, Redo, the marks on

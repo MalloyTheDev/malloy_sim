@@ -295,6 +295,7 @@ void Playback::go_to(std::uint64_t tick, double now)
         readouts_.reset();
         failure_ = StepStatus::Ok;
     }
+    remember();
     if (failure_ == StepStatus::Ok) // otherwise the step that leads on is the one that failed
     {
         head_for(tick, now);
@@ -310,6 +311,91 @@ void Playback::head_for(std::uint64_t tick, double now)
 
 // --- changing ---
 
+namespace
+{
+bool acts(const scene::Change& change)
+{
+    return !std::holds_alternative<scene::SetName>(change);
+}
+
+std::size_t count_acts(const std::vector<scene::TimedChange>& all, std::size_t from,
+                       std::size_t to)
+{
+    return static_cast<std::size_t>(
+        std::count_if(all.begin() + static_cast<std::ptrdiff_t>(from),
+                      all.begin() + static_cast<std::ptrdiff_t>(to),
+                      [](const scene::TimedChange& c) { return acts(c.change); }));
+}
+} // namespace
+
+// How many changes have been made by this step that are more than a name. Only what is new
+// since the last count is counted: a list can be long.
+std::size_t Playback::touches() const
+{
+    const std::size_t done = scene_.done();
+    if (done >= counted_)
+    {
+        touches_ += count_acts(scene_.changes(), counted_, done);
+    }
+    else
+    {
+        touches_ -= count_acts(scene_.changes(), done, counted_);
+    }
+    counted_ = done;
+    return touches_;
+}
+
+const Playback::Since* Playback::since() const
+{
+    const auto found = since_.find(touches());
+    return found == since_.end() ? nullptr : &found->second;
+}
+
+// Keeps this moment, when it is the first after a change, or an earlier one than is kept: the
+// run may have been taken up again in between. What was kept of the oldest ones
+// goes when there are many, or few large ones.
+void Playback::remember()
+{
+    const std::size_t count = touches();
+    if (const auto there = since_.find(count); there != since_.end())
+    {
+        if (there->second.tick <= tick())
+        {
+            return;
+        }
+        since_.erase(there);
+    }
+    since_.emplace(count, Since{tick(), worlds(), readouts(), scene::SpeedRecord{worlds()}});
+    constexpr std::size_t most = 16;
+    constexpr std::size_t most_things = 200000; // in all of them, at some 200 bytes each
+    std::size_t things = worlds().count(run_layer::EntityKind::Body) +
+                         worlds().count(run_layer::EntityKind::Spring);
+    while (since_.size() > 2 && (since_.size() > most || since_.size() * things > most_things))
+    {
+        since_.erase(since_.begin()->first == count ? std::next(since_.begin()) : since_.begin());
+    }
+}
+
+std::vector<scene::Answer> Playback::answers() const
+{
+    const Since* const from = since();
+    return from == nullptr ? std::vector<scene::Answer>{}
+                           : scene::known_answers({from->worlds, from->readouts},
+                                                  {worlds(), readouts()});
+}
+
+std::uint64_t Playback::left_alone_since() const
+{
+    const Since* const from = since();
+    return from == nullptr ? tick() : from->tick;
+}
+
+std::optional<scene::SpeedRecord::Spread> Playback::speeds() const
+{
+    const Since* const from = since();
+    return from == nullptr ? std::nullopt : from->speeds.at(tick());
+}
+
 std::vector<scene::Problem> Playback::change(std::vector<scene::Change> group,
                                              const std::string& field)
 {
@@ -320,6 +406,7 @@ std::vector<scene::Problem> Playback::change(std::vector<scene::Change> group,
     {
         before = copy();
     }
+    const bool acted = std::any_of(group.begin(), group.end(), acts);
     std::vector<scene::Problem> problems = scene_.change(std::move(group), field);
     if (problems.empty())
     {
@@ -327,7 +414,17 @@ std::vector<scene::Problem> Playback::change(std::vector<scene::Change> group,
         {
             keep(std::move(*before));
         }
-        has_changed();
+        counted_ = touches_ = 0;
+        std::size_t kept = touches();
+        if (acted) // all but those of the last group, which are there for the first time
+        {
+            const auto& all = scene_.changes();
+            for (auto c = all.rbegin(); c != all.rend() && c->group == all.back().group; ++c)
+            {
+                kept -= acts(c->change) ? 1 : 0;
+            }
+        }
+        has_changed(kept);
     }
     else if (on_the_way)
     {
@@ -356,14 +453,20 @@ void Playback::keep(Copy copy)
 
 // What was recorded from the step of the change on belongs to another run now, the one of
 // that step included, which was of before it. The trails never go past this step.
-void Playback::has_changed()
+void Playback::has_changed(std::size_t kept)
 {
+    counted_ = touches_ = 0; // the list is another one
     ++version_;
     const auto forget_from = [](auto& record, std::uint64_t first) {
         first == 0 ? record.clear() : record.forget_after(first - 1);
     };
     forget_from(history_, scene_.reached());
     forget_from(trails_, tick());
+    since_.erase(since_.upper_bound(kept), since_.end());
+    for (auto& [count, since] : since_)
+    {
+        since.speeds.forget_after(scene_.reached());
+    }
     readouts_.reset();
     failure_ = StepStatus::Ok; // the next step is another one
     sample(true);
@@ -376,7 +479,7 @@ void Playback::undo(double now)
         play_on_ = target_ ? play_on_ : state() == RunState::Running;
         pacer_.set_paused(true, now, tick());
         const std::uint64_t to = scene_.undo_near();
-        has_changed();
+        has_changed(count_acts(scene_.changes(), 0, scene_.changes().size()));
         head_for(to, now);
     }
 }
@@ -387,8 +490,9 @@ void Playback::redo(double now)
     {
         play_on_ = target_ ? play_on_ : state() == RunState::Running;
         pacer_.set_paused(true, now, tick());
+        const std::size_t kept = count_acts(scene_.changes(), 0, scene_.changes().size());
         const std::uint64_t to = scene_.redo_near();
-        has_changed();
+        has_changed(kept);
         head_for(to, now);
     }
 }
@@ -584,6 +688,7 @@ bool Playback::step_once(bool single)
 // chose, or that a run ends at.
 void Playback::sample(bool always)
 {
+    remember();
     const bool due = history_.due(tick());
     if (due && leaves_trails())
     {
@@ -593,7 +698,11 @@ void Playback::sample(bool always)
     const std::vector<std::uint64_t>& known = history_.ticks();
     if ((due || always) && (known.empty() || tick() > known.back()))
     {
-        history_.record(tick(), time(), readouts());
+        history_.record(tick(), time(), scene::with_answers(readouts(), answers()));
+    }
+    if (const auto here = since_.find(touches()); (due || always) && here != since_.end())
+    {
+        here->second.speeds.record(tick(), worlds());
     }
     if (always && tick() == 0)
     {
@@ -653,6 +762,8 @@ bool Shown::refresh(const Playback& run, scene::Id selection, double now)
     read_at_ = now;
     readouts_ = run.readouts();
     changes_ = run_layer::changes(run.first_readouts(), readouts_);
+    answers_ = run.answers();
+    speeds_ = run.speeds();
     if (const auto* gas = run.worlds().particles())
     {
         walls_ = run_layer::wall_impulses(*gas);

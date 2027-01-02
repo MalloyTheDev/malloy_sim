@@ -11,6 +11,7 @@
 #include <imgui.h>
 
 #include <malloy/scenario/quantity.hpp>
+#include <malloy/scene/answers.hpp>
 
 #include "fonts.hpp"
 #include "icons.hpp"
@@ -307,6 +308,13 @@ void quantity_rows(std::span<const malloy::scenario::Quantity> rows, Units units
 // without that column when `changes` is empty.
 void readout_rows(std::span<const malloy::scenario::Quantity> rows,
                   std::span<const std::string> changes, Units units);
+
+// What a run has beside what theory says (scene/answers.hpp), and how far apart they are: a
+// table of as many rows.
+void answer_rows(std::span<const malloy::scene::Answer> rows, Units units);
+
+// A line of a graph that is not drawn through: what theory says.
+void dashed_line(ImDrawList& list, std::span<const ImVec2> points, const Rgb& c);
 
 // The mark on whatever has the keyboard focus: two logical pixels at every
 // scale, which the toolkit's own mark is not. Call once, after every window.

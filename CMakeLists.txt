@@ -125,6 +125,7 @@ add_library(malloy_nbody STATIC
     src/nbody/nbody.cpp
     src/nbody/nbody3d.cpp
     src/nbody/real_bodies.cpp
+    src/nbody/two_body.cpp
 )
 add_library(malloy::nbody ALIAS malloy_nbody)
 target_include_directories(malloy_nbody PUBLIC ${malloy_include_dirs})
@@ -195,6 +196,7 @@ add_library(malloy_scene STATIC
     src/scene/file.cpp
     src/scene/forecast.cpp
     src/scene/ready.cpp
+    src/scene/answers.cpp
     src/scene/starts.cpp
 )
 add_library(malloy::scene ALIAS malloy_scene)
@@ -600,6 +602,7 @@ if(MALLOY_BUILD_TESTS)
         tests/scene/car_tests.cpp
         tests/scene/ready_tests.cpp
         tests/scene/starts_tests.cpp
+        tests/scene/answers_tests.cpp
     )
     target_include_directories(malloy_scene_tests
         PRIVATE
@@ -1133,6 +1136,7 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         apps/viewer/gui_dialogs.cpp
         apps/viewer/gui_drawers.cpp
         apps/viewer/gui_lab.cpp
+        apps/viewer/gui_graph.cpp
         apps/viewer/gui_shelf.cpp
         apps/viewer/gui_build.cpp
         apps/viewer/gui_start.cpp

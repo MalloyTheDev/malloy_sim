@@ -11,6 +11,7 @@
 #include <malloy/scenario/history.hpp>
 #include <malloy/scenario/quantity.hpp>
 #include <malloy/scenario/scenario.hpp>
+#include <malloy/scene/answers.hpp>
 #include <malloy/scene/ready.hpp>
 #include <malloy/scene/timeline.hpp>
 #include <malloy/view3d/view3d.hpp>
@@ -223,7 +224,29 @@ public:
     // The ones of step 0.
     const std::vector<malloy::scenario::Quantity>& first_readouts() const { return first_; }
 
+    // --- What theory says (scene/answers.hpp) ---
+
+    // The answers that hold since the start, or since the last time something was changed.
+    std::vector<malloy::scene::Answer> answers() const;
+    // From which step on they hold. It can be a later one than that of the change, when the
+    // run went back to between two of very many.
+    std::uint64_t left_alone_since() const;
+    // How many balls of a gas had each speed since then, up to this step.
+    std::optional<malloy::scene::SpeedRecord::Spread> speeds() const;
+
 private:
+    // A moment from which on nobody has touched the run, until the next one.
+    struct Since
+    {
+        std::uint64_t tick;
+        malloy::scene::Worlds worlds;
+        std::vector<malloy::scenario::Quantity> readouts;
+        malloy::scene::SpeedRecord speeds;
+    };
+    std::size_t touches() const;
+    const Since* since() const;
+    void remember();
+
     using From = std::shared_ptr<const malloy::scenario::Scenario>;
     Playback(malloy::scene::Timeline scene, From scenario, std::optional<std::uint64_t> limit,
              double now);
@@ -238,7 +261,8 @@ private:
     void arrive(double now);
     void head_for(std::uint64_t tick, double now);
     void stay();
-    void has_changed();
+    // The moments stay that had no more changes before them than `kept`.
+    void has_changed(std::size_t kept);
     Copy copy() const;
     void keep(Copy copy);
 
@@ -267,6 +291,11 @@ private:
     std::uint64_t version_{0};
     mutable std::optional<std::vector<malloy::scenario::Quantity>> readouts_;
     std::vector<malloy::scenario::Quantity> first_;
+    // By how many changes had been made by then: the newest ones, each from the first time
+    // that the run passes it until what led to it is changed.
+    std::map<std::size_t, Since> since_;
+    mutable std::size_t touches_{0}; // among the first `counted_` changes
+    mutable std::size_t counted_{0};
 };
 
 struct Playback::Begun
@@ -294,6 +323,9 @@ public:
     // The selected thing as a hand has it, which is no moment of the run. The next
     // refresh() reads the run again.
     void hold(const Playback& run, const malloy::scene::Worlds& worlds);
+    // What theory says about it, and how many balls of a gas have each speed.
+    const std::vector<malloy::scene::Answer>& answers() const { return answers_; }
+    const std::optional<malloy::scene::SpeedRecord::Spread>& speeds() const { return speeds_; }
     const Rows& walls() const { return walls_; } // particles only
     const Rows& selected() const { return selected_; }
     // The selected thing as it was then, for its fields; nothing when there is none.
@@ -308,6 +340,8 @@ private:
     double read_at_{0.0};
     Rows readouts_;
     std::vector<std::string> changes_;
+    std::vector<malloy::scene::Answer> answers_;
+    std::optional<malloy::scene::SpeedRecord::Spread> speeds_;
     Rows walls_;
     Rows selected_;
     std::optional<malloy::scenario::Object> object_;

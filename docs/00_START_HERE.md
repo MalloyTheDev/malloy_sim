@@ -131,7 +131,7 @@ pictures, run controls, a timeline that goes back to
 any step, the things in the scene with their numbers, which can be changed while it runs
 and taken back with Undo, tools to move, turn and throw them with the mouse, a Build tab
 with the list of things and a tall timeline, a lab with
-a graph and the readouts, scene files to open and save, cars on their road, and a shelf of
+graphs, the readouts and what theory says they must be, scene files to open and save, cars on their road, and a shelf of
 ready-made things to add. Its checks on a Windows display are still to do, so the milestone
 is not complete and has no number. The scope report is
 `docs/research/issue-81/SCOPE.md`, with the list of those checks in section 9,
