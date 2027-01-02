@@ -1,4 +1,5 @@
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -52,7 +53,12 @@ int same(const gltf::Read& read, const std::vector<Vec3>& expected, Real reach)
 template <typename T>
 std::vector<T> corners_as()
 {
-    return {box_corners().begin(), box_corners().end()};
+    std::vector<T> out;
+    for (const std::uint16_t corner : box_corners())
+    {
+        out.push_back(static_cast<T>(corner));
+    }
+    return out;
 }
 
 int corners_and_points()
