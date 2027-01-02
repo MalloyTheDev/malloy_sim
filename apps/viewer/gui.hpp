@@ -239,7 +239,9 @@ private:
     {
         Top,
         World,
+        Rail,
         Left,
+        List,
         Right,
         Card,
         Shelf,
@@ -269,7 +271,7 @@ private:
     void close_newest();
     bool focus_requested(Part part);
     void note_focus(Part part);
-    void move_focus(int direction, bool loaded);
+    void move_focus(int direction, const RunView* run);
     bool menu_covered() const;
     void top(const RunView* run, Actions& actions);
     void top_left(const RunView* run, Actions& actions);
@@ -293,9 +295,20 @@ private:
     void bar_speed(const RunView* run, Actions& actions, float& x, float y);
     void bar_tools(const RunView* run, float x, float y);
     void tool_rows(const RunView& run);
+    void tool_button(Tool tool, const RunView* run);
     void bar_end(const RunView* run);
     void timeline(const RunView* run, Actions& actions);
-    struct Marks;
+    // Where something was changed. Changes that are undone together have one mark, where the
+    // hand began, and marks too close to tell apart become one.
+    struct Marks
+    {
+        struct Mark
+        {
+            float x{0.0F}; // from the left end of the line
+            std::vector<std::size_t> changes; // places in the list, one for each time
+        };
+        std::vector<Mark> all;
+    };
     Marks change_marks(const Playback& now) const;
     void set_ui_percent(int percent);
 
@@ -305,7 +318,7 @@ private:
     void scene_details();
     void problem_area();
     void right_drawer(const RunView& run, Actions& actions);
-    void things(const RunView& run);
+    void things(const RunView& run, bool column = false); // or in a drawer of their own
     void thing(const RunView& run, Actions& actions);
     void card(const RunView& run, Actions& actions);
     void name_field(const Playback& now, Actions& actions);
@@ -331,7 +344,7 @@ private:
         bool held{false}; // the hand is on one of them
     };
     RowEdit numbers_row(const Numbers& numbers, int index, Actions& actions);
-    void live_settings(const RunView& run, Actions& actions);
+    bool live_settings(const RunView& run, Actions& actions); // false when it has none
     void copies_card(const RunView& run, Actions& actions);
     void shown_card(const RunView& run);
     void camera_card(const RunView& run, Actions& actions);
@@ -348,6 +361,15 @@ private:
         return discards_progress_ || discards_settings_ || unsaved_ ||
                discards_copies_;
     }
+
+    // gui_build.cpp
+    void rail(const RunView& run);
+    void build_column(const RunView& run, Actions& actions);
+    void whole_scene(const RunView& run, Actions& actions);
+    // What was changed of one thing, or of everything here, each a way to its step: the last
+    // `most` of them. False when there is nothing.
+    bool changes_of(const Playback& now, Id of, std::size_t most, Actions& actions);
+    void track(const Playback& now, const Marks& marks, bool lit);
 
     // gui_shelf.cpp
     void open_shelf(bool open);

@@ -207,6 +207,14 @@ int test_changes()
     MALLOY_CHECK_TRUE(clock(1e5 * year, "100000 y 0 d"));
     MALLOY_CHECK_TRUE(clock(1e7 * year, "1.00e+07 years"));
     MALLOY_CHECK_TRUE(clock(-5.0, "-5 s") && clock(std::nan(""), "Non-finite s"));
+    const auto counted = [](double seconds, const char* name, double length) {
+        const sc::ClockUnit unit = sc::clock_unit(seconds);
+        return std::string{unit.name} == name && unit.length == length;
+    };
+    MALLOY_CHECK_TRUE(counted(20.0, "s", 1.0) && counted(180.0, "min", 60.0));
+    MALLOY_CHECK_TRUE(counted(2 * day, "h", hour) && counted(3 * day, "d", day));
+    MALLOY_CHECK_TRUE(counted(year, "d", day) && counted(10 * year, "y", year));
+    MALLOY_CHECK_TRUE(counted(std::nan(""), "s", 1.0));
     MALLOY_CHECK_EQ(format_number(1.05, 4), std::string{"1.05"});
     MALLOY_CHECK_EQ(format_number(15.2884, 4), std::string{"15.29"});
     MALLOY_CHECK_EQ(format_number(123456.0, 3), std::string{"123456"}); // no digit is made up

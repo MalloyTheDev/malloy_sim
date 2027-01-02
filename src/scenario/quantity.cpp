@@ -216,6 +216,19 @@ std::string format_span(math::Real seconds)
     return format_number(seconds, 3) + " s";
 }
 
+ClockUnit clock_unit(math::Real seconds)
+{
+    for (const ClockUnit& unit :
+         {ClockUnit{year, "y"}, ClockUnit{day, "d"}, ClockUnit{hour, "h"}, ClockUnit{minute, "min"}})
+    {
+        if (seconds >= 3 * unit.length)
+        {
+            return unit;
+        }
+    }
+    return {};
+}
+
 std::string format_clock(math::Real seconds)
 {
     // A step that ends a rounding error before the hour is one that ends on it.

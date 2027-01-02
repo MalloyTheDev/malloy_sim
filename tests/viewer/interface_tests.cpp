@@ -1,6 +1,7 @@
 #include <test_check.hpp>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -140,6 +141,25 @@ int run_layout()
     MALLOY_CHECK_TRUE(viewer::make_layout(window(1999, 720, 2)).narrow);
     MALLOY_CHECK_TRUE(viewer::make_layout(window(699, 720, 1)).tiny);
     MALLOY_CHECK_FALSE(viewer::make_layout(window(700, 720, 1)).tiny);
+    // Build: the list over the numbers at the right, the tools at the left, and a tall
+    // timeline over the bar.
+    LayoutInput build = window(1280, 720, 1);
+    build.tab = Tab::Build;
+    const Layout built = viewer::make_layout(build);
+    MALLOY_CHECK_TRUE(built.list.x == 980.0F && built.list.y == 52.0F && built.list.w == 300.0F);
+    MALLOY_CHECK_TRUE(built.right.y == built.list.y + built.list.h &&
+                      built.right.y + built.right.h == built.track.y);
+    MALLOY_CHECK_TRUE(built.track.y == 598.0F && built.track.h == 64.0F && built.low == 598.0F);
+    MALLOY_CHECK_TRUE(built.timeline.x == 146.0F && built.timeline.x + built.timeline.w == 1260.0F);
+    MALLOY_CHECK_TRUE(built.view.w == 980.0F && built.view.y == 52.0F && built.view.h == 546.0F);
+    MALLOY_CHECK_TRUE(built.rail.x == 8.0F && built.rail.y == 60.0F);
+    build.width = 800; // the list opens as it does over the world
+    MALLOY_CHECK_TRUE(viewer::make_layout(build).list.empty() &&
+                      viewer::make_layout(build).right.empty());
+    MALLOY_CHECK_FALSE(viewer::make_layout(build).track.empty());
+    build.height = 320; // and the timeline is the thin one
+    MALLOY_CHECK_TRUE(viewer::make_layout(build).track.empty());
+    MALLOY_CHECK_EQ(viewer::make_layout(build).timeline.w, 800.0F);
     // The start screen takes all of it: a column at the left, or the scenes in its place.
     LayoutInput start = window(1280, 720, 1);
     start.start = true;
@@ -187,13 +207,14 @@ int run_layout()
         {
             for (float h = 0; h <= 1600; h += 89)
             {
-                for (int open = 0; open < 16; ++open)
+                for (int open = 0; open < 24; ++open)
                 {
                     LayoutInput in = window(w, h, scale);
                     in.left_open = (open & 1) != 0;
                     in.right_open = (open & 2) != 0;
-                    in.tab = (open & 4) != 0 ? Tab::Lab : Tab::World;
-                    in.shelf_open = (open & 8) != 0;
+                    in.shelf_open = (open & 4) != 0;
+                    in.tab = std::array{Tab::World, Tab::Build, Tab::Lab}.at(
+                        static_cast<std::size_t>(open / 8));
                     const Layout l = viewer::make_layout(in);
                     for (const Rect* r :
                          {&l.view, &l.lab, &l.left, &l.right, &l.shelf, &l.timeline, &l.bar})
@@ -201,11 +222,20 @@ int run_layout()
                         MALLOY_CHECK_TRUE(inside(*r, w, h));
                         MALLOY_CHECK_TRUE(r == &l.bar || r == &l.timeline || !overlap(*r, l.bar));
                     }
+                    for (const Rect* r : {&l.list, &l.rail, &l.track})
+                    {
+                        MALLOY_CHECK_TRUE(inside(*r, w, h) && !overlap(*r, l.bar));
+                        MALLOY_CHECK_FALSE(overlap(*r, l.shelf));
+                        MALLOY_CHECK_TRUE(r == &l.list || !overlap(*r, l.list));
+                        MALLOY_CHECK_TRUE(r->empty() || in.tab == Tab::Build);
+                    }
+                    MALLOY_CHECK_FALSE(overlap(l.list, l.right) || overlap(l.list, l.view));
+                    MALLOY_CHECK_FALSE(overlap(l.track, l.view) || overlap(l.track, l.right));
                     MALLOY_CHECK_FALSE(overlap(l.view, l.lab));
                     MALLOY_CHECK_FALSE(overlap(l.shelf, l.left) || overlap(l.shelf, l.right));
                     MALLOY_CHECK_TRUE(l.shelf.empty() || l.shelf.y >= l.top);
                     MALLOY_CHECK_TRUE(l.left.w == w || !overlap(l.left, l.right));
-                    if (in.tab == Tab::World && l.right.w < w && l.left.w < w)
+                    if (in.tab != Tab::Lab && l.right.w < w && l.left.w < w)
                     {
                         MALLOY_CHECK_FALSE(overlap(l.view, l.left));
                         MALLOY_CHECK_FALSE(overlap(l.view, l.right));

@@ -25,6 +25,7 @@ Layout make_layout(const LayoutInput& input)
         (input.left_open ? out.left : out.side) = Rect{0.0F, 0.0F, taken, height};
         out.start = Rect{taken, 0.0F, width - taken, height};
         out.view = Rect{0.0F, 0.0F, width, height}; // behind it
+        out.low = height;
         return out;
     }
 
@@ -38,24 +39,49 @@ Layout make_layout(const LayoutInput& input)
 
     const float groups = std::min(px(top_gap + top_height), floor);
     const bool lab = input.tab == Tab::Lab;
-    const float strip = lab ? std::min(px(strip_height), floor) : 0.0F;
-    out.top = lab ? strip : groups;
+    const bool build = input.tab == Tab::Build;
+    const float strip = lab || build ? std::min(px(strip_height), floor) : 0.0F;
+    out.top = lab || build ? strip : groups;
+
+    // Build has a tall timeline over the bar, where that leaves enough of the world.
+    out.low = floor;
+    if (build && floor - strip >= px(min_view_height + track_height))
+    {
+        out.low = floor - px(track_height);
+        out.track = Rect{0.0F, out.low, width, floor - out.low};
+        const float words = std::min(out.narrow ? px(track_end) : px(track_words), width);
+        out.timeline = Rect{words, out.low, std::max(width - words - px(track_end), 0.0F),
+                            floor - out.low};
+    }
+    const float low = out.low;
 
     // A drawer begins at the top of the window in the world. In a narrow window it
     // leaves the groups at the top free, and so it does in the lab.
-    const float drawer_top = lab || out.narrow ? std::max(groups + px(top_gap), strip) : 0.0F;
-    const float drawer_height = std::max(floor - std::min(drawer_top, floor), 0.0F);
+    const float drawer_top =
+        lab || build || out.narrow ? std::max(groups + px(top_gap), strip) : 0.0F;
+    const float drawer_height = std::max(low - std::min(drawer_top, low), 0.0F);
     const bool covers = width - px(drawer_width) < px(min_view_width);
     const float drawer = covers ? width : px(drawer_width);
-    const bool right = input.right_open;
+    // In Build the list and the numbers are always there, where both have room.
+    const bool column =
+        build && !out.narrow && drawer_height >= px(min_list_height + min_thing_height);
+    const bool right = input.right_open || column;
     const bool left = input.left_open && !(right && out.narrow);
     if (left)
     {
-        out.left = Rect{0.0F, floor - drawer_height, drawer, drawer_height};
+        out.left = Rect{0.0F, low - drawer_height, drawer, drawer_height};
     }
     if (right)
     {
-        out.right = Rect{width - drawer, floor - drawer_height, drawer, drawer_height};
+        out.right = Rect{width - drawer, low - drawer_height, drawer, drawer_height};
+    }
+
+    if (column)
+    {
+        const float list = std::max(std::floor(drawer_height * 0.37F), px(min_list_height));
+        out.list = Rect{out.right.x, out.right.y, drawer, list};
+        out.right.y += list;
+        out.right.h -= list;
     }
 
     // What the drawers leave free.
@@ -63,14 +89,23 @@ Layout make_layout(const LayoutInput& input)
     const float to = right && !covers ? width - drawer : width;
     if (!lab)
     {
-        out.view = Rect{from, 0.0F, std::max(to - from, 0.0F), floor};
+        out.view = Rect{from, strip, std::max(to - from, 0.0F), low - strip};
         const float gap = px(top_gap);
-        const float high = std::min(px(shelf_height), floor - groups - 2.0F * gap);
+        const float high = std::min(px(shelf_height), low - std::max(groups, strip) - 2.0F * gap);
         const bool hidden = covers && (left || right);
+        if (build && !hidden && out.view.w >= px(min_view_width) &&
+            out.view.h >= px(rail_height) + 2.0F * gap)
+        {
+            out.rail = Rect{from + gap, strip + gap, px(rail_width), px(rail_height)};
+        }
         if (input.shelf_open && !hidden && high >= px(least_shelf) &&
             out.view.w >= px(min_view_width))
         {
-            out.shelf = Rect{from + gap, floor - gap - high, out.view.w - 2.0F * gap, high};
+            const float y = low - gap - high;
+            // Beside the tools where it would be over them.
+            const bool beside = !out.rail.empty() && out.rail.y + out.rail.h > y;
+            const float x = beside ? out.rail.x + out.rail.w + gap : from + gap;
+            out.shelf = Rect{x, y, std::max(out.view.x + out.view.w - gap - x, 0.0F), high};
         }
         return out;
     }

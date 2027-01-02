@@ -14,7 +14,7 @@ see correct science. Someone who writes scripts uses the same screens.
 ## 1. Where things go
 
 - **The world fills the window** and the rest lies over it. Tabs are ways of working on
-  the same scene at the same moment: today **World** and **Lab**. Changing tab never
+  the same scene at the same moment: today **World**, **Build** and **Lab**. Changing tab never
   stops, starts or changes the run.
 - **Top:** the menu and the scene's name at the left, the tabs in the middle, Undo and Redo
   at the right.
@@ -28,6 +28,9 @@ see correct science. Someone who writes scripts uses the same screens.
   settings, Kept copies. One at a time, near what opens it.
 - **The shelf** of things to add lies over the lower edge of the world, and the scene is shown
   in the part above it.
+- **Build** keeps open what the world opens over itself: the tools at the left, the list of
+  things over the numbers of one of them at the right, and a tall timeline. In a narrow window
+  the list and the numbers open as they do over the world.
 - **The lab** has the world at the left and the graph and the numbers at the right, or
   under it in a narrow window.
 - The world gives way last: 240 logical pixels of its width stay beside a drawer, and a
@@ -45,9 +48,11 @@ see correct science. Someone who writes scripts uses the same screens.
 | Space between controls | 8 across, 6 down |
 | Edge of a drawer or card to its contents | 14 |
 | Groups at the top | 36 high, 8 from the edge |
-| Strip at the top in the lab | 52 high |
+| Strip at the top in Build and in the lab | 52 high |
 | Bar / line of the timeline over it | 52 / 6 high; the line takes presses over 14 |
-| Icon button in the bar | 40 x 40 |
+| Tall timeline in Build | 64 high; all of its line, from top to bottom, takes presses |
+| Tools in Build | 48 x 176, 8 from the edges |
+| Icon button in the bar, and a tool | 40 x 40 |
 | Icon button everywhere else | 36 x 36 |
 | Button, field | 32 high |
 | Row of a list / with a second line | 26 / 50 high |
@@ -129,7 +134,7 @@ message and in `docs/11`. A new control is added here first.
 
 | Where | Icon alone | With its word |
 |---|---|---|
-| Top | Menu, Undo, Redo, Save (in the menu of a narrow window, with their words) | World, Lab (in the menu of a narrow window: Show the lab, Show the world) |
+| Top | Menu, Undo, Redo, Save (in the menu of a narrow window, with their words) | World, Build, Lab (in the menu of a narrow window: Show the world, Show Build, Show the lab) |
 | Bar | Start, Play, Pause, One step, Slower, Faster, Things in this scene, What is shown, Camera, Help, Select, Move, Turn, Throw | Add |
 | Shelf | Find a thing to add, Close the shelf | All and the names of the groups, and of each thing: `docs/11`, section 7.5 |
 | Bar, no buttons | | Timeline, Speed |
@@ -137,6 +142,7 @@ message and in `docs/11`. A new control is added here first.
 | Start screen | | The kinds of world, and what each begins with; Start with (the world), Back to (the scene), All scenes, Open a file, Help; the scenes to try, by name |
 | Scenes | | Show all; All, Space, Solids, Springs, Charges, Gas, Road, 2D; Open this scene, Open a file; after an error Copy error, Try again, Dismiss |
 | Things in this scene | | Open its numbers |
+| Build | The tools, as in the bar | In this scene, The whole scene, What you changed; on the timeline What you changed, Worked out |
 | The selected thing | | Follow (Following while it does), Copy, Delete; Name, beside its field |
 | Menu | | New scene, Scenes, Open a file, Save, Save as a new file, Scene settings, Kept copies, Size of everything, Single-key shortcuts, Help, Quit |
 | Scene settings | | Start again with these, Put back, Open the file again |
@@ -221,7 +227,7 @@ tooltip that begins with the name.
 
 ## 8. What is to come
 
-Approved and not built: the tabs Build, Nodes and Script, and known answers beside measured
+Approved and not built: the tabs Nodes and Script, and known answers beside measured
 numbers. None of them has a place on the screen until it works. The plan is in `docs/07`.
 
 When something has to be shown before it works, it is marked "planned", in amber, with
@@ -249,7 +255,7 @@ what is missing, and its button is disabled. The app never shows example numbers
 ## 10. Keyboard, pointer and small windows
 
 - Every action has a control that can be seen and reached with Tab, in reading order:
-  world, top, lab, drawers, card, bar. What is done by dragging has keys as well, and a
+  world, top, lab, tools, shelf, drawers, card, bar. What is done by dragging has keys as well, and a
   number that can be dragged can be typed.
 - The focus mark is the viewer's own (`draw_focus_mark()`): a line 2 pixels wide round
   whatever has the keyboard, at every scale.

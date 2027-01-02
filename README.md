@@ -19,6 +19,7 @@ has been released, and the window has only been tried on Linux so far.
   springs, and charged particles. Each works in 2D and in 3D.
 - **Watch a 3D scene.** Turn the view, follow a thing, and drag the timeline back to any
   moment. The state there is exactly the one that was there.
+- **Build.** Add things, move and throw them, and see what you changed on a tall timeline.
 - **Read the numbers.** Click a thing for its position, speed and mass, or open the Lab
   for a graph and the totals of the same run.
 - **Change the setup** of a scene, such as gravity, bounce (called restitution) or the

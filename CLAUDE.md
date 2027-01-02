@@ -85,7 +85,8 @@ over two pure layers it shares with the terminal app, the run layer
 GUI (issue #81) is built over the same layers. The owner authorized it on
 2027-01-01 and chose its toolkit, Dear ImGui through rlImGui, for
 `malloy_viewer` only (ADR 0017). The GUI is in: a start screen
-with the kinds of world, a list of scenes, run controls, a timeline that goes back to any step, the things in a scene with their numbers, and a lab
+with the kinds of world, a list of scenes, run controls, a timeline that goes back to any step, the things in a scene with their numbers,
+a Build tab with a list of them and a tall timeline, and a lab
 with a graph and the readouts. It runs on `scene::Timeline` (ADR 0022) and never holds an
 index into a world. Its checks on a Windows
 display are still to do, and the milestone is not complete until they are. The
@@ -119,7 +120,7 @@ own, `malloy_scene`, above every domain (ADR 0022,
 At first a scene is one place with one clock. **Built:** a scene with ONE science, its
 units (ADR 0016), the list of changes, going back, undo, and the scene file
 (`docs/14_SCENE_FILE.md`), which the terminal app runs. **NOT built:** several sciences
-in one scene, links, materials, and the screens that build. A run is
+in one scene, links and materials. A run is
 changed only through `scene::Timeline`. Do not add a second list of changes or a second undo.
 
 **Sciences that share a kind of math will be packs.** The owner approved this on

@@ -56,6 +56,11 @@ choose **Open this scene**. You can also drop a file on the window.
   fast it goes. The land, the lanes and the size of a car are only for show.
 - **Kept copies,** in the menu, is for when you go back and then change something else. The
   later changes are then gone from the run, and the run as it was is kept there.
+- **Build** is the same running scene with everything for working on it in sight: the tools at
+  the left, the list of things at the right with the numbers of the one you clicked under it,
+  and a tall timeline. What you changed is listed there too. Click one to go back to the
+  moment you made it. With nothing selected you see what counts for the whole scene, such as
+  gravity.
 - **Lab** shows the same run beside a graph and its totals. A `.scn` file has no units of
   its own, so L, M, T and Q stand for its length, mass, time and charge.
 - **Follow** is in the panel of the thing you clicked, and under **Camera**. The view then

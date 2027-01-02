@@ -137,7 +137,7 @@ bool title_row(const std::string& title, float title_size = widgets::title_size)
 // Solid in the lab, where a drawer can lie over words.
 constexpr Ground drawer_ground(Tab tab)
 {
-    return Ground{palette::panel_cover, tab == Tab::Lab, 0.0F, 14.0F, false, false};
+    return Ground{palette::panel_cover, tab != Tab::World, 0.0F, 14.0F, false, false};
 }
 
 // The quiet line along the side of a drawer that the world is on.
@@ -444,9 +444,9 @@ void Interface::right_drawer(const RunView& run, Actions& actions)
     ImGui::EndChild();
 }
 
-void Interface::things(const RunView& run)
+void Interface::things(const RunView& run, bool column)
 {
-    if (title_row("Things in this scene"))
+    if (!column && title_row("Things in this scene"))
     {
         drawer_ = Drawer::None;
     }
@@ -560,10 +560,11 @@ void Interface::things(const RunView& run)
         return std::nullopt;
     };
     widgets::ListState state{reveal_selection_};
-    const float foot = ImGui::GetFrameHeight() + widgets::line_height(widgets::small_size) +
-                       px(20.0F);
+    const float foot = column ? 0.0F
+                              : ImGui::GetFrameHeight() +
+                                    widgets::line_height(widgets::small_size) + px(20.0F);
     const widgets::ListResult picked = widgets::list_box(
-        "##things", ImVec2(0.0F, std::max(ImGui::GetContentRegionAvail().y - foot, px(80.0F))),
+        "##things", ImVec2(0.0F, std::max(ImGui::GetContentRegionAvail().y - foot, px(column ? 40.0F : 80.0F))),
         rows, selection_ != no_id ? row_of(selection_) : std::nullopt,
         [&](std::size_t row) {
             const Id id = id_of(row);
@@ -584,6 +585,12 @@ void Interface::things(const RunView& run)
     if (entered && !filter_.empty())
     {
         selection_ = matches_.ids.front();
+    }
+    if (column)
+    {
+        // Its numbers are under it, and stay when the tab is changed.
+        drawer_ = drawer_ == Drawer::None && selection_ != no_id ? Drawer::Thing : drawer_;
+        return;
     }
     ImGui::Spacing();
     widgets::small_wrapped("Click to select. Double click for its numbers.");
@@ -678,6 +685,7 @@ void Interface::thing(const RunView& run, Actions& actions)
             widgets::divider();
             widgets::quantity_rows(rest, now.scene().start().units);
         }
+        changes_of(now, selection_, 30, actions);
     }
     ImGui::EndChild();
 }
@@ -1021,22 +1029,25 @@ void Interface::card(const RunView& run, Actions& actions)
                              ? layout_.right.w
                              : 0.0F;
     const float right = layout_.bar.w - drawer - gap;
+    const float tools = layout_.rail.empty() ? 0.0F : layout_.rail.x + layout_.rail.w;
     const float left = settings && (layout_.left.empty() || layout_.left.w >= right - wide)
-                           ? gap
-                           : std::max(settings ? layout_.left.w + gap : right - wide, gap);
+                           ? tools + gap
+                           : std::max(settings ? std::max(layout_.left.w, tools) + gap
+                                               : right - wide,
+                                      gap);
     const float top = settings ? std::max(layout_.top + gap, notices_end_) : layout_.top + gap;
-    const float room = std::max(layout_.bar.y - top - gap, px(80.0F));
+    const float room = std::max(layout_.low - top - gap, px(80.0F));
     const float width = std::min(wide, layout_.bar.w - 2.0F * gap);
     ImGui::PushStyleColor(
         ImGuiCol_ChildBg,
-        widgets::color(palette::panel, tab_ == Tab::Lab ? 1.0F : palette::panel_cover));
+        widgets::color(palette::panel, tab_ != Tab::World ? 1.0F : palette::panel_cover));
     ImGui::PushStyleColor(ImGuiCol_Border, widgets::color(palette::line));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, px(8.0F));
     // As high as its contents, which are known after its first frame.
     float& known = card_heights_[static_cast<std::size_t>(card_)];
     const bool whole = known <= room;
     const float high = known > 0.0F && whole ? known : room;
-    const float y = settings ? top : layout_.bar.y - gap - high;
+    const float y = settings ? top : layout_.low - gap - high;
     widgets::place(left, y);
     ImGui::BeginChild("Card", ImVec2(width, high),
                       ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding |
@@ -1194,7 +1205,7 @@ bool Interface::settings_changed(const RunView& run) const
 }
 
 // The settings that a running scene can take, each changed at once like anything else.
-void Interface::live_settings(const RunView& run, Actions& actions)
+bool Interface::live_settings(const RunView& run, Actions& actions)
 {
     const Playback& now = *run.run;
     const malloy::scene::Timeline& scene = now.scene();
@@ -1244,12 +1255,7 @@ void Interface::live_settings(const RunView& run, Actions& actions)
                               "setting " + setting.name});
         }
     }
-    if (any)
-    {
-        widgets::divider();
-        ImGui::Spacing();
-        widgets::heading("How it starts");
-    }
+    return any;
 }
 
 // Runs as they were before later changes of them were dropped.
@@ -1302,7 +1308,12 @@ void Interface::settings_card(const RunView& run, Actions& actions)
     {
         card_ = Card::None;
     }
-    live_settings(run, actions);
+    if (live_settings(run, actions))
+    {
+        widgets::divider();
+        ImGui::Spacing();
+        widgets::heading("How it starts");
+    }
     if (form_.empty())
     {
         form_ = run_layer::settings(*run.scenario);

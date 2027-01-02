@@ -23,6 +23,7 @@ struct Rect
 enum class Tab
 {
     World,
+    Build,
     Lab,
 };
 
@@ -34,7 +35,7 @@ struct LayoutInput
     Tab tab{Tab::World};
     bool left_open{false}; // the drawers
     bool right_open{false};
-    bool shelf_open{false}; // in the world only
+    bool shelf_open{false}; // not in the lab
     bool start{false};      // the start screen takes all of it
 };
 
@@ -44,12 +45,16 @@ struct Layout
     Rect lab;      // the numbers, in the lab
     Rect left;     // the drawers, where they are open
     Rect right;
+    Rect list;     // in Build: the things of the scene, over `right` with the numbers of one
+    Rect rail;     // and the tools, over the left edge of the view
+    Rect track;    // and the ground of its tall timeline
     Rect shelf;    // of things to add, over the lower edge of the view
-    Rect timeline; // what takes a press; the line itself is thinner
+    Rect timeline; // what takes a press; the line itself is thinner. In Build it is in the track
     Rect start;    // what a new scene can begin with, on the start screen
     Rect side;     // and the column at its left, or nothing where that is under it
     Rect bar;      // under the timeline, to the bottom of the window
     float top{0.0F};    // where the groups at the top end
+    float low{0.0F};    // what the world and the drawers stand on: the track, or the bar
     bool narrow{false}; // one drawer at a time, and names left out of the bar
     bool tiny{false};   // the tabs and the right end of the bar are in the menu
 };
@@ -69,7 +74,14 @@ inline constexpr float shelf_height = 178.0F;
 inline constexpr float least_shelf = 90.0F; // or it is not shown
 inline constexpr float top_gap = 8.0F;          // over the groups at the top
 inline constexpr float top_height = 36.0F;
-inline constexpr float strip_height = 52.0F;    // of the solid top in the lab
+inline constexpr float strip_height = 52.0F;    // of the solid top, where there is one
+inline constexpr float track_height = 64.0F;
+inline constexpr float track_words = 146.0F;    // at its left, in a window that is not narrow
+inline constexpr float track_end = 20.0F;       // and what it leaves free at the right
+inline constexpr float rail_width = 48.0F;
+inline constexpr float rail_height = 176.0F;
+inline constexpr float min_list_height = 170.0F;
+inline constexpr float min_thing_height = 190.0F; // under it, or there is no column
 inline constexpr float narrow_width = 1000.0F;
 inline constexpr float tiny_width = 700.0F;
 inline constexpr float min_view_width = 240.0F;

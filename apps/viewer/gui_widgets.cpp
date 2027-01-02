@@ -871,6 +871,42 @@ bool menu_row(const char* label, Icon icon, const std::string& right, bool enabl
     return p.clicked;
 }
 
+bool change_row(const char* id, const std::string& words, const std::string& step)
+{
+    const float width = std::max(ImGui::GetContentRegionAvail().x, 1.0F);
+    const float before = px(20.0F);
+    const float line = line_height(small_size);
+    const float after = text_width(step, tiny_size) + px(14.0F);
+    float needed = 0.0F;
+    float wrap = std::max(width - before - px(6.0F), px(40.0F));
+    {
+        const Sized sized(small_size);
+        needed = ImGui::CalcTextSize(words.c_str(), nullptr, false, wrap).y;
+    }
+    const bool beside = text_width(words, small_size) + before + after <= width;
+    const float high = beside ? px(28.0F) : needed + line + px(8.0F);
+    const Pressed p = press_area(id, ImVec2(width, high), true);
+    ImDrawList& list = *ImGui::GetWindowDrawList();
+    if (p.lit)
+    {
+        list.AddRectFilled(p.from, p.to, color(palette::hovered), px(6.0F));
+    }
+    const float first = p.from.y + (beside ? high * 0.5F : px(4.0F) + line * 0.5F);
+    const float size = px(4.0F);
+    const float x = p.from.x + px(8.0F); // the color that it has on the timeline
+    list.AddQuadFilled(ImVec2(x - size, first), ImVec2(x, first - size), ImVec2(x + size, first),
+                       ImVec2(x, first + size), color(palette::warning));
+    const Sized sized(small_size);
+    const ImVec2 at(p.from.x + before, first - line * 0.5F);
+    list.AddText(ImGui::GetFont(), ImGui::GetFontSize(), at, color(palette::text), words.c_str(),
+                 nullptr, beside ? 0.0F : wrap);
+    ImGui::LogRenderedText(&at, words.c_str());
+    words_on_item(beside ? p.to.x - after + px(8.0F) : at.x,
+                  beside ? first : p.to.y - px(4.0F) - line * 0.5F, step, tiny_size,
+                  palette::secondary);
+    return p.clicked;
+}
+
 float notice(std::string_view word, std::string_view s, const Rgb& c, float width)
 {
     const float pad = px(8.0F);

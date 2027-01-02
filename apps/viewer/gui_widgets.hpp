@@ -189,6 +189,9 @@ float add_button_width();
 bool add_button(bool on, bool enabled, const char* key);
 // A row of a menu: an icon, a name, and a key or a state at the right.
 bool menu_row(const char* label, Icon icon, const std::string& right = {}, bool enabled = true);
+// Something that was changed, and a way to the step where it was, which is under it where
+// the two have no room beside each other.
+bool change_row(const char* id, const std::string& words, const std::string& step);
 // A short message with an edge of its color, over the world. Returns its height.
 float notice(std::string_view word, std::string_view s, const Rgb& c, float width);
 bool checkbox(const char* label, bool& value);

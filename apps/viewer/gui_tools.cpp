@@ -334,7 +334,7 @@ void Interface::bar_tools(const RunView* run, float x, float y)
     const float from = x + px(10.0F);
     const float end = layout_.bar.w - bar_end_width(layout_) - px(10.0F);
     add_in_bar_ = run != nullptr && from + add <= end;
-    tools_in_bar_ = run != nullptr && from + tools + add <= end;
+    tools_in_bar_ = run != nullptr && layout_.rail.empty() && from + tools + add <= end;
     const float wide = (tools_in_bar_ ? tools : 0.0F) + add;
     float at = std::max(from, std::round((layout_.bar.w - wide) * 0.5F));
     at = std::min(at, end - wide);
@@ -354,13 +354,19 @@ void Interface::bar_tools(const RunView* run, float x, float y)
     {
         widgets::place(at, y);
         at += side + gap;
-        const bool can = can_use(tool.tool, run);
-        if (widgets::icon_button({tool.name, tool.icon, single_keys_ ? tool.key : nullptr,
-                                  can ? tool.meaning : cannot_turn, widgets::bar_button, can,
-                                  tool_ == tool.tool}))
-        {
-            tool_ = tool.tool;
-        }
+        tool_button(tool.tool, run);
+    }
+}
+
+void Interface::tool_button(Tool which, const RunView* run)
+{
+    const ToolName& tool = about(which);
+    const bool can = can_use(which, run);
+    if (widgets::icon_button({tool.name, tool.icon, single_keys_ ? tool.key : nullptr,
+                              can ? tool.meaning : cannot_turn, widgets::bar_button, can,
+                              tool_ == which}))
+    {
+        tool_ = which;
     }
 }
 

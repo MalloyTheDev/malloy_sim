@@ -204,6 +204,8 @@ other than the code under test:
   the Moon after its month, and what a note says happens does happen.
 - **The start screen** (`malloy_viewer_gui_tests`, the scripts that begin with `beginning`). By
   mouse, and by keyboard in windows down to 320 by 200, with the questions it asks.
+- **Build** (`malloy_viewer_gui_tests`, `building`). The list, the numbers under it, a change
+  that is a way back to its step, and the same in small windows.
 - **The shelf** (`malloy_viewer_gui_tests`, the scripts that begin with `adding`). By mouse and
   by keyboard over a window that counts the pictures it was asked for.
 - **Handles** (`malloy_view3d_tests`). The pointer's places come from `project()`, and the

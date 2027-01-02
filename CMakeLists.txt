@@ -1134,6 +1134,7 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         apps/viewer/gui_drawers.cpp
         apps/viewer/gui_lab.cpp
         apps/viewer/gui_shelf.cpp
+        apps/viewer/gui_build.cpp
         apps/viewer/gui_start.cpp
         apps/viewer/gui_tools.cpp
         apps/viewer/gui_widgets.cpp

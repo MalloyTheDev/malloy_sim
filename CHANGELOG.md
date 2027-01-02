@@ -156,6 +156,14 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **Build** (#81, ADR 0016, ADR 0022), a tab for working on the running scene (`docs/11`,
+  section 7.6).
+  - The tools at the left, the list of things over the numbers of one of them at the right, and
+    a tall timeline with the time at round marks, in years or days where a scene is that long
+    (`clock_unit()`).
+  - **What you changed** lists the changes of the run with their steps, and a click goes back to
+    one. It is in the numbers of a thing over the world too.
+
 - **A start screen** (#81, ADR 0016, ADR 0022), the last part of the fourth piece of the
   approved screens (`docs/11`, section 4).
   - **The kinds of world.** The window opens on Space, Workshop, Empty and Road, each with a

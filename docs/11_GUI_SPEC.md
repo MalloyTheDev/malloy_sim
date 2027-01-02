@@ -19,8 +19,8 @@ what is in:
   fills the window, and the rest lies over it. They are built one piece at a time. In so
   far: the full look of the world, the frame of section 3, whose run can go back to any
   step, changing things while the scene runs, with Undo, moving, turning and throwing
-  them with the mouse, opening and saving scene files, cars on their road, and adding
-  ready-made things to the running scene.
+  them with the mouse, opening and saving scene files, cars on their road, adding
+  ready-made things to the running scene, the start screen, and the Build tab.
 
 **The milestone is not complete.** The interface has been run by hand only on
 Linux, on a virtual display with software OpenGL. Its checks on a Windows
@@ -143,7 +143,7 @@ science needs more than a frame, that one thread may be a thread of its own
 | `session` | One scene in the window: input to run controls and camera, and each frame |
 | `playback` | The run: play, pause, step, going to a step, speed, changes, undo, kept copies, trails and plot samples, on a `scene::Timeline`. Also when the values on show are read again (section 6.2) |
 | `headless.hpp` | `--headless`: the scenario's own world, never a scene made from it, so that its lines stay the terminal app's |
-| `gui`, `gui_tools`, `gui_shelf`, `gui_drawers`, `gui_lab`, `gui_dialogs`, `gui_widgets` | The interface, with Dear ImGui: the frame and the bar, the tools, the shelf, the drawers and cards, the lab, the dialogs, and the controls they are made of. It reads the run and returns what the user asked for; it changes nothing itself |
+| `gui`, `gui_start`, `gui_tools`, `gui_shelf`, `gui_build`, `gui_drawers`, `gui_lab`, `gui_dialogs`, `gui_widgets` | The interface, with Dear ImGui: the frame and the bar, the start screen, the tools, the shelf, the Build tab, the drawers and cards, the lab, the dialogs, and the controls they are made of. It reads the run and returns what the user asked for; it changes nothing itself |
 | `icons`, `fonts`, `fonts/` | Our own icons, drawn from lines, and Inter in three weights, which the build compiles in (ADR 0023) |
 | `scenes` | Reading the two kinds of file as one thing to start from, and listing scene files |
 | `layout`, `picker`, `plot`, `stage`, `palette.hpp` | Where things go, choosing a scene, plot arithmetic, the camera, and colors. No toolkit, so they are tested without one |
@@ -175,25 +175,27 @@ science needs more than a frame, that one thread may be a thread of its own
 
 One main window holds everything. The world fills it, and the rest lies over it:
 
-1. **Top**: the menu and the scene's name at the left; the tabs **World** and **Lab** in
-   the middle; **Undo** and **Redo** at the right, beside an open drawer.
+1. **Top**: the menu and the scene's name at the left; the tabs **World**, **Build** and
+   **Lab** in the middle; **Undo** and **Redo** at the right, beside an open drawer.
 2. **World** tab: the world, with the names of things, notices at the upper left, and a
    short legend of what the world does not say by itself at the lower left.
-3. **Lab** tab: the world at the left, and a graph and the readouts of section 6.4 at the
+3. **Build** tab: the same world with its tools at the left, the list of things and the
+   numbers of one of them at the right, and a tall timeline (section 7.6).
+4. **Lab** tab: the world at the left, and a graph and the readouts of section 6.4 at the
    right, of the same run at the same step.
-4. **Bar**: the timeline along its upper edge, with a mark where something was changed, the
+5. **Bar**: the timeline along its upper edge, with a mark where something was changed, the
    run controls, the time and the step,
    the speed, the tools and **Add** (section 7.5), and at the right end Things in this scene,
    What is shown, Camera and Help.
-5. **Start screen**, over all of it, while nothing is open and for a new scene (section 4).
-6. **Drawers**: **Scenes** at the left (section 4). At the right **Things in this scene**,
+6. **Start screen**, over all of it, while nothing is open and for a new scene (section 4).
+7. **Drawers**: **Scenes** at the left (section 4). At the right **Things in this scene**,
    or the selected thing with its own name as the title (section 7).
-7. **Cards** over the world, one at a time: **What is shown**, **Camera**, **Scene
+8. **Cards** over the world, one at a time: **What is shown**, **Camera**, **Scene
    settings** (section 4) and **Kept copies** (section 5).
-8. **Shelf** of things to add, over the lower edge of the world (section 7.5).
-9. **Menu**: New scene, Scenes, Open a file, Scene settings, Kept copies, Size of everything,
+9. **Shelf** of things to add, over the lower edge of the world (section 7.5).
+10. **Menu**: New scene, Scenes, Open a file, Scene settings, Kept copies, Size of everything,
    Single-key shortcuts, Help, Quit.
-10. **Help**: how to start, what the icons of the bar are called, keys, mouse, units.
+11. **Help**: how to start, what the icons of the bar are called, keys, mouse, units.
 
 The scene keeps running whatever is opened or closed over it. There are no detachable
 windows, and nothing of the layout is saved when the viewer closes. A **Checks** tab waits
@@ -251,9 +253,12 @@ numbers while 640 logical pixels are left for them, and over them otherwise.
   groups at the top. The lab has its numbers under the world, and both stand beside an open
   drawer while there is room.
 - Below 700 What is shown, Camera and Help are only in the menu, and the tabs are one
-  line there, **Show the lab** or **Show the world**. Undo and Redo are lines of the menu
+  line each there: **Show the world**, **Show Build**, **Show the lab**. Undo and Redo are lines of the menu
   too. The speed is left out of
   the bar when it has no room, and its keys still work. The tools go to the menu then, and Add after them.
+- **Build** has its list and its numbers in the drawer at the right below 1000, one at a
+  time, and in a low window too. Where the tall timeline would leave less than 160 of the
+  world, the thin one is there.
 - A drawer that would leave less than 240 logical pixels of the world covers all of it.
 - The scene's name is shortened rather than cut off. The three parts of a vector stand
   under each other where they do not fit side by side.
@@ -973,6 +978,30 @@ What a thing is and where it goes is in `malloy_scene` (`ready.hpp`), so a scrip
 can add the same. The round path is `nbody::circular_velocity()`. The pictures are drawn by
 the window itself, in the look that the world has, one in a frame while the shelf is open
 (`stills`, `shelf`). While it is open the scene is shown in the part of the world above it.
+
+In a scene of gravity with units the shelf has the real planets, the Sun and the Moon
+instead, with their real masses. Beside the Sun a planet goes as far out as it is, if there is
+room.
+
+### 7.6 Build
+
+The same scene at the same step, with everything for working on it in sight. It changes
+nothing by itself: each part is the one of the world, in a place of its own.
+
+- **The tools** stand at the left edge of the world, and not in the bar.
+- **In this scene** is the list of section 7.1. Under it are the numbers of the selected
+  thing. With nothing selected **The whole scene** has the settings that can change while it
+  runs (section 4).
+- **What you changed** lists the changes of the run, the last 8 of them, or those of the
+  selected thing, the last 30. Each has its step, and a click goes there. The numbers of a
+  thing end with the same list over the world.
+- **The tall timeline** has the time at round marks, a flag where something was changed, how
+  far the run is worked out, and the time of now on the line. Like the thin one it takes a
+  press anywhere, a drag, and the keys of section 9. In a scene whose time is told in words
+  the marks count years, days, hours or minutes (`clock_unit()`).
+
+Not built, and shown in the approved drawing: a handle for the size of a thing, hiding
+things, and the outline of where a thing would be without a change.
 
 ## 8. Contacts and solver statistics (depends on #101)
 

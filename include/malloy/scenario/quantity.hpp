@@ -88,6 +88,15 @@ std::string format_span(math::Real seconds);
 // "109 d 6 h", "6 h 05 min". Below an hour it is format_number() with its " s".
 std::string format_clock(math::Real seconds);
 
+// What the marks along so many seconds are counted in, so that there are a few of them and
+// their numbers stay short: {86400, "d"}.
+struct ClockUnit
+{
+    math::Real length{1}; // in seconds
+    const char* name{"s"};
+};
+ClockUnit clock_unit(math::Real seconds);
+
 // A value for copying: the shortest text that reads back as the same double.
 std::string format_exact(math::Real value);
 

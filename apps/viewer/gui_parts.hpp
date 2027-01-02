@@ -43,6 +43,9 @@ inline constexpr std::array<NamedAngle, 4> named_angles{
 // A count with a comma between thousands: "12,000".
 std::string grouped(std::uint64_t count);
 
+// A time that keeps its width while it counts.
+std::string steady_time(double time, double dt);
+
 // The word for the scenes of a science, where there is room for one: "Space".
 const char* kind_word(malloy::scenario::Domain domain);
 

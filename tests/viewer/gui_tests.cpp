@@ -2448,7 +2448,9 @@ Script changing_things()
     key(ImGuiKey_Enter);
     co_await settle();
     EXPECT(shows("Crate\n"));
-    EXPECT(!shows("Box 2"));
+    EXPECT(!shows("\nBox 2"));
+    EXPECT(shows("What you changed"));
+    EXPECT(shows("Name Box 2 Crate"));
 
     // Taken away with a key, and brought back.
     key(ImGuiKey_Delete);
@@ -3575,6 +3577,114 @@ Script scene_files()
     EXPECT(ui().picker().chosen() != nullptr);
 }
 
+// Build: the list and the numbers are always there, the tools are at the left, and what was
+// changed is a way back to its step.
+Script building()
+{
+    co_await settle();
+    click("Build");
+    co_await settle();
+    EXPECT(ui().tab() == viewer::Tab::Build);
+    EXPECT(shows("In this scene"));
+    EXPECT(shows("The whole scene"));
+    EXPECT(shows("Gravity"));
+    EXPECT(shows("Worked out"));
+    EXPECT(!shows("What you changed ("));
+    EXPECT(ui().selection() == no_id);
+
+    // The tools are the same ones, once.
+    EXPECT(find("Move").has_value() && find("Move")->Max.x < 70.0F);
+    click("Move");
+    co_await settle();
+    EXPECT(ui().tool() == viewer::Tool::Move);
+    EXPECT(shows("Click a thing to move it"));
+    click("Select");
+
+    // A row of the list, by its key too.
+    ui().select(thing("box_stack.scn", EntityKind::Body, 2));
+    co_await settle();
+    EXPECT(shows("[ Follow ]"));
+    EXPECT(!shows("The whole scene"));
+    key(ImGuiKey_Space);
+    co_await frames(20);
+    key(ImGuiKey_Space);
+    co_await settle();
+    const std::string changed = std::to_string(shown_step());
+    set_number("##mass 0", "2");
+    co_await settle();
+    EXPECT(shows("What you changed (1)"));
+    EXPECT(shows("Mass 2 M step " + changed));
+
+    // Of everything, and back to where it was.
+    click("Play");
+    co_await frames(20);
+    click("Pause");
+    co_await settle();
+    EXPECT(std::to_string(shown_step()) != changed);
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(ui().selection() == no_id);
+    EXPECT(ui().tab() == viewer::Tab::Build);
+    EXPECT(shows("Box 3: Mass 2 M step " + changed));
+    click("change 0");
+    co_await settle();
+    EXPECT(std::to_string(shown_step()) == changed);
+    EXPECT(ui().tab() == viewer::Tab::Build);
+
+    // The line of time takes a press anywhere on it, and not on the words beside it.
+    const ImRect line = *find("Timeline");
+    EXPECT(line.Min.x > 100.0F && line.GetHeight() > 50.0F);
+    click_at(line.Min.x + line.GetWidth() * 0.1F, line.Min.y + 30.0F);
+    co_await frames(60);
+    EXPECT(shown_step() > 480 && shown_step() < 520); // of 5,000
+
+    // What is added goes in from here, and its numbers come up under the list.
+    key(ImGuiMod_Shift | ImGuiKey_A);
+    co_await settle();
+    EXPECT(ui().tab() == viewer::Tab::Build && ui().shelf_open());
+    click("Tower");
+    co_await settle();
+    EXPECT(shows("In this scene"));
+    ui().select(no_id);
+    co_await settle();
+    EXPECT(shows("and 4 more step"));
+    click("Small box");
+    co_await settle();
+    EXPECT(shows("Small box"));
+    key(ImGuiKey_Delete);
+    co_await settle();
+
+    // By keyboard: F6 goes through its parts.
+    std::set<std::string> parts;
+    for (int i = 0; i < 12; ++i)
+    {
+        key(ImGuiKey_F6);
+        co_await settle();
+        parts.insert(focused());
+    }
+    EXPECT(parts.contains("Select"));
+    EXPECT(parts.contains("rows"));
+
+    // The button for the list goes there. In a narrow window it opens it.
+    click("Things in this scene");
+    co_await settle();
+    EXPECT(focused() == "rows");
+    for (const auto& [w, h] : {std::pair{800.0F, 600.0F}, std::pair{480.0F, 360.0F},
+                               std::pair{1280.0F, 300.0F}, std::pair{320.0F, 200.0F},
+                               std::pair{1.0F, 1.0F}, std::pair{800.0F, 600.0F}})
+    {
+        fake.width = w;
+        fake.height = h;
+        co_await frames(4);
+        EXPECT(ui().tab() == viewer::Tab::Build);
+    }
+    EXPECT(!shows("In this scene"));
+    click("Things in this scene");
+    co_await settle();
+    EXPECT(ui().things_open());
+    EXPECT(shows("[ Open its numbers ]"));
+}
+
 // With nothing open: a new world, by mouse and by keyboard, and one of the scenes to try.
 Script beginning()
 {
@@ -3813,6 +3923,7 @@ int main()
     check("adding", adding(), with_file("box_stack.scn"));
     check("adding_in_a_small_window", adding_in_a_small_window(), with_file("box_stack.scn"));
     check("adding_in_space", adding_in_space(), with_file("inclined_orbits.scn"));
+    check("building", building(), with_file("box_stack.scn"));
 
     const fs::path folder =
         fs::temp_directory_path() / ("malloy_gui_" + std::to_string(std::random_device{}()));
