@@ -615,6 +615,29 @@ int main()
         MALLOY_CHECK_NEAR(malloy::math::length(k->normal), 1.0, eps);
     }
 
+    // --- Circle/Aabb: a centre one rounding step in front of a face gets that
+    //     face's own normal, exactly. The 3D box/sphere query once did not: it
+    //     rebuilt the nearest point from the box's centre. Here the nearest point
+    //     is the centre's own coordinates, clamped. ---
+    for (const Real at : {0.1, 1.0 / 3.0, 12345.678, 1e6 + 0.1})
+    {
+        const Aabb box{Vec2{-at, -at}, Vec2{at, at}};
+        const Real out = std::nextafter(at, 2.0 * at);
+        const Real along = 0.37 * at;
+        const Real r = 0.25;
+        const auto right = contact(Circle{Vec2{out, along}, r}, box);
+        const auto left = contact(Circle{Vec2{-out, along}, r}, box);
+        const auto top = contact(Circle{Vec2{along, out}, r}, box);
+        const auto bottom = contact(Circle{Vec2{along, -out}, r}, box);
+        MALLOY_CHECK_TRUE(right && left && top && bottom);
+        // From the circle toward the box.
+        MALLOY_CHECK_VEC2_NEAR(right->normal, Vec2(-1.0, 0.0), 0.0);
+        MALLOY_CHECK_VEC2_NEAR(left->normal, Vec2(1.0, 0.0), 0.0);
+        MALLOY_CHECK_VEC2_NEAR(top->normal, Vec2(0.0, -1.0), 0.0);
+        MALLOY_CHECK_VEC2_NEAR(bottom->normal, Vec2(0.0, 1.0), 0.0);
+        MALLOY_CHECK_NEAR(right->penetration, r - (out - at), 0.0);
+    }
+
     // --- Circle/Aabb: centre inside the box leaves through the nearest face. ---
     {
         // Centre at (0.8, 0), nearest face is the right one at x=1.
@@ -1552,6 +1575,160 @@ int main()
             MALLOY_CHECK_EQ(deep_cases, 1000 * 5);
             MALLOY_CHECK_TRUE(near_overlapping > 500);
             MALLOY_CHECK_TRUE(near_clear > 500);
+        }
+
+        // A centre ON the surface, or a hair in front of it. The
+        // direction from the nearest point to the centre is then a difference of
+        // two nearly equal points, and taking it in the world frame left only the
+        // rounding of both: the normal pointed anywhere, or was NaN when the two
+        // came out equal. A centre placed on a face is on its outer side by
+        // rounding about half the time.
+        //
+        // In the box's own frame each axis gives its own distance past the face,
+        // and the axes the centre is within give exactly 0. So in front of a face
+        // the normal is that face's own axis, however small the gap. Past an edge
+        // or a corner the depth is as good, and the normal is as good as the gap:
+        // off by about its rounding divided by it. Where that says nothing, it is
+        // still a unit vector leaning only outward over the faces that meet there.
+        {
+            using malloy::math::conjugate;
+            using malloy::math::dot;
+            using malloy::math::length;
+            using malloy::math::rotate;
+            std::uint64_t state = 0x9E6C63D0876A9A35ULL;
+            const auto next = [&state]() {
+                state += 0x9E3779B97F4A7C15ULL; // splitmix64
+                std::uint64_t z = state;
+                z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+                z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+                z ^= z >> 31;
+                return static_cast<Real>(z >> 11) * (1.0 / 9007199254740992.0); // [0, 1)
+            };
+            const auto signed_unit = [&next]() { return 2.0 * next() - 1.0; };
+            const Real gaps[] = {0.0, 1e-16, 1e-12, 1e-8, 1e-4};
+
+            int wrong_face = 0;    // in front of one face: not that face's contact
+            int wrong_outside = 0; // past an edge or a corner: not unit and outward
+            int missed = 0;
+            int with_a_direction = 0;
+            for (int it = 0; it < 3000; ++it)
+            {
+                const Real scale = (it % 2 == 0) ? 1.0 : 1e6;
+                const Vec3 centre{scale * signed_unit(), scale * signed_unit(),
+                                  scale * signed_unit()};
+                const Real e[3] = {0.2 + next(), 0.2 + next(), 0.2 + next()};
+                const Quat q = from_axis_angle(
+                    Vec3{signed_unit(), signed_unit(), signed_unit()}, 3.14159 * signed_unit());
+                const Box3 box{centre, Vec3{e[0], e[1], e[2]}, q};
+                const Vec3 axes[3] = {rotate(q, Vec3{1.0, 0.0, 0.0}), rotate(q, Vec3{0.0, 1.0, 0.0}),
+                                      rotate(q, Vec3{0.0, 0.0, 1.0})};
+                // On 1 face, on 2 (an edge) or on 3 (a corner), starting at any axis.
+                const int faces = 1 + it % 3;
+                const int first = static_cast<int>(next() * 3.0);
+                Real at[3] = {0.9 * e[0] * signed_unit(), 0.9 * e[1] * signed_unit(),
+                              0.9 * e[2] * signed_unit()};
+                Real side[3] = {0.0, 0.0, 0.0};
+                const Real gap = gaps[it % 5];
+                for (int f = 0; f < faces; ++f)
+                {
+                    const int k = (first + f) % 3;
+                    side[k] = next() < 0.5 ? -1.0 : 1.0;
+                    at[k] = side[k] * (e[k] + gap);
+                }
+                const Vec3 p = centre + axes[0] * at[0] + axes[1] * at[1] + axes[2] * at[2];
+                const Real r = 0.1 + next();
+                const auto c = contact(box, Sphere{p, r});
+                if (!c.has_value())
+                {
+                    ++missed;
+                    continue;
+                }
+                // The coordinates stay below 4 scale, so each rounding is at most
+                // 2.2e-16 scale, and about twenty of them separate the centre and
+                // the query's answer from what was intended.
+                const Real tol = 5e-15 * scale;
+                if (faces == 1)
+                {
+                    const Vec3 n = axes[first] * side[first];
+                    const Vec3 point = p - n * ((gap + r) / 2.0);
+                    if (!malloy::math::approx_equal(c->normal, n, 1e-14) ||
+                        !(std::abs(c->penetration - (r - gap)) <= tol) ||
+                        !malloy::math::approx_equal(c->point, point, tol))
+                    {
+                        ++wrong_face;
+                    }
+                    continue;
+                }
+                const Real away = gap * std::sqrt(static_cast<Real>(faces));
+                bool good = std::abs(length(c->normal) - 1.0) <= 1e-14 &&
+                            std::abs(c->penetration - (r - away)) <= 2.0 * tol;
+                if (gap > 100.0 * tol)
+                {
+                    const Vec3 n = malloy::math::normalize(
+                        axes[0] * side[0] + axes[1] * side[1] + axes[2] * side[2]);
+                    const Vec3 point = p - n * ((away + r) / 2.0);
+                    const Real lean = 1e-14 + 2.0 * tol / gap;
+                    good = good && malloy::math::approx_equal(c->normal, n, lean) &&
+                           malloy::math::approx_equal(c->point, point, 2.0 * tol + r * lean);
+                    ++with_a_direction;
+                }
+                for (int k = 0; k < 3; ++k)
+                {
+                    const Real along = dot(c->normal, axes[k]);
+                    good = good && (side[k] == 0.0 ? std::abs(along) <= 1e-14
+                                                   : along * side[k] >= -1e-14);
+                }
+                if (!good)
+                {
+                    ++wrong_outside;
+                }
+            }
+            MALLOY_CHECK_EQ(missed, 0);
+            MALLOY_CHECK_EQ(wrong_face, 0);
+            MALLOY_CHECK_EQ(wrong_outside, 0);
+
+            MALLOY_CHECK_TRUE(with_a_direction > 500);
+
+            // A box that is not turned had it too, with positions written in
+            // round decimals: 0.60 + 0.5 is not the double 1.10.
+            for (int i = -300; i <= 300; ++i)
+            {
+                const Box3 level{Vec3{static_cast<Real>(i) / 100.0, 0.0, 0.0}, half, none};
+                const auto c = contact(level, Sphere{Vec3{static_cast<Real>(i + 50) / 100.0, 0.1, 0.2}, 0.3});
+                MALLOY_CHECK_TRUE(c.has_value());
+                MALLOY_CHECK_TRUE(malloy::math::approx_equal(c->normal, Vec3{1.0, 0.0, 0.0}, 0.0));
+                MALLOY_CHECK_NEAR(c->penetration, 0.3, 1e-14);
+            }
+
+            // Touching counts, at a corner as well: every number here is exact.
+            const Box3 unit{Vec3{}, Vec3{1.0, 1.0, 1.0}, none};
+            const Real touches[][4] = {{1.0, 2.0, 2.0, 3.0}, {2.0, 3.0, 6.0, 7.0}, {2.0, 7.0, 26.0, 27.0}};
+            for (const auto& t : touches)
+            {
+                const Vec3 at{1.0 + t[0], 1.0 + t[1], 1.0 + t[2]};
+                const auto touch = contact(unit, Sphere{at, t[3]});
+                MALLOY_CHECK_TRUE(touch.has_value());
+                MALLOY_CHECK_NEAR(touch->penetration, 0.0, 0.0);
+                MALLOY_CHECK_FALSE(
+                    contact(unit, Sphere{at, std::nextafter(t[3], 0.0)}).has_value());
+            }
+
+            // A gap whose square cannot be represented keeps its normal. Only a
+            // tiny box leaves room for one.
+            const Box3 speck{Vec3{}, Vec3{1e-310, 1e-310, 1e-310}, none};
+            const auto tiny = contact(speck, Sphere{Vec3{2e-310, 2e-310, 0.0}, 0.3});
+            MALLOY_CHECK_TRUE(tiny.has_value());
+            MALLOY_CHECK_TRUE(malloy::math::approx_equal(
+                tiny->normal, normalize(Vec3{1.0, 1.0, 0.0}), 1e-15));
+
+            // Too far apart for the gap to be a number: no contact, not a NaN.
+            const Real far = 1.5e308;
+            MALLOY_CHECK_FALSE(contact(Box3{Vec3{-far, far, 0.0}, half, none},
+                                       Sphere{Vec3{far, -far, 0.0}, 0.3})
+                                   .has_value());
+            MALLOY_CHECK_FALSE(contact(Box3{Vec3{}, half, none},
+                                       Sphere{Vec3{far, far, far}, 0.3})
+                                   .has_value());
         }
 
         // Invalid shapes never overlap or contact, in either order.

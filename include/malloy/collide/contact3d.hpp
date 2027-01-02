@@ -121,7 +121,9 @@ std::vector<Contact3> contacts(const Box3& a, const Box3& b);
 // `contact(Sphere, Box3)` the negation, so both keep the a-toward-b convention.
 //
 // The normal is the direction from that nearest point to the sphere's centre,
-// and the penetration is `radius` minus their distance. The one degenerate case
+// and the penetration is `radius` minus their distance. Both are worked out in
+// the box's own frame, so a centre on a face, or a hair in front of it, gets that
+// face's own axis however small the gap. The one degenerate case
 // is a sphere centre inside the box, where that direction vanishes: it falls
 // back to the least-penetrated face axis (its outward direction, ties broken by
 // axis order), the deterministic analogue of the sphere pair's fixed normal.

@@ -667,6 +667,25 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Fixed
 
+- A 3D ball could bounce off a box in a wrong direction. It happened when a step left
+  a fast ball's centre on a face of the box, or a hair in front of it, as positions in
+  round numbers easily do. Every step still returned Ok.
+  - **The fault.** `contact(Box3, Sphere)` took its normal from the difference between
+    the ball's centre and the box's nearest point, which it rebuilt from the box's
+    centre. When the two nearly coincide, that difference is mostly rounding. The
+    normal pointed anywhere, or was NaN.
+  - **The fix.** The distance past each face is taken in the box's own frame, and the
+    normal is built from the box's axes. In front of a face it is now that face's own
+    axis, however small the gap. Two places too far apart for the gap to be a number
+    give no contact, where they gave a NaN one.
+  - **2D does not have it.** `contact(Circle, Aabb)` clamps the centre's own
+    coordinates, and a turned 2D box against a disc is not built. A test now holds the
+    2D query to it.
+  - **Templates.** All 33 print the same, byte for byte.
+  - **Tests.** Written first, and failing on the old code: of 1000 centres placed 0 to
+    1e-4 in front of a face, 250 had a normal off by more than 1 per cent or NaN, and of
+    400 balls thrown so that a step ends on a face, 158 bounced wrong. Both are now 0.
+    Edges, corners, boxes that are not turned and exact touches are covered too.
 - Issue #95. On some standard libraries, real scenario fields silently
   accepted hexadecimal floating-point values such as `dt 0x10`, which other
   libraries refused. The parser now refuses a real field containing `x` or `X`

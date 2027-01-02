@@ -6669,6 +6669,72 @@ int main()
             MALLOY_CHECK_TRUE(total_kinetic_energy3d(lossy.bodies()) < k0 - 0.1);
         }
 
+        // A ball whose centre a step leaves exactly on a face of a turned box
+        // bounces off that face. Without friction only the speed along the face's
+        // normal may change, and at restitution 1 the speed at which the two
+        // surfaces part is the speed at which they met. The normal used to be
+        // built from two nearly equal points, so here it was mostly rounding: the
+        // ball left in any direction, with the step still returning Ok.
+        {
+            using malloy::math::dot;
+            using malloy::math::from_axis_angle;
+            using malloy::math::rotate;
+            std::uint64_t state = 0x51ED270B0A1F8C37ULL;
+            const auto next = [&state]() {
+                state += 0x9E3779B97F4A7C15ULL; // splitmix64
+                std::uint64_t z = state;
+                z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+                z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+                z ^= z >> 31;
+                return static_cast<Real>(z >> 11) * (1.0 / 9007199254740992.0); // [0, 1)
+            };
+            const auto signed_unit = [&next]() { return 2.0 * next() - 1.0; };
+            const Real dt = 0.01;
+            const Real radius = 0.3;
+            Rigid3DSettings st;
+            st.restitution = 1.0;
+            int wrong = 0;
+            for (int it = 0; it < 400; ++it)
+            {
+                RigidBody3D box = box_body(3.0, Vec3{signed_unit(), signed_unit(), signed_unit()},
+                                           Vec3{});
+                box.orientation =
+                    from_axis_angle(Vec3{signed_unit(), signed_unit(), signed_unit()},
+                                    3.14159 * signed_unit());
+                const Vec3 u[3] = {rotate(box.orientation, Vec3{1.0, 0.0, 0.0}),
+                                   rotate(box.orientation, Vec3{0.0, 1.0, 0.0}),
+                                   rotate(box.orientation, Vec3{0.0, 0.0, 1.0})};
+                const int k = it % 3;
+                const Vec3 n = u[k] * (next() < 0.5 ? -1.0 : 1.0);
+                const Vec3 on_face = box.position + n * 0.5 + u[(k + 1) % 3] * (0.4 * signed_unit()) +
+                                     u[(k + 2) % 3] * (0.4 * signed_unit());
+                const Vec3 move = n * -1.0 + u[(k + 1) % 3] * (0.1 * signed_unit());
+                const Vec3 v0 = move / dt;
+                Rigid3DWorld world{SimulationSettings{dt},
+                                   {box, sphere_body(1.0, radius, on_face - move, v0)}, st};
+                MALLOY_CHECK_TRUE(world.step().ok()); // the ball's centre lands on the face
+                MALLOY_CHECK_TRUE(malloy::math::approx_equal(world.bodies()[1].velocity, v0, 0.0));
+                MALLOY_CHECK_TRUE(world.step().ok()); // and here the two bounce
+                const RigidBody3D& b = world.bodies()[0];
+                const RigidBody3D& ball = world.bodies()[1];
+                const Vec3 change = ball.velocity - v0;
+                // The contact is half the radius back from the centre, the same for
+                // both, and the ball does not spin.
+                const Vec3 arm = on_face - n * (radius / 2.0) - box.position;
+                const Vec3 spin = rotate(b.orientation, b.angular_velocity);
+                const Vec3 surface = b.velocity + malloy::math::cross(spin, arm);
+                const Real parting = dot(ball.velocity - surface, n);
+                const Real met = dot(v0, n); // -100
+                // 1e-9 is 1e-11 of the speeds, far above their rounding.
+                if (!(malloy::math::length(change - n * dot(change, n)) <= 1e-9) ||
+                    !(std::abs(parting + met) <= 1e-9))
+                {
+                    ++wrong;
+                }
+            }
+            MALLOY_CHECK_EQ(wrong, 0);
+        }
+
         // The mix resolves in either argument order: here the SPHERE is body a
         // and the box is body b, which exercises the normal flip in the rigid
         // branch. The head-on outcome is exact: sphere mass 2 at +1 into box

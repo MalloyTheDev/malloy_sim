@@ -196,6 +196,8 @@ Three gates, in order:
      collision would be its own milestone.
    - Gravity and charges take a second-order step, so an orbit's error falls with
      the square of the timestep (#19).
+   - A 3D ball whose centre a step leaves on a box's face now bounces off that face
+     (`docs/research/box-sphere-contact/SCOPE.md`).
 3. **Library.** [#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)
    meets the acceptance criteria in ADR 0013, including a minimal external
    consumer: a separate project that installs the packages, links only

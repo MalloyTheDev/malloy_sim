@@ -608,24 +608,6 @@ std::optional<Contact3> contact(const Box3& a, const Box3& b)
     return box_point_contact(a, b, m, false);
 }
 
-namespace
-{
-// The point of an oriented box nearest to `p`: clamp `p`, expressed in the box's
-// local frame, into the half-extents on each axis, then map back to world. The
-// building block of the box/sphere test (Ericson, Real-Time Collision Detection
-// section 5.1.5).
-math::Vec3 closest_point_on_obb(const Obb& o, const math::Vec3& p)
-{
-    const math::Vec3 d = p - o.c;
-    math::Vec3 q = o.c;
-    for (int k = 0; k < 3; ++k)
-    {
-        q = q + o.u[k] * std::clamp(math::dot(d, o.u[k]), -o.e[k], o.e[k]);
-    }
-    return q;
-}
-} // namespace
-
 bool overlaps(const Box3& box, const Sphere& sphere)
 {
     // The contact query itself, so the two agree exactly. Measuring the
@@ -654,44 +636,54 @@ std::optional<Contact3> contact(const Box3& box, const Sphere& sphere, math::Rea
     }
     const Obb o = make_obb(box);
     const math::Vec3 d = sphere.center - o.c;
+    if (!math::is_finite(d))
+    {
+        return std::nullopt; // too far apart for the gap to be a number
+    }
 
-    // Signed distance along each box axis, and whether the centre lies within
-    // the slab on every one of them: that, not the numeric distance, is what
-    // separates "centre outside the box" from "centre inside", and it stays
-    // exact where a distance-to-zero test would blur a grazing contact into the
-    // degenerate one.
+    // Where the centre is along each box axis, and how far past the box's face it
+    // is there: exactly 0 within the slab, and signed outward beyond it. Together
+    // the three are the vector from the nearest point of the box to the centre
+    // (Ericson, Real-Time Collision Detection, section 5.1.5), in the box's own
+    // frame. They also say, with no distance to compare with zero, whether the
+    // centre is inside the box: that is when all three are 0.
     math::Real projection[3];
-    bool inside = true;
+    math::Real beyond[3];
+    math::Real farthest{0};
     for (int k = 0; k < 3; ++k)
     {
         projection[k] = math::dot(d, o.u[k]);
-        if (std::abs(projection[k]) > o.e[k])
-        {
-            inside = false;
-        }
+        beyond[k] = projection[k] - std::clamp(projection[k], -o.e[k], o.e[k]);
+        farthest = std::max(farthest, std::abs(beyond[k]));
     }
 
     math::Vec3 normal;
     math::Real penetration;
     math::Vec3 box_surface;
-    if (!inside)
+    if (farthest > math::Real{0})
     {
-        // The usual case: the nearest point is on the box surface, and the push
-        // direction runs from it to the sphere's centre.
-        const math::Vec3 nearest = closest_point_on_obb(o, sphere.center);
-        const math::Vec3 delta = sphere.center - nearest;
-        const math::Real distance_squared = math::dot(delta, delta);
-        // `reach` is the radius itself when the margin is 0, so the plain query
-        // is unchanged; a positive margin keeps a sphere up to `margin` clear.
-        const math::Real reach = sphere.radius + margin;
-        if (!math::is_finite(distance_squared) || distance_squared > reach * reach)
+        // The usual case: the push direction runs from the nearest point to the
+        // sphere's centre. It is built from the box's axes and not from the
+        // difference of the two points in the world: when they are close that
+        // difference is mostly the rounding of both, and a centre a hair in front
+        // of a face got a normal pointing anywhere, or NaN. Scaled by a power of
+        // two first, which is exact, so a tiny gap does not vanish when squared
+        // and an exact touch stays one.
+        int exponent = 0;
+        static_cast<void>(std::frexp(farthest, &exponent));
+        const math::Vec3 part{std::ldexp(beyond[0], -exponent), std::ldexp(beyond[1], -exponent),
+                              std::ldexp(beyond[2], -exponent)};
+        const math::Real distance = std::ldexp(math::length(part), exponent);
+        // A positive margin keeps a sphere up to `margin` clear.
+        if (!math::is_finite(distance) || distance > sphere.radius + margin)
         {
             return std::nullopt; // clear of the box, or too far to be finite
         }
-        const math::Real distance = std::sqrt(distance_squared);
-        normal = delta / distance; // from the box toward the sphere
+        // From the box toward the sphere. Normalized by its own length, since the
+        // box's axes are unit only to rounding.
+        normal = math::normalize(o.u[0] * part.x + o.u[1] * part.y + o.u[2] * part.z);
         penetration = sphere.radius - distance;
-        box_surface = nearest;
+        box_surface = sphere.center - normal * distance;
     }
     else
     {
