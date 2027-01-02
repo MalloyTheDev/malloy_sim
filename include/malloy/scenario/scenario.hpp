@@ -357,7 +357,7 @@ struct ScenarioParseResult
 //
 // type charges:
 //
-//   coulomb <k>           Coulomb constant         (default 1.0)
+//   coulomb <k>           non-negative Coulomb constant (default 1.0)
 //   efield <ex> <ey>      uniform electric field   (default 0 0)
 //   bfield <b>            uniform magnetic field, out of plane (default 0)
 //   softening <value>     enters the denominator SQUARED       (default 0)
@@ -379,7 +379,7 @@ struct ScenarioParseResult
 //   velocity about it while leaving the component along it alone, which is what
 //   makes the motion helical (docs/decisions/0009).
 //
-//   coulomb <k>                   Coulomb constant             (default 1.0)
+//   coulomb <k>                   non-negative Coulomb constant (default 1.0)
 //   efield3 <ex> <ey> <ez>        uniform electric field       (default 0 0 0)
 //   bfield3 <bx> <by> <bz>        uniform magnetic field       (default 0 0 0)
 //   softening <value>             enters the denominator SQUARED (default 0)

@@ -854,10 +854,10 @@ int test_settings()
          3,
          {"0.03", "50", "5"}},
         {"type charges3d\ncharge3 1 1 0 0 0 0 0 1\ncharge3 2 -1 1 0 0 0 1 0\n",
-         "dt 0.004\nsteps 60\noutput_every 6\ncoulomb -2\nefield3 1 2 3\nbfield3 4 5 6\n"
+         "dt 0.004\nsteps 60\noutput_every 6\ncoulomb 2.5\nefield3 1 2 3\nbfield3 4 5 6\n"
          "softening 0.5\n",
          7,
-         {"0.004", "60", "6", "-2", "1", "2", "3", "4", "5", "6", "0.5"}},
+         {"0.004", "60", "6", "2.5", "1", "2", "3", "4", "5", "6", "0.5"}},
     };
     for (const Kind& k : kinds)
     {
@@ -965,6 +965,9 @@ int test_settings()
     MALLOY_CHECK_TRUE(refused(springs, "Fixed timestep", "10",
                               "Fixed timestep must be more than 0, and short enough for these "
                               "springs to stay stable."));
+    const Scenario charged = parsed(kinds[4].bodies);
+    MALLOY_CHECK_TRUE(refused(charged, "Coulomb constant", "-1",
+                              "Coulomb constant must be 0 or more."));
     const Scenario rigid = parsed(kinds[1].bodies);
     MALLOY_CHECK_TRUE(refused(rigid, "Applied force on every body (world)", "1e200",
                               "Applied force on every body (world) must be a number with a "

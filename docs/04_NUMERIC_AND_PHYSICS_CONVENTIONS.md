@@ -604,8 +604,9 @@ non-finite state (issue #50).
 
 Every world has a `validate()` that returns a `sim_core::StepStatus`: `Ok`,
 `InvalidSettings` (a setting is unusable: `dt <= 0`, a restitution outside
-[0, 1], a negative friction, `G` or softening, a wall temperature that is
-negative or not finite, a timestep outside the spring network bound) or
+[0, 1], a negative friction, `G`, Coulomb constant or softening, a wall
+temperature that is negative or not finite, a timestep outside the spring network
+bound) or
 `InvalidState` (a body is unusable: a non-positive mass, a position or velocity
 that is not squarable). Each world's header lists exactly what its
 `validate()` checks.
@@ -616,6 +617,13 @@ random stream) and returns the failing status. Nothing throws for a normal
 validation failure, and the scenario parser returns a status rather than
 throwing too. The parser checks only syntax and resource caps; semantic rules
 live in exactly one place, the world's own `validate()`.
+
+For both charge worlds, the Coulomb constant is finite and non-negative (#108),
+as the N-body gravitational constant is. Zero switches off the pairwise forces;
+each particle's charge keeps its sign. A negative constant parses as a number, and
+the world refuses it as `InvalidSettings`, also when it is set in a running world or
+by a change in a scene file. A future custom-universe mode (#107) will need rules of
+its own for the laws it allows.
 
 A `StepStatus` is a category and names no body. For a scenario that is refused
 before it runs, `scenario::problems()` finds the object and the reason (#71). It

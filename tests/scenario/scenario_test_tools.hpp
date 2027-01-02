@@ -332,7 +332,7 @@ inline malloy::scenario::Scenario random_scenario(malloy::scenario::ScenarioType
         springs(s.spring_network3d);
         break;
     case ScenarioType::Charges:
-        s.charge_settings = {random.between(-3.0, 3.0), random.vec2(2.0),
+        s.charge_settings = {random.between(0.0, 3.0), random.vec2(2.0),
                              random.between(-2.0, 2.0), random.between(0.0, 0.5)};
         s.charge_list.resize(count);
         point2(s.charge_list);
@@ -342,7 +342,7 @@ inline malloy::scenario::Scenario random_scenario(malloy::scenario::ScenarioType
         }
         break;
     case ScenarioType::Charges3D:
-        s.charge3d_settings = {random.between(-3.0, 3.0), random.vec3(2.0), random.vec3(2.0),
+        s.charge3d_settings = {random.between(0.0, 3.0), random.vec3(2.0), random.vec3(2.0),
                                random.between(0.0, 0.5)};
         s.charge_list3d.resize(count);
         point3(s.charge_list3d);

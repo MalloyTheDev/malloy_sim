@@ -44,8 +44,8 @@ struct ChargeSettings
     math::Real softening{0.0};
 
     // Valid when k, the electric field, the magnetic field and the softening
-    // are all finite, the softening is non-negative, and the SQUARE of the
-    // softening is finite. k may be zero, which switches the pairwise
+    // are all finite, k and the softening are non-negative (#108), and the SQUARE
+    // of the softening is finite. k may be zero, which switches the pairwise
     // interaction off and leaves only the fields.
     //
     // The squared test is not redundant with the finiteness test. Softening

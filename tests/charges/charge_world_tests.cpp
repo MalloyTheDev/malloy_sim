@@ -71,6 +71,26 @@ int main()
         ChargeSettings bad_k;
         bad_k.k = nan;
         MALLOY_CHECK_FALSE(bad_k.is_valid());
+        // Issue #108: the Coulomb constant is non-negative in real physics,
+        // independently of the signs of the particles' charges.
+        bad_k.k = -1.0;
+        MALLOY_CHECK_FALSE(bad_k.is_valid());
+        ChargeWorld negative_k{SimulationSettings{0.001}, bad_k,
+                               {charge_at(Vec2{-1.0, 0.0}, Vec2{}, 1.0, -2.0),
+                                charge_at(Vec2{1.0, 0.0}, Vec2{}, 1.0, 3.0)}};
+        MALLOY_CHECK_TRUE(negative_k.validate() == StepStatus::InvalidSettings);
+        MALLOY_CHECK_TRUE(negative_k.step().status == StepStatus::InvalidSettings);
+        MALLOY_CHECK_EQ(negative_k.tick_count(), std::uint64_t{0});
+        MALLOY_CHECK_VEC2_NEAR(negative_k.particles().front().position, Vec2(-1.0, 0.0), 0.0);
+        ChargeSettings zero_k;
+        zero_k.k = 0.0;
+        MALLOY_CHECK_TRUE(zero_k.is_valid());
+        ChargeWorld off{SimulationSettings{0.001}, zero_k,
+                        {charge_at(Vec2{-1.0, 0.0}, Vec2{}, 1.0, -2.0),
+                         charge_at(Vec2{1.0, 0.0}, Vec2{}, 1.0, 3.0)}};
+        MALLOY_CHECK_TRUE(off.validate() == StepStatus::Ok);
+        MALLOY_CHECK_TRUE(off.step().ok());
+        MALLOY_CHECK_VEC2_NEAR(off.particles().front().position, Vec2(-1.0, 0.0), 0.0);
         ChargeSettings bad_e;
         bad_e.electric = Vec2{inf, 0.0};
         MALLOY_CHECK_FALSE(bad_e.is_valid());
@@ -864,12 +884,35 @@ int main()
             MALLOY_CHECK_FALSE(charge3(Vec3{}, Vec3{}, 1.0, nan3).is_valid());
             MALLOY_CHECK_FALSE(charge3(Vec3{0.0, too_big3, 0.0}, Vec3{}, 1.0, 1.0).is_valid());
             MALLOY_CHECK_FALSE(charge3(Vec3{}, Vec3{0.0, 0.0, too_big3}, 1.0, 1.0).is_valid());
-            // Settings: k finite, fields squarable, softening non-negative and
-            // squarable.
+            // Settings: k non-negative and finite, fields squarable,
+            // softening non-negative and squarable.
             Charge3DSettings good;
             good.electric = Vec3{1.0, -2.0, 0.5};
             good.magnetic = Vec3{0.0, 0.0, 3.0};
             MALLOY_CHECK_TRUE(good.is_valid());
+            Charge3DSettings bad_k3;
+            bad_k3.k = -1.0;
+            MALLOY_CHECK_FALSE(bad_k3.is_valid());
+            Charge3DWorld negative_k3{
+                SimulationSettings{0.001}, bad_k3,
+                {charge3(Vec3{-1.0, 0.0, 0.0}, Vec3{}, 1.0, -2.0),
+                 charge3(Vec3{1.0, 0.0, 0.0}, Vec3{}, 1.0, 3.0)}};
+            MALLOY_CHECK_TRUE(negative_k3.validate() == StepStatus::InvalidSettings);
+            MALLOY_CHECK_TRUE(negative_k3.step().status == StepStatus::InvalidSettings);
+            MALLOY_CHECK_EQ(negative_k3.tick_count(), std::uint64_t{0});
+            MALLOY_CHECK_TRUE(malloy::math::approx_equal(
+                negative_k3.particles().front().position, Vec3{-1.0, 0.0, 0.0}, 0.0));
+            Charge3DSettings zero_k3;
+            zero_k3.k = 0.0;
+            MALLOY_CHECK_TRUE(zero_k3.is_valid());
+            Charge3DWorld off3{
+                SimulationSettings{0.001}, zero_k3,
+                {charge3(Vec3{-1.0, 0.0, 0.0}, Vec3{}, 1.0, -2.0),
+                 charge3(Vec3{1.0, 0.0, 0.0}, Vec3{}, 1.0, 3.0)}};
+            MALLOY_CHECK_TRUE(off3.validate() == StepStatus::Ok);
+            MALLOY_CHECK_TRUE(off3.step().ok());
+            MALLOY_CHECK_TRUE(malloy::math::approx_equal(
+                off3.particles().front().position, Vec3{-1.0, 0.0, 0.0}, 0.0));
             Charge3DSettings bad_field;
             bad_field.magnetic = Vec3{too_big3, 0.0, 0.0}; // square overflows |B|
             MALLOY_CHECK_FALSE(bad_field.is_valid());

@@ -175,7 +175,8 @@ int test_settings()
                                "wall_temperature",
                                {1, 0, 0, 0, 0, 3},
                                {-1, 0, 0, 0, 0, 0}},
-                          Case{ScenarioType::Charges3D, "coulomb", {-2}, {std::nan("")}},
+                          Case{ScenarioType::Charges3D, "coulomb", {2.5}, {-1}},
+                          Case{ScenarioType::Charges3D, "coulomb", {0}, {std::nan("")}},
                           Case{ScenarioType::Charges3D, "bfield", {0, 0, 2}, {0, 1e200, 0}}})
     {
         Worlds w = worlds_of(busy(c.type));

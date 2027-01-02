@@ -268,6 +268,8 @@ int test_refusals()
              {start + "setting 1 g 1\nsetting 1 g 1\n",
               "line 4: gives the setting g a second time"},
              {start + "setting 1 softening 1\nsetting 1 g -1\n", "line 4: g must be 0 or more"},
+             {"malloy_scene 1\nscience 1 charges3d \"\"\nsetting 1 coulomb -1\n",
+              "line 3: coulomb must be 0 or more"},
              {start + "setting 1 dt 0x1p3\n", "line 3: dt must be more than 0"},
              {start + "setting 1 steps 100000000\nsetting 1 output_every 1\n",
               "the settings of the science: scenario would print more than 100000 reports (raise "

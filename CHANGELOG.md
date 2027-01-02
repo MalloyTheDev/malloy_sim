@@ -813,6 +813,17 @@ All notable changes to MalloySim are recorded here. The format follows
   extension. Where one of them is infinite, a step with that body in reach of a
   contact is refused, because its impulse would be lost.
 
+- Issue #108. The 2D and 3D charge settings now reject negative Coulomb
+  constants in the existing real-physics worlds. Validation keeps the
+  single semantic boundary in the world. Zero still disables the pairwise
+  interaction, and positive and negative particle charges remain valid.
+  A future custom-universe mode is separate (#107).
+  - **Everywhere a setting is given.** The reason is named for a scenario file, a
+    scene file, the settings of the viewer and a change to a running world: the
+    constant must be 0 or more.
+  - **What stops working.** A file or a program that set a negative constant now
+    gets that refusal. No shipped template or scene does.
+
 - Issue #95. On some standard libraries, real scenario fields silently
   accepted hexadecimal floating-point values such as `dt 0x10`, which other
   libraries refused. The parser now refuses a real field containing `x` or `X`

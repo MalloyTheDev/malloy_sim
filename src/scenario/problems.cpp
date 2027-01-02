@@ -274,7 +274,7 @@ template <typename S>
 void explain_charge_settings(Findings& found, const S& s)
 {
     const S ok = valid<S>();
-    found.refuse(with(ok, &S::k, s.k), "coulomb", "coulomb constant must be a finite number");
+    found.refuse(with(ok, &S::k, s.k), "coulomb", "coulomb constant must be 0 or more");
     found.refuse(with(ok, &S::electric, s.electric), "efield", "electric field is too large");
     found.refuse(with(ok, &S::magnetic, s.magnetic), "bfield", "magnetic field is too large");
     found.refuse(with(ok, &S::softening, s.softening), "softening",

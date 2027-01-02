@@ -136,7 +136,7 @@ void for_each_setting(S& s, Visit&& visit)
     case Domain::Charges:
     {
         auto& p = s.charge3d_settings;
-        visit(About{"coulomb", "Coulomb constant", dimension::coulomb_constant, "a finite number", {}},
+        visit(About{"coulomb", "Coulomb constant", dimension::coulomb_constant, "0 or more", {}},
               {Place{"", &p.k}});
         visit_vector(p.electric, About{"efield", "Electric field (world)", dimension::electric_field,
                                        finite_square, {}},
