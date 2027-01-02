@@ -17,6 +17,7 @@ enum class World
     Workshop,
     Empty,
     Road,
+    Water,
 };
 
 struct Beginning

@@ -592,6 +592,9 @@ private:
         std::size_t part{0};
         std::string typed; // empty when it was dragged there
         std::string reason;
+        // Of a button: what the run was then. The reason goes when that is over.
+        std::uint64_t version{0};
+        double at{0.0}; // when it was pressed, in seconds of the window
     };
     Attempt attempt_;
     Id turned_{malloy::scene::no_id}; // the thing that the axis is of

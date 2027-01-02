@@ -151,7 +151,7 @@ message and in `docs/11`. A new control is added here first.
 | Scenes | | Show all; All, Space, Solids, Springs, Charges, Gas, Road, Water, 2D; Open this scene, Open a file; after an error Copy error, Try again, Dismiss |
 | Things in this scene | The eye of a row: Hide it, or Show it again | Open its numbers |
 | Build | The tools, as in the bar | In this scene, The whole scene, What you changed; on the timeline What you changed, Worked out |
-| The selected thing | | Follow (Following while it does), Copy, Hide (Show while it is hidden), Put a pump in, Delete; Name, beside its field |
+| The selected thing | | Follow (Following while it does), Copy, Hide (Show while it is hidden), Put a pump in, Pour a bucket in, Take a bucket out, Delete; Name, beside its field |
 | Menu | | New scene, Scenes, Open a file, Save, Save as a new file, Scene settings, Kept copies, Size of everything, Single-key shortcuts, Help, Quit |
 | Scene settings | | Start again with these, Put back, Open the file again |
 | Kept copies | | Go back to it |

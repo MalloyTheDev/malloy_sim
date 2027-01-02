@@ -73,7 +73,7 @@ int test_all_of_them_run()
         MALLOY_CHECK_EQ(write_scene(to_file(again)),
                         write_scene(to_file(*Timeline::begin(*scene).run)));
     }
-    MALLOY_CHECK_EQ(worlds.size(), std::size_t{4});
+    MALLOY_CHECK_EQ(worlds.size(), std::size_t{5});
     MALLOY_CHECK_FALSE(begin_with("").has_value());
     MALLOY_CHECK_FALSE(begin_with("mars").has_value());
     return 0;
@@ -178,12 +178,62 @@ int test_what_happens()
     MALLOY_CHECK_TRUE(begun("road").worlds().ids(EntityKind::Body).empty());
     return 0;
 }
+
+int test_water_runs()
+{
+    const auto read = [](const Timeline& run, const char* name, const char* row) {
+        return *measure(run, called(run, name), row);
+    };
+    // The tap runs slower as the water goes down.
+    Timeline tank = begun("tank");
+    tank.go_to(120);
+    const double first = read(tank, "Tap", "flow");
+    const double full = read(tank, "Tank", "water_depth");
+    tank.go_to(30000);
+    MALLOY_CHECK_TRUE(first > 2e-4 && read(tank, "Tap", "flow") < 0.8 * first);
+    MALLOY_CHECK_TRUE(read(tank, "Tank", "water_depth") < full - 0.05);
+
+    // 2.1 m between two equal tanks is 1.05 m in each, after it has swung past that.
+    Timeline two = begun("two_tanks");
+    bool past = false;
+    for (std::uint64_t at = 0; at < 2400; at += 10)
+    {
+        two.go_to(at);
+        past = past || read(two, "Other tank", "water_depth") > 1.06;
+    }
+    MALLOY_CHECK_TRUE(past);
+    two.go_to(36000);
+    MALLOY_CHECK_NEAR(read(two, "Full tank", "water_depth"), 1.05, 0.01);
+    MALLOY_CHECK_NEAR(read(two, "Other tank", "water_depth"), 1.05, 0.01);
+
+    // The pump keeps the tank filling while the tap runs.
+    Timeline tower = begun("water_tower");
+    tower.go_to(3000);
+    MALLOY_CHECK_TRUE(read(tower, "Pump", "flow") > 2.0 * read(tower, "Tap", "flow"));
+    MALLOY_CHECK_TRUE(read(tower, "Tap", "flow") > 5e-4);
+    MALLOY_CHECK_TRUE(read(tower, "Water tower", "water_depth") > 1.0);
+
+    // 4 bar reaches both floors, and the upper one gets less of it.
+    Timeline house = begun("town_mains");
+    house.go_to(600);
+    for (const char* const open : {"Shower", "Kitchen tap"}) // 6 to 18 L/min, as at home
+    {
+        MALLOY_CHECK_TRUE(read(house, open, "flow") > 1e-4 && read(house, open, "flow") < 3e-4);
+        MALLOY_CHECK_TRUE(read(house, open, "speed_of_the_jet") < 5.0);
+    }
+    MALLOY_CHECK_TRUE(read(house, "Kitchen tap", "flow") > read(house, "Shower", "flow"));
+    MALLOY_CHECK_TRUE(read(house, "Kitchen", "pressure") > read(house, "Bath", "pressure"));
+    MALLOY_CHECK_TRUE(read(house, "Kitchen", "pressure") < 401000.0);
+    MALLOY_CHECK_TRUE(begun("ground").worlds().ids(EntityKind::Body).empty());
+    return 0;
+}
 } // namespace
 
 int starts_tests()
 {
     return test_all_of_them_run() != 0 || test_real_years() != 0 ||
-                   test_adding_real_bodies() != 0 || test_what_happens() != 0
+                   test_adding_real_bodies() != 0 || test_what_happens() != 0 ||
+                   test_water_runs() != 0
                ? 1
                : 0;
 }

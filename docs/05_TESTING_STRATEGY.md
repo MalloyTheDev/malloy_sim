@@ -230,7 +230,8 @@ other than the code under test:
   a pipe go as far in a step as the water does. A jet lands where a thing that leaves at the
   library's speed would. What is drawn can be picked and has an outline. A very long pipe, a
   tank that is all but dry and a scene far above height 0 are drawn without trouble. In the window
-  (`malloy_viewer_gui_tests`, `tanks_and_pipes`, `a_house_with_water`): the numbers in mm, L/s and
+  (`malloy_viewer_gui_tests`, `tanks_and_pipes`, `a_house_with_water`, `beginning_with_water`,
+  `water_that_is_stuck`): the numbers in mm, L/s and
   bar, what the tools do there, and things to add.
 - **Ready-made things** (`malloy_scene_tests`, `ready_tests.cpp`). Every one goes into an empty
   scene, one in SI and a busy one, three ways, and one undo gives the same bits back. Then what

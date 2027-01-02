@@ -70,12 +70,12 @@ The examples below use the Linux names. On Windows the programs are in
 
 ### In the window
 
-It asks what you want to work with. Choose Space, Workshop, Empty or Road and press **Start
-with**, or click one of the scenes at the left. Then press **Space** to play.
-Drag with the left button to turn the view, use the wheel to come closer, and press or drag
-on the timeline to go back or ahead. Click a thing and drag one of its numbers to change it
-while it runs, and press **Ctrl+Z** to take that back. **F1** lists every key. To open one scene at once,
-name its file:
+It asks what you want to work with. Choose Space, Workshop, Empty, Road or Tanks, pipes and pumps
+and press **Start with**, or click one of the scenes at the left. Then press **Space** to play. Drag
+with the left button to turn the view, use the wheel to come closer, and press or drag on the
+timeline to go back or ahead. Click a thing and drag one of its numbers to change it while it runs,
+and press **Ctrl+Z** to take that back. **F1** lists every key. To open one scene at once, name its
+file:
 
 ```bash
 ./out/linux/malloy_viewer scenarios/box_stack.scn

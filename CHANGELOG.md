@@ -197,8 +197,13 @@ All notable changes to MalloySim are recorded here. The format follows
   - **The run layer and `malloy_scene`** have `main_numbers()`, `in_daily_units()`, `daily_unit()`
     and `with_pump()`. A pipe that is added to a town's main now starts at height 0, in the
     ground, and no longer 40 m up.
-  - **Not yet:** pouring a bucket by hand, water on the start screen, its graphs in the lab, and
-    scripts.
+  - **The start screen** has the world Tanks, pipes and pumps, which begins with a tank and its
+    tap, two tanks, a pump and a water tower, the pipes of a house, or only the ground
+    (`begin_with()`).
+  - **A bucket.** 10 L can be poured into a tank or taken out of it at any step, and the books of
+    the run still add up. Where water is pushed in and cannot get out, the run stops and the
+    window says where.
+  - **Not yet:** its graphs in the lab, and scripts.
 
 - **Tanks, pipes and pumps in a scene** (ADR 0026, ADR 0022, `docs/14`). This is the second part of
   step 5.

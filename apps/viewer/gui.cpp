@@ -1347,9 +1347,13 @@ void Interface::notices(const RunView& run)
     const RunState state = now.state();
     if (state == RunState::Failed)
     {
+        // Water that cannot get out says so itself.
+        const auto stuck = now.worlds().stuck();
         all.push_back({"Error",
                        "Step " + grouped(now.tick() + 1) + " failed. " +
-                           status_sentence(now.failure()) + ". This is step " +
+                           (stuck ? now.scene().label(stuck->id) + ' ' + stuck->text
+                                  : status_sentence(now.failure())) +
+                           ". This is step " +
                            grouped(now.tick()) +
                            (now.tick() > 0
                                 ? ", the last one that could be taken. Go back to an earlier moment."

@@ -4138,6 +4138,62 @@ Script tanks_and_pipes()
     EXPECT(shows("A script cannot make tanks and pipes yet"));
 }
 
+// A new world of water: what it can begin with, and a bucket poured into its tank.
+Script beginning_with_water()
+{
+    co_await settle();
+    click("Tanks, pipes and pumps");
+    co_await settle();
+    EXPECT(shows("[ Start with Tanks, pipes and pumps ]"));
+    for (const char* const one : {"Two tanks and a pipe", "A pump and a water tower",
+                                  "The pipes of a house", "Only the ground", "A tank with a tap"})
+    {
+        EXPECT(shows(one));
+    }
+    click("Start with Tanks, pipes and pumps");
+    co_await frames(6);
+    EXPECT(fake.title == "MalloySim - A tank with a tap");
+    EXPECT(shows("Tank") && shows("1.2 m deep") && shows(" L/s"));
+    fake.height = 1300.0F;
+    ui().select(Id{2});
+    co_await settle();
+    click("Pour a bucket in");
+    co_await settle();
+    EXPECT(shows("1.225 m deep") || shows("1.23 m deep") || shows("1.22 m deep"));
+    EXPECT(shows("Pour into Tank 10 liters"));
+    EXPECT(!shows("Error"));
+    set_number("##level 0", "0.01");
+    co_await settle();
+    click("Take a bucket out");
+    co_await settle();
+    EXPECT(shows("Error: Tank does not hold that much water") ||
+           shows("Error: Does not hold that much water"));
+    ui().select(Id{3});
+    co_await settle();
+    ui().select(Id{2});
+    co_await settle();
+    EXPECT(!shows("Error"));
+    click("Take a bucket out");
+    co_await settle();
+    EXPECT(shows("Error"));
+    key(ImGuiMod_Ctrl | ImGuiKey_Z);
+    key(ImGuiMod_Ctrl | ImGuiKey_Z);
+    co_await settle();
+    EXPECT(shows("1.2 m deep") && !shows("Error"));
+    ui().select(Id{3}); // the tap is no tank
+    co_await settle();
+    EXPECT(!shows("Pour a bucket in"));
+}
+
+// Water that is pushed in where it cannot get out again stops the run, and it says where.
+Script water_that_is_stuck()
+{
+    co_await settle();
+    key(ImGuiKey_N);
+    co_await settle();
+    EXPECT(shows("Step 1 failed. Meter gets more water than can leave it. This is step 0"));
+}
+
 // A main gives a pressure, and the full look has glass, water and pipes.
 Script a_house_with_water()
 {
@@ -4765,7 +4821,7 @@ Script beginning()
     EXPECT(shows("[ Start with Space ]"));
     EXPECT(focused() == "Space");
     co_await frames(10);
-    EXPECT(fake.stills.size() == 8); // four worlds and four scenes
+    EXPECT(fake.stills.size() == 10); // five worlds and five scenes
     // A planned one is no choice.
     click("Factory or plant");
     co_await settle();
@@ -4918,7 +4974,9 @@ bool first_scripts_work()
         const malloy::script::Result result =
             malloy::script::run_script(viewer::first_script(scene), scene);
         std::string wrong = result.ok() ? "" : describe(result.errors.front());
-        if (wrong.empty() && result.made.empty())
+        // No script makes tanks and pipes yet, and the one for them says so.
+        const bool none = scene.science.settings.type == malloy::scenario::ScenarioType::Pipes;
+        if (wrong.empty() && result.made.empty() != none)
         {
             wrong = "it makes nothing";
         }
@@ -5157,6 +5215,15 @@ int main()
         check("a_house_with_water", a_house_with_water(), water);
         good = run("beginning", beginning(), {}, scenario_dir, nullptr, false,
                    MALLOY_SCENE_DIR) && good;
+        good = run("beginning_with_water", beginning_with_water(), {}, scenario_dir, nullptr, false,
+                   MALLOY_SCENE_DIR) && good;
+        std::ofstream{folder / "stuck.mscene"}
+            << "malloy_scene 1\nname \"Stuck\"\nunits SI\nlast_id 4\n\nscience 1 pipes \"Water\"\n"
+               "object 2 in 1 tank \"Tank\" 1 1 0.5 0 0 0 0\n"
+               "object 3 in 1 junction \"Meter\" 1 0.001 3 0\n"
+               "object 4 in 1 pipe \"Pipe\" 2 0.05 3 0 2 0 0 1 0 0 0 0 0 0 2 1 1 0 0\n";
+        water.path = (folder / "stuck.mscene").string();
+        check("water_that_is_stuck", water_that_is_stuck(), water);
         good = run("scene_files", scene_files(), {}, scenario_dir, nullptr, false,
                    MALLOY_SCENE_DIR) &&
                good;

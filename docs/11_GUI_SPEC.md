@@ -300,18 +300,19 @@ It asks what the user wants to work with. There while nothing is open, and over 
 scene after **New scene** in the menu (Ctrl+N). That scene is paused behind it, its keys do
 nothing, and **Back to** it, or Esc, returns to it as it was.
 
-- **The kinds of world** are large pictures: Space, Workshop, Empty and Road. Factory or
-  plant, and Tanks, pipes and pumps, are marked "planned" and cannot be chosen. A line says
-  that materials and chemistry are planned too.
-- **What it begins with** is chosen under them: for Space the Sun with four or with eight
-  planets, the Earth with the Moon, or only the Sun; for Workshop solids, springs, charges
-  or gas, since a scene holds one science so far; for Road a car, or only a road. A note
-  says what each is, and what about it is not real. The picture shows the chosen one.
+- **The kinds of world** are large pictures: Space, Workshop, Empty, Road, and Tanks, pipes and
+  pumps. Factory or plant is marked "planned" and cannot be chosen. A line says that materials and
+  chemistry are planned too.
+- **What it begins with** is chosen under them: for Space the Sun with four or with eight planets,
+  the Earth with the Moon, or only the Sun; for Workshop solids, springs, charges or gas, since a
+  scene holds one science so far; for Road a car, or only a road; for water a tank with a tap, two
+  tanks and a pipe, a pump and a water tower, the pipes of a house, or only the ground. A note says
+  what each is, and what about it is not real. The picture shows the chosen one.
 - **Start with** and the name of the world, or a double click or Enter on its picture, begins it,
   with the same question as opening a file when something would be lost. The new scene is
   in no file, so Save asks for a name. One that is there to be filled opens the shelf of
   things to add.
-- **Try one of these** at the left: four of the scenes that ship, with their pictures. Under
+- **Try one of these** at the left: five of the scenes that ship, with their pictures. Under
   them All scenes, Open a file and Help. **Bring in a model** is marked "planned".
 - In a window narrower than 900 logical pixels that column goes under the worlds. They
   stand in three columns, two or one, and scroll; the button that starts stays in sight.
@@ -910,6 +911,9 @@ read.
   one (`scene::with_pump()`) and stops water that runs back through it, and a most lift of 0 takes
   it out. What nobody knows without having measured it, such as the roughness, has "(a guess)" after
   its name.
+- **Pour a bucket in** and **Take a bucket out**, under the name of a tank, move 10 L at that step
+  (`scene::Pour`). It counts as water from outside, so the books add up. When one of these buttons
+  is refused the reason stands under them.
 
 On selection, show the values immediately.
 `inspect()` in the run layer returns these rows from the world for a kind and
@@ -1659,7 +1663,7 @@ the window.
 | Making things larger and smaller with the mouse, and hiding them | Build | ADR 0020, 0022 | Closed: `scene/sizes.hpp`, `handles.hpp`, `hands.hpp`; `Interface::hidden()` |
 | Opening and saving scene files | Scenes | ADR 0022 | Closed: `scenes.hpp`, `save_scene()` |
 | Cars on their road | World | ADR 0024 | Closed: `view3d/road.hpp`, `land`, `road_look` |
-| Tanks, pipes and pumps | World | ADR 0026 | Closed: `view3d/water.hpp`, and bars of water and glass in `world_picture`. Open: pouring a bucket by hand, a world of water on the start screen, graphs of it in the lab, and scripts that make it |
+| Tanks, pipes and pumps | World | ADR 0026 | Closed: `view3d/water.hpp`, and bars of water and glass in `world_picture`. Open: graphs of it in the lab, and scripts that make it |
 | Adding things to the running scene | World | ADR 0020, 0022 | Closed: `scene/ready.hpp`, `shelf` |
 | Template discovery, names and descriptions | Scenes | #81 | Closed: `list_templates()`, `title()`, `describe()`, `matches()` |
 | Shipping templates with the viewer | Scenes | #81 | Closed for a build: copied beside the executable. The package of #82 holds the libraries only |

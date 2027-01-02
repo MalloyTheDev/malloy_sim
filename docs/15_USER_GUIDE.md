@@ -20,11 +20,11 @@ it asks what you want to work with. With a file it plays at once:
 ./out/linux/malloy_viewer scenes/car_over_a_hill.mscene
 ```
 
-On the start screen choose **Space**, **Workshop**, **Empty** or **Road**. Under them choose
-what it begins with, such as the Sun and its planets, a tower and a ball, or a car on a road,
-and press **Start with**. In Space the masses, distances and times are the real ones. The
-scene then waits for Play. **New scene**, in the menu, comes back here, and your scene waits
-until you choose or go back to it.
+On the start screen choose **Space**, **Workshop**, **Empty**, **Road** or **Tanks, pipes and
+pumps**. Under them choose what it begins with, such as the Sun and its planets, a tower and a ball,
+or a car on a road, and press **Start with**. In Space the masses, distances and times are the real
+ones. The scene then waits for Play. **New scene**, in the menu, comes back here, and your scene
+waits until you choose or go back to it.
 
 The scenes at the left are ready to try. **All scenes** lists every one that comes with the
 program, with pictures, and the words over the list show one kind alone. Double-click one, or
@@ -298,7 +298,8 @@ terminal app. Six are ready in `scenes/`:
 
 In the window the tanks are clear, arrowheads run along with the water, and each thing has its
 number beside it. Click a pipe and turn its **Open share** down while it runs, or open **Add** and
-put a tap on the selected tank.
+put a tap on the selected tank. **Pour a bucket in** adds 10 L to it. A new scene can begin
+with water too.
 
 A picture of the terminal app looks from the side: each star is a tank, a junction or a lake at its
 height. Pipes are not drawn. Under it are the water in the tanks, what has left them, the energy,

@@ -33,6 +33,9 @@ std::vector<Ready> ready_things(const Timeline& run);
 // rest of its curve is a guess. Empty for what is no pipe, or has one.
 std::vector<Change> with_pump(const Worlds& worlds, Id pipe);
 
+// What somebody pours into a tank by hand, or takes out of it (`Pour`).
+inline constexpr Real bucket = 0.01; // m3
+
 // Where somebody wants it.
 struct Spot
 {

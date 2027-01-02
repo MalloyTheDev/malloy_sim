@@ -12,6 +12,7 @@
 
 #include <malloy/nbody/orbit.hpp>
 #include <malloy/nbody/real_bodies.hpp>
+#include <malloy/pipes/pipe.hpp>
 #include <malloy/scenario/draft.hpp>
 #include <malloy/scene/ready.hpp>
 #include <malloy/scene/timeline.hpp>
@@ -56,6 +57,21 @@ constexpr std::array all{
               "A middle-sized car on a road over a low hill, with a third of its throttle. Its "
               "numbers are guesses."},
     Beginning{"road", World::Road, "Only a road", "", "A road over a low hill."},
+    Beginning{"tank", World::Water, "A tank with a tap", "A tank with a tap",
+              "A tank with 1.2 m of water, and an open tap near its foot. It runs slower as the "
+              "water goes down. What the bends of the tap lose is a guess."},
+    Beginning{"two_tanks", World::Water, "Two tanks and a pipe", "Two tanks and a pipe",
+              "A pipe between a full tank and one that is nearly empty. The water comes to one "
+              "height in both, and swings a little past it first. How far depends on what the way in "
+              "and out loses, which is a guess."},
+    Beginning{"water_tower", World::Water, "A pump and a water tower", "A pump and a water tower",
+              "A pump fills a tank 12 m up from a lake, and a tap down below runs from it. The "
+              "pump's curve, the power it takes and what the bends lose are guesses."},
+    Beginning{"town_mains", World::Water, "The pipes of a house", "The pipes of a house",
+              "A town's main gives them 4 bar. A tap runs in the kitchen, and a shower "
+              "two floors up. What the bends and taps lose is a guess, chosen so that they give "
+              "about as much as real ones."},
+    Beginning{"ground", World::Water, "Only the ground", "", "Ground to put tanks and pipes on."},
 };
 
 Object blank(ObjectKind kind)
@@ -280,6 +296,100 @@ Scene road(bool car)
         }
     });
 }
+
+// --- Water ---
+
+struct Plumber
+{
+    Scene scene{blank_scene(ScenarioType::Pipes)};
+
+    Id vessel(ObjectKind kind, const char* name, const Vec3& at,
+              std::initializer_list<std::pair<const char*, Real>> values = {})
+    {
+        Object made = blank(kind);
+        for (const auto& [field, value] : values)
+        {
+            set(made, field, {value});
+        }
+        set(made, "elevation", {at.z});
+        set(made, "px", {at.x, at.y});
+        return add(scene, std::move(made), name);
+    }
+
+    // An end is a vessel and a height, as a pipe counts it: from the floor of a tank, and
+    // otherwise from 0. `loss` is a guess at what the bends, the tap and the way in lose.
+    struct End
+    {
+        Id vessel{no_id}; // none is the open air
+        Real height{0.0};
+    };
+    Object pipe(const End& from, const End& to, Real length, Real width, Real loss) const
+    {
+        Object made = blank(ObjectKind::Pipe);
+        set(made, "from", {static_cast<Real>(from.vessel)});
+        set(made, "from_height", {from.height});
+        set(made, "to", {static_cast<Real>(to.vessel)});
+        set(made, "to_height", {to.height});
+        set(made, "length", {length});
+        set(made, "diameter", {width});
+        set(made, "loss", {loss});
+        return made;
+    }
+    void tap(const char* name, const End& from, Real outlet, Real length, Real width, Real jet,
+             Real loss = 3.0)
+    {
+        Object made = pipe(from, {no_id, outlet}, length, width, loss);
+        set(made, "jet_diameter", {jet});
+        add(scene, std::move(made), name);
+    }
+};
+
+Scene water(std::string_view id)
+{
+    Plumber by;
+    pace(by.scene, 1.0 / 60.0, 600.0);
+    if (id == "tank")
+    {
+        const Id tank = by.vessel(ObjectKind::Tank, "Tank", {0.0, 0.0, 0.5},
+                                  {{"area", 0.4}, {"height", 1.5}, {"level", 1.2}});
+        by.tap("Tap", {tank, 0.05}, 0.55, 0.3, 0.02, 0.015);
+    }
+    else if (id == "two_tanks")
+    {
+        const Id full = by.vessel(ObjectKind::Tank, "Full tank", {-2.5, 0.0, 0.0},
+                                  {{"area", 1.0}, {"height", 2.0}, {"level", 1.8}});
+        const Id other = by.vessel(ObjectKind::Tank, "Other tank", {2.5, 0.0, 0.0},
+                                   {{"area", 1.0}, {"height", 2.0}, {"level", 0.3}});
+        add(by.scene, by.pipe({full, 0.1}, {other, 0.1}, 4.0, 0.2, 1.0), "Pipe");
+    }
+    else if (id == "water_tower")
+    {
+        const Id lake = by.vessel(ObjectKind::Lake, "Lake", {-12.0, 0.0, 0.0});
+        const Id high = by.vessel(ObjectKind::Tank, "Water tower", {0.0, 0.0, 12.0},
+                                   {{"area", 6.0}, {"height", 3.0}, {"level", 1.0}});
+        Object lift = by.pipe({lake, -1.0}, {high, 0.0}, 18.0, 0.06, 3.0);
+        pipes::Pipe rated;
+        pipes::fit_pump(rated, 20.0, 0.003, 0.6); // m, m3/s
+        set(lift, "pump_head", {rated.pump_head});
+        set(lift, "pump_flow", {rated.pump_flow});
+        set(lift, "pump_best_flow", {rated.pump_best_flow});
+        set(lift, "pump_exponent", {rated.pump_exponent});
+        set(lift, "pump_efficiency", {rated.pump_efficiency});
+        add(by.scene, std::move(lift), "Pump");
+        by.tap("Tap", {high, 0.0}, 1.0, 14.0, 0.025, 0.012);
+    }
+    else if (id == "town_mains")
+    {
+        const Id mains = by.vessel(ObjectKind::Lake, "Main", {-12.0, 0.0, 41.0});
+        const Id kitchen = by.vessel(ObjectKind::Junction, "Kitchen", {0.0, 0.0, 1.0});
+        const Id bath = by.vessel(ObjectKind::Junction, "Bath", {3.0, 4.0, 5.0});
+        add(by.scene, by.pipe({mains, 0.0}, {kitchen, 0.0}, 20.0, 0.025, 6.0), "Supply");
+        add(by.scene, by.pipe({kitchen, 0.0}, {bath, 0.0}, 9.0, 0.015, 5.0), "To the bath");
+        by.tap("Kitchen tap", {kitchen, 0.0}, 1.2, 0.5, 0.015, 0.015, 700.0);
+        by.tap("Shower", {bath, 0.0}, 7.0, 2.2, 0.015, 0.008, 700.0);
+    }
+    return std::move(by.scene);
+}
 } // namespace
 
 std::span<const Beginning> beginnings()
@@ -337,6 +447,10 @@ std::optional<Scene> begin_with(std::string_view id)
     {
         scene = blank_scene(ScenarioType::Rigid3D);
         pace(scene, 0.002, 20.0);
+    }
+    else if (found->world == World::Water)
+    {
+        scene = water(id);
     }
     else
     {

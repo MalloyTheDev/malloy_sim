@@ -44,13 +44,14 @@ constexpr std::array kinds{
     Kind{World::Workshop, "Workshop", "Balls and boxes, springs, charges or gas", Icon::Box},
     Kind{World::Empty, "Empty", "A floor and nothing else", Icon::Ground},
     Kind{World::Road, "Road", "Cars, hills, rolling and braking", Icon::Car},
+    Kind{World::Water, "Tanks, pipes and pumps", "Water under pressure", Icon::Waves},
     Kind{std::nullopt, "Factory or plant", "Machines, heat, steam and power", Icon::Plant},
-    Kind{std::nullopt, "Tanks, pipes and pumps", "Water under pressure", Icon::Waves},
 };
 
 // A few of the scenes that ship, one of each look. Those that are not there are left out.
 constexpr std::array tries{"inclined_orbits.scn", "box_stack.scn",
-                           "car_over_a_hill.mscene", "hard_sphere_gas.scn"};
+                           "car_over_a_hill.mscene", "hard_sphere_gas.scn",
+                           "water_rain_barrel.mscene"};
 
 int whole(float length)
 {

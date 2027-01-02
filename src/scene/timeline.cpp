@@ -258,7 +258,8 @@ std::string Timeline::describe(const Change& change, bool exact) const
     if (const Pour* const pour = std::get_if<Pour>(&change))
     {
         return (pour->volume < Real{0} ? "Take out of " : "Pour into ") + who +
-               numbers({std::abs(pour->volume)}, scenario::dimension::volume);
+               (exact ? numbers({std::abs(pour->volume)}, scenario::dimension::volume)
+                      : ' ' + scenario::format_number(std::abs(pour->volume) * 1000) + " liters");
     }
     const Set& set = std::get<Set>(change);
     if (set.field == "turn" && set.values.size() == 4)

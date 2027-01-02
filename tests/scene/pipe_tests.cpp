@@ -326,8 +326,8 @@ int test_pouring()
     // Both books still add up, which they would not after a Set of the level.
     MALLOY_CHECK_NEAR(*measure(run, no_id, "water_balance"), water, 1e-14);
     MALLOY_CHECK_NEAR(*measure(run, no_id, "energy_balance"), energy, 1e-9);
-    MALLOY_CHECK_EQ(run.describe(run.changes()[0].change), "Pour into Tank 3 0.003 L^3");
-    MALLOY_CHECK_EQ(run.describe(run.changes()[1].change), "Take out of Tank 3 0.006 L^3");
+    MALLOY_CHECK_EQ(run.describe(run.changes()[0].change), "Pour into Tank 3 3 liters");
+    MALLOY_CHECK_EQ(run.describe(run.changes()[1].change), "Take out of Tank 3 6 liters");
     MALLOY_CHECK_EQ(run.changes().size(), std::size_t{2}); // neither takes the place of the other
     MALLOY_CHECK_TRUE(subject(run.changes()[0].change) == 3);
     MALLOY_CHECK_FALSE(same_target(Pour{3, 1}, Pour{3, 1}));

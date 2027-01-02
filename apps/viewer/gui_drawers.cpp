@@ -618,6 +618,9 @@ void Interface::things(const RunView& run, bool column)
     }
 }
 
+// What an Attempt is called that no field made, but a button under the name of the thing.
+constexpr const char* by_button = "button";
+
 void Interface::thing(const RunView& run, Actions& actions)
 {
     const Playback& now = *run.run;
@@ -669,10 +672,27 @@ void Interface::thing(const RunView& run, Actions& actions)
         if (widgets::button("Put a pump in"))
         {
             actions.ask_edit({std::move(pump), {}});
-            attempt_ = Attempt{selection_, "pump", 0, {}, {}};
+            attempt_ = Attempt{selection_, by_button, 0, {}, {}, now.version(), ImGui::GetTime()};
         }
         widgets::tip("One that lifts 20 m at 3 L/s. The rest of its curve is a guess. A most lift of "
                      "0 takes it out again.");
+    }
+    if (const auto* const water = now.worlds().pipes();
+        water != nullptr && seat->kind == EntityKind::Body &&
+        water->vessels()[seat->index].kind == malloy::pipes::VesselKind::Tank)
+    {
+        for (const auto& [name, volume] : {std::pair{"Pour a bucket in", malloy::scene::bucket},
+                                           std::pair{"Take a bucket out", -malloy::scene::bucket}})
+        {
+            widgets::same_line_if_fits(widgets::button_width(name));
+            if (widgets::button(name))
+            {
+                actions.ask_edit({{malloy::scene::Pour{selection_, volume}}, {}});
+                attempt_ = Attempt{selection_, by_button, 0, {}, {}, now.version(), ImGui::GetTime()};
+            }
+            widgets::tip("10 L, at this step. It counts as water from outside, so the books of the "
+                         "run still add up.");
+        }
     }
     widgets::same_line_if_fits(widgets::button_width("Delete"));
     if (widgets::button("Delete"))
@@ -699,7 +719,13 @@ void Interface::thing(const RunView& run, Actions& actions)
             }
         }
     }
-    if (attempt_.id == selection_ && attempt_.field == "pump" && !attempt_.reason.empty())
+    if (attempt_.field == by_button &&
+        (attempt_.id != selection_ || attempt_.version != now.version() ||
+         (now.moving() && ImGui::GetTime() - attempt_.at > 5.0)))
+    {
+        attempt_ = Attempt{};
+    }
+    if (attempt_.field == by_button && !attempt_.reason.empty())
     {
         widgets::wrapped("Error: " + attempt_.reason + '.', palette::error);
     }
