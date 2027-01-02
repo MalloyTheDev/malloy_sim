@@ -48,7 +48,9 @@ vector in three, so a template would need specializing exactly where it matters
 ## Determinism scope
 
 Do not claim cross-platform bitwise determinism. Version 0.1.0 does not promise it.
-Write new code so that it stays possible (decided on 2027-01-01).
+Write new code so that it stays possible (decided on 2027-01-01). `malloy_pipes` is
+the first library since then that does not: its friction needs a logarithm and powers (ADR 0026).
+Charges, rigid bodies and a gas with warm walls already used such functions.
 
 V1 determinism means same binary, same platform, same initial state, same fixed timestep, same update order, same seed (M39, ADR 0010), the same changes at the same ticks if a world is changed while it runs (ADR 0020), and the same result exactly.
 
@@ -56,8 +58,9 @@ Update order is part of each world's documented step contract, because
 floating-point addition is not associative: particle and body pairs in
 ascending `(i, j)` order, springs in declaration order (ADR 0008), particle
 walls particle by particle with x before y (before z), contacts before ground
-planes, and random draws in a fixed order and count (ADR 0010). Changing any of
-them changes results and is a deliberate act.
+planes, vessels and pipes in the order of their lists (ADR 0026), and random draws in
+a fixed order and count (ADR 0010). Changing any of them changes results and is a
+deliberate act.
 
 ## Units
 
@@ -94,8 +97,9 @@ libraries have no unit system, and nothing converts to SI.
 The particle, rigid and spring worlds advance with semi-implicit (symplectic)
 Euler: velocities first, then positions from the updated velocities. Gravity and
 charges move half a step on each side of the kick instead ("How gravity and
-charges step", below), and a car on a road takes an explicit midpoint ("How a car
-steps", below). The specializations:
+charges step", below), a car on a road takes an explicit midpoint ("How a car
+steps", below), and water in pipes an implicit one ("How pipes step", below). The
+specializations:
 
 - **Charges** (2D and 3D): half the move, half the electric kick, an EXACT
   rotation of the velocity by the magnetic field, the other half of the kick,
@@ -625,6 +629,106 @@ one square root.
 The library takes any consistent units, except that gravity is 9.80665 unless it is set and
 the cars in `real_cars.hpp` are in SI. Nothing is converted.
 
+## How pipes step
+
+Tanks, pipes and pumps (`malloy_pipes`, ADR 0026) are the one science here with an implicit
+step: all flows and levels are solved together, once for each step. H is the energy of the
+water as a height, in m: height + pressure / (density g) + v^2 / 2g. Q is a flow in m3/s, above
+0 from `from` to `to`, and A the area of the bore. Then
+
+```text
+pipe:      length / (g A) dQ/dt = H_from - H_to + pump - (f length / D + loss + valve + leaving) v |v| / 2g
+tank:      area dL/dt           = what flows in - what flows out - what spills over the rim
+junction:  0                    = what flows in - what flows out
+lake:      its surface stays where it is
+```
+
+**The laws in it.**
+
+- f, the friction, is 64 / Re up to a Reynolds number of 2,000 and Colebrook's equation from
+  4,000. Between them is a cubic that meets both with their slopes. It is there so that
+  nothing jumps, and real pipes differ there.
+- valve = (1 / (o c) - 1)^2 with c = 0.63 + 0.37 o^3, after Weisbach, and o the share of the
+  area that is open. It is rough, and too low above 0.6.
+- leaving is 1 where a pipe ends in a tank, a lake or the air, 0 at a junction, and more for
+  a jet that is narrower than the bore.
+- pump = head (s^2 - s^(2-n) (Q / Qmax)^n), with s its speed and n the bend of its curve. Water
+  driven through faster than it lifts finds it in the way, like a bend. That part is a guess.
+- Water enters a mouth only while the surface is above it. A tank gives its mouths at most
+  1000 area / dt for each metre over them, so it runs down to a mouth and not below. What is
+  taken at a junction comes in full from 0.1 m of head on, and less below.
+
+**The step.** With Q0 and Q1 the flow at its start and its end, the flow that moves the
+water of the step is
+
+```text
+Q = Q0 + w (Q1 - Q0)        and the same for a level, with a weight of its own
+```
+
+- **w = 1/2** is the implicit midpoint. It is taken while z = dt x (how fast the thing gives
+  way) is at most 2.
+- **Above that w = 1 - 1/z.** What is left of a difference after one step,
+  (1 - (1 - w) z) / (1 + w z), is then 0, where the midpoint would give it the other sign in
+  every step and ring. A short pipe or a small hole at an ordinary dt is such a thing.
+- **Pipes that hang together through junctions share one w,** the largest, or what runs at a
+  junction would not add up at the end of the step, and the pressure there would flicker for
+  ever. It is 1 for the step after a valve was shut, a tap was turned or a pipe was joined
+  on, and while a demand is changed in every step or only partly met. The pipes of a tank
+  are taken no earlier than its level.
+- w is 1 too where a flow would end the step running a way that it cannot, and for a pipe
+  that is starved.
+
+**How it is solved.** Newton's method on the heads, with a sparse matrix. If it stalls, one
+vessel at a time by halving, and then Newton again. If that fails as well, the step is taken
+in two halves, with the same books. Water that is pressed into junctions which it cannot
+leave is found before solving, as a largest-flow problem. Then `step()` returns
+`InvalidState`, nothing has changed, and `trapped_junction()` names a place.
+
+What it gives:
+
+- **No largest step.** With a long one the fast things are only less exact.
+- **Second order** while dt can follow the water. At dt 1/60 a swing in a U-tube is off by
+  1.9e-4 of its size.
+- **No water is lost, at any dt,** to rounding. The same Q dt leaves one end and enters the
+  other.
+- **The books close.** Each pipe's line times Q dt adds up over the network. So what pumps,
+  inflow and lakes bring is the change of what is stored plus what friction, bends, falls,
+  jets, spills and lakes take, to rounding, at any dt.
+- **What the step itself costs is a line of its own,** `step_loss`. With I = length / (g A) it is
+
+  ```text
+  density g I (w - 1/2) (Q1 - Q0)^2       for a pipe
+  density g area (w - 1/2) (L1 - L0)^2    for a tank
+  ```
+
+  It is never below 0, and 0 where w is 1/2. Water that is stopped or jolted at once goes to
+  `stopped_energy`, since no shorter step would save it. The books show that the sums lose
+  nothing, and not that a pipe is right.
+- **Flows and levels belong to one moment,** the end of the step. The heads and pressures of
+  `reading()` are those at which the NEXT step takes its flows: half a step ahead, or up to
+  a whole one.
+- **No momentum is reported.** The walls take it up.
+
+**Pressures that are not fixed.** Where nothing runs and a valve cuts a part of the network
+off, many pressures would do. Behind a pump or a check valve the part gets the least that keeps the
+valve shut, as a real valve leaves it. With only a limit from above it gets the most that lets
+nothing out. A closed ring has no limit, and `reading()` says `unknown`. In the one step in which
+something was done at once it says `jolted`: the pressure of that step depends on dt and means
+nothing.
+
+**Where it is less exact.** A small hole, or a short pipe with a big loss, is fast, and makes
+all that hangs on its junction less exact. A U-tube of 2 m with a 1 mm hole at its lowest
+point has 77 mm of its swing left after 12 s at dt 1/60 where 115 would be right, and 113 at
+dt 1/1000. `step_loss` shows it.
+
+**Not the same on two computers.** Friction takes a logarithm and powers, and math libraries
+differ in their last digits. So this library does not follow "write new code so that it stays
+possible" above (ADR 0026). The same program on the same system repeats a run to the last
+bit.
+
+The library is in SI: its defaults are water at 20 C, `water_at()` gives SI values, and the
+0.1 m above is a length in metres. Nothing is converted.
+
 ## The stored velocity is half a step behind, in the other worlds
 
 Worth knowing before reading the energy of a thrown or falling body.
@@ -750,7 +854,10 @@ its own for the laws it allows.
 A `StepStatus` is a category and names no body. For a scenario that is refused
 before it runs, `scenario::problems()` finds the object and the reason (#71). It
 asks the same `is_valid()` that `validate()` asks, about one value at a time, and
-adds no rule (ADR 0018). A step that fails still reports only the category.
+adds no rule (ADR 0018). A step that fails still reports only the category. In a
+`PipeWorld` the usual reason can be asked for: `trapped_junction()` names a junction that
+more water is put into than can leave it. `validate()` does not refuse that, because the
+valves that a person shuts can bring it about.
 
 Some starts pass `validate()` and are still probably mistakes: overlapping
 bodies, a body below a ground plane, a particle outside its walls.
@@ -760,11 +867,12 @@ bodies, a body below a ground plane, a particle outside its walls.
 
 Every world exposes its live state through a const reference to a vector it
 owns: `bodies()` in the N-body, rigid and spring worlds, `particles()` in the
-particle and charge worlds, `cars()` and `tallies()` in the car world, and
+particle and charge worlds, `cars()` and `tallies()` in the car world, `vessels()`,
+`pipes()`, `vessel_tallies()`, `pipe_tallies()` and `heads()` in the pipe world, and
 `warm_contacts()` in the two rigid worlds.
-The same contract applies to all eleven worlds: `NBodyWorld`, `NBody3DWorld`,
+The same contract applies to all twelve worlds: `NBodyWorld`, `NBody3DWorld`,
 `ParticleWorld`, `ParticleWorld3D`, `RigidWorld`, `Rigid3DWorld`,
-`SpringWorld`, `SpringWorld3D`, `ChargeWorld`, `Charge3DWorld` and `CarWorld`.
+`SpringWorld`, `SpringWorld3D`, `ChargeWorld`, `Charge3DWorld`, `CarWorld` and `PipeWorld`.
 
 The returned reference stays valid for the world's lifetime. Pointers,
 iterators and `.data()` taken from it do not survive a call to `step()`. A

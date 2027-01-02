@@ -28,19 +28,19 @@ header without linking it) still compiles. Since issue #13,
 a module it does not link, if any physics domain links or includes another
 (ADR 0006), or if `malloy_sim_core` depends on anything but `malloy_math`.
 Since M41 it also places every library on a layer (math 0; time, sim_core,
-collide and ascii 1; the six domains 2; scenario and view3d 3; scene 4; script 5) and fails if one
+collide and ascii 1; the seven domains 2; scenario and view3d 3; scene 4; script 5) and fails if one
 links a library on its own layer or above, links anything but `malloy::`
 targets, includes a graphics or other third-party header (Lua's in `malloy_script` are the
-exception), or if a domain links or includes the run layer, the render model, the scene or
+exception), has a quoted include, or if a domain links or includes the run layer, the render model, the scene or
 the scripts. It does not check the test executables themselves.
 
 ## Test executable layout
 
-All twenty exist and pass (one per module, the render model's
+All twenty-one exist and pass (one per module, the render model's
 `malloy_view3d_tests` among them, plus `malloy_quat_tests` for the quaternion
 half of `malloy_math`, `malloy_viewer_tests` and `malloy_viewer_gui_tests` for
 the viewer's own code, and `malloy_layering_tests`, which checks the build graph
-against the module boundaries). Eighteen are in every build;
+against the module boundaries). Nineteen are in every build;
 `malloy_viewer_gui_tests` is built only with the viewer, and `malloy_script_tests` with the
 viewer or with `MALLOY_BUILD_SCRIPT`:
 
@@ -62,6 +62,7 @@ malloy_rigid_tests
 malloy_springs_tests
 malloy_charges_tests
 malloy_cars_tests
+malloy_pipes_tests
 malloy_viewer_tests
 malloy_layering_tests
 malloy_viewer_gui_tests
@@ -69,7 +70,7 @@ malloy_viewer_gui_tests
 
 Each domain's one executable covers both of its dimensions: the 3D worlds live
 in their domain's library (ADR 0009), so their tests do too. A car on a road has no
-dimensions to cover but one.
+dimensions to cover but one, and pipes have only heights.
 
 Each test executable should return 0 on success, return nonzero on failure, print useful failure messages, and link only the module it tests.
 
@@ -80,7 +81,7 @@ the GUI's toolkit, so it runs in every build, with the viewer or without it.
 ImGui, which is fetched only for the viewer, but no raylib, display or OpenGL.
 
 `CMakeLists.txt` counts the executables before it reaches the viewer, so the
-count that `malloy_scenario_tests` holds the README and docs/00 to is eighteen,
+count that `malloy_scenario_tests` holds the README and docs/00 to is nineteen,
 with or without the viewer.
 
 CTest also runs twenty-four app checks, registered after the executables are
@@ -146,7 +147,7 @@ installed file may name a folder of the build, and nothing of the apps may be
 installed. A sanitizer build refuses to install, and there the test
 `malloy_package_refuses_instrumented` takes this one's place.
 
-That makes 62 CTest tests with the viewer built: 20 executables, twenty-four app
+That makes 63 CTest tests with the viewer built: 21 executables, twenty-four app
 checks, seventeen viewer checks and the package's.
 
 ## What the fast-pair count (#90) is tested against
@@ -304,8 +305,9 @@ Verified after merge).
 
 ## What changing a running world (ADR 0020) is tested against
 
-`tests/world_changes.hpp` holds what all eleven worlds promise, and each domain's test
-executable asks it of its own worlds. States are compared bit for bit, with the
+`tests/world_changes.hpp` holds what the worlds promise, and each domain's test executable
+asks it of its own worlds. Pipes, whose world has two lists of things, ask the same in tests
+of their own. States are compared bit for bit, with the
 tick, the contact impulses, the random stream and the tallies.
 
 - **A world built that way.** A change before the first step must give the world
@@ -429,6 +431,59 @@ independently, because no public one was found.
 for. Five hold an answer from a formula or an integral worked out apart from the library:
 coasting, braking, a hill and back, full throttle, and rolling back down a hill. The sixth
 lets the eight real cars coast from 55 to 45 mph and checks each against its printed time.
+
+## What tanks, pipes and pumps (ADR 0026) are tested against
+
+All of it is in `malloy_pipes_tests`. The known answers are written again in the tests and
+never taken from the library's own measures. Tolerances on everything that moves are worked
+out from the error law of the step, and the derivation stands beside them. Those against
+published measurements were set after the gap was seen: they keep a known gap where it is, and
+prove nothing.
+
+- **Motion, against closed forms.** A tank that empties through a hole, water swinging in a
+  U-tube with and without losses, a surge tank without friction, flow that starts in a long
+  pipe and in thick oil, and two tanks that level out. Each is asked at three timesteps. The
+  worst error at dt 1/60 is 3.2e-4 of the size of the thing, for oil that starts within 0.17 s, and
+  where nothing else is left it has to fall with the square of the timestep.
+- **At rest, against sums by hand.** A venturi, slow flow in a thin pipe, three lakes, a pump
+  and its pipe, pipes in a row and side by side, and two loops worked out by Hardy Cross's
+  method.
+- **Published numbers.** Princeton's measurements of a smooth pipe, Weisbach's gates, a pump of
+  the USDA's handbook at eight flows, and the check values of the IAPWS for water. The
+  friction formula is up to 2.2 per cent low in the pipe (4.1 at the largest Reynolds number), the
+  valve 8 to 18 per cent low from 0.16 to 0.61 open, and the pump's shaft power up to 21 per cent
+  high away from its best flow.
+- **The books.** Random networks with shut valves, mouths that fall dry, spills, pumps and parts
+  that are cut off, changed while they run, at timesteps from a nanosecond to thirty years.
+  After every step water and energy have to add up to rounding, no loss may be below 0, what
+  runs has to add up at every junction, and no tank may be drawn below a mouth.
+- **Pressures of parts that are cut off.** Behind a check valve and a pump, and between two
+  pumps, at five timesteps, and random networks that are left alone and have to come to what
+  `steady()` says.
+- **No way out.** Water is pressed into the junctions of small random networks, and the answer
+  is compared with a test of every group of junctions.
+- **Single steps by hand, changes and bad input.** The promises of ADR 0020, that a vessel which
+  a pipe holds stays, every value that can be wrong, and a step that fails and is taken back.
+
+**Done once, outside the repository,** with the same library as a trial. None of this is in
+CTest:
+
+- **Two outside programs.** scipy solved the same equations by itself and agreed within 3e-10 m
+  of head in networks of 13 to 62 pipes at rest, and within 1.2e-8 m of level in one that moves, at dt
+  1/60. EPANET 2.2 differed by up to 3.2 cm of head and 0.2 per cent of the largest flow. Both
+  gaps come from two laws that EPANET has differently, a fit in place of Colebrook's equation and
+  no speed lost where a pipe ends in a tank: with those two in scipy, it gives EPANET's
+  heads to 1e-4 m.
+- **A long search.** 2,073,521 steps of random networks. The water was off by 3.1e-13 at
+  most and the energy by 5e-13, over what went through. 8 steps were refused although they may have
+  had an answer, all of them longer than ten minutes.
+- **142 deliberate defects,** put in one at a time. The tests caught all of them.
+
+**Not covered.** A surge tank that was measured in a laboratory was met within 8 mm and 1.8 s
+with nothing fitted, but its data states no terms, so it is not in the repository. No public
+measurement was found of the pressures in a whole network, or of flow that starts in a full
+pipe. The scene files that `CLAUDE.md` rule 16 asks for are not written yet, so no app runs a
+pipe.
 
 ## Test helpers
 

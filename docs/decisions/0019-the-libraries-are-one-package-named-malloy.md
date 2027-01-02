@@ -10,6 +10,9 @@ the owner's own word.
 Note, 2027-01-01: there are ten since a car on a road was added, `malloy::cars` (ADR
 0024). Where this record says nine, it means the first ones.
 
+Note, 2027-01-02: there are eleven since tanks, pipes and pumps were added, `malloy::pipes`
+(ADR 0026).
+
 The scope report is `docs/research/issue-82/SCOPE.md`, and the guide for people who
 use the package is `docs/13_USING_THE_LIBRARIES.md`.
 

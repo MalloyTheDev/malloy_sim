@@ -11,6 +11,12 @@ and undoes one is ADR 0022.
 
 The scope report is `docs/research/live-changes/SCOPE.md`.
 
+Note, 2027-01-02: two worlds have joined the ten, cars on a road (ADR 0024) and tanks, pipes
+and pumps (ADR 0026). Both keep the five rules, with one exception to rule 2 in a
+`PipeWorld`: a vessel that a pipe holds is not removed. The call is refused
+until the pipe is gone, since a pipe holds moving water and a count of what it did. Its push
+(rule 4) is a bucket of water, `pour()`.
+
 ## Context
 
 A world took its bodies when it was built and then only let them be read. So a

@@ -434,6 +434,26 @@ target_link_libraries(malloy_cars
         malloy::project_warnings
 )
 
+# malloy_pipes: water in tanks, pipes and pumps (STATIC).
+add_library(malloy_pipes STATIC
+    src/pipes/law.cpp
+    src/pipes/measures.cpp
+    src/pipes/order.cpp
+    src/pipes/pipe_world.cpp
+    src/pipes/solver.cpp
+)
+add_library(malloy::pipes ALIAS malloy_pipes)
+target_include_directories(malloy_pipes PUBLIC ${malloy_include_dirs})
+target_link_libraries(malloy_pipes
+    PUBLIC
+        malloy::math
+        malloy::sim_core
+        malloy::time
+        malloy::project_options
+    PRIVATE
+        malloy::project_warnings
+)
+
 if(MALLOY_BUILD_APPS)
     # The manifest makes UTF-8 the process code page (Windows 10 1903 and
     # later), so the narrow argv and the narrow path the scenario parser opens
@@ -750,6 +770,26 @@ if(MALLOY_BUILD_TESTS)
     )
 
     add_test(NAME malloy_cars_tests COMMAND malloy_cars_tests)
+
+    add_executable(malloy_pipes_tests
+        tests/pipes/pipe_world_tests.cpp
+        tests/pipes/pipe_accuracy_tests.cpp
+        tests/pipes/pipe_books_tests.cpp
+    )
+
+    target_include_directories(malloy_pipes_tests
+        PRIVATE
+            tests
+    )
+
+    target_link_libraries(malloy_pipes_tests
+        PRIVATE
+            malloy::pipes
+            malloy::project_options
+            malloy::project_warnings
+    )
+
+    add_test(NAME malloy_pipes_tests COMMAND malloy_pipes_tests)
 
     # The viewer's own logic (issue #81), the part that needs no window: the run
     # controls, the layout, choosing a scenario, the camera and the plots. Built
@@ -1461,7 +1501,7 @@ if(MALLOY_BUILD_FUZZERS)
 endif()
 
 # ----------------------------------------------------------------------------
-# The package (issue #82, ADR 0019). `cmake --install` puts the ten libraries
+# The package (issue #82, ADR 0019). `cmake --install` puts the eleven libraries
 # another project can use under a prefix: their public headers, the static
 # libraries, the licence and the files find_package(malloy) reads. docs/13 is
 # the guide to using it. The scenario layer, the ASCII view and the render model
@@ -1472,7 +1512,7 @@ endif()
 # beside it.
 # ----------------------------------------------------------------------------
 set(malloy_package_libraries
-    math time sim_core collide nbody particles rigid springs charges cars)
+    math time sim_core collide nbody particles rigid springs charges cars pipes)
 
 foreach(library IN LISTS malloy_package_libraries)
     set_target_properties(malloy_${library} PROPERTIES EXPORT_NAME ${library})

@@ -26,8 +26,8 @@ Before doing anything, read:
 - docs/07_POST_M5_ROADMAP.md
 - docs/09_MISTAKES_TO_AVOID.md
 - docs/decisions/ (ADRs 0001-0029; 0014 and 0015 are reserved by open issues
-  #101 and #109 and have no file, and ADR 0029 settles #109; 0026 to 0028 are
-  kept for water in pipes, nodes and models)
+  #101 and #109 and have no file, and ADR 0029 settles #109; 0027 and 0028 are
+  kept for nodes and models)
 
 Current status:
 
@@ -55,6 +55,12 @@ A sixth, cars on a straight road (malloy_cars, ADR 0024, docs/research/car/SCOPE
 along one line, so it has no 2D or 3D form and no momentum to report. No scenario file can
 name it: its templates are scene files (scenes/car_*.mscene), which the terminal app runs.
 The viewer draws it, on a road through hills.
+
+A seventh, tanks, pipes and pumps (malloy_pipes, ADR 0026,
+docs/research/everyday-pressure/SCOPE.md), has its library and is not finished. It knows
+heights and no places, so it has no 2D or 3D form, and no momentum to report. It has no
+scenario type: its templates will be scene files, which are not written yet, and no app uses
+it. Its runs are not promised to be the same on two computers, as no library's are.
 
 Since M41 (ADR 0012) the five 3D types are drawn in real time by malloy_viewer,
 a second front end over a shared run layer (malloy_scenario, run.hpp) and a
@@ -144,7 +150,7 @@ That declaration is planned under #107 and is not implemented yet. Rendering lan
 M41 (ADR 0012): raylib, the window and the input live only in malloy_viewer,
 and the pure render model and camera calculations in malloy_view3d, which has
 no graphics dependency. The GUI's toolkit (#81) lives only in malloy_viewer and
-its interface tests. Ten libraries install as the CMake package malloy (#82, ADR
+its interface tests. Eleven libraries install as the CMake package malloy (#82, ADR
 0019, docs/13): their public headers are an API, this build's own flags stay inside
 $<BUILD_INTERFACE:>, and malloy_package_consumers checks the installed copy.
 Publishing a version is the owner's decision.

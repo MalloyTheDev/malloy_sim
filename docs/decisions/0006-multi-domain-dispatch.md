@@ -2,6 +2,10 @@
 
 ## Status
 
+Note, 2027-01-02: tanks, pipes and pumps (`malloy_pipes`, ADR 0026) are the second domain
+that is neither 2D nor 3D. It knows heights and no places. It has its own library, world,
+settings and tests, as decided here, and no scenario `type`.
+
 Note, 2027-01-01: a car on a road (`malloy_cars`, ADR 0024) is the first domain that is
 neither 2D nor 3D. It moves along one line. It has its own library, world, settings and
 tests, as decided here, and no scenario `type`: its place will be in the scene file (ADR

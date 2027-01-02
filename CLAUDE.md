@@ -70,9 +70,9 @@ their mass and inertia can be computed from geometry (M25), for spheres, boxes
 and arbitrary triangle meshes (M27) assembled into compound bodies (M26). All
 five domains now have a 3D form as well as a 2D one, and any two 3D primitives
 collide. A sixth, a car on a road (below), has neither form: it moves along one
-line. Rendering landed in M41 (below); what remains of the 3D arc is
-immovable 3D bodies (#74) and the last checks of the GUI (#81, below), each its
-own milestone.
+line. Nor has a seventh, water in pipes (below), which knows only heights. Rendering
+landed in M41 (below); what remains of the 3D arc is immovable 3D bodies (#74) and the
+last checks of the GUI (#81, below), each its own milestone.
 
 Quantum is the last of the physics, as its own library here, and has not started
 (ADR 0013).
@@ -137,11 +137,22 @@ undo, from six scene files (`scenes/car_*.mscene`), which are its templates for 
 scenario file can name them (`ScenarioType::Cars` is for the scene alone). The viewer draws
 them, changes them and adds them.
 
+**Tanks, pipes and pumps are the second.** The owner approved everyday pressure on 2027-01-02
+(ADR 0026, `docs/research/everyday-pressure/SCOPE.md`). Its library, `malloy_pipes`, is in. A
+hole, a valve and a pump are values of the one kind of pipe. Pipes are always full, and water
+does not give way. All flows and levels are solved together in an implicit step with no largest
+dt, and what the step itself costs is counted on a line of its own: never hide it in friction. A
+vessel that a pipe holds is not removed. The push of this science is `pour()`. Its runs are not
+promised to be the same on two computers, and nowhere may a screen or a document say that it is
+fit for designing a real water supply, a dam or a pressure vessel. The network solver
+(headers in `pipes/detail/`) stays there until a second science needs it. It is NOT
+finished by rule 16: it has no place in a scene, no scene file and no screen yet.
+
 **Its libraries are foundations.** The domain libraries are meant to be reused
 as the base of other science projects, linked on their own. That is one more
 reason for rules 12 to 15: each domain stands alone on `malloy_math` and the
 tiny `malloy_sim_core`, its public headers are its API, and nothing a library
-needs lives in the app. Ten of them install as one CMake package, `malloy`
+needs lives in the app. Eleven of them install as one CMake package, `malloy`
 (issue #82, ADR 0019, `docs/13_USING_THE_LIBRARIES.md`). So their public headers
 are an API that other projects compile against: a change that breaks code using
 one, or that changes the numbers of a correct run, raises the minor version, and
@@ -238,7 +249,8 @@ capability (foundation, scientific domain, pack, application) before it is sched
 The order of work has 24 numbered steps and a 6b, the last six as a direction only,
 listed in `docs/07_POST_M5_ROADMAP.md`. Step 1 is in (ADR 0020). Step 2, the
 scene, is under way. Step 4, the car on a straight road, has its library, its scene files and
-its place in the viewer, which draws, changes and adds cars and road (ADR 0024).
+its place in the viewer, which draws, changes and adds cars and road (ADR 0024). Step 5,
+everyday pressure, has its library (ADR 0026).
 The order is not authorization: each milestone or numerical fix still needs its own
 scope report. Milestones are planned by the project lead without per-milestone owner
 approval. These still escalate to the owner, unchanged: spending or paid compute,
@@ -342,7 +354,8 @@ the precision it claims instead of inheriting one.
 Quantities available in every domain with a `type` key: `energy`, which is the TOTAL mechanical
 energy wherever a domain has a potential (issue #63), `kinetic`, `momentum_x`
 and `momentum_y`; every 3D domain adds `momentum_z`. (A car on a road, which has
-no `type`, has no momentum to check: the road takes it up, ADR 0024.) Also
+no `type`, has no momentum to check: the road takes it up, ADR 0024. Nor has water in
+pipes, ADR 0026.) Also
 `angular` in the 2D nbody and rigid domains, with `angular_x`, `angular_y` and `angular_z` in
 nbody3d and rigid3d instead; `elastic` in springs and springs3d; and `speed` in
 charges and charges3d. rigid3d carries more, because what one body does is the

@@ -178,7 +178,8 @@ target_link_libraries(my_game PRIVATE malloy::rigid)
 game loop, and [`examples/inclined_orbits`](examples/inclined_orbits) is a complete
 project to start from. In your own program you can also change a world between steps: add,
 remove or push a body. `malloy::cars` drives and brakes cars on a straight road with hills,
-with eight real cars to start from.
+with eight real cars to start from. One library is ahead of both programs: `malloy::pipes`
+works out the water in tanks, pipes and pumps. No scene can hold them yet.
 
 ## Where it is going
 
@@ -191,7 +192,7 @@ The window can change things while a scene runs, with undo. **None of the follow
 in it yet.** The next pieces, roughly in order:
 
 1. Several sciences in one scene, with real materials.
-2. Water pressure in tanks and pipes, then heat.
+2. Water in tanks, pipes and pumps, whose library is in already, then heat.
 3. Things that change each other over time, such as a heartbeat, a crop or an outbreak.
 4. Building with nodes, and importing 3D models.
 
@@ -227,8 +228,8 @@ Time moves in fixed steps, and numbers are `double`. CMake builds it, with warni
 errors. On GitHub, every change to `main` is built with MSVC, Clang and GCC and tested,
 with memory checks and a short run of random input files.
 
-18 test executables cover the libraries and the parts of the window that need no screen.
-A 19th comes with the window. To run everything:
+19 test executables cover the libraries and the parts of the window that need no screen.
+Two more come with the window. To run everything:
 
 ```powershell
 cmake --preset windows-msvc-debug

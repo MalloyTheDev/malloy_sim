@@ -156,6 +156,35 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **Tanks, pipes and pumps: the library** (`malloy_pipes`, ADR 0026,
+  `docs/research/everyday-pressure/SCOPE.md`). This is the first part of step 5 in the order of
+  work, everyday pressure. The owner approved the design on 2027-01-02.
+  - **Not finished.** Nothing runs a pipe from a file, and no screen shows one. Its place in a
+    scene, with scene files, is the next part. Until those run, the domain is not done
+    (`CLAUDE.md` rule 16).
+  - **What there is.** Open tanks, junctions, lakes (also a town's mains) and one kind of pipe.
+    A hole, a tap, a nozzle, a valve, a check valve and a pump are values of a pipe. Water has
+    weight and has to be set moving, so it swings and takes time to start.
+  - **The step** solves all flows and levels together and has no largest dt (docs/04, How pipes
+    step). It is second order while dt can follow the water. Water and energy add up to
+    rounding at any dt, and what the step itself costs is counted on a line of its own.
+  - **While it runs,** vessels and pipes are added, removed and replaced, a valve, a pump or a
+    demand is turned, and a bucket of water is poured (ADR 0020). A vessel that a pipe holds
+    is not removed. `reading()` gives heads, pressures, flows and losses.
+  - **Without a run:** pressure at depth, the push on a wall and where it acts, stress in a
+    pipe wall, how high suction can lift, friction, a pump's lift and power, and water's
+    density, viscosity and boiling pressure by temperature.
+  - **What it is not.** It has no pressure waves, no air in pipes, no waves in a tank and no
+    heat. Valves, holes and a pump known from its nameplate alone are rough. Its runs are not
+    promised to be the same on two computers. It is not for designing a real water supply, a
+    dam or a pressure vessel.
+  - **The package** has eleven libraries: `malloy::pipes` is new. Nothing in the other ten
+    changed.
+  - **Tests.** `malloy_pipes_tests` is new, the 21st executable, and CTest runs 63 tests with the
+    viewer. The package test and the layering test know the library. What it is compared with
+    is in docs/05.
+  - No physics, report line, template result or file format of the other sciences changes.
+
 - **A warning for things too far out to be calculated well** (#109, ADR 0029, `docs/04`).
   - **What was wrong.** At the distance of Neptune somebody who should walk 1 m walks
     1.95 m, and at 1e17 nothing moves. Every readout said that all was well.

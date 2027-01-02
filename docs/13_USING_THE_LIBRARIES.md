@@ -71,6 +71,7 @@ To try it with the example, run these two commands in a copy of
 | `malloy::springs` | `<malloy/springs/springs.hpp>` | masses joined by springs |
 | `malloy::charges` | `<malloy/charges/charges.hpp>` | charged particles in electric and magnetic fields |
 | `malloy::cars` | `<malloy/cars/cars.hpp>` | cars on a straight road: coasting, hills, pedals, stopping |
+| `malloy::pipes` | `<malloy/pipes/pipes.hpp>` | water in tanks, pipes, valves and pumps: levels, flows, pressures, jets |
 | `malloy::collide` | `<malloy/collide/collide.hpp>` | shapes, overlaps and contacts, without motion |
 | `malloy::math` | `<malloy/math/math.hpp>` | vectors, quaternions and matrices |
 | `malloy::time` | `<malloy/time/fixed_step.hpp>` | the fixed timestep counter |
@@ -94,14 +95,19 @@ serve MalloySim's own apps.
   is still ok. The particle and rigid worlds count the ones they notice in
   `missed_pairs()`. Above 0, use a smaller `dt` (docs/04, Fast pairs and the
   timestep).
-- Read positions with `bodies()`, `particles()` or `cars()` and draw them as you like.
+- Read positions with `bodies()`, `particles()` or `cars()` and draw them as you like. A
+  `PipeWorld` has no positions: its levels are in `vessels()` and its flows in `pipes()`, and
+  `reading()` works out the pressures, at the cost of a step.
 - There are no built-in units: every setting and value is in units you choose, as
   long as they agree (docs/04). The cars are the exception: their gravity is 9.80665
-  unless you set it, and the real ones are in metres, kilograms and seconds.
+  unless you set it, and the real ones are in metres, kilograms and seconds. Pipes are in
+  those units throughout.
 - The body lists are read-only. Change a world between steps through its calls
   (ADR 0020): `add()`, `remove()` and `replace()` an object, `set_settings()` or the
   like for its settings, `set_road_settings()` for a road and `set_network()` for
-  springs. One that is refused returns why and changes nothing.
+  springs. Pipes have `add_vessel()`, `add_pipe()` and so on, and `set_opening()`,
+  `set_pump_speed()` and `set_inflow()` for the one value that is turned. One that is refused
+  returns why and changes nothing.
 - Push a body with `apply_impulse()`, or `apply_impulse_at()` in a rigid world, and
   not by replacing it with a faster one: that forgets what it rests on. An impulse
   is a hit or a throw. In `Rigid3DWorld` a constant force on every body is the
@@ -155,6 +161,51 @@ int main()
 Cars pass through each other and through everything else (ADR 0024). The weight and the
 road load of a real car are published. Its push, its power at the road, its grip and the
 mass its turning parts add are guesses, and `real_cars.hpp` says which.
+
+Water in pipes works the same way too. A barrel gets a hole, which is then closed, and a bucket
+of water:
+
+```cpp
+#include <iostream>
+#include <malloy/pipes/pipes.hpp>
+
+int main()
+{
+    using namespace malloy;
+
+    pipes::Vessel barrel; // a tank, unless it says otherwise
+    barrel.area = 0.28;   // m2
+    barrel.height = 1.0;
+    barrel.level = 0.9;
+    const pipes::PipeSettings water = *pipes::water_at(15.0); // 15 C
+
+    pipes::PipeWorld world{{0.01}, water, {barrel}, {}};
+    world.add_pipe(pipes::drill(world.vessels(), 0, 0.05, 0.012)); // 12 mm wide, 5 cm up
+    for (int i = 0; i < 6000 && world.step().ok(); ++i) // a minute
+    {
+    }
+    if (const auto now = world.reading())
+    {
+        std::cout << 1000 * now->pipes[0].flow << " L/s, " << world.vessels()[0].level
+                  << " m left\n";
+    }
+
+    world.set_opening(0, 0.0); // a finger on the hole
+    world.pour(0, 0.01);       // and 10 litres more
+    world.step();
+    std::cout << world.vessels()[0].level << " m, " << world.pipe_tallies()[0].air_volume
+              << " m3 gone\n";
+}
+```
+
+Two things to keep in mind (ADR 0026). `Pipe` and `Vessel` hold the flow and the level as well, so
+replacing one with a copy that you kept from before sets those back: use the calls for one
+value. And a mouth in a tank is measured from its floor, but one in the open air from the level
+that the world shares, so move the open ends of a tank's holes when you move the tank. `drill()`
+works the outer end out when the hole is made.
+
+This library is for plumbing that behaves. It is not for designing a real water supply, a dam
+or a pressure vessel.
 
 ## Compiler flags
 

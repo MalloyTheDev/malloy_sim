@@ -37,6 +37,10 @@ when the owner approved the plan for #82 (ADR 0019). The open items under
 (`docs/research/car/SCOPE.md`) and the owner's approval (ADR 0024). Its library is in. Its
 scene files and screens are not.
 
+**Note, 2027-01-02:** the second, everyday pressure, has its scope report
+(`docs/research/everyday-pressure/SCOPE.md`) and the owner's approval (ADR 0026). Its library
+is in. Its place in a scene and its screens are not. Cars have both since then.
+
 ## Context
 
 M41 finished the first rendering milestone. The next question is no longer

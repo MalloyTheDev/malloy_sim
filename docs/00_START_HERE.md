@@ -15,8 +15,10 @@ app runs all ten scenario types, and the viewer draws the five 3D ones and cars 
 spring networks and charged particles are the finished domains, and all five of
 them run in three dimensions as well as two. Cars on a straight road are the sixth
 (`malloy_cars`, ADR 0024). They move along a line, run from scene files in the terminal app,
-and are not drawn yet. Thirty-three templates in `scenarios/` cover all ten types, and six
-scenes in `scenes/` cover the cars. See `README.md`, `docs/15_USER_GUIDE.md` and `CHANGELOG.md`.
+and are drawn in the viewer. A seventh, tanks, pipes and pumps, has its library
+(`malloy_pipes`, ADR 0026) and is not finished: nothing runs it from a file yet.
+Thirty-three templates in `scenarios/` cover all ten types, and six scenes in `scenes/` cover
+the cars. See `README.md`, `docs/15_USER_GUIDE.md` and `CHANGELOG.md`.
 
 ## Where this is going
 
@@ -68,7 +70,7 @@ alternative to them. See
 16. `docs/14_SCENE_FILE.md`
 17. `docs/15_USER_GUIDE.md`
 18. `docs/16_SCRIPTS.md`
-19. `docs/decisions/` (ADRs 0001-0029; 0014 and 0015 are reserved by open issues #101 and #109 and have no file, and ADR 0029 settles #109; 0026 to 0028 are kept for water in pipes, nodes and models)
+19. `docs/decisions/` (ADRs 0001-0029; 0014 and 0015 are reserved by open issues #101 and #109 and have no file, and ADR 0029 settles #109; 0027 and 0028 are kept for nodes and models)
 
 `CHANGELOG.md` is the record of what each milestone actually shipped, and the
 open GitHub issues are the record of known defects and milestone candidates.
@@ -81,10 +83,10 @@ cmake --build --preset windows-msvc-debug
 ctest --preset windows-msvc-debug
 ```
 
-All 18 test executables should pass, and the two that come with the viewer
+All 19 test executables should pass, and the two that come with the viewer
 (`malloy_viewer_gui_tests` and `malloy_script_tests`), and
 `out/build/windows-msvc-debug/Debug/malloy_nbody_terminal.exe` should run to
-completion. CTest runs 62 tests in all: the executables, twenty-four checks that
+completion. CTest runs 63 tests in all: the executables, twenty-four checks that
 run the terminal app, seventeen of the viewer and one of the installed libraries. CI runs the Debug and
 Release builds with every test, a Linux clang build with every test and the
 viewer's pixel self-test, a Linux GCC build in Debug and Release, every test of
@@ -168,7 +170,13 @@ report is `docs/research/scene/SCOPE.md`.
 **The first new science is a car on a straight road** (step 4). The owner approved its design
 on 2027-01-01 (ADR 0024, `docs/research/car/SCOPE.md`). The library `malloy_cars` is in: hills,
 pedals, road load and grip, tested against formulas and the US EPA's printed coasting times.
-So are cars in a scene, with changes, undo and six scene files. Their screens come next.
+So are cars in a scene, with changes, undo and six scene files, and the viewer draws, changes
+and adds them.
+
+**The second is everyday pressure: tanks, pipes and pumps** (step 5). The owner approved its
+design on 2027-01-02 (ADR 0026, `docs/research/everyday-pressure/SCOPE.md`). The library
+`malloy_pipes` is in, tested against formulas, published measurements and its own books of
+water and energy. Its place in a scene, with its scene files, comes next, and then its screens.
 
 The aim is every science, not only physics (ADR 0021, the same day). Sciences that
 share one kind of math will share one solver library, and each is then a pack of text

@@ -290,3 +290,9 @@ and rendering, each its own milestone (`docs/07_POST_M5_ROADMAP.md`).
 road, and a slope comes in as a grade. A scene will give that distance a place in space. A
 car that moves freely in three dimensions is the one on four wheels, step 9 of the order
 of work.
+
+## Note, 2027-01-02 (tanks, pipes and pumps)
+
+Water in pipes (`malloy_pipes`, ADR 0026) has neither a 2D nor a 3D form either. Its tanks,
+junctions and mouths have a height, and a pipe has a length. Where they stand on the ground
+makes no difference to the water.

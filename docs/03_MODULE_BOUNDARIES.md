@@ -4,13 +4,14 @@
 > in the shipped code; keep them when extending the project.
 
 > New physics domains follow the same shape: one library, one concrete world
-> type per dimension (one alone for cars, which move along a line), its own
-> settings type, one test executable. A domain
+> type per dimension (one alone for cars, which move along a line, and for
+> pipes, which know only heights), its own settings type, one test executable. A domain
 > depends on `malloy_math`, `malloy_sim_core` and `malloy_time`, plus a support
 > library such as `malloy_collide` where it needs geometry. No domain depends on
 > another and none derives from a shared base
 > (`docs/decisions/0006-multi-domain-dispatch.md`). `malloy_layering_tests`
-> enforces this from the build files and the sources (`docs/05`).
+> enforces this from the build files and the sources (`docs/05`). A library includes
+> `<malloy/...>` and standard headers.
 
 The module graph (an arrow means "links"):
 
@@ -29,28 +30,29 @@ malloy_view3d
   -> every domain, malloy_collide, malloy_math
 malloy_particles, malloy_rigid
   -> malloy_collide, malloy_sim_core, malloy_time, malloy_math
-malloy_nbody, malloy_springs, malloy_charges, malloy_cars
+malloy_nbody, malloy_springs, malloy_charges, malloy_cars, malloy_pipes
   -> malloy_sim_core, malloy_time, malloy_math
 malloy_collide, malloy_ascii, malloy_time, malloy_sim_core
   -> malloy_math
 ```
 
-"Every domain" is all six: the five with a scenario type of their own, and cars.
+"Every domain" is six: the five with a scenario type of their own, and cars. Nothing links
+`malloy_pipes` yet.
 
 `malloy_scene` is over every domain (ADR 0022). It may link every library under it, and
 only `malloy_script` may link it, which is the one library that has Lua (ADR 0025). Solver
 libraries such as rates will sit with the domains, under the same rules (ADR
 0021). `malloy_layering_tests` gets each layer in the commit that adds the library.
 
-Ten of these libraries are also the CMake package `malloy`, for use in other
+Eleven of these libraries are also the CMake package `malloy`, for use in other
 projects (#82, ADR 0019): all but `malloy_scenario`, `malloy_scene`, `malloy_ascii` and
 `malloy_view3d`, which serve the apps. The graph is the same there, and
 `tests/package` checks it on the installed copy.
 
-Each of the eleven worlds can be changed between two steps by calls of its own: add,
+Each of the twelve worlds can be changed between two steps by calls of its own: add,
 remove and replace an object, replace the settings (the spring worlds: the
-network), and push an object with an impulse. They share rules (ADR 0020) and no
-code. A world keeps no record of its changes.
+network), and push an object with an impulse (pipes: pour a bucket of water). They share
+rules (ADR 0020) and no code. A world keeps no record of its changes.
 
 ## `malloy_math`
 
@@ -66,7 +68,7 @@ Not responsible for mass, force, velocity semantics, acceleration semantics, tim
 
 Responsible for fixed timestep representation, tick count, elapsed simulation time, and positive dt validation.
 
-Used by every world: all eleven (`NBodyWorld`, `NBody3DWorld`, `ParticleWorld`, `ParticleWorld3D`, `RigidWorld`, `Rigid3DWorld`, `SpringWorld`, `SpringWorld3D`, `ChargeWorld`, `Charge3DWorld`, `CarWorld`) hold a `FixedStep` for tick counting and elapsed time rather than reimplementing a counter per domain. `SimulationSettings` remains the public place `dt` is configured; `FixedStep` is the runtime counter built from it.
+Used by every world: all twelve (`NBodyWorld`, `NBody3DWorld`, `ParticleWorld`, `ParticleWorld3D`, `RigidWorld`, `Rigid3DWorld`, `SpringWorld`, `SpringWorld3D`, `ChargeWorld`, `Charge3DWorld`, `CarWorld`, `PipeWorld`) hold a `FixedStep` for tick counting and elapsed time rather than reimplementing a counter per domain. `SimulationSettings` remains the public place `dt` is configured; `FixedStep` is the runtime counter built from it.
 
 Not responsible for wall-clock time, frame pacing, sleeping, render interpolation, or physics formulas.
 
@@ -244,6 +246,22 @@ Its public headers:
 - `real_cars.hpp`: eight real cars with the numbers that the US EPA prints, and `make_car()`. What the list does not say is a guess, and each guess is a named constant.
 
 Not responsible for steering, bends, tires that slip, weight on each wheel or a suspension (step 9 in `docs/07`); gears, an engine, fuel or a battery; anything that a car could hit, since cars pass through each other and through everything else; wind; where a road lies in space; or scene files. A scene runs it, and no scenario file names it. Like every domain it knows no other domain exists (ADR 0006).
+
+## `malloy_pipes`
+
+Responsible for everyday pressure (ADR 0026): open tanks, junctions, lakes and one kind of pipe between them, in `PipeWorld`. A hole, a tap, a nozzle, a valve, a check valve and a pump are values of a pipe. Pipes are always full, and the water in them has weight and has to be set moving. The domain knows heights and lengths and no places, so it has neither a 2D nor a 3D form. All flows and levels are solved together in one implicit step (`docs/04`, How pipes step).
+
+Its public headers:
+
+- `vessel.hpp`: `Vessel`, which is a tank, a junction or a lake, and `VesselTally`, the water and energy it has counted since it joined.
+- `pipe.hpp`: `Pipe` with its two `End`s, either of which may be the open air (`kOutside`), and `PipeTally`, what passed and where the energy went. `hole()` and `drill()` make a hole, and `fit_pump()` gives a pipe a pump from one point of its curve or from three.
+- `pipe_settings.hpp`: `PipeSettings`, one liquid at one temperature and the air over it.
+- `pipe_world.hpp`: the world, its changes between steps (ADR 0020), `pour()`, `reading()` with heads, pressures, flows and losses over the next step, `steady()`, where it would settle with the levels held, and `trapped_junction()`, which says why a step failed.
+- `measures.hpp`: what can be said without a run, as pure functions: water by its temperature, pressure at depth, the push on a wall and where it acts, stress in a pipe wall, how high suction can lift, friction, the lift and power of a pump, the loss of a valve, the speed and push of a jet, and the size of the bang that a slammed valve would make.
+
+Three headers are private and sit in `include/malloy/pipes/detail`: `law.hpp`, what a pipe costs, `order.hpp`, the sparse matrix, and `solver.hpp`, one step for the whole network. They are not installed. The solver moves to a place of its own when a second science needs it.
+
+Not responsible for pressure waves (`hammer_pressure()` is there to warn with), air in pipes, half-full pipes, sealed tanks, waves and splashes, things that float (step 9 in `docs/07`), heat in the water (step 6), two liquids at once, where a tank stands on the ground, or scene files. No app, scene or scenario file uses it yet. Like every domain it knows no other domain exists (ADR 0006).
 
 ## `malloy_script`
 

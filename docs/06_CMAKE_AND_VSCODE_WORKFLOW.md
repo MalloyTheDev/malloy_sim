@@ -77,7 +77,7 @@ viewer only.
 
 ## The package
 
-`cmake --install` puts ten libraries under a prefix, with their headers, the
+`cmake --install` puts eleven libraries under a prefix, with their headers, the
 licence and what `find_package(malloy)` reads
 ([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)).
 `docs/13_USING_THE_LIBRARIES.md` is the guide to installing and using it, and ADR
@@ -109,7 +109,7 @@ ctest --preset windows-msvc-debug
 ```
 
 The same three commands with `windows-msvc-release` give the optimized build.
-CTest runs 62 tests: the 20 test executables (18 without the viewer), seventeen
+CTest runs 63 tests: the 21 test executables (19 without the viewer), seventeen
 checks of the viewer (refusals, flags, the files beside it, and the headless
 report lines against the terminal app's at three frame rates), plus twenty-four
 checks that run the

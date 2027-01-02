@@ -86,7 +86,7 @@ The steps are not milestone numbers: a milestone gets its number when it starts.
 | 2 | One scene: one set of units, materials, one undo and one file for every science (`malloy_scene`, ADR 0022; ADR 0016 for units) | Under way: one science, units, changes, undo and the scene file are in the library, and the viewer runs on it, opens it and saves it. Materials wait for friction and bounce per object in `malloy_rigid` |
 | 3 | A world view and a lab view of the same scene, with the error shown (#64 is a first part) | Under way: both views are in the viewer. Things can be changed in them while the scene runs. What a run is compared with is not in |
 | 4 | A car on a straight road (`malloy_cars`, ADR 0024) | Under way: the library is in, and cars in a scene with six scene files, which the viewer draws, changes and adds to. What a run is compared with is not in |
-| 5 | Everyday pressure: tanks, pipes, pumps | |
+| 5 | Everyday pressure: tanks, pipes, pumps (`malloy_pipes`, ADR 0026) | Under way: the library is in. Its place in a scene, its scene files and the screens are not |
 | 6 | Continuum heat, and hot metal in water | |
 | 6b | Rates: one solver library for amounts that change each other. The first three packs are a heartbeat, a crop, and an outbreak with births and deaths (ADR 0021) | |
 | 7 | Nodes, scripts and imported models that fill a scene | Scripts are in, in the library `malloy_script` and the Script tab (ADR 0025). |
@@ -164,6 +164,10 @@ A car on a straight road (step 4 above) was approved on 2027-01-01 (ADR 0024,
 `docs/research/car/SCOPE.md`). Its library is in the repository, and so are cars in a scene
 with their scene files, which the terminal app runs and the viewer draws. The domain meets `CLAUDE.md` rule 16.
 The step is not done until its screens are, and it has no number.
+
+Tanks, pipes and pumps (step 5 above) were approved on 2027-01-02 (ADR 0026,
+`docs/research/everyday-pressure/SCOPE.md`). The library is in the repository. Nothing runs it
+from a file yet, so the domain does not meet `CLAUDE.md` rule 16, and it has no number.
 
 Packaging the libraries for other projects
 ([#82](https://github.com/MalloyTheDev/malloy_sim/issues/82)) was approved
@@ -386,6 +390,8 @@ solids (FEM), deferred; rotational objectivity to be validated for
     finite-rotation use
 vehicles (a car on a straight road at step 4, which runs from scene files; on four
     wheels at step 9)
+water in tanks, pipes and pumps (step 5, whose library is in); water hammer and air
+    in pipes are not scheduled
 ```
 
 Electromagnetism came off this list and shipped as M18. Thermodynamics started
@@ -445,13 +451,13 @@ a translational force on a 3D body     [done, M28: constant force setting, F/m, 
 an oriented box against a plane        [done, M30: penetrating corners; every corner solved since M40]
 box against box (SAT, edge-edge)       [done, M33: the clipped manifold; every point solved since M40]
 box against a sphere                    [done, M34: the box's nearest point to the sphere centre, the last movable pair in 3D]
-3D versions of every domain            [done: nbody M19, rigid M20, charges M29, springs M31, particles M32; not for a car on a road, which moves along a line]
+3D versions of every domain            [done: nbody M19, rigid M20, charges M29, springs M31, particles M32; not for a car on a road, which moves along a line, or for water in pipes, which knows only heights]
 immovable 3D bodies                     [candidate, #74]
 a per-point iterative contact solver    [done, M40: resting boxes and short stacks, ADR 0011]
 rendering in 3D         [done, M41: malloy_viewer over the run layer and malloy_view3d, ADR 0012]
 a GUI, UI and UX        [under way, #81: the GUI is in (ADR 0017); its checks on a Windows display are not done]
 making scenarios in the app             [under way, ADR 0018: new scenes, adding, saving and scripts are in the window]
-the libraries as a CMake package        [in, #82: ten libraries, ADR 0019; no release yet]
+the libraries as a CMake package        [in, #82: eleven libraries, ADR 0019; no release yet]
 ```
 
 M19 took the first step and deliberately took the smallest one. N-body is the

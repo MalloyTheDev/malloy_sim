@@ -110,6 +110,14 @@ bool right()
     return world.step().ok() && close_to(world.cars()[0].velocity, 1.0) &&
            close_to(world.cars()[0].position, 0.25);
 
+#elif defined(USE_PIPES)
+    // A hole of 0.02 m, 10 m under the surface of a lake, with half of the flow that a full
+    // stream would have: 0.5 x pi/4 x 0.02^2 x sqrt(2 x 9.80665 x 10).
+    pipes::PipeWorld world({0.1}, pipes::PipeSettings{}, {{pipes::VesselKind::Lake, 10.0}},
+                           {pipes::hole({0, 0.0}, {pipes::kOutside, 0.0}, 0.02, 0.5)});
+    const auto settled = world.steady();
+    return world.step().ok() && settled && close_to(settled->pipes[0].flow, 0.00219986085923568);
+
 #else
 #error "tests/package/CMakeLists.txt names a library that this file does not use"
 #endif
