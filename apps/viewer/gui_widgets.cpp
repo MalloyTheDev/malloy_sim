@@ -313,6 +313,21 @@ void tip(const char* words)
     tip(words, std::nullopt);
 }
 
+void show_tip(const char* words, const std::optional<ImVec2>& at)
+{
+    if (at)
+    {
+        ImGui::SetNextWindowPos(*at);
+    }
+    if (ImGui::BeginTooltip())
+    {
+        ImGui::PushTextWrapPos(std::min(px(420.0F), ImGui::GetIO().DisplaySize.x - px(40.0F)));
+        ImGui::TextUnformatted(words);
+        ImGui::PopTextWrapPos();
+        ImGui::EndTooltip();
+    }
+}
+
 void tip(const char* words, const std::optional<ImVec2>& over)
 {
     if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
@@ -328,13 +343,7 @@ void tip(const char* words, const std::optional<ImVec2>& over)
             ImVec2(std::clamp(over->x, half, std::max(screen - half, half)), over->y),
             ImGuiCond_Always, ImVec2(0.5F, 1.0F));
     }
-    if (ImGui::BeginTooltip())
-    {
-        ImGui::PushTextWrapPos(room);
-        ImGui::TextUnformatted(words);
-        ImGui::PopTextWrapPos();
-        ImGui::EndTooltip();
-    }
+    show_tip(words);
 }
 
 void place(float x, float y)
@@ -1231,18 +1240,21 @@ NumberEdit number_field(const NumberField& f)
     const ImVec2 to = ImGui::GetItemRectMax();
     ImDrawList& list = *ImGui::GetWindowDrawList();
     list.AddRectFilled(from, to, color(lit ? palette::hovered : palette::control), px(6.0F));
-    if (f.share && f.value > 0.0)
+    if (const double filled = f.part.value_or(f.share ? f.value : 0.0); filled > 0.0)
     {
-        const float part = static_cast<float>(std::min(f.value, 1.0));
+        const float part = static_cast<float>(std::min(filled, 1.0));
         list.PushClipRect(from, ImVec2(from.x + (to.x - from.x) * part, to.y), true);
-        list.AddRectFilled(from, to, color(palette::primary), px(6.0F));
+        list.AddRectFilled(from, to, color(f.share ? palette::primary : palette::filled), px(6.0F));
         list.PopClipRect();
     }
-    list.AddRect(from, to,
-                 color(f.state == FieldState::Refused  ? palette::error
-                       : f.state == FieldState::Edited ? palette::warning
-                                                       : palette::edge),
-                 px(6.0F), ImDrawFlags_None, px(f.state == FieldState::Plain ? 1.0F : 2.0F));
+    if (!f.flat || f.state != FieldState::Plain)
+    {
+        list.AddRect(from, to,
+                     color(f.state == FieldState::Refused  ? palette::error
+                           : f.state == FieldState::Edited ? palette::warning
+                                                           : palette::edge),
+                     px(6.0F), ImDrawFlags_None, px(f.state == FieldState::Plain ? 1.0F : 2.0F));
+    }
     const float pad = px(7.0F);
     const std::string_view letter{f.letter};
     if (!letter.empty())
@@ -1986,6 +1998,21 @@ void dashed_line(ImDrawList& list, std::span<const ImVec2> points, const Rgb& c)
     }
 }
 
+namespace
+{
+struct MarkAt
+{
+    ImRect rect;
+    int frame{-1};
+};
+MarkAt mark_at;
+} // namespace
+
+void focus_mark_at(const ImVec2& from, const ImVec2& to)
+{
+    mark_at = MarkAt{ImRect(from, to), ImGui::GetFrameCount()};
+}
+
 void draw_focus_mark()
 {
     const ImGuiContext& g = *ImGui::GetCurrentContext();
@@ -1994,7 +2021,9 @@ void draw_focus_mark()
         return;
     }
     ImGuiWindow* window = g.NavWindow;
-    ImRect rect = ImGui::WindowRectRelToAbs(window, window->NavRectRel[g.NavLayer]);
+    ImRect rect = mark_at.frame == g.FrameCount
+                      ? mark_at.rect
+                      : ImGui::WindowRectRelToAbs(window, window->NavRectRel[g.NavLayer]);
     rect.ClipWith(window->InnerRect);
     if (rect.IsInverted())
     {

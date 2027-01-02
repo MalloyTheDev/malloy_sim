@@ -183,7 +183,9 @@ the viewer draws and changes them. Scripts for water come next.
 2027-01-02 (ADR 0027, `docs/research/nodes/SCOPE.md`). The library part is in: typed formulas
 with units (`malloy_formula`), graphs that a scene keeps and undoes with everything else, and
 the nodes that build, with nodes that people make themselves (`malloy_nodes`,
-`docs/17_NODES.md`). One scene that ships is made of nodes. No screen shows one yet.
+`docs/17_NODES.md`). One scene that ships is made of nodes. The Nodes tab of the viewer shows a
+graph, changes it and builds it into the running scene. Making a node of one's own in the window
+comes next.
 
 **Models from other programs** belong to the same step. The library that reads them, `malloy_gltf`,
 is in (ADR 0030, `docs/research/gltf/SCOPE.md`): one-file glTF with its parts, looks and PNG pictures,

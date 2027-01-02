@@ -7,11 +7,11 @@
 #
 # Third-party actions are pinned to a full commit SHA, the release named in the
 # comment beside it. The workflow reads the repository and nothing else, and
-# needs no secrets. The viewer's build fetches raylib 6.0, Dear ImGui 1.92.7 and
-# rlImGui (issue #81, ADR 0017), Lua (ADR 0025), and tinygltf and Wuffs (ADR 0030)
-# from GitHub at configure time, each checked against a pinned SHA-256
-# (CMakeLists.txt). The other builds fetch those their options name. The Linux jobs
-# install their packages from the Ubuntu archive.
+# needs no secrets. The viewer's build fetches raylib 6.0, Dear ImGui 1.92.7,
+# rlImGui and imgui-node-editor (issue #81, ADR 0017, ADR 0027), Lua (ADR 0025),
+# and tinygltf and Wuffs (ADR 0030) from GitHub at configure time, each checked
+# against a pinned SHA-256 (CMakeLists.txt). The other builds fetch those their
+# options name. The Linux jobs install their packages from the Ubuntu archive.
 name: CI
 
 on:

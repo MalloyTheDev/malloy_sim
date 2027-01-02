@@ -357,6 +357,7 @@ void Interface::run_replaced(const run_layer::Scenario& scenario, bool to_fill)
     speak_until_ = 0.0;
     said_ = Said{};
     numbers_said_ = Said{};
+    nodes_said_ = Said{};
     script_wanted_.reset();
     script_errors_.clear();
     unsaved_ = false;
@@ -426,6 +427,7 @@ Actions Interface::update(const RunView* open, double fps)
     in.left_open = scenes_open_;
     in.right_open = drawer_ != Drawer::None;
     in.start = run == nullptr;
+    in.split = split_;
     in.shelf_open = shelf_open_ && run != nullptr;
     layout_ = make_layout(in);
     if (in.shelf_open && layout_.lab.empty() && !in.left_open && !in.right_open &&
@@ -459,6 +461,11 @@ Actions Interface::update(const RunView* open, double fps)
     if (run != nullptr && tab_ == Tab::Lab)
     {
         lab(run, actions);
+    }
+    nodes_focused_ = nodes_focused_ && tab_ == Tab::Nodes;
+    if (run != nullptr && tab_ == Tab::Nodes)
+    {
+        nodes(*run, actions);
     }
     script_typing_ = script_typing_ && tab_ == Tab::Script;
     if (run != nullptr && tab_ == Tab::Script)
@@ -583,6 +590,16 @@ void Interface::close_newest()
     }
 }
 
+namespace
+{
+// A key that did something else is not for what the keyboard is on as well.
+void press_nothing()
+{
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    g.NavActivateId = g.NavActivateDownId = g.NavActivatePressedId = 0;
+}
+} // namespace
+
 void Interface::shortcuts(const RunView* run, Actions& actions)
 {
     const ImGuiIO& io = ImGui::GetIO();
@@ -667,10 +684,14 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
     {
         script_wanted_ = run->script_last;
         script_back_ = script_typing_;
-        // And not what the keyboard is on, which the toolkit would press as well.
-        ImGuiContext& g = *ImGui::GetCurrentContext();
-        g.NavActivateId = g.NavActivateDownId = g.NavActivatePressedId = 0;
+        press_nothing();
         desk_.hurry();
+    }
+    nodes_build_ = run != nullptr && tab_ == Tab::Nodes && !popup &&
+                   chord(ImGuiMod_Ctrl | ImGuiKey_Enter);
+    if (nodes_build_)
+    {
+        press_nothing();
     }
     if (run != nullptr && chord(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_S))
     {
@@ -700,7 +721,7 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
     actions.undo = chord(ImGuiMod_Ctrl | ImGuiKey_Z);
     actions.redo = chord(ImGuiMod_Ctrl | ImGuiKey_Y) ||
                    chord(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z);
-    if (chord(ImGuiKey_Delete) && selection_ != malloy::scene::no_id)
+    if (chord(ImGuiKey_Delete) && selection_ != malloy::scene::no_id && !nodes_focused_)
     {
         actions.ask_edit({run->run->worlds().removal(selection_), {}});
     }
@@ -743,7 +764,7 @@ void Interface::shortcuts(const RunView* run, Actions& actions)
     {
         actions.speed_exponent = run->run->speed_exponent() - 1;
     }
-    actions.refit = key(ImGuiKey_F);
+    actions.refit = key(ImGuiKey_F) && !nodes_focused_; // the map has its own
     actions.toggle_auto_fit = key(ImGuiKey_A);
     for (std::size_t i = 0; i < named_angles.size(); ++i)
     {
@@ -820,7 +841,13 @@ void Interface::move_focus(int direction, const RunView* run)
     }
     if (!layout_.lab.empty())
     {
-        order.push_back(tab_ == Tab::Script ? Part::Script : Part::Lab);
+        if (tab_ == Tab::Nodes)
+        {
+            order.push_back(Part::Divide);
+        }
+        order.push_back(tab_ == Tab::Script  ? Part::Script
+                        : tab_ == Tab::Nodes ? Part::Nodes
+                                             : Part::Lab);
     }
     if (!layout_.left.empty())
     {
@@ -852,7 +879,7 @@ void Interface::move_focus(int direction, const RunView* run)
 
 void Interface::top(const RunView* run, Actions& actions)
 {
-    if (tab_ != Tab::World)
+    if (!over_world())
     {
         // Solid, since there is no world behind it.
         ImGui::GetWindowDrawList()->AddRectFilled(
@@ -891,7 +918,7 @@ void Interface::top_left(const RunView* run, Actions& actions)
         widgets::elided(whole, free, widgets::group_size, Weight::SemiBold);
     const float words = widgets::text_width(name, widgets::group_size, Weight::SemiBold);
     Ground ground;
-    ground.solid = tab_ != Tab::World;
+    ground.solid = !over_world();
     begin_region("Top left",
                  Rect{px(top_gap), px(top_gap), high + words + more + px(18.0F), high}, ground);
     focus_requested(Part::Top);
@@ -928,9 +955,10 @@ struct TabName
     Tab tab;
     const char* meaning;
 };
-constexpr std::array<TabName, 4> tab_names{
+constexpr std::array<TabName, 5> tab_names{
     TabName{"World", Tab::World, "The scene, over the whole window"},
     TabName{"Build", Tab::Build, "The same scene with a list of its things and a tall timeline"},
+    TabName{"Nodes", Tab::Nodes, "The same scene over the nodes that build things in it"},
     TabName{"Lab", Tab::Lab, "The same scene beside its numbers"},
     TabName{"Script", Tab::Script, "The same scene beside a script that adds things to it"}};
 
@@ -963,7 +991,7 @@ void Interface::tabs()
     const float pad = px(14.0F);
     const float width = tabs_width();
     Ground ground;
-    ground.solid = tab_ != Tab::World;
+    ground.solid = !over_world();
     begin_region("Tabs", Rect{tabs_left(), px(top_gap), width, high}, ground);
     focus_requested(Part::Top); // where the menu is covered
     ImVec2 at = ImGui::GetCursorScreenPos();
@@ -1014,7 +1042,7 @@ void Interface::top_right(const RunView& run, Actions& actions)
                             ? ImGui::GetIO().DisplaySize.x
                             : layout_.right.x;
     Ground ground;
-    ground.solid = tab_ != Tab::World;
+    ground.solid = !over_world();
     begin_region("Changes", Rect{right - px(top_gap) - 3.0F * high, px(top_gap), 3.0F * high, high},
                  ground);
     ImVec2 at = ImGui::GetCursorScreenPos();
@@ -1025,13 +1053,17 @@ void Interface::top_right(const RunView& run, Actions& actions)
     at.x += high;
     widgets::place(at.x, at.y);
     std::string last;
-    if (scene.can_undo())
+    if (scene.undoes_edit())
+    {
+        last = scene.undo_words() + '.';
+    }
+    else if (scene.can_undo())
     {
         const malloy::scene::TimedChange& change = scene.changes().back();
         const std::uint64_t group = change.group;
         const auto first = std::find_if(scene.changes().begin(), scene.changes().end(),
                                         [group](const auto& c) { return c.group == group; });
-        last = scene.describe(change.change) + '.';
+        last = scene.undo_words() + '.';
         // Names are no part of the run, and taking one back moves nothing.
         const bool moves = std::any_of(first, scene.changes().end(), [](const auto& c) {
             return !std::holds_alternative<malloy::scene::SetName>(c.change);
@@ -1107,7 +1139,7 @@ void Interface::menu(const RunView* run, Actions& actions)
         // What a wider window has at the top and at the right end of the bar.
         for (const auto& [name, tab] :
              {std::pair{"Show the world", Tab::World}, std::pair{"Show Build", Tab::Build},
-              std::pair{"Show the lab", Tab::Lab}, std::pair{"Show the script", Tab::Script}})
+              std::pair{"Show the nodes", Tab::Nodes}, std::pair{"Show the lab", Tab::Lab}, std::pair{"Show the script", Tab::Script}})
         {
             if (tab != tab_ && row(name, Icon::Right))
             {

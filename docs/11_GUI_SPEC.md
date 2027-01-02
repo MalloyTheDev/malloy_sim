@@ -20,7 +20,8 @@ what is in:
   far: the full look of the world, the frame of section 3, whose run can go back to any
   step, changing things while the scene runs, with Undo, moving, turning, throwing and sizing
   them with the mouse, hiding them, opening and saving scene files, cars on their road, adding
-  ready-made things to the running scene, the start screen, and the Build tab.
+  ready-made things to the running scene, the start screen, the Build and Script tabs, and the
+  Nodes tab, all but the nodes that people make themselves.
 
 **The milestone is not complete.** The interface has been run by hand only on
 Linux, on a virtual display with software OpenGL. Its checks on a Windows
@@ -30,9 +31,11 @@ Not built:
 
 - check evaluation (#64), contacts (section 8, #101) and the universe builder
   (section 12, #107);
+- making a node of your own in the window (section 7.8). One that is in a scene is shown, set
+  and built;
 - a draft of a scenario in fields (ADR 0018, `docs/research/scenario-making/SCOPE.md`). The
   library is in. In the window a scene is made by adding things to a new one (section 4, 7.5),
-  by hand or with a script (section 7.7), and saved as a scene file;
+  by hand, with a script (section 7.7) or with nodes (section 7.8), and saved as a scene file;
 - declaring units in a scenario, planned under #107 (section 6.1);
 - the optional details in sections 6.4 and 6.5, each marked there.
 
@@ -175,7 +178,8 @@ science needs more than a frame, that one thread may be a thread of its own
 One main window holds everything. The world fills it, and the rest lies over it:
 
 1. **Top**: the menu and the scene's name at the left; the tabs **World**, **Build**,
-   **Lab** and **Script** in the middle; **Undo** and **Redo** at the right, beside an open drawer.
+   **Nodes**, **Lab** and **Script** in the middle; **Undo** and **Redo** at the right, beside an
+   open drawer.
 2. **World** tab: the world, with the names of things, notices at the upper left, and a
    short legend of what the world does not say by itself at the lower left.
 3. **Build** tab: the same world with its tools at the left, the list of things and the
@@ -183,6 +187,7 @@ One main window holds everything. The world fills it, and the rest lies over it:
 4. **Lab** tab: the world at the left, and at the right a graph, what theory says
    (section 6.8) and the readouts of section 6.4, of the same run at the same step.
    The **Script** tab has the script at the right in the same place (section 7.7).
+   The **Nodes** tab has the nodes under the world (section 7.8).
 5. **Bar**: the timeline along its upper edge, with a mark where something was changed, the
    run controls, the time and the step,
    the speed, the tools and **Add** (section 7.5), and at the right end Things in this scene,
@@ -1144,6 +1149,36 @@ adds them to. The world stands at the left as in the lab.
   saved.
 - A scene file has what was made and not the script.
 
+### 7.8 Nodes
+
+Boxes with wires between them that build things in the scene (ADR 0027, `docs/17`). The world
+is above and the nodes are under it, over the whole width. The edge between them moves, by the
+mouse or with Up and Down, and each keeps at least 150 logical pixels.
+
+- **To begin with** there is an example for the science of the scene, or nothing (`first_nodes()`
+  in `node_desk.hpp`). A scene of cars or of water has no nodes, and the panel says so.
+- **The text is in the run.** A graph is a recipe of the scene, and every edit goes to it as a
+  change that Undo takes back (`Playback::edit_recipe()`). One drag is one change. Such a change
+  does not touch a world, so a running scene goes on running, and so it does for its Undo.
+- **A box** has its title, what it gives at the right, and under it what it takes: a field, or
+  the end of a wire. A field drags and types as the numbers of a thing do. What nobody has set
+  is folded away when there is much of it. A number that a node gives stands beside its dot.
+- **A wire** is pulled from a dot to another one. It fits or it says why not before it is let go.
+  Pulled to an empty place it offers the nodes that take it. Pulled off what takes it, it goes
+  elsewhere or away. Where several come in, one is clicked and deleted. Without a mouse, pressing
+  the name of what comes in lists what can, and the menu of a box has that list for every input. A
+  **Number** that is asked for with a wire begins with the unit and the value that stood there.
+- **On its own line** over the map: the name of the graph, which opens the other graphs of the
+  scene, **Node**, **Tidy**, **Show all**, what the graph gives or what was changed since it was
+  built, and **Build**, or **Build it again**. In a narrow panel Show all and then Tidy go into the
+  menu of the graph, and at last the two others are icons: Graphs, and Node.
+- **It is tried as it is changed** (`nodes::build()`), so an error stands there at once, in the
+  words of `docs/17`, and the box it is in has a red edge. Nothing is built then.
+- **Build** (Ctrl+Enter) brings the scene to what the graph gives, at this step, as one change
+  (`nodes::rebuild()`). What was changed by hand since stays, and the line says so.
+- **A node that only runs a script** builds nothing yet: saying yes to a script has no screen.
+- **A graph that cannot be read,** and a node from a later version, are kept as they are.
+
 ## 8. Contacts and solver statistics (depends on #101)
 
 **Proposed, pending ADR 0014 and Brendan's sign-off (#101).** This API does not
@@ -1303,7 +1338,7 @@ The **Help** dialog lists these keys.
 | Home / End | First / last entry; on the timeline the start / the last step reached | |
 | R | Start | Back to step 0, paused. Keeps the camera and the selection. |
 | ] / [ | Double / halve the speed | |
-| F | Fit everything | |
+| F | Fit everything | In the Nodes tab, once the keyboard is there, it brings all nodes into sight. |
 | 1, 2, 3, 4 | Look from the top, the front, the side, or a corner | The Camera card. Keep everything in view and Follow stay as they are. |
 | A | Keep everything in view, on or off | |
 | 5, 6, 7, 8, 9 | Select, Move, Turn, Throw, Size | Section 7.3. |
@@ -1312,10 +1347,11 @@ The **Help** dialog lists these keys.
 | T | Trails, on or off | Enabled for nbody3d and charges3d only, the types that leave trails. |
 | Ctrl+Z | Undo | Also while the run plays. |
 | Ctrl+Y, Ctrl+Shift+Z | Redo | |
-| Delete | Delete the selected thing | Undo brings it back. |
+| Delete | Delete the selected thing | Undo brings it back. In the map of nodes, the chosen boxes or wires. |
 | Ctrl+O | Open file | Pauses the run. |
 | Ctrl+S | Save | Into the scene's own file, or a new one when it has none. In the text of a script it saves the script. |
-| Ctrl+Enter | Add to the scene, or Make it again | In the Script tab (section 7.7). |
+| Ctrl+Enter | Add to the scene, or Make it again | In the Script tab (section 7.7). In the Nodes tab, Build (section 7.8). |
+| Ctrl+D | Another node like the chosen one | In the map of nodes. This and Delete are about the box that the keyboard is in, or else about what is chosen. |
 | Ctrl+Shift+S | Save as a new file | |
 | Ctrl+N | New scene | The start screen. The run is paused behind it. |
 | Ctrl+T | Scenes | The run goes on. |
@@ -1337,6 +1373,8 @@ The **Help** dialog lists these keys.
 | Press or drag on the timeline | Go to that step | |
 | Left drag on a number of a thing or a setting | Change it | With Shift ten times finer. |
 | Left click on such a number | Type it | Enter hands it in, Esc leaves it as it was. |
+| Left drag from a dot, in the map of nodes | Pull a wire | In an empty place it offers the nodes that fit. |
+| Right drag, wheel, right click in the map of nodes | Move it, come closer or go back, add a node or open the menu of one | |
 
 When the 3D view has keyboard focus, the camera moves without a mouse:
 Ctrl + Left/Right arrows orbit horizontally, Ctrl + Up/Down arrows orbit
@@ -1682,6 +1720,7 @@ the window.
 | Detailed validation errors | Error messages | #71 | In the run layer: `LoadResult::reasons` has the line, the object and the reason. Open in the window: it shows "Invalid settings" or "Invalid state" |
 | Detailed step errors | Error messages | #71 | Open: a failed step is "Invalid settings" or "Invalid state" |
 | Making scenes from nothing, and scripts | Making scenarios in the app | ADR 0018, 0025 | Closed: the start screen, the shelf and the Script tab |
+| Nodes of one's own, and a yes to a script in one | Nodes tab | ADR 0027 | Open: the library has both |
 | A scenario file cannot declare units | Unit labels | #107 | Open: every label is in normalized base units. A scene has units (ADR 0016), and no screen shows one |
 | Contact geometry and solver statistics | Contacts tab | #101, proposed ADR 0014 | Open |
 | Validation of edited settings against the parser's limits | Settings | #81 | Closed: `limit_error()` and `with_settings()` |

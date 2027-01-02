@@ -82,6 +82,10 @@ void words_at(float x, float middle, std::string_view s, float size, const Rgb& 
 void tip(const char* words);
 void tip(const char* words, const std::optional<ImVec2>& over); // the middle of its lower edge
 
+// The same for something that was made before, such as in a part that is drawn at another size.
+// With `at` its corner stands there, and else it is beside the pointer.
+void show_tip(const char* words, const std::optional<ImVec2>& at = std::nullopt);
+
 // Puts the cursor at a place in the window.
 void place(float x, float y);
 
@@ -240,6 +244,8 @@ struct NumberField
     FieldState state{FieldState::Plain};
     const std::string* instead{nullptr}; // what stands there in place of the value
     bool share{false};                   // from 0 to 1, and shown as a part of the field
+    std::optional<double> part{};        // how much of it is filled, where it has two ends
+    bool flat{false};                    // without an edge, in a node, whose ground is another
 };
 struct NumberEdit
 {
@@ -339,4 +345,6 @@ void dashed_line(ImDrawList& list, std::span<const ImVec2> points, const Rgb& c)
 // The mark on whatever has the keyboard focus: two logical pixels at every
 // scale, which the toolkit's own mark is not. Call once, after every window.
 void draw_focus_mark();
+// Where that is, for an item on a map that is drawn with a place and a size of its own.
+void focus_mark_at(const ImVec2& from, const ImVec2& to);
 } // namespace viewer::widgets

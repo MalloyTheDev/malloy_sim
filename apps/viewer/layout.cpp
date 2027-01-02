@@ -89,9 +89,24 @@ Layout make_layout(const LayoutInput& input)
     const float to = right && !covers ? width - drawer : width;
     if (!lab)
     {
-        out.view = Rect{from, strip, std::max(to - from, 0.0F), low - strip};
+        float under = low; // what the world stands on
+        if (input.tab == Tab::Nodes)
+        {
+            // The nodes lie under the world, and the drawers beside both of them.
+            const float least = std::min(px(min_view_height), floor * 0.5F);
+            const float most = std::max(floor - px(min_nodes_height), least);
+            under = std::round(std::clamp(floor * input.split, least, most));
+            out.lab = Rect{from, under, std::max(to - from, 0.0F), floor - under};
+            if (!out.lab.empty())
+            {
+                const float reach = std::min(px(divide_reach), out.lab.h);
+                out.divide = Rect{from, under - reach * 0.5F, out.lab.w, reach};
+            }
+        }
+        out.view = Rect{from, strip, std::max(to - from, 0.0F), under - strip};
         const float gap = px(top_gap);
-        const float high = std::min(px(shelf_height), low - std::max(groups, strip) - 2.0F * gap);
+        const float high =
+            std::min(px(shelf_height), under - std::max(groups, strip) - 2.0F * gap);
         const bool hidden = covers && (left || right);
         if (build && !hidden && out.view.w >= px(min_view_width) &&
             out.view.h >= px(rail_height) + 2.0F * gap)
@@ -101,7 +116,7 @@ Layout make_layout(const LayoutInput& input)
         if (input.shelf_open && !hidden && high >= px(least_shelf) &&
             out.view.w >= px(min_view_width))
         {
-            const float y = low - gap - high;
+            const float y = under - gap - high;
             // Beside the tools where it would be over them.
             const bool beside = !out.rail.empty() && out.rail.y + out.rail.h > y;
             const float x = beside ? out.rail.x + out.rail.w + gap : from + gap;

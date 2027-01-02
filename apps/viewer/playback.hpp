@@ -127,13 +127,21 @@ public:
     std::vector<malloy::scene::Problem> change_by(
         const std::function<std::vector<malloy::scene::Problem>(malloy::scene::Timeline&)>& make);
     void end_field() { scene_.end_field(); }
+
+    // How things are built is edited beside the run, which goes on as it is (ADR 0022). One
+    // without a number of its own has to get one first, from new_id().
+    std::vector<malloy::scene::Problem> edit_recipe(malloy::scene::Recipe recipe,
+                                                    const std::string& field);
+    std::vector<malloy::scene::Problem> remove_recipe(malloy::scene::Id id);
+    malloy::scene::Id new_id() { return scene_.new_id(); }
+
     // What to change for a ready-made thing. Only its numbers are new to the run.
     malloy::scene::Making ready(const std::string& id, const malloy::scene::Spot& spot)
     {
         return malloy::scene::make_ready(scene_, id, spot);
     }
     // To just before the last change, and back to just after it. A run that was playing
-    // plays on from there.
+    // plays on from there. An edit of a recipe leaves the run where it is.
     void undo(double now);
     void redo(double now);
 
@@ -151,8 +159,9 @@ public:
     static constexpr std::size_t most_copies = 5; // the oldest goes first
     const std::vector<Copy>& copies() const { return copies_; }
     // Goes back to one, with the settings that it was started with, and keeps the run
-    // there is now in its place if that has changes.
-    void open_copy(std::size_t which, double now);
+    // there is now in its place if that has changes. Or nothing happens, and false: its nodes
+    // and those of now can be too much for one scene.
+    bool open_copy(std::size_t which, double now);
     std::uint64_t kept() const { return kept_; } // how many there have been
 
     // --- Keeping it (docs/14) ---
@@ -298,6 +307,7 @@ private:
     // knows only of changes.
     From saved_scenario_;
     std::vector<malloy::scene::TimedChange> saved_changes_;
+    std::vector<malloy::scene::Recipe> saved_recipes_;
     std::size_t saved_edits_{0};
     std::optional<std::uint64_t> settled_; // where it had parted from its file by then
     bool unsaved_{false};

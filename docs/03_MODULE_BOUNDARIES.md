@@ -19,7 +19,8 @@ The module graph (an arrow means "links"):
 malloy_nbody_terminal (app)
   -> malloy_scene, malloy_scenario, malloy_ascii, malloy_nbody, malloy_charges
 malloy_viewer (app, built only with MALLOY_BUILD_VIEWER)
-  -> malloy_scenario, malloy_view3d, raylib, Dear ImGui and rlImGui (#81)
+  -> malloy_script, malloy_nodes, malloy_formula, malloy_scene, malloy_scenario, malloy_view3d,
+     raylib, Dear ImGui, rlImGui and imgui-node-editor (#81)
 malloy_script (built only with MALLOY_BUILD_SCRIPT or the viewer)
   -> malloy_nodes, malloy_scene, malloy_scenario, malloy_math, and Lua, compiled in
 malloy_nodes
@@ -189,6 +190,7 @@ Since #81 it has a GUI, in parts that each know as little as they can:
 - **Pictures of scenes** (`gallery.hpp`, `stills.hpp`). How a file, or a new scene, looks as it begins, made one in a frame when it is first asked for.
 - **Sessions** (`session.hpp`, `program.cpp`). A `Session` runs one scene in the window. The interface keeps the selection, as an Id and never an index.
 - **The script** (`script_desk.hpp`). The text in the Script tab, the numbers it offers and what came of running it, which happens on another thread with a copy of the scene. Only the viewer and its interface's tests have `malloy_script`, and only a session adds what it made.
+- **The nodes** (`node_desk.hpp`, without the toolkit, and `gui_nodes.cpp`). The graph that is open in the Nodes tab. The run keeps its text as a recipe and has the one undo. The desk reads the text, makes each edit with `nodes/change.hpp`, and tries the graph with `nodes::build()`, so that what is wrong shows before anything is built. A session builds it into the run with `nodes::rebuild()`.
 - **Without a window** (`headless.hpp`). The scenario's own world, built by the switch over the type in `program.cpp`.
 - **The interface** (`gui*.cpp`), with Dear ImGui. It reads the run and returns what the user asked for. It is handed nothing that it could change.
 - **Icons and letters** (`icons`, `fonts`). Our own icons as lines, the Inter font, which the build compiles in (ADR 0023), and the toolkit's own font for scripts.

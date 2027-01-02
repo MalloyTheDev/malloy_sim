@@ -113,6 +113,7 @@ void Playback::mark_saved()
     saved_edits_ = edits();
     saved_scenario_ = scenario_;
     saved_changes_ = scene_.changes();
+    saved_recipes_ = scene_.start().recipes;
     settled_ = scene_.differs();
 }
 
@@ -144,7 +145,8 @@ void Playback::keep_saved(const Playback& before)
     saved_scenario_ = before.saved_scenario_;
     saved_changes_ = before.saved_changes_;
     saved_edits_ = before.saved_edits_;
-    unsaved_ = scene_.changes() != saved_changes_ ||
+    saved_recipes_ = before.saved_recipes_;
+    unsaved_ = scene_.changes() != saved_changes_ || scene_.start().recipes != saved_recipes_ ||
                !run_layer::changed_settings(*scenario_, *saved_scenario_).empty();
 }
 
@@ -502,9 +504,23 @@ void Playback::has_changed(std::size_t kept)
     sample(true);
 }
 
+std::vector<scene::Problem> Playback::edit_recipe(scene::Recipe recipe, const std::string& field)
+{
+    return scene_.set_recipe(std::move(recipe), field);
+}
+
+std::vector<scene::Problem> Playback::remove_recipe(scene::Id id)
+{
+    return scene_.remove_recipe(id);
+}
+
 void Playback::undo(double now)
 {
-    if (scene_.can_undo())
+    if (scene_.undoes_edit())
+    {
+        scene_.undo_near(); // and nothing in the run is touched
+    }
+    else if (scene_.can_undo())
     {
         play_on_ = target_ ? play_on_ : state() == RunState::Running;
         pacer_.set_paused(true, now, tick());
@@ -516,7 +532,11 @@ void Playback::undo(double now)
 
 void Playback::redo(double now)
 {
-    if (scene_.can_redo())
+    if (scene_.redoes_edit())
+    {
+        scene_.redo_near();
+    }
+    else if (scene_.can_redo())
     {
         play_on_ = target_ ? play_on_ : state() == RunState::Running;
         pacer_.set_paused(true, now, tick());
@@ -527,17 +547,43 @@ void Playback::redo(double now)
     }
 }
 
-void Playback::open_copy(std::size_t which, double now)
+namespace
+{
+// How things are built is no part of a run, so a copy of one goes on with the recipes as they
+// stand now. One that was taken out stays only where the copy has built with it.
+scene::Record with_recipes_of(const scene::Scene& now, scene::Record record)
+{
+    std::vector<scene::Recipe> recipes = now.recipes;
+    for (scene::Recipe& old : record.start.recipes)
+    {
+        const bool used =
+            !old.built.empty() ||
+            std::any_of(record.changes.begin(), record.changes.end(), [&](const auto& c) {
+                const auto* const build = std::get_if<scene::Build>(&c.change);
+                return build != nullptr && build->recipe == old.id;
+            });
+        if (used && scene::find_recipe(now, old.id) == nullptr)
+        {
+            recipes.push_back(std::move(old));
+        }
+    }
+    record.start.recipes = std::move(recipes);
+    record.start.last_id = std::max(record.start.last_id, now.last_id);
+    return record;
+}
+} // namespace
+
+bool Playback::open_copy(std::size_t which, double now)
 {
     if (which >= copies_.size())
     {
-        return;
+        return false;
     }
     const Copy copy = copies_[which];
-    Begun begun = started(copy.record, copy.scenario, limit_, now);
+    Begun begun = started(with_recipes_of(scene_.start(), copy.record), copy.scenario, limit_, now);
     if (!begun.run)
     {
-        return; // it has run before, so it can be begun
+        return false;
     }
     Playback& there = *begun.run;
     there.copies_ = copies_;
@@ -556,6 +602,7 @@ void Playback::open_copy(std::size_t which, double now)
     there.set_speed(speed(), now); // its steps may have another size
     *this = std::move(there);
     head_for(copy.tick, now);
+    return true;
 }
 
 std::size_t Playback::edits() const

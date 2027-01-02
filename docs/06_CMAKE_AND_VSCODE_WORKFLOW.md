@@ -44,7 +44,7 @@ What the build uses, all in force at M41:
   models from other programs; ADR 0030). The viewer's build has the last two in any case. The viewer and
   the fuzzers cannot be on in the same build directory.
 
-With `MALLOY_BUILD_VIEWER` on, the configure step fetches six archives with
+With `MALLOY_BUILD_VIEWER` on, the configure step fetches seven archives with
 `FetchContent`, each checked against a pinned SHA-256. `MALLOY_BUILD_SCRIPT` alone fetches
 Lua, and `MALLOY_BUILD_GLTF` alone the last two:
 
@@ -55,6 +55,8 @@ Lua, and `MALLOY_BUILD_GLTF` alone the last two:
   a `CMakeLists.txt`, so this project's own lists their sources in one target,
   `viewer_toolkit`, with SYSTEM headers, none of the project's warning flags,
   and Control Flow Guard on MSVC. The two are upgraded together;
+- **imgui-node-editor,** at one commit of its develop branch (ADR 0027), in the same target.
+  Its last release does not know this version of Dear ImGui;
 - **Lua 5.5.1,** from the archive of its tag. `src/script/lua_unit.cpp` includes the parts
   that are used and is compiled as C++, without the project's warning flags.
 - **tinygltf 3.1.0 and Wuffs 0.3.6,** from the archives of their tags (ADR 0030). Each is
@@ -68,8 +70,8 @@ built (ADR 0023). The viewer opens no font file when it runs.
 
 To build offline, point `FETCHCONTENT_SOURCE_DIR_RAYLIB`,
 `FETCHCONTENT_SOURCE_DIR_IMGUI`, `FETCHCONTENT_SOURCE_DIR_RLIMGUI`,
-`FETCHCONTENT_SOURCE_DIR_LUA`, `FETCHCONTENT_SOURCE_DIR_TINYGLTF` and
-`FETCHCONTENT_SOURCE_DIR_WUFFS` at verified copies.
+`FETCHCONTENT_SOURCE_DIR_NODE_EDITOR`, `FETCHCONTENT_SOURCE_DIR_LUA`,
+`FETCHCONTENT_SOURCE_DIR_TINYGLTF` and `FETCHCONTENT_SOURCE_DIR_WUFFS` at verified copies.
 
 Every build with the viewer also copies `scenarios/` to a `scenarios` folder
 beside `malloy_viewer`, which its **Scenes** drawer lists. Edit the templates in the
@@ -78,8 +80,8 @@ repository, never the copies: the next build replaces them.
 Avoid package managers, complex CMake functions, source
 globbing, and dependency fetching until a milestone needs them. Rendering
 (M41, ADR 0012) brought the first graphics dependency, raylib 6.0, and the GUI
-(#81, ADR 0017) Dear ImGui and rlImGui, all fetched and pinned by SHA-256 for the
-viewer only.
+(#81, ADR 0017) Dear ImGui, rlImGui and imgui-node-editor, all fetched and pinned by
+SHA-256 for the viewer only.
 
 ## The package
 

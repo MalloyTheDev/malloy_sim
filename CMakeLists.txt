@@ -1008,10 +1008,12 @@ if(MALLOY_BUILD_TESTS)
     add_executable(malloy_viewer_tests
         tests/viewer/run_tests.cpp
         tests/viewer/interface_tests.cpp
+        tests/viewer/node_tests.cpp
         tests/viewer/scene_tests.cpp
         apps/viewer/hands.cpp
         apps/viewer/land.cpp
         apps/viewer/layout.cpp
+        apps/viewer/node_desk.cpp
         apps/viewer/picker.cpp
         apps/viewer/picture.cpp
         apps/viewer/playback.cpp
@@ -1029,6 +1031,8 @@ if(MALLOY_BUILD_TESTS)
 
     target_link_libraries(malloy_viewer_tests
         PRIVATE
+            malloy::formula
+            malloy::nodes
             malloy::scenario
             malloy::scene
             malloy::view3d
@@ -1385,7 +1389,14 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         URL_HASH SHA256=2198c4eb4c0a2b8efc2204da046ef014a2c7b736e1483039badee6d19a7ed35a
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     )
-    FetchContent_MakeAvailable(imgui rlimgui)
+    # The boxes and wires of the Nodes tab (ADR 0027): imgui-node-editor, MIT, at the commit its
+    # develop branch had on 2027-01-02. Its last release does not know this Dear ImGui.
+    FetchContent_Declare(node_editor
+        URL https://github.com/thedmd/imgui-node-editor/archive/27bcacec350a37db43e3afb8d37223237912577c.tar.gz
+        URL_HASH SHA256=293cb219c0993e0c1ba0845875ce070a92c0652c24ee29bce40d3e56a214fced
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+    FetchContent_MakeAvailable(imgui rlimgui node_editor)
 
     # One target of other people's code, so none of the project's flags: its
     # headers are SYSTEM and its objects get Control Flow Guard, as raylib's do.
@@ -1395,9 +1406,16 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         "${imgui_SOURCE_DIR}/imgui_draw.cpp"
         "${imgui_SOURCE_DIR}/imgui_tables.cpp"
         "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
+        "${node_editor_SOURCE_DIR}/crude_json.cpp"
+        "${node_editor_SOURCE_DIR}/imgui_canvas.cpp"
+        "${node_editor_SOURCE_DIR}/imgui_node_editor.cpp"
+        "${node_editor_SOURCE_DIR}/imgui_node_editor_api.cpp"
     )
     function(malloy_configure_toolkit target)
-        target_include_directories(${target} SYSTEM PUBLIC "${imgui_SOURCE_DIR}")
+        target_include_directories(${target} SYSTEM PUBLIC
+            "${imgui_SOURCE_DIR}"
+            "${node_editor_SOURCE_DIR}"
+        )
         target_compile_definitions(${target} PUBLIC
             IMGUI_DISABLE_OBSOLETE_FUNCTIONS
             IMGUI_DISABLE_OBSOLETE_KEYIO
@@ -1427,6 +1445,7 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         apps/viewer/gui_dialogs.cpp
         apps/viewer/gui_drawers.cpp
         apps/viewer/gui_lab.cpp
+        apps/viewer/gui_nodes.cpp
         apps/viewer/gui_script.cpp
         apps/viewer/gui_graph.cpp
         apps/viewer/gui_shelf.cpp
@@ -1438,6 +1457,7 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         apps/viewer/icons.cpp
         apps/viewer/land.cpp
         apps/viewer/layout.cpp
+        apps/viewer/node_desk.cpp
         apps/viewer/picker.cpp
         apps/viewer/picture.cpp
         apps/viewer/playback.cpp
@@ -1493,6 +1513,8 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
     )
     target_link_libraries(malloy_viewer
         PRIVATE
+            malloy::formula
+            malloy::nodes
             malloy::scenario
             malloy::scene
             malloy::script
@@ -1524,6 +1546,8 @@ if(MALLOY_BUILD_APPS AND MALLOY_BUILD_VIEWER)
         target_include_directories(malloy_viewer_gui_tests PRIVATE tests apps/viewer)
         target_link_libraries(malloy_viewer_gui_tests
             PRIVATE
+                malloy::formula
+                malloy::nodes
                 malloy::scenario
                 malloy::scene
                 malloy::script

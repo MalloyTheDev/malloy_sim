@@ -34,7 +34,7 @@ approved on 2027-01-02 (ADR 0027).
 
 | Left out | Why |
 |---|---|
-| The node panel | It comes next, over this library, in `malloy_viewer`, with imgui-node-editor |
+| The node panel | In `malloy_viewer` since 2027-01-02, with imgui-node-editor: a graph is shown, changed and built. Making a node of one's own in it comes next |
 | Importing models | A library of its own, `malloy_gltf` (ADR 0030, `docs/research/gltf/SCOPE.md`). Its place in a scene and on a screen comes after the panel |
 | Trying many: one run many times with one thing different | The end of step 7. It needs the watch nodes |
 | Live nodes, and a typed formula as a force | Step 8, with the force on one body |

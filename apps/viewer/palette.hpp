@@ -28,6 +28,7 @@ inline constexpr Rgb selected{0x1E, 0x3A, 0x63};
 inline constexpr Rgb primary{0x2A, 0x6F, 0xD0};
 inline constexpr Rgb primary_hovered{0x2F, 0x73, 0xD3};
 inline constexpr Rgb primary_pressed{0x22, 0x5D, 0xB2};
+inline constexpr Rgb filled{0x30, 0x55, 0x8C}; // of a number that has two ends
 inline constexpr Rgb reached{0x6F, 0x93, 0xC4}; // of the timeline: worked out, not played
 
 // Panels over the world let a little of it through. Over a white world this is the
@@ -48,6 +49,18 @@ inline constexpr Rgb axis_z{142, 197, 255};
 inline constexpr Rgb known{0x86, 0xE8, 0x9E}; // what theory says
 inline constexpr Rgb arrow{0xFF, 0xCF, 0x5C};
 inline constexpr Rgb path{0x9F, 0xDB, 0xFF};
+
+// The title of a node says what it does: it gives a number, makes things, does something with
+// things, or hands them to the scene. Its name is white on all of them. A wire has the color of
+// what goes along it, and so has the dot that it ends in.
+inline constexpr Rgb node{0x1A, 0x22, 0x30};
+inline constexpr Rgb node_number{0x55, 0x61, 0x75};
+inline constexpr Rgb node_maker{0x2A, 0x6A, 0xB5};
+inline constexpr Rgb node_doer{0x6B, 0x52, 0xB3};
+inline constexpr Rgb node_end{0x49, 0x53, 0x66};
+inline constexpr Rgb node_own{0x1D, 0x6D, 0xA6};
+inline constexpr Rgb wire_things{0x7A, 0xB8, 0xFF};
+inline constexpr Rgb wire_number{0xC3, 0xCB, 0xDA};
 
 // The relative luminance and contrast ratio WCAG 2.2 defines.
 inline double luminance(const Rgb& c)

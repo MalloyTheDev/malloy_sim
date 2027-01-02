@@ -6,8 +6,8 @@ Accepted. The owner approved it on 2027-01-02, with the order it is built in
 (`docs/07_POST_M5_ROADMAP.md`, step 7).
 
 What is built is the library part: `malloy_formula`, recipes in `malloy_scene`, and
-`malloy_nodes` with the nodes that build. No screen shows a node yet. The scope report is
-`docs/research/nodes/SCOPE.md`.
+`malloy_nodes` with the nodes that build. Since the same day the Nodes tab of the viewer shows,
+changes and builds a graph. The scope report is `docs/research/nodes/SCOPE.md`.
 
 ## Context
 
@@ -100,7 +100,9 @@ package `malloy` (ADR 0019).
 - **Third-party code for step 7:** imgui-node-editor (MIT) for the node panel, in
   `malloy_viewer` alone (ADR 0017), and tinygltf (MIT) and Wuffs (Apache 2.0 or MIT) for
   reading models and their pictures. None is added by this change. Each comes pinned and
-  with its notice, as the others did.
+  with its notice, as the others did. The first is in since 2027-01-02, at commit
+  `27bcacec350a37db43e3afb8d37223237912577c` of its develop branch, since its last release
+  does not build with the Dear ImGui that the viewer has.
 
 ## Alternatives rejected
 

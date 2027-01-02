@@ -429,6 +429,16 @@ void Interface::help_dialog()
         Key{"Page Up/Down", "A twentieth of it on or back"},
         Key{"Home, End", "The start, and the last step reached"},
     };
+    constexpr std::array node_keys{
+        Key{"Pull a dot", "A wire to what takes it. In an empty place it offers the nodes that do"},
+        Key{"Drag a box", "Put it somewhere else (by its title)"},
+        Key{"Right drag", "Move the map. The wheel comes closer or goes back"},
+        Key{"Right click", "Add a node there. On a box, its name and what else it can do"},
+        Key{"F", "Bring all of them into sight"},
+        Key{"Ctrl+D", "Another one like the chosen one"},
+        Key{"Delete", "Take out the chosen boxes or wires"},
+        Key{"Ctrl+Enter", "Build"},
+    };
     constexpr std::array program_keys{
         Key{"Ctrl+N", "New scene"},
         Key{"Ctrl+T", "Scenes"},
@@ -530,6 +540,7 @@ void Interface::help_dialog()
         keys("The mouse", mouse);
         keys("The keyboard in the world, once it has the focus", camera_keys);
         keys("The timeline over the bar, once it has the focus", timeline_keys);
+        keys("The Nodes tab", node_keys);
         keys("The program", program_keys);
         keys("Moving around with the keyboard", moving_keys);
         widgets::heading("Units");
@@ -550,7 +561,8 @@ void Interface::help_dialog()
         widgets::group_gap();
         widgets::heading("Made with");
         widgets::wrapped("raylib (zlib licence), Dear ImGui (MIT licence), rlImGui (zlib "
-                         "licence) and the Inter font (SIL Open Font License 1.1).",
+                         "licence), imgui-node-editor (MIT licence), Lua (MIT licence) and the "
+                         "Inter font (SIL Open Font License 1.1).",
                          palette::secondary);
         const float by =
             widgets::scroll_asked(ImGui::GetWindowHeight(), ImGui::GetScrollMaxY());

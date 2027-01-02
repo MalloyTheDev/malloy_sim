@@ -138,7 +138,8 @@ bool title_row(const std::string& title, float title_size = widgets::title_size)
 // Solid in the lab, where a drawer can lie over words.
 constexpr Ground drawer_ground(Tab tab)
 {
-    return Ground{palette::panel_cover, tab != Tab::World, 0.0F, 14.0F, false, false};
+    return Ground{palette::panel_cover, tab != Tab::World && tab != Tab::Nodes, 0.0F, 14.0F,
+                  false,                false};
 }
 
 // The quiet line along the side of a drawer that the world is on.
@@ -1164,7 +1165,7 @@ void Interface::card(const RunView& run, Actions& actions)
     const float width = std::min(wide, layout_.bar.w - 2.0F * gap);
     ImGui::PushStyleColor(
         ImGuiCol_ChildBg,
-        widgets::color(palette::panel, tab_ != Tab::World ? 1.0F : palette::panel_cover));
+        widgets::color(palette::panel, over_world() ? palette::panel_cover : 1.0F));
     ImGui::PushStyleColor(ImGuiCol_Border, widgets::color(palette::line));
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, px(8.0F));
     // As high as its contents, which are known after its first frame.

@@ -156,6 +156,21 @@ All notable changes to MalloySim are recorded here. The format follows
 
 ### Added
 
+- **The Nodes tab** (#81, ADR 0027, `docs/11`, section 7.8, `docs/17`). Boxes with wires between
+  them build things in the running scene, and nothing has to be written.
+  - **Begin with an example** fits the science: a planet with moons, stones in a ring, a block of
+    particles, charges in a ring or a chain of beads. Cars and water have no nodes yet.
+  - **The map.** Numbers drag and type in the boxes as everywhere else. A wire that does not fit
+    says why before it is let go, and one that is pulled to an empty place offers the nodes that
+    fit. Tidy puts the boxes in columns. All but placing one box works by keyboard too.
+  - **Every edit is a change of the scene** that Undo takes back, and the run goes on meanwhile.
+    The line over the map says what is different and not built yet, or what is wrong and where.
+  - **Build** brings the scene to what the nodes give, as one change. What was changed by hand stays.
+  - **Not yet:** making a node of one's own in the window, and saying yes to a script in one.
+  - **New third-party code:** imgui-node-editor (MIT), in the viewer alone, pinned by commit and
+    SHA-256, and approved by the owner on 2027-01-02.
+  - **Tests.** `tests/viewer/node_tests.cpp` is new, and the whole window is run with nine new
+    scripts. `malloy_layering_tests` refuses the new header in every library.
 - **Models from other programs: the library that reads them** (`malloy_gltf`, ADR 0030,
   `docs/research/gltf/SCOPE.md`). It belongs to step 7 in the order of work. The owner approved
   importing glTF, tinygltf (MIT) and Wuffs (Apache 2.0 or MIT) on 2027-01-02.
@@ -365,8 +380,8 @@ All notable changes to MalloySim are recorded here. The format follows
     for 60 seconds on every push, and for 30 minutes a night.
   - Not in the package `malloy`. No physics, report line, template result or file format
     changes.
-- **Nodes that make things for a scene** (`malloy_nodes`, ADR 0027, `docs/17_NODES.md`). No
-  screen shows them yet.
+- **Nodes that make things for a scene** (`malloy_nodes`, ADR 0027, `docs/17_NODES.md`),
+  in the library. The Nodes tab, above, shows them.
   - **20 kinds of node:** numbers, sums and chance, the objects of the five sciences, orbits,
     springs, and rings, grids, lines and scattered copies of anything.
   - **Nodes of one's own,** from a group of nodes, from typed formulas, or from a script. They are

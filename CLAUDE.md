@@ -105,7 +105,9 @@ them beside the window (`script_desk.hpp`).
 node is a value of an enum, and a person's own node is data: a group, formulas or a script.
 The scene keeps the graph as text, a recipe, and `malloy_nodes` builds from it. A formula is
 checked once (`malloy_formula`), and a scene file may hold one only in a recipe. The library
-part is in (`docs/17_NODES.md`, `docs/research/nodes/SCOPE.md`). The node panel is NOT built.
+part is in (`docs/17_NODES.md`, `docs/research/nodes/SCOPE.md`), and the Nodes tab shows,
+changes and builds a graph (`node_desk.hpp`, `gui_nodes.cpp`). **NOT built:** making a node of
+one's own in the window, and the yes to a script in one.
 **Models from other programs come in as glTF** (ADR 0030, `docs/research/gltf/SCOPE.md`, approved
 2027-01-02). The library is in: `malloy_gltf`, the only one that has tinygltf and Wuffs. A file is a
 stranger's: our own code asks about every number in it, no other file is opened, and a refusal is one

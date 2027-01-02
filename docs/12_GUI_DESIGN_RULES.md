@@ -13,9 +13,9 @@ see correct science. Someone who writes scripts uses the same screens.
 
 ## 1. Where things go
 
-- **The world fills the window** and the rest lies over it. Tabs are ways of working on
-  the same scene at the same moment: today **World**, **Build** and **Lab**. Changing tab never
-  stops, starts or changes the run.
+- **The world fills the window** and the rest lies over it. Tabs are ways of working on the
+  same scene at the same moment: **World**, **Build**, **Nodes**, **Lab** and **Script**.
+  Changing tab never stops, starts or changes the run.
 - **Top:** the menu and the scene's name at the left, the tabs in the middle, Undo and Redo
   at the right.
 - **The bar at the bottom,** from the left: Start, Play or Pause, One step, the time,
@@ -35,6 +35,8 @@ see correct science. Someone who writes scripts uses the same screens.
   under it in a narrow window.
 - **Script** has the world at the left as the lab has, and beside it the numbers of the script,
   its text, and under that what it came to and the button that adds what it makes.
+- **Nodes** has the world above and the map of nodes under it, over the whole width. The edge
+  between them can be moved. What opens beside the world opens beside both.
 - The world gives way last: 240 logical pixels of its width stay beside a drawer, and a
   drawer that would leave less covers it.
 - At most one primary (blue) button at a time in a drawer, a card or a dialog, and Add in the
@@ -61,6 +63,8 @@ see correct science. Someone who writes scripts uses the same screens.
 | Smallest target | 24 x 24 |
 | Drawer | 300 wide |
 | Card | 296 wide, Scene settings 330 |
+| Nodes | The world has 46 per cent of the height to begin with, and they have the rest; each keeps 150. The edge between them takes presses over 10 |
+| A node | 212 wide, title 29 high, 4 between its rows; the end of a wire is 10 across and takes presses over 24. These are at full size: the map can be drawn from a quarter of it to one and a half times, so that all of it can be seen |
 | Shelf | 178 high, 8 from the edges; a tile 104 wide with a picture of 76 x 76 |
 | One of its groups | 30 high, with round ends |
 | Corners | 6 on controls, 8 on cards |
@@ -130,8 +134,14 @@ nothing depends on seeing it.
   played. The paler blue after it is what was worked out and is still known.
 - **Amber** asks for notice and stops nothing: a warning, or a value that is not used yet.
   **Red** is an error, which does stop something. A message in either says so in words.
-- **Green** is what theory says, in the lab alone: a number in the column of known answers,
-  a dashed line beside the run's own, or the curve that the speeds of a gas settle to.
+- **Green** is an answer. In the lab it is what theory says: a number in the column of known
+  answers, a dashed line beside the run's own, or the curve that the speeds of a gas settle to.
+  In the map of nodes it is the number that a node gives, and a wire that fits while it is
+  pulled.
+- **A node** (#1A2230) has a title whose color says what it does, with its name in white:
+  numbers #556175, things #2A6AB5, what is done with things #6B52B3, the end of a graph
+  #495366, and a node of one's own #1D6DA6. Each carries white at 4.5 or more. A wire and its
+  dots are pale blue (#7AB8FF) where things go along it, and gray (#C3CBDA) for a number.
 - No state is shown by color alone.
 - The world has colors of its own (section 11). The interface does not use them.
 
@@ -142,7 +152,7 @@ message and in `docs/11`. A new control is added here first.
 
 | Where | Icon alone | With its word |
 |---|---|---|
-| Top | Menu, Undo, Redo, Save (in the menu of a narrow window, with their words) | World, Build, Lab, Script (in the menu of a narrow window: Show the world, Show Build, Show the lab, Show the script) |
+| Top | Menu, Undo, Redo, Save (in the menu of a narrow window, with their words) | World, Build, Nodes, Lab, Script (in the menu of a narrow window: Show the world, Show Build, Show the nodes, Show the lab, Show the script) |
 | Bar | Start, Play, Pause, One step, Slower, Faster, Things in this scene, What is shown, Camera, Help, Select, Move, Turn, Throw, Size | Add |
 | Shelf | Find a thing to add, Close the shelf | All and the names of the groups, and of each thing: `docs/11`, section 7.5 |
 | Bar, no buttons | | Timeline, Speed |
@@ -159,6 +169,7 @@ message and in `docs/11`. A new control is added here first.
 | Camera | | Fit everything, Follow, Top, Front, Side, Corner, Keep everything in view |
 | Lab | | Save numbers, Copy numbers, Copy run details |
 | Script | | Examples, Open, Save script, Show it, Add to the scene, Make it again, Add more, Numbers of the script; in Examples A short one for this scene, and the examples by name |
+| Nodes | The menu of a box; in a narrow panel Graphs, Node | Begin with an example, Begin with nothing; the name of the graph, Node, Tidy, Show all, Build (Build it again once it was built); in a box more, such as and Fewer; in its menu Name, Another one like it, Take it out; in the menu of the graph Another graph, empty, Another graph, the example, Take this graph out |
 | Questions | | Open it, Begin it, Open, Save first, Save, Replace, Quit without saving, Leave it, Cancel |
 
 Icons are our own, drawn from lines in an 18 x 18 square (`icons.cpp`). An icon stands
@@ -238,8 +249,8 @@ tooltip that begins with the name.
 
 ## 8. What is to come
 
-Approved and not built: the tabs Nodes and Model. Neither has a place on the screen until
-it works. The plan is in `docs/07`.
+Approved and not built: the Model tab, and making a node of your own in the Nodes tab.
+Neither has a place on the screen until it works. The plan is in `docs/07`.
 
 When something has to be shown before it works, it is marked "planned", in amber, with
 what is missing, and its button is disabled. The app never shows example numbers.

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -12,6 +13,7 @@
 
 #include <malloy/math/vec2.hpp>
 #include <malloy/math/vec3.hpp>
+#include <malloy/nodes/rebuild.hpp>
 #include <malloy/scenario/quantity.hpp>
 #include <malloy/scenario/scenario.hpp>
 #include <malloy/scenario/settings.hpp>
@@ -20,9 +22,10 @@
 
 #include "hands.hpp"
 #include "layout.hpp"
+#include "node_desk.hpp"
 #include "picker.hpp"
-#include "script_desk.hpp"
 #include "playback.hpp"
+#include "script_desk.hpp"
 #include "stage.hpp"
 #include "world_picture.hpp"
 
@@ -152,6 +155,11 @@ struct Actions
         bool again{false};
     };
     std::optional<AddScript> add_script;
+    // A graph of nodes as it was edited, or a new one, which has no number yet. Several edits
+    // of one frame are all in the last of them.
+    std::optional<NodeDesk::Edit> edit_nodes;
+    std::optional<malloy::scene::Id> remove_nodes;
+    std::optional<malloy::scene::Id> build_nodes;
 };
 
 // With more bodies than this no names stand over the world: nobody could read them.
@@ -226,6 +234,13 @@ public:
     // And of what the script made: how many things are there now, or why none.
     void take_script(std::size_t added, std::vector<malloy::script::Error> errors);
     const ScriptDesk& desk() const { return desk_; }
+    // A graph of nodes has been added, or why it or an edit of one was refused.
+    void take_nodes(Id recipe, const std::vector<malloy::scene::Problem>& problems);
+    // What became of building it.
+    void take_built(const malloy::nodes::BuiltInto& built);
+    // And once something was undone or redone, for what was built may be gone.
+    void take_back() { nodes_said_ = Said{}; }
+    const NodeDesk& node_desk() const { return node_desk_; }
     // How wide the pictures on the shelf are, in window pixels, or 0 while it is not there.
     int shelf_picture_side() const;
 
@@ -283,6 +298,8 @@ private:
         Shelf,
         Lab,
         Script,
+        Nodes,
+        Divide,
         Start,
         Bar,
     };
@@ -435,6 +452,33 @@ private:
     void speeds_of(const Playback& now, const malloy::scene::SpeedRecord::Spread& spread);
     void numbers(const RunView& run, Actions& actions);
 
+    // gui_nodes.cpp
+    struct NodeMap; // the boxes and wires as they are drawn, with the toolkit's part of it
+    void nodes(const RunView& run, Actions& actions);
+    void nodes_header(Actions& actions);
+    void nodes_said(float right, float middle, float width);
+    void nodes_empty(const RunView& run, Actions& actions);
+    void tidy_nodes(Actions& actions);
+    void node_keys(Actions& actions);
+    void take_out(const std::vector<int>& nodes, const std::vector<malloy::nodes::Link>& wires,
+                  Actions& actions);
+    void nodes_map(Actions& actions);
+    void node_box(const malloy::nodes::Node& node, Actions& actions);
+    void node_input(const malloy::nodes::Node& node, const malloy::nodes::Port& port, float y,
+                    Actions& actions);
+    void node_wires(Actions& actions);
+    void node_popups(const RunView& run, Actions& actions);
+    void node_graphs(const RunView& run, Actions& actions);
+    void add_nodes(const RunView& run, Actions& actions);
+    void node_menu(Actions& actions);
+    void node_sources(Actions& actions);
+    bool change_nodes(Actions& actions,
+                      const std::function<std::string(malloy::nodes::Document&)>& make,
+                      const std::string& field = {});
+    void nodes_divide();
+    // The world goes on behind the groups at the top.
+    bool over_world() const { return tab_ == Tab::World || tab_ == Tab::Nodes; }
+
     // gui_script.cpp
     void script(const RunView& run, Actions& actions);
     void script_header(const RunView& run, Actions& actions);
@@ -463,6 +507,11 @@ private:
 
     Picker picker_;
     ScriptDesk desk_;
+    NodeDesk node_desk_;
+    std::shared_ptr<NodeMap> node_map_; // from the first time it is shown
+    float split_{0.46F};                // how much of the height is the world's over it
+    bool nodes_focused_{false};         // the keyboard is in the panel of nodes
+    bool nodes_build_{false};           // Ctrl+Enter was pressed
     std::string scripts_;         // where the examples are
     struct Example
     {
@@ -548,6 +597,8 @@ private:
     Said said_;         // about the last scene that was written, or what was added
     Said numbers_said_; // about the last table of numbers
     Said script_said_;  // about the last script that was saved, or what it added
+    bool nodes_refused_{false}; // since the button of the mouse went down
+    Said nodes_said_;   // about the last time that nodes built something
     struct NextScript
     {
         std::string text;

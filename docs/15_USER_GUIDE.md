@@ -78,6 +78,10 @@ choose **Open this scene**. You can also drop a file on the window.
   it makes, or which line is wrong. **Add to the scene** puts them in, and Undo takes them out
   again. Then change a number and press **Make it again**. **Examples** has more, and
   [docs/16](16_SCRIPTS.md) lists every word that a script can use.
+- **Nodes** makes many things without writing anything. Boxes with wires between them say what to
+  make, such as a box, then a ring of twelve of it. **Begin with an example**, press **Build**,
+  then change a number and press **Build it again**. Undo takes it back. Scenes of cars and of
+  water have no nodes yet. [docs/17](17_NODES.md) shows how, and lists every node.
 - **Follow** is in the panel of the thing you clicked, and under **Camera**. The view then
   moves with that thing.
 - **Scene settings,** in the menu, changes the whole scene. Gravity, restitution (how much
@@ -110,7 +114,7 @@ choose **Open this scene**. You can also drop a file on the window.
 | Ctrl+N | New scene |
 | Ctrl+O, Ctrl+T | Open a file, or the list of scenes |
 | Ctrl+S, Ctrl+Shift+S | Save, or save as a new file |
-| Ctrl+Enter | Add what the script makes, in the Script tab |
+| Ctrl+Enter | Add what the script makes, in the Script tab, or build, in the Nodes tab |
 | Esc | Close one thing at a time, then the tool, then clear the selection |
 | F1, Ctrl+Q | Help with every key, and quit |
 
@@ -261,7 +265,7 @@ and each check, and exits with 1 when a check fails.
 
 **Made with nodes:** `scenes/satellites_from_nodes.mscene` has three satellites that stand still
 in the sky. Nodes put them there, and a typed formula works out how far
-([docs/17](17_NODES.md)). The window runs the scene and does not show the nodes yet.
+([docs/17](17_NODES.md)). The **Nodes** tab shows them.
 
 **Cars on a road** run only from scene files. Six are ready in `scenes/`:
 
@@ -388,6 +392,7 @@ in the archives it downloads. The font is in `apps/viewer/fonts` with its licens
 | [raylib](https://github.com/raysan5/raylib), with GLFW inside it | 6.0 | zlib |
 | [Dear ImGui](https://github.com/ocornut/imgui) | 1.92.7 | MIT |
 | [rlImGui](https://github.com/raylib-extras/rlImGui) | commit `3bc5731c` | zlib |
+| [imgui-node-editor](https://github.com/thedmd/imgui-node-editor), for the Nodes tab | commit `27bcacec` | MIT |
 | [Inter](https://github.com/rsms/inter), three weights with fewer letters | 4.1 | SIL OFL 1.1 |
 | [Lua](https://www.lua.org), for scripts | 5.5.1 | MIT |
 | [ProggyForever](https://github.com/ocornut/proggyforever), the letters of a script, which comes inside Dear ImGui | as in 1.92.7 | MIT |

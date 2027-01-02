@@ -252,7 +252,7 @@ bool is_graphics_header(const std::string& header)
     const std::string name = slash == std::string::npos ? header : header.substr(slash + 1);
     return name == "raylib.h" || name == "rlgl.h" || name == "raymath.h" ||
            name == "imgui.h" || name == "imgui_internal.h" || name == "rlImGui.h" ||
-           name == "imgui_impl_raylib.h" ||
+           name == "imgui_impl_raylib.h" || name == "imgui_node_editor.h" ||
            header.rfind("GL/", 0) == 0 || header.rfind("GLFW/", 0) == 0 ||
            header.find("/GL/") != std::string::npos ||
            header.find("/GLFW/") != std::string::npos;

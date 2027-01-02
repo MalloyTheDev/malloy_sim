@@ -31,6 +31,7 @@
 
 #include <imgui.h>
 #include <imgui_internal.h>
+#include <imgui_node_editor.h>
 
 #include <malloy/math/vec3.hpp>
 #include <malloy/scenario/load.hpp>
@@ -216,6 +217,19 @@ std::optional<ImRect> find(const std::string& label)
     return std::nullopt;
 }
 
+std::vector<ImRect> all_of(const std::string& label)
+{
+    std::vector<ImRect> rects;
+    for (const auto& item : fake.items)
+    {
+        if (item.label == label)
+        {
+            rects.push_back(item.rect);
+        }
+    }
+    return rects;
+}
+
 bool click(const std::string& label)
 {
     const std::optional<ImRect> rect = find(label);
@@ -335,6 +349,13 @@ std::string focused()
 void ImGuiTestEngineHook_ItemAdd(ImGuiContext*, ImGuiID id, const ImRect& rect,
                                  const ImGuiLastItemData*)
 {
+    namespace ed = ax::NodeEditor;
+    if (ed::GetCurrentEditor() != nullptr && !ed::IsSuspended())
+    {
+        // On the map of the nodes, which has places and a size of its own.
+        fake.rects.emplace_back(id, ImRect{ed::CanvasToScreen(rect.Min), ed::CanvasToScreen(rect.Max)});
+        return;
+    }
     fake.rects.emplace_back(id, rect);
 }
 
@@ -3075,7 +3096,7 @@ Script tools_of_the_world()
 
     // In a small window the tools are in the menu.
     fake.width = 560.0F;
-    fake.height = 760.0F;
+    fake.height = 860.0F; // all of it in sight
     co_await settle();
     EXPECT(!find("Move"));
     click("Menu");
@@ -3292,7 +3313,7 @@ Script hiding_in_space()
 
     // Said in every layout that has room for a line, with the rest of the legend or without.
     for (const viewer::Tab tab : {viewer::Tab::World, viewer::Tab::Build, viewer::Tab::Lab,
-                                  viewer::Tab::Script})
+                                  viewer::Tab::Script, viewer::Tab::Nodes})
     {
         for (const float w : {1280.0F, 1000.0F, 700.0F})
         {
@@ -4290,6 +4311,689 @@ bool script_back()
     return ui().desk().current();
 }
 
+// Where a wire begins or ends: at the edge of a box, beside the field of an input, or in the
+// first line under the title for what the node gives.
+ImVec2 input_end(int node, int input)
+{
+    const std::string name = "node " + std::to_string(node) + " input " + std::to_string(input);
+    std::optional<ImRect> rect = find("##" + name);
+    rect = rect ? rect : find("##wire to " + name);
+    // The map can be drawn smaller, and a field is 190 wide at its full size.
+    return rect ? ImVec2(rect->Min.x - 11.0F * rect->GetWidth() / 190.0F, rect->GetCenter().y)
+                : ImVec2(0.0F, 0.0F);
+}
+ImVec2 output_end(int node)
+{
+    const std::optional<ImRect> menu = find("##menu of node " + std::to_string(node));
+    const float zoom = menu ? menu->GetWidth() / 24.0F : 1.0F;
+    return menu ? ImVec2(menu->Max.x + 4.0F * zoom, menu->Min.y + 47.5F * zoom)
+                : ImVec2(0.0F, 0.0F);
+}
+void pull(const ImVec2& from, const ImVec2& to)
+{
+    mouse_to(from.x, from.y);
+    mouse_to(from.x, from.y);
+    mouse(ImGuiMouseButton_Left, true);
+    for (int i = 1; i <= 4; ++i)
+    {
+        mouse_to(from.x + (to.x - from.x) * static_cast<float>(i) / 4.0F,
+                 from.y + (to.y - from.y) * static_cast<float>(i) / 4.0F);
+    }
+    mouse_to(to.x, to.y);
+    mouse(ImGuiMouseButton_Left, false);
+}
+
+// The Nodes tab: a graph is begun, built, changed and built again, and everything in it goes
+// through the one Undo without touching the run.
+Script nodes_tab()
+{
+    co_await settle();
+    click("Nodes");
+    co_await settle();
+    EXPECT(ui().tab() == viewer::Tab::Nodes);
+    EXPECT(shows("Nodes build things for you"));
+    EXPECT(!shows("Not saved"));
+    const std::size_t before = fake.corners;
+    click("Begin with an example");
+    co_await settle();
+    const viewer::NodeDesk& desk = ui().node_desk();
+    EXPECT(desk.graph().nodes.size() == 3 && desk.graph().links.size() == 2);
+    EXPECT(shows("Gives 12 things, not built yet"));
+    EXPECT(shows("Not saved"));
+    EXPECT(fake.corners == before); // nothing in the scene is another
+
+    EXPECT(!desk.built_before());
+    key(ImGuiMod_Ctrl | ImGuiKey_Enter); // the button is called as the Build tab is
+    co_await settle();
+    EXPECT(desk.built_before());
+    EXPECT(shows("Built: 12 new"));
+    EXPECT(find("Build it again").has_value());
+    EXPECT(fake.corners > before);
+
+    // Another number, and what it will do is said before it does it.
+    set_number("##node 2 input 2", "8");
+    co_await settle();
+    EXPECT(shows("How many 12 to 8, not used yet"));
+    click("Undo");
+    co_await settle();
+    EXPECT(!shows("not used yet") && desk.graph().nodes.at(2).values.at(2) == 12.0);
+    click("Redo");
+    co_await settle();
+    EXPECT(shows("How many 12 to 8, not used yet"));
+    click("Build it again");
+    co_await settle();
+    EXPECT(shows("7 changed, 4 taken out"));
+    set_number("##node 2 input 2", "0");
+    co_await settle();
+    EXPECT(desk.graph().nodes.at(2).values.at(2) == 8.0); // it cannot be that
+    EXPECT(!desk.refusal().empty());
+    set_number("##node 1 input 3", "1.5");
+    co_await settle();
+    EXPECT(desk.refusal().empty() && shows("Height 1 to 1.5, not used yet"));
+
+    // A drag is one step for Undo, and the run goes on meanwhile.
+    click("Play");
+    co_await settle();
+    EXPECT(playing());
+    const std::optional<ImRect> field = find("##node 2 input 3");
+    EXPECT(field.has_value());
+    pull(field->GetCenter(), ImVec2(field->GetCenter().x + 40.0F, field->GetCenter().y));
+    co_await settle();
+    EXPECT(desk.graph().nodes.at(2).values.at(3) > 2.6);
+    EXPECT(playing());
+    const std::uint64_t then = shown_step();
+    click("Undo");
+    co_await settle();
+    EXPECT(desk.graph().nodes.at(2).values.at(3) == 2.5);
+    EXPECT(playing() && shown_step() >= then);
+    key(ImGuiKey_Space);
+    co_await settle();
+}
+
+// The map itself: boxes are moved, wires are pulled, and nodes come and go, by the mouse and
+// by the keyboard.
+Script map_of_nodes()
+{
+    fake.width = 1600.0F; // with room for all of it at its full size
+    fake.height = 1000.0F;
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    click("Begin with an example");
+    co_await settle();
+    co_await frames(10);
+    const viewer::NodeDesk& desk = ui().node_desk();
+
+    // A box by its title. Where it stands is no change of what is built.
+    const ImRect menu = find("##menu of node 2").value();
+    const double x = desk.graph().nodes.at(2).x;
+    pull(ImVec2(menu.Min.x - 60.0F, menu.GetCenter().y),
+         ImVec2(menu.Min.x - 60.0F + 20.0F, menu.GetCenter().y + 90.0F));
+    co_await settle();
+    // Its wires end on a grid, so that boxes are easily put in line.
+    EXPECT(std::abs(desk.graph().nodes.at(2).x - x - 20.0) <= 16.0);
+    EXPECT(std::abs(desk.graph().nodes.at(2).y - 90.0) <= 16.0);
+    EXPECT(desk.waiting().empty());
+    click("Undo");
+    co_await settle();
+    EXPECT(desk.graph().nodes.at(2).x == x);
+    EXPECT(find("##menu of node 2")->Min.x == menu.Min.x); // and there it stands
+
+    // A node by its name, and a wire from it.
+    click("Node");
+    co_await settle();
+    type("seed");
+    co_await settle();
+    EXPECT(shows("Random number"));
+    EXPECT(!shows("Springs between neighbors")); // not in this science
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(desk.graph().nodes.size() == 4);
+    EXPECT(desk.graph().nodes.at(4).kind == malloy::nodes::Kind::Random);
+    co_await frames(3);
+    pull(output_end(4), input_end(2, 3));
+    co_await settle();
+    EXPECT(desk.graph().links.size() == 3);
+    EXPECT(find("##wire to node 2 input 3").has_value()); // in place of its number
+    EXPECT(desk.shown(4, 4) != nullptr);
+
+    // What does not fit is refused, and says why while the wire is over it.
+    const ImVec2 from = output_end(1);
+    const ImVec2 to = input_end(2, 2);
+    mouse_to(from.x, from.y);
+    mouse_to(from.x, from.y);
+    mouse(ImGuiMouseButton_Left, true);
+    mouse_to((from.x + to.x) * 0.5F, (from.y + to.y) * 0.5F);
+    mouse_to(to.x, to.y);
+    mouse_to(to.x, to.y);
+    co_await settle();
+    EXPECT(shows("How many takes a number, and these are things."));
+    mouse(ImGuiMouseButton_Left, false);
+    co_await settle();
+    EXPECT(desk.graph().links.size() == 3);
+
+    // Delete takes out the box, and no thing of the scene.
+    ui().select(thing("box_stack.scn", EntityKind::Body, 0));
+    co_await settle();
+    const ImRect random = find("##menu of node 4").value();
+    click_at(random.Min.x - 40.0F, random.GetCenter().y);
+    co_await settle();
+    key(ImGuiKey_Delete);
+    co_await settle();
+    EXPECT(desk.graph().nodes.size() == 3 && desk.graph().links.size() == 2);
+    EXPECT(ui().selection() == thing("box_stack.scn", EntityKind::Body, 0));
+    click("Undo");
+    co_await settle();
+    EXPECT(desk.graph().nodes.size() == 4 && desk.graph().links.size() == 3);
+    EXPECT(std::abs(find("##menu of node 4")->Min.x - random.Min.x) < 1.0F);
+
+    // A wire can be laid without pulling it, and taken out in the same way.
+    click("##menu of node 2");
+    co_await settle();
+    click("How many");
+    co_await settle();
+    EXPECT(shows("How many of Ring"));
+    click("Random number");
+    co_await settle();
+    EXPECT(desk.graph().links.size() == 4);
+    click("##wire to node 2 input 2");
+    co_await settle();
+    EXPECT(shows("comes in"));
+    click("Random number");
+    co_await settle();
+    EXPECT(desk.graph().links.size() == 3);
+
+    // Its name, another one like it, and out.
+    click("##menu of node 1");
+    co_await settle();
+    fill_in("##node name", "Pillar");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(desk.graph().nodes.at(1).name == "Pillar");
+    click("##menu of node 1");
+    co_await settle();
+    click("Another one like it");
+    co_await settle();
+    EXPECT(desk.graph().nodes.size() == 5);
+    co_await frames(20); // the map goes to it
+    click("##menu of node 5");
+    co_await settle();
+    click("Take it out");
+    co_await settle();
+    EXPECT(desk.graph().nodes.size() == 4);
+
+    // What is folded away, and what a menu says.
+    EXPECT(!find("##node 1 input 5"));
+    click("##more of node 1");
+    co_await settle();
+    EXPECT(find("##node 1 input 5").has_value());
+    click("##choice of node 2");
+    co_await settle();
+    click("Not turned");
+    co_await settle();
+    EXPECT(desk.graph().nodes.at(2).word == "keep");
+
+    click("Tidy");
+    co_await settle();
+    EXPECT(desk.graph().nodes.at(1).x == 0.0);
+    EXPECT(desk.graph().nodes.at(2).x > 212.0);
+    click("Show all");
+    co_await settle();
+    co_await frames(5);
+    EXPECT(find("##menu of node 3")->Max.x < ui().layout().lab.x + ui().layout().lab.w);
+
+    // F does the same, also with the keyboard on the edge that made the panel lower.
+    const auto apart = [] {
+        return find("##menu of node 3")->Min.x - find("##menu of node 2")->Min.x;
+    };
+    const float wide = apart();
+    const ImRect edge = find("The edge over the nodes").value();
+    pull(edge.GetCenter(), ImVec2(edge.GetCenter().x, 800.0F));
+    co_await settle();
+    EXPECT(std::abs(apart() - wide) < 1.0F); // the map stays as it is
+    key(ImGuiKey_F);
+    co_await settle();
+    co_await frames(5);
+    EXPECT(apart() < 0.9F * wide);
+}
+
+// Without a mouse: to a field of a box that is out of sight, which the map then shows.
+Script nodes_by_keyboard()
+{
+    fake.width = 900.0F;
+    fake.height = 560.0F;
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    click("Begin with an example");
+    co_await settle();
+    co_await frames(10);
+    const viewer::NodeDesk& desk = ui().node_desk();
+    for (int i = 0; i < 12 && focused() != "Stones in a ring"; ++i)
+    {
+        key(ImGuiKey_F6);
+        co_await settle();
+    }
+    EXPECT(focused() == "Stones in a ring");
+    for (int i = 0; i < 40 && focused() != "##node 2 input 3"; ++i)
+    {
+        key(ImGuiKey_Tab);
+        co_await settle();
+    }
+    EXPECT(focused() == "##node 2 input 3");
+    co_await frames(20);
+    const ImRect field = find("##node 2 input 3").value();
+    EXPECT(field.Min.y > ui().layout().lab.y && field.Max.y < ui().layout().bar.y);
+    EXPECT(shows("Radius, at least 0. Drag to change it") || shows("Radius, from 0"));
+    key(ImGuiKey_Enter);
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_A);
+    type("4");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(desk.graph().nodes.at(2).values.at(3) == 4.0);
+    key(ImGuiMod_Ctrl | ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(desk.built_before());
+    key(ImGuiMod_Ctrl | ImGuiKey_Z); // the build, and then the edit
+    co_await settle();
+    EXPECT(!desk.built_before() && desk.graph().nodes.at(2).values.at(3) == 4.0);
+    key(ImGuiMod_Ctrl | ImGuiKey_Z);
+    co_await settle();
+    EXPECT(desk.graph().nodes.at(2).values.at(3) == 2.5);
+
+    // A wire laid from the list: its input has the keyboard still, and so it has without it.
+    click("Node");
+    co_await settle();
+    type("seed");
+    co_await settle();
+    key(ImGuiKey_Enter);
+    co_await settle();
+    for (const auto& [by, name] :
+         {std::pair{ImGuiKey_Tab, "##menu of node 2"}, std::pair{ImGuiKey_DownArrow, "Radius"},
+          std::pair{ImGuiKey_DownArrow, "Random number"}})
+    {
+        for (int i = 0; i < 40 && focused() != name; ++i)
+        {
+            key(by);
+            co_await settle();
+        }
+        EXPECT(focused() == name);
+        key(ImGuiKey_Enter);
+        co_await settle();
+    }
+    EXPECT(desk.graph().links.size() == 3);
+    EXPECT(focused() == "##wire to node 2 input 3");
+
+    // And a box that is taken out hands the keyboard on, so that Tab goes on from there.
+    for (int i = 0; i < 40 && focused() != "##node 1 input 2"; ++i)
+    {
+        key(ImGuiMod_Shift | ImGuiKey_Tab);
+        co_await settle();
+    }
+    EXPECT(focused() == "##node 1 input 2");
+    key(ImGuiKey_Delete);
+    co_await settle();
+    EXPECT(!desk.graph().nodes.contains(1));
+    EXPECT(focused() == "Stones in a ring");
+    key(ImGuiKey_Tab);
+    co_await settle();
+    EXPECT(focused() == "Node");
+}
+
+// What is wrong is said whole, in a small window as well, and its box is marked.
+Script wrong_units()
+{
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    co_await frames(10);
+    fill_in("##unit of node 2", "m");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(ui().node_desk().graph().nodes.at(2).word == "m");
+    EXPECT(shows("Distance for a time: Time once round needs s, and gets m."));
+    EXPECT(ui().node_desk().wrong_at() == 3);
+    key(ImGuiMod_Ctrl | ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(!shows("Built")); // it cannot be
+    fake.width = 480.0F;
+    fake.height = 800.0F;
+    co_await settle();
+    EXPECT(shows("Error:"));
+    EXPECT(shows("Time once round"));
+    fill_in("##unit of node 2", "meters");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(ui().node_desk().graph().nodes.at(2).word == "m"); // that is no unit
+    EXPECT(!ui().node_desk().refusal().empty());
+    fill_in("##unit of node 2", "s");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(ui().node_desk().wrong().empty() && !shows("Error:"));
+}
+
+// The edge between the world and the nodes, and the graphs of a scene.
+Script nodes_and_the_world()
+{
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    const float first = ui().view().h;
+    const ImRect edge = find("The edge over the nodes").value();
+    pull(edge.GetCenter(), ImVec2(edge.GetCenter().x, edge.GetCenter().y + 100.0F));
+    co_await settle();
+    EXPECT(std::abs(ui().view().h - first - 100.0F) < 2.0F);
+    key(ImGuiKey_UpArrow);
+    co_await settle();
+    EXPECT(ui().view().h < first + 99.0F);
+    pull(find("The edge over the nodes")->GetCenter(), ImVec2(600.0F, 5.0F));
+    co_await settle();
+    EXPECT(ui().view().h >= 150.0F); // some of the world stays
+
+    click("Begin with nothing");
+    co_await settle();
+    const Id one = ui().node_desk().recipe();
+    EXPECT(shows("Gives 0 things, not built yet"));
+    click("Nodes");
+    co_await settle();
+    EXPECT(ui().node_desk().recipe() == one);
+    key(ImGuiKey_Escape);
+    co_await settle();
+    ui().select(no_id);
+    co_await settle();
+    EXPECT(ui().tab() == viewer::Tab::Nodes);
+}
+
+// Wires by the hand: to an empty place, from one input to another, and off. And the keys of
+// the map, wherever the pointer is.
+Script pulling_wires()
+{
+    fake.width = 1600.0F;
+    fake.height = 1000.0F;
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    click("Begin with an example");
+    co_await settle();
+    co_await frames(10);
+    const viewer::NodeDesk& desk = ui().node_desk();
+    const auto wired = [&](int from, int to, int in) {
+        return std::any_of(desk.graph().links.begin(), desk.graph().links.end(),
+                           [&](const auto& l) { return l.from == from && l.to == to && l.in == in; });
+    };
+
+    // A radius that comes from a number of its own: it begins with the unit and the value that
+    // were there, so nothing is another yet.
+    const ImVec2 empty(input_end(1, 1).x + 60.0F, ui().layout().bar.y - 60.0F);
+    pull(input_end(2, 3), empty);
+    co_await settle();
+    EXPECT(shows("Random number") && !shows("Scatter")); // what gives a number, and no more
+    type("number");
+    co_await settle();
+    key(ImGuiKey_Enter);
+    co_await settle();
+    co_await frames(20);
+    EXPECT(desk.graph().nodes.size() == 4 && wired(4, 2, 3));
+    EXPECT(desk.graph().nodes.at(4).word == "m" && desk.graph().nodes.at(4).values.at(1) == 2.5);
+    EXPECT(desk.wrong().empty());
+
+    // From one input to another, and the wire goes along.
+    click("Show all");
+    co_await settle();
+    co_await frames(10);
+    pull(input_end(2, 3), input_end(1, 1));
+    co_await settle();
+    EXPECT(wired(4, 1, 1) && !wired(4, 2, 3));
+    // Off it, and it is gone.
+    const ImVec2 from = input_end(1, 1);
+    mouse_to(from.x, from.y);
+    mouse_to(from.x, from.y);
+    mouse(ImGuiMouseButton_Left, true);
+    mouse_to(from.x - 40.0F, from.y + 30.0F);
+    mouse_to(from.x - 80.0F, from.y + 60.0F);
+    mouse_to(from.x - 80.0F, from.y + 60.0F);
+    co_await settle();
+    EXPECT(shows("Let go here to take this wire out"));
+    mouse(ImGuiMouseButton_Left, false);
+    co_await settle();
+    EXPECT(desk.graph().links.size() == 2 && desk.graph().nodes.size() == 4);
+
+    // A number in meters goes to the radius of a new ring, and not to how many.
+    const ImRect number = find("##menu of node 4").value();
+    pull(output_end(4), ImVec2(number.Max.x + 200.0F, number.GetCenter().y + 60.0F));
+    co_await settle();
+    type("circle");
+    co_await settle();
+    key(ImGuiKey_Enter);
+    co_await settle();
+    co_await frames(20);
+    EXPECT(desk.graph().nodes.at(5).kind == malloy::nodes::Kind::Ring && wired(4, 5, 3));
+
+    // The keys are about what is chosen, also with the pointer over the world.
+    const ImRect ring = find("##menu of node 5").value();
+    click_at(ring.Min.x - 40.0F, ring.GetCenter().y);
+    co_await settle();
+    mouse_to(800.0F, 200.0F);
+    key(ImGuiMod_Ctrl | ImGuiKey_D);
+    co_await settle();
+    co_await frames(20);
+    EXPECT(desk.graph().nodes.size() == 6);
+    EXPECT(desk.graph().nodes.at(6).kind == malloy::nodes::Kind::Ring);
+    key(ImGuiKey_Delete); // the copy is the one that is chosen now
+    co_await settle();
+    EXPECT(desk.graph().nodes.size() == 5 && !desk.graph().nodes.contains(6));
+
+    // A right click offers the nodes, and the new one stands where it was.
+    click("Show all");
+    co_await settle();
+    co_await frames(10);
+    const ImVec2 here(ui().layout().lab.x + 40.0F, ui().layout().lab.y + 90.0F);
+    mouse_to(here.x, here.y);
+    mouse(ImGuiMouseButton_Right, true);
+    mouse(ImGuiMouseButton_Right, false);
+    co_await settle();
+    type("seed");
+    co_await settle();
+    key(ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(desk.graph().nodes.size() == 6);
+    EXPECT(std::abs(find("##menu of node 7").value().Min.y - here.y) < 40.0F);
+}
+
+// Two graphs in a scene, each with its own name and its own things, and what the scripts of the
+// same scene make between them.
+Script graphs_of_a_scene()
+{
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    click("Begin with an example");
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_Enter);
+    co_await settle();
+    const viewer::NodeDesk& desk = ui().node_desk();
+    const Id first = desk.recipe();
+    const std::size_t stones = fake.corners;
+    EXPECT(shows("Built: 12 new"));
+    click("Undo");
+    co_await settle();
+    EXPECT(!shows("Built:") && fake.corners < stones); // and it is not said any more
+    click("Redo");
+    co_await settle();
+    EXPECT(fake.corners == stones);
+
+    click("Stones in a ring");
+    co_await settle();
+    click("Another graph, the example");
+    co_await settle();
+    const Id second = desk.recipe();
+    EXPECT(second != first && shows("Gives 12 things, not built yet"));
+    click("Stones in a ring");
+    co_await settle();
+    fill_in("##graph name", "Outer ring");
+    key(ImGuiKey_Enter);
+    co_await settle();
+    key(ImGuiKey_Escape);
+    co_await settle();
+    EXPECT(desk.name() == "Outer ring");
+    set_number("##node 2 input 3", "4");
+    co_await settle();
+    key(ImGuiMod_Ctrl | ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(fake.corners > stones);
+    const std::size_t both = fake.corners;
+
+    click("Outer ring");
+    co_await settle();
+    click("Stones in a ring");
+    co_await settle();
+    EXPECT(desk.recipe() == first && desk.graph().nodes.at(2).values.at(3) == 2.5);
+    co_await frames(10); // the map brings it into sight
+
+    // What a refused number would have built is not built.
+    click("##node 2 input 2");
+    co_await settle();
+    type("0");
+    key(ImGuiMod_Ctrl | ImGuiKey_Enter);
+    co_await settle();
+    EXPECT(!desk.refusal().empty() && !shows("Built"));
+    click("##node 2 input 2"); // the same again, by the button this time
+    co_await settle();
+    type("0");
+    click("Build it again");
+    co_await settle();
+    EXPECT(!desk.refusal().empty() && !shows("Built"));
+    click("Build it again"); // and now it is asked for knowing that
+    co_await settle();
+    EXPECT(desk.refusal().empty() && shows("Built"));
+
+    // A script after that, and then the nodes again: Undo has the nodes first, so the script can
+    // not take its own things back.
+    ui().show(viewer::Tab::Script);
+    for (int i = 0; i < 2000 && !script_back(); ++i)
+    {
+        co_await frames(1);
+    }
+    co_await settle();
+    click("Add to the scene");
+    co_await settle();
+    EXPECT(find("Make it again").has_value());
+    const std::size_t all = fake.corners;
+    EXPECT(all > both);
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    set_number("##node 2 input 2", "9");
+    co_await settle();
+    ui().show(viewer::Tab::Script);
+    co_await settle();
+    EXPECT(!find("Make it again"));
+    EXPECT(desk.graph().nodes.at(2).values.at(2) == 9.0 && fake.corners == all);
+
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    click("Stones in a ring");
+    co_await settle();
+    click("Take this graph out");
+    co_await settle();
+    EXPECT(desk.recipe() == second && fake.corners == all); // what it built stays
+    click("Undo");
+    co_await settle();
+    click("Outer ring");
+    co_await settle();
+    EXPECT(find("Stones in a ring").has_value());
+}
+
+// Another scene whose graph has the same number: nothing of the first map is left.
+Script nodes_of_another_scene()
+{
+    fake.width = 1600.0F;
+    fake.height = 1000.0F;
+    const viewer::NodeDesk& desk = ui().node_desk();
+    Id before = no_id;
+    for (const bool again : {false, true})
+    {
+        co_await settle();
+        ui().show(viewer::Tab::Nodes);
+        co_await settle();
+        click("Begin with an example");
+        co_await settle();
+        co_await frames(10);
+        if (again)
+        {
+            EXPECT(desk.recipe() == before);
+            EXPECT(!shows("Built"));
+            break;
+        }
+        before = desk.recipe();
+        const ImRect ring = find("##menu of node 2").value();
+        click_at(ring.Min.x - 40.0F, ring.GetCenter().y);
+        co_await settle();
+        key(ImGuiMod_Ctrl | ImGuiKey_Enter);
+        co_await settle();
+        EXPECT(shows("Built"));
+        key(ImGuiMod_Ctrl | ImGuiKey_T);
+        co_await settle();
+        type("box stack");
+        co_await settle();
+        click("Open this scene");
+        co_await settle();
+        click("Open it"); // what was changed is not kept
+        co_await frames(8);
+    }
+    for (int i = 0; i < 12 && focused() != "Stones in a ring"; ++i)
+    {
+        key(ImGuiKey_F6);
+        co_await settle();
+    }
+    EXPECT(focused() == "Stones in a ring");
+    key(ImGuiKey_Delete);
+    co_await settle();
+    EXPECT(desk.graph().nodes.size() == 3); // none of them was chosen
+}
+
+// The line over the map in panels of every width: nothing in it covers anything else, and what
+// has no room is in the menu.
+Script narrow_nodes()
+{
+    co_await settle();
+    ui().show(viewer::Tab::Nodes);
+    co_await settle();
+    click("Begin with an example");
+    co_await settle();
+    for (const float width : {1280.0F, 700.0F, 560.0F, 480.0F, 420.0F, 340.0F, 260.0F})
+    {
+        fake.width = width;
+        fake.height = 720.0F;
+        co_await settle();
+        std::vector<ImRect> row;
+        for (const char* name : {"Stones in a ring", "Graphs", "Node", "Tidy", "Show all", "Build"})
+        {
+            for (const ImRect& rect : all_of(name))
+            {
+                if (rect.Min.y > ui().layout().lab.y && rect.Max.y < ui().layout().lab.y + 50.0F)
+                {
+                    row.push_back(rect);
+                }
+            }
+        }
+        EXPECT(row.size() >= 3);
+        for (std::size_t i = 0; i < row.size(); ++i)
+        {
+            EXPECT(row[i].Min.x >= 0.0F && row[i].Max.x <= width);
+            for (std::size_t j = 0; j < i; ++j)
+            {
+                EXPECT(row[i].Min.x >= row[j].Max.x || row[j].Min.x >= row[i].Max.x);
+            }
+        }
+    }
+    click("Graphs");
+    co_await settle();
+    click("Tidy");
+    co_await settle();
+    EXPECT(!find("Take this graph out"));
+}
+
 // The Script tab: what a script makes comes into the scene as one change, again with other
 // numbers at the same step, and out with Undo.
 Script script_tab()
@@ -5169,6 +5873,18 @@ int main()
         transfer.path = std::string{MALLOY_SCENE_DIR} + "/orbit_transfer.mscene";
         transfer.paused = true;
         check("known_path", known_path(), transfer);
+        check("nodes_tab", nodes_tab(), with_file("box_stack.scn"));
+        check("map_of_nodes", map_of_nodes(), with_file("box_stack.scn"));
+        check("nodes_by_keyboard", nodes_by_keyboard(), with_file("box_stack.scn"));
+        viewer::Options satellites;
+        satellites.path = std::string{MALLOY_SCENE_DIR} + "/satellites_from_nodes.mscene";
+        satellites.paused = true;
+        check("wrong_units", wrong_units(), satellites);
+        check("nodes_and_the_world", nodes_and_the_world(), with_file("box_stack.scn"));
+        check("pulling_wires", pulling_wires(), with_file("box_stack.scn"));
+        check("graphs_of_a_scene", graphs_of_a_scene(), with_file("box_stack.scn"));
+        check("nodes_of_another_scene", nodes_of_another_scene(), with_file("box_stack.scn"));
+        check("narrow_nodes", narrow_nodes(), with_file("box_stack.scn"));
         check("script_tab", script_tab(), with_file("box_stack.scn"));
         good = run("writing_a_script", writing_a_script(folder.string()),
                    with_file("box_stack.scn"), scenario_dir, nullptr, true) &&

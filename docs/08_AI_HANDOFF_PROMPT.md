@@ -90,7 +90,9 @@ Nodes that make things for a scene were approved on 2027-01-02 (ADR 0027,
 docs/research/nodes/SCOPE.md). The library part is in: malloy_formula, one typed line with
 units and slopes, and malloy_nodes, which builds the objects of a graph that the scene
 keeps as text. A kind of node is a value of an enum, and a person's own node is data.
-A node computes no physics in a step. The node panel is approved and not built.
+A node computes no physics in a step. The Nodes tab of the viewer shows a graph, changes it
+and builds it into the run (apps/viewer/node_desk.hpp, gui_nodes.cpp). Making a node of
+one's own in the window is approved and not built.
 
 Importing models belongs to the same step (ADR 0030, docs/research/gltf/SCOPE.md). The library
 malloy_gltf is in: it reads one-file glTF (.glb), checks everything in the file itself,

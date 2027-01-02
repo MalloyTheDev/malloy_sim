@@ -8,10 +8,46 @@ builds. Press build again after a change and the scene follows, also while it ru
 Nodes only make things. They compute no physics, and a scene can do without them
 (ADR 0027).
 
-**Where it stands.** The library is there, and it reads, builds, edits and shares graphs.
-The panel that shows them as boxes and wires is not built yet, so for now a graph is made
-in a program or in a scene file. `scenes/satellites_from_nodes.mscene` has one: three
+**Where it stands.** The library reads, builds, edits and shares graphs, and the **Nodes** tab
+of the window shows them as boxes and wires. Making a node of your own in the window is not in
+yet: for now that is done in a program or in the text of a graph. The tab shows one that is in
+a scene, sets its numbers and builds with it, as in `scenes/satellites_from_nodes.mscene`: three
 satellites that stand still in the sky, at a distance that a typed formula works out.
+
+## In the window
+
+![The Nodes tab: twelve stones in a ring round a stack of boxes, over the nodes that made them](images/nodes.png)
+
+1. Open a scene, or begin a new one, and choose **Nodes** at the top. The world is above, and the
+   nodes go under it. Drag the edge between them to give either more room.
+2. **Begin with an example** fits the science of the scene. For solid things it is a ring of
+   twelve stones. Each box does one thing.
+3. Press **Build**. The things are in the scene, as one change that **Undo** takes back.
+4. Change a number in a box: drag it, or click it and type. Over the map it now says what is
+   different and not used yet. **Build it again** brings the scene to that.
+
+| To | Do this |
+|---|---|
+| Add a node | Press **Node**, or right-click an empty place |
+| Join two | Pull from a dot to another one. A wire that does not fit says why before you let go |
+| Add one that is joined at once | Pull a wire to an empty place and choose from what fits |
+| Take a wire away, or move it | Pull its end off the box it goes into, and let go in an empty place or on another input. Where several come in, click the wire and press Delete |
+| Use one number in two places | Add a **Number** and pull a wire from it to each |
+| Name, copy or take out a box | The three dots on it, or a right click |
+| Move the map | Drag with the right button. The wheel comes closer or goes back |
+| See all of it | **Show all**, or F |
+| Put the boxes in order | **Tidy** |
+
+It can be done without a mouse too. Tab goes from field to field, and the map follows. On the
+name of what comes in by a wire, Enter lists what can come in, and the menu of a box has that
+list for each of its inputs. Delete and Ctrl+D are about the box that the keyboard is in. Only
+putting one box somewhere else needs the mouse. **Tidy** puts all of them in order.
+
+What is wrong is said at once, in red, and the box it is in gets a red edge. Nothing is built
+until it is right, and the scene stays as it is. A scene can have several graphs: the button
+with the name of the graph opens another one.
+
+A node that needs a yes to its script builds nothing in the window yet.
 
 ## A first graph
 

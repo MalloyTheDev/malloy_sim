@@ -4,11 +4,13 @@
 #include <iostream>
 #include <utility>
 
+#include <malloy/nodes/rebuild.hpp>
 #include <malloy/pipes/measures.hpp>
 #include <malloy/scenario/inspect.hpp>
 #include <malloy/scenario/load.hpp>
 #include <malloy/scenario/settings.hpp>
 #include <malloy/scenario/templates.hpp>
+#include <malloy/script/for_nodes.hpp>
 #include <malloy/view3d/water.hpp>
 
 #include "self_test.hpp"
@@ -314,12 +316,13 @@ RunView Session::run_view() const
     return view;
 }
 
-// Whether the last change is what a script added, and not still ahead.
+// Whether the last change is what a script added, and not still ahead. An edit of nodes is none
+// of the changes, and Undo takes that back first.
 bool Session::script_is_last() const
 {
     const std::vector<malloy::scene::TimedChange>& changes = run_.scene().changes();
     return script_group_ > 0 && !changes.empty() && changes.back().group == script_group_ &&
-           run_.scene().done() == changes.size();
+           !run_.scene().undoes_edit() && run_.scene().done() == changes.size();
 }
 
 // What a script made, as one change. In place of what it added last: that is taken back, and
@@ -387,6 +390,34 @@ void Session::apply(Actions actions, Interface& gui, const ViewSize& size, doubl
     {
         add_script(std::move(*actions.add_script), gui, now);
     }
+    if (actions.edit_nodes)
+    {
+        malloy::scene::Recipe recipe = std::move(actions.edit_nodes->recipe);
+        const bool is_new = recipe.id == no_id;
+        const malloy::scene::Id id = is_new ? run_.new_id() : recipe.id;
+        recipe.id = id;
+        gui.take_nodes(is_new ? id : no_id,
+                       run_.edit_recipe(std::move(recipe), actions.edit_nodes->field));
+        if (actions.end_field)
+        {
+            run_.end_field();
+        }
+    }
+    if (actions.remove_nodes)
+    {
+        gui.take_nodes(no_id, run_.remove_recipe(*actions.remove_nodes));
+    }
+    if (actions.build_nodes)
+    {
+        malloy::nodes::BuiltInto built;
+        run_.change_by([&](malloy::scene::Timeline& run) {
+            built = malloy::nodes::build_into(run, *actions.build_nodes,
+                                              {malloy::script::for_nodes(), {}});
+            return built.ok() ? std::vector<malloy::scene::Problem>{}
+                              : std::vector<malloy::scene::Problem>{{no_id, {}, {}, "refused"}};
+        });
+        gui.take_built(built);
+    }
     if (actions.grip)
     {
         std::vector<malloy::scene::Change> changes = hands_.take(
@@ -395,6 +426,10 @@ void Session::apply(Actions actions, Interface& gui, const ViewSize& size, doubl
         {
             gui.take_answer(run_.change(std::move(changes), {}));
         }
+    }
+    if (actions.undo || actions.redo)
+    {
+        gui.take_back();
     }
     if (actions.undo)
     {
@@ -406,12 +441,21 @@ void Session::apply(Actions actions, Interface& gui, const ViewSize& size, doubl
     }
     if (actions.open_copy)
     {
+        std::vector<malloy::scene::Check> before = checks_;
         if (*actions.open_copy < run_.copies().size())
         {
             move_checks(*run_.copies()[*actions.open_copy].scenario);
         }
-        run_.open_copy(*actions.open_copy, now);
-        has_restarted(now);
+        if (run_.open_copy(*actions.open_copy, now))
+        {
+            has_restarted(now);
+        }
+        else
+        {
+            checks_ = std::move(before);
+            gui.take_answer(
+                {{no_id, {}, {}, "this run cannot be begun again with the nodes as they are now"}});
+        }
     }
     if (actions.apply)
     {

@@ -262,6 +262,14 @@ other than the code under test:
   refused and the run is as it was; errors, files and the questions before one is lost; keys
   that come at another time than they are meant for; a run that goes on while a script without
   an end is stopped, and a window that closes at once while one runs. The script to begin with is added to every scene that ships, and run.
+- **The Nodes tab.** `malloy_viewer_tests` (`node_tests.cpp`) holds the desk: a graph to begin
+  with for every science builds, what differs is named, an edit that is refused changes nothing,
+  and Undo brings the text back without touching a world. `malloy_viewer_gui_tests`
+  (the nine scripts from `nodes_tab` to `narrow_nodes`) does
+  it all in the window: numbers, wires, menus and building by the mouse, a field that is out of
+  sight reached by the keyboard, a wrong unit that is marked and put right, the edge over the
+  panel, two graphs in a scene with a script between them, another scene whose graph has the same
+  number, and the line over the map at every width.
 - **Handles** (`malloy_view3d_tests`). The pointer's places come from `project()`, and the
   expected distance or angle from the points that were projected.
 - **The way ahead** (`malloy_scene_tests`, `test_forecasts` and `test_moving_cars`). For each

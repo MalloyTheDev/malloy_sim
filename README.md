@@ -81,9 +81,10 @@ file:
 ./out/linux/malloy_viewer scenarios/box_stack.scn
 ```
 
-The **Script** tab adds many things at once, such as a ring of dominoes, from a few lines of Lua
-whose numbers stand in boxes. Six more scenes have cars on a road, and six have water in tanks,
-pipes and pumps. **Save**, at the top, keeps a scene with everything you changed on the way.
+The **Nodes** tab makes many things at once, such as a ring of stones, from boxes that you join with
+wires. The **Script** tab does it from a few lines of Lua whose numbers stand in boxes. Six more
+scenes have cars on a road, and six have water in tanks, pipes and pumps. **Save**, at the top,
+keeps a scene with everything you changed on the way.
 
 The window shows 3D scenes. The terminal app runs the 2D ones too, and prints the totals
 at each report with a small text picture:
@@ -195,8 +196,8 @@ in it yet.** The next pieces, roughly in order:
 1. Several sciences in one scene, with real materials.
 2. Scripts for water in tanks and pipes, then heat.
 3. Things that change each other over time, such as a heartbeat, a crop or an outbreak.
-4. Building with nodes, and importing 3D models, and then shaping models by hand. The
-   libraries for all three are there already, and nothing in the window uses them yet.
+4. Nodes that you make yourself, importing 3D models, and then shaping models by hand. The
+   libraries for the last two are there already, and nothing in the window uses them yet.
 
 Later come boats and tides, a small factory, a power plant, chemistry and circuits, sound
 and light, and quantum as the last of the physics. Life, medical and social sciences are

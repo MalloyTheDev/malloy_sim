@@ -210,17 +210,18 @@ int run_layout()
         {
             for (float h = 0; h <= 1600; h += 89)
             {
-                for (int open = 0; open < 24; ++open)
+                for (int open = 0; open < 32; ++open)
                 {
                     LayoutInput in = window(w, h, scale);
                     in.left_open = (open & 1) != 0;
                     in.right_open = (open & 2) != 0;
                     in.shelf_open = (open & 4) != 0;
-                    in.tab = std::array{Tab::World, Tab::Build, Tab::Lab}.at(
+                    in.tab = std::array{Tab::World, Tab::Build, Tab::Lab, Tab::Nodes}.at(
                         static_cast<std::size_t>(open / 8));
+                    in.split = static_cast<float>(open % 3) * 0.5F;
                     const Layout l = viewer::make_layout(in);
                     for (const Rect* r :
-                         {&l.view, &l.lab, &l.left, &l.right, &l.shelf, &l.timeline, &l.bar})
+                         {&l.view, &l.lab, &l.divide, &l.left, &l.right, &l.shelf, &l.timeline, &l.bar})
                     {
                         MALLOY_CHECK_TRUE(inside(*r, w, h));
                         MALLOY_CHECK_TRUE(r == &l.bar || r == &l.timeline || !overlap(*r, l.bar));
@@ -235,6 +236,8 @@ int run_layout()
                     MALLOY_CHECK_FALSE(overlap(l.list, l.right) || overlap(l.list, l.view));
                     MALLOY_CHECK_FALSE(overlap(l.track, l.view) || overlap(l.track, l.right));
                     MALLOY_CHECK_FALSE(overlap(l.view, l.lab));
+                    MALLOY_CHECK_FALSE(overlap(l.shelf, l.lab));
+                    MALLOY_CHECK_TRUE(l.divide.empty() || in.tab == Tab::Nodes);
                     MALLOY_CHECK_FALSE(overlap(l.shelf, l.left) || overlap(l.shelf, l.right));
                     MALLOY_CHECK_TRUE(l.shelf.empty() || l.shelf.y >= l.top);
                     MALLOY_CHECK_TRUE(l.left.w == w || !overlap(l.left, l.right));
@@ -312,6 +315,19 @@ int run_palette()
     for (const viewer::Rgb& back : {p::primary, p::control, p::hovered, p::primary_hovered, p::primary_pressed})
     {
         MALLOY_CHECK_TRUE(p::contrast(p::primary_text, back) >= 4.5);
+    }
+    // The name of a node on its title, what it gives and its wires on the box and the map.
+    for (const viewer::Rgb& title : {p::node_number, p::node_maker, p::node_doer, p::node_end,
+                                     p::node_own, p::filled})
+    {
+        MALLOY_CHECK_TRUE(p::contrast(p::primary_text, title) >= 4.5);
+    }
+    for (const viewer::Rgb& back : {p::node, p::panel})
+    {
+        MALLOY_CHECK_TRUE(p::contrast(p::secondary, back) >= 4.5);
+        MALLOY_CHECK_TRUE(p::contrast(p::known, back) >= 4.5);
+        MALLOY_CHECK_TRUE(p::contrast(p::wire_things, back) >= 3.0);
+        MALLOY_CHECK_TRUE(p::contrast(p::wire_number, back) >= 3.0);
     }
     // An outline and a name show on anything: one of their tones always stands out.
     for (int v = 0; v <= 255; v += 5)

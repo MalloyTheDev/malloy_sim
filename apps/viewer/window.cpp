@@ -543,6 +543,16 @@ double present(const Shot& shot, const Viewport& viewport, Rgb background, bool 
     if (interface_too)
     {
         rlImGuiEnd();
+        // A letter on the map of the nodes does not stand on whole pixels. Without this some of
+        // its rows are left out. Where one does, nothing is different.
+        for (const ImTextureData* const letters : ImGui::GetPlatformIO().Textures)
+        {
+            if (letters->Status == ImTextureStatus_OK && letters->BackendUserData != nullptr)
+            {
+                SetTextureFilter(*static_cast<const Texture*>(letters->BackendUserData),
+                                 TEXTURE_FILTER_BILINEAR);
+            }
+        }
     }
 
     if (pixels != nullptr)

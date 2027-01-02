@@ -52,6 +52,8 @@ alone, with its test hooks on and without rlImGui or raylib.
   terminal app, the fuzzers and library consumers (#82) download nothing.
 - The two are upgraded together. The branch uses names that later Dear ImGui
   versions declare obsolete, so a newer one may not compile with it.
+- (Since ADR 0027 the Nodes tab uses imgui-node-editor, MIT, pinned in the same way, in the same
+  target and under the same checks. An upgrade of Dear ImGui has to build with it too.)
 
 **How it is configured.**
 
